@@ -23,8 +23,11 @@ class Settings:
     host_data_root: Path
     agent_image: str
     agent_runtime: str
+    agent_engine: str
     agent_network: str
+    agent_egress_network: str | None
     agent_timeout_seconds: int
+    host_codex_home: Path
     odoo_provisioner: str
     odoo_url: str
     odoo_api_network: str
@@ -41,6 +44,10 @@ class Settings:
     def database_path(self) -> Path:
         return self.data_root / "control" / "eisledger.sqlite3"
 
+    @property
+    def codex_home(self) -> Path:
+        return self.data_root / "codex"
+
     @classmethod
     def from_env(cls) -> "Settings":
         data_root = Path(os.getenv("EISLEDGER_DATA_ROOT", "./runtime")).resolve()
@@ -50,8 +57,13 @@ class Settings:
             host_data_root=host_root,
             agent_image=os.getenv("EISLEDGER_AGENT_IMAGE", "eisledger-agent:local"),
             agent_runtime=os.getenv("EISLEDGER_AGENT_RUNTIME", "local"),
+            agent_engine=os.getenv("EISLEDGER_AGENT_ENGINE", "deterministic"),
             agent_network=os.getenv("EISLEDGER_AGENT_NETWORK", "none"),
+            agent_egress_network=os.getenv("EISLEDGER_AGENT_EGRESS_NETWORK") or None,
             agent_timeout_seconds=int(os.getenv("EISLEDGER_AGENT_TIMEOUT_SECONDS", "300")),
+            host_codex_home=Path(
+                os.getenv("EISLEDGER_HOST_CODEX_HOME", "/srv/eisledger/codex")
+            ),
             odoo_provisioner=os.getenv("EISLEDGER_ODOO_PROVISIONER", "mock"),
             odoo_url=os.getenv("EISLEDGER_ODOO_URL", "http://odoo-app:8069"),
             odoo_api_network=os.getenv(

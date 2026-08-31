@@ -22,6 +22,7 @@ dev = [
 
 [project.scripts]
 eisledger-agent = "eisledger.agent_runner:main"
+eisledger-odoo = "eisledger.odoo_cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/eisledger"]
@@ -29,4 +30,3 @@ packages = ["src/eisledger"]
 [tool.pytest.ini_options]
 addopts = "-q"
 testpaths = ["tests"]
-

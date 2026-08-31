@@ -52,7 +52,6 @@ fi
 
 odoo_run() {
   modules="$1"
-  exec_mode="$2"
   odoo \
     --db_host="$ODOO_DB_HOST" \
     --db_port="${ODOO_DB_PORT:-5432}" \
@@ -68,11 +67,25 @@ odoo_run() {
     --addons-path=/opt/eisledger-addons,/mnt/extra-addons,/usr/lib/python3/dist-packages/odoo/addons
 }
 
+odoo_shell() {
+  printf '%s\n' "$1" | odoo shell \
+    --db_host="$ODOO_DB_HOST" \
+    --db_port="${ODOO_DB_PORT:-5432}" \
+    --db_user="$ODOO_DB_USER" \
+    --db_password="$ODOO_DB_PASSWORD" \
+    --database="$database" \
+    --no-http \
+    --log-level=warn \
+    --data-dir=/var/lib/odoo \
+    --addons-path=/opt/eisledger-addons,/mnt/extra-addons,/usr/lib/python3/dist-packages/odoo/addons
+}
+
 if [ "$db_exists" = "no" ]; then
-  odoo_run "base,eisledger_company_seed" company
+  odoo_run "base,eisledger_company_seed"
 else
-  odoo_run "eisledger_company_seed" company
+  odoo_run "eisledger_company_seed"
 fi
 
-odoo_run "account,l10n_lu,l10n_lu_ecdf,eisledger_agent_access" accounting
+odoo_run "account,l10n_lu,l10n_lu_ecdf,eisledger_agent_access"
+odoo_shell "from odoo.addons.eisledger_agent_access.hooks import configure_agent_user; configure_agent_user(env); env.cr.commit()"
 echo "tenant Odoo database initialized"

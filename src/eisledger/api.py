@@ -25,9 +25,12 @@ app = FastAPI(title="Eisledger Orchestrator", version="0.1.0", lifespan=lifespan
 
 @app.get("/health")
 def health() -> dict:
+    codex_authenticated = (settings.codex_home / "auth.json").is_file()
     return {
         "status": "ok",
         "agent_runtime": settings.agent_runtime,
+        "agent_engine": settings.agent_engine,
+        "codex_profile": "authenticated" if codex_authenticated else "login_required",
         "odoo_provisioner": settings.odoo_provisioner,
     }
 

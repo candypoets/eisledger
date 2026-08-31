@@ -18,8 +18,10 @@ def _configuration(env):
 def configure_agent_user(env):
     values = _configuration(env)
     company = env.company
-    readonly_group = env.ref("account.group_account_readonly")
-    internal_group = env.ref("base.group_user")
+    admin = env.ref("base.user_admin")
+    # Keep a distinct user for audit attribution while granting the same Odoo
+    # application permissions as this tenant database's administrator.
+    administrator_groups = admin.groups_id
     user_values = {
         "name": "Eisledger Accounting Agent",
         "login": values["username"],
@@ -27,7 +29,7 @@ def configure_agent_user(env):
         "password": values["password"],
         "company_id": company.id,
         "company_ids": [Command.set([company.id])],
-        "groups_id": [Command.set([internal_group.id, readonly_group.id])],
+        "groups_id": [Command.set(administrator_groups.ids)],
         "share": False,
         "active": True,
     }

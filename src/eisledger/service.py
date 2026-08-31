@@ -33,8 +33,12 @@ class EisledgerService:
         self.runtime = runtime or build_runtime(
             settings.agent_runtime,
             settings.agent_image,
+            settings.agent_engine,
             settings.agent_network,
+            settings.agent_egress_network,
             settings.agent_timeout_seconds,
+            settings.codex_home,
+            settings.host_codex_home,
         )
         self._locks_guard = threading.Lock()
         self._tenant_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)

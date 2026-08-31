@@ -1,6 +1,6 @@
 {
     "name": "Eisledger Agent Access",
-    "version": "17.0.1.0.0",
+    "version": "17.0.2.0.0",
     "category": "Accounting",
     "license": "LGPL-3",
     "depends": ["account", "l10n_lu", "l10n_lu_ecdf"],

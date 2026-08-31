@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "reply", "summary"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "needs_client_input",
+        "bookkeeping_in_progress",
+        "reconciliation_in_progress",
+        "period_ready",
+        "ready_for_expert_review",
+        "expert_changes_requested",
+        "approved_for_submission",
+        "submitted"
+      ]
+    },
+    "reply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "body"],
+      "properties": {
+        "subject": {"type": "string", "minLength": 1},
+        "body": {"type": "string", "minLength": 1}
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actions", "missing_information", "odoo_records", "risks", "odoo_context"],
+      "properties": {
+        "actions": {"type": "array", "items": {"type": "string"}},
+        "missing_information": {"type": "array", "items": {"type": "string"}},
+        "odoo_records": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["model", "reference", "action"],
+            "properties": {
+              "model": {"type": "string"},
+              "reference": {"type": "string"},
+              "action": {"type": "string"}
+            }
+          }
+        },
+        "risks": {"type": "array", "items": {"type": "string"}},
+        "odoo_context": {"type": "object"}
+      }
+    }
+  }
+}
