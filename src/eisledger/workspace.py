@@ -37,10 +37,13 @@ class WorkspaceManager:
 
     def create(self, tenant: dict) -> Path:
         root = self.workspace(tenant["id"])
+        root.mkdir(parents=True, exist_ok=True)
+        self._ownership(root)
         directories = [
             "company",
             "inbox",
             "archive",
+            "reports",
             "reports/status",
             "reports/exceptions",
             "outbox",
@@ -64,6 +67,25 @@ class WorkspaceManager:
         profile_path = root / "company" / "profile.json"
         profile_path.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
         self._ownership(profile_path)
+        return root
+
+    def prepare_for_agent(self, tenant_id: str) -> Path:
+        """Repair writable directory ownership for new and pre-existing workspaces."""
+        root = self.workspace(tenant_id)
+        directories = [
+            root,
+            root / "company",
+            root / "inbox",
+            root / "archive",
+            root / "reports",
+            root / "reports" / "status",
+            root / "reports" / "exceptions",
+            root / "outbox",
+            root / "odoo",
+        ]
+        for path in directories:
+            if path.is_dir():
+                self._ownership(path)
         return root
 
     def store_inbound(self, tenant_id: str, mail: MockMail) -> tuple[str, list[dict]]:
@@ -164,4 +186,3 @@ class WorkspaceManager:
             self.uid if self.uid is not None else -1,
             self.gid if self.gid is not None else -1,
         )
-

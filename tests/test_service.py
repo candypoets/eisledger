@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from eisledger.agent_runner import run_job
@@ -65,6 +66,21 @@ def test_bootstrap_process_and_persist(tmp_path: Path) -> None:
     assert tenant["odoo_database"].startswith("acct_tnt_")
     assert (service.workspaces.workspace(tenant["id"]) / "reports/status/latest.json").exists()
     assert len(service.store.list_outbound(tenant["id"])) == 1
+
+
+def test_workspace_prepares_all_agent_write_roots(tmp_path: Path, monkeypatch) -> None:
+    configured = replace(settings(tmp_path), workspace_uid=10001, workspace_gid=10001)
+    ownership: list[Path] = []
+    monkeypatch.setattr("eisledger.workspace.os.chown", lambda path, uid, gid: ownership.append(path))
+
+    service = EisledgerService(configured)
+    job, _ = service.receive_mail(mail("<ownership@example>"))
+    tenant = service.store.get_tenant(job["tenant_id"])
+    workspace = service.workspaces.workspace(tenant["id"])
+    service.workspaces.prepare_for_agent(tenant["id"])
+
+    assert workspace in ownership
+    assert workspace / "reports" in ownership
 
 
 def test_duplicate_message_is_idempotent(tmp_path: Path) -> None:

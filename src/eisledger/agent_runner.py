@@ -159,6 +159,8 @@ def _run_codex_job(
         )
     if completed.returncode != 0:
         tail = log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
+        if not tail.strip():
+            tail = events_path.read_text(encoding="utf-8", errors="replace")[-4000:]
         raise RuntimeError(f"Codex exited with {completed.returncode}: {tail}")
     if not final_path.is_file():
         raise RuntimeError("Codex completed without a structured final result")

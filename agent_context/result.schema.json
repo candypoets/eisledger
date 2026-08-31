@@ -47,7 +47,11 @@
           }
         },
         "risks": {"type": "array", "items": {"type": "string"}},
-        "odoo_context": {"type": "object"}
+        "odoo_context": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
       }
     }
   }

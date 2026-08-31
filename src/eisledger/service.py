@@ -150,6 +150,7 @@ class EisledgerService:
             tenant = self.store.get_tenant(job["tenant_id"])
             message = self.store.get_message(job["message_id"])
             self.store.set_tenant_status(tenant["id"], "working")
+            self.workspaces.prepare_for_agent(tenant["id"])
             job_dir = self.workspaces.job_directory(job_id)
             job_path = job_dir / "job.json"
             payload = {
