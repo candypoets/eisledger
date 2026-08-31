@@ -1,0 +1,139 @@
+from __future__ import annotations
+
+import base64
+import threading
+import time
+from pathlib import Path
+
+from eisledger.agent_runner import run_job
+from eisledger.config import Settings
+from eisledger.models import MockMail
+from eisledger.service import EisledgerService
+
+
+def settings(tmp_path: Path) -> Settings:
+    return Settings(
+        data_root=tmp_path,
+        host_data_root=tmp_path,
+        agent_image="unused",
+        agent_runtime="local",
+        agent_network="none",
+        agent_timeout_seconds=30,
+        odoo_provisioner="mock",
+        auto_bootstrap_unknown_senders=True,
+        workspace_uid=None,
+        workspace_gid=None,
+    )
+
+
+def mail(message_id: str, sender: str = "client@example.com") -> MockMail:
+    return MockMail.model_validate(
+        {
+            "message_id": message_id,
+            "from": sender,
+            "subject": "Q2 documents",
+            "text": "Please review the attached invoice.",
+            "attachments": [
+                {
+                    "filename": "invoice.pdf",
+                    "content_type": "application/pdf",
+                    "content_base64": base64.b64encode(b"synthetic invoice").decode(),
+                }
+            ],
+        }
+    )
+
+
+def test_bootstrap_process_and_persist(tmp_path: Path) -> None:
+    service = EisledgerService(settings(tmp_path))
+    job, created = service.receive_mail(mail("<one@example>"))
+    assert created is True
+    completed = service.process_job(job["id"])
+    assert completed["status"] == "succeeded"
+    tenant = service.store.tenant_by_email("client@example.com")
+    assert tenant["status"] == "needs_client_input"
+    assert tenant["odoo_database"].startswith("acct_tnt_")
+    assert (service.workspaces.workspace(tenant["id"]) / "reports/status/latest.json").exists()
+    assert len(service.store.list_outbound(tenant["id"])) == 1
+
+
+def test_duplicate_message_is_idempotent(tmp_path: Path) -> None:
+    service = EisledgerService(settings(tmp_path))
+    first, created = service.receive_mail(mail("<duplicate@example>"))
+    second, duplicate_created = service.receive_mail(mail("<duplicate@example>"))
+    assert created is True
+    assert duplicate_created is False
+    assert first["id"] == second["id"]
+    service.process_job(first["id"])
+    assert len(service.store.list_outbound(first["tenant_id"])) == 1
+
+
+def test_duplicate_id_cannot_cross_tenants_or_replace_evidence(tmp_path: Path) -> None:
+    service = EisledgerService(settings(tmp_path))
+    first, _ = service.receive_mail(mail("<shared@example>", "a@example.com"))
+    original = service.store.get_message(first["message_id"])
+    try:
+        service.receive_mail(mail("<shared@example>", "b@example.com"))
+    except ValueError as exc:
+        assert "another tenant" in str(exc)
+    else:
+        raise AssertionError("Cross-tenant Message-ID collision should fail")
+    preserved = service.store.get_message(first["message_id"])
+    assert preserved["sender"] == original["sender"]
+    assert preserved["attachments"] == original["attachments"]
+
+
+class ConcurrencyRuntime:
+    def __init__(self) -> None:
+        self.guard = threading.Lock()
+        self.active = 0
+        self.maximum = 0
+
+    def run(self, job_path: Path, host_job_dir: Path, host_workspace: Path) -> dict:
+        with self.guard:
+            self.active += 1
+            self.maximum = max(self.maximum, self.active)
+        time.sleep(0.1)
+        try:
+            return run_job(job_path)
+        finally:
+            with self.guard:
+                self.active -= 1
+
+
+def test_jobs_are_serialized_per_tenant(tmp_path: Path) -> None:
+    runtime = ConcurrencyRuntime()
+    service = EisledgerService(settings(tmp_path), runtime=runtime)
+    first, _ = service.receive_mail(mail("<first@example>"))
+    second, _ = service.receive_mail(mail("<second@example>"))
+    threads = [
+        threading.Thread(target=service.process_job, args=(first["id"],)),
+        threading.Thread(target=service.process_job, args=(second["id"],)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert runtime.maximum == 1
+    assert service.store.get_job(first["id"])["status"] == "succeeded"
+    assert service.store.get_job(second["id"])["status"] == "succeeded"
+
+
+def test_different_emails_receive_distinct_tenants(tmp_path: Path) -> None:
+    service = EisledgerService(settings(tmp_path))
+    first, _ = service.receive_mail(mail("<a@example>", "a@example.com"))
+    second, _ = service.receive_mail(mail("<b@example>", "b@example.com"))
+    assert first["tenant_id"] != second["tenant_id"]
+    tenant_a = service.store.get_tenant(first["tenant_id"])
+    tenant_b = service.store.get_tenant(second["tenant_id"])
+    assert tenant_a["workspace"] != tenant_b["workspace"]
+    assert tenant_a["odoo_database"] != tenant_b["odoo_database"]
+
+
+def test_running_job_is_recovered_after_restart(tmp_path: Path) -> None:
+    service = EisledgerService(settings(tmp_path))
+    job, _ = service.receive_mail(mail("<recover@example>"))
+    assert service.store.start_job(job["id"]) is True
+    assert service.store.get_job(job["id"])["status"] == "running"
+    assert service.store.recoverable_jobs() == [job["id"]]
+    assert service.store.get_job(job["id"])["status"] == "queued"

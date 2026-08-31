@@ -1,0 +1,36 @@
+name: eisledger
+
+services:
+  orchestrator:
+    image: eisledger-orchestrator:local
+    build:
+      context: .
+      dockerfile: Dockerfile.orchestrator
+    restart: unless-stopped
+    environment:
+      EISLEDGER_DATA_ROOT: /data
+      EISLEDGER_HOST_DATA_ROOT: ${EISLEDGER_HOST_DATA_ROOT:-/srv/eisledger}
+      EISLEDGER_AGENT_IMAGE: ${EISLEDGER_AGENT_IMAGE:-eisledger-agent:local}
+      EISLEDGER_AGENT_RUNTIME: docker
+      EISLEDGER_AGENT_NETWORK: none
+      EISLEDGER_ODOO_PROVISIONER: mock
+      EISLEDGER_AUTO_BOOTSTRAP_UNKNOWN_SENDERS: "true"
+      EISLEDGER_WORKSPACE_UID: "10001"
+      EISLEDGER_WORKSPACE_GID: "10001"
+    ports:
+      - "127.0.0.1:${EISLEDGER_PORT:-18081}:8080"
+    volumes:
+      - ${EISLEDGER_HOST_DATA_ROOT:-/srv/eisledger}:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  agent-image:
+    image: eisledger-agent:local
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    profiles: ["build-only"]

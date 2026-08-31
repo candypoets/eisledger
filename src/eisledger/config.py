@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def _bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _optional_int(name: str) -> int | None:
+    value = os.getenv(name)
+    return int(value) if value else None
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_root: Path
+    host_data_root: Path
+    agent_image: str
+    agent_runtime: str
+    agent_network: str
+    agent_timeout_seconds: int
+    odoo_provisioner: str
+    auto_bootstrap_unknown_senders: bool
+    workspace_uid: int | None
+    workspace_gid: int | None
+
+    @property
+    def database_path(self) -> Path:
+        return self.data_root / "control" / "eisledger.sqlite3"
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        data_root = Path(os.getenv("EISLEDGER_DATA_ROOT", "./runtime")).resolve()
+        host_root = Path(os.getenv("EISLEDGER_HOST_DATA_ROOT", str(data_root))).resolve()
+        return cls(
+            data_root=data_root,
+            host_data_root=host_root,
+            agent_image=os.getenv("EISLEDGER_AGENT_IMAGE", "eisledger-agent:local"),
+            agent_runtime=os.getenv("EISLEDGER_AGENT_RUNTIME", "local"),
+            agent_network=os.getenv("EISLEDGER_AGENT_NETWORK", "none"),
+            agent_timeout_seconds=int(os.getenv("EISLEDGER_AGENT_TIMEOUT_SECONDS", "300")),
+            odoo_provisioner=os.getenv("EISLEDGER_ODOO_PROVISIONER", "mock"),
+            auto_bootstrap_unknown_senders=_bool(
+                "EISLEDGER_AUTO_BOOTSTRAP_UNKNOWN_SENDERS", True
+            ),
+            workspace_uid=_optional_int("EISLEDGER_WORKSPACE_UID"),
+            workspace_gid=_optional_int("EISLEDGER_WORKSPACE_GID"),
+        )
+

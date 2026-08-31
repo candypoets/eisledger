@@ -1,0 +1,16 @@
+FROM python:3.11-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /opt/eisledger
+COPY pyproject.toml ./
+COPY src ./src
+COPY skills ./skills
+RUN pip install --no-cache-dir . \
+    && addgroup --gid 10001 eisledger \
+    && adduser --disabled-password --gecos "" --uid 10001 --gid 10001 eisledger
+
+USER 10001:10001
+ENTRYPOINT ["eisledger-agent"]
+
