@@ -20,6 +20,13 @@ def settings(tmp_path: Path) -> Settings:
         agent_network="none",
         agent_timeout_seconds=30,
         odoo_provisioner="mock",
+        odoo_url="http://odoo.invalid:8069",
+        odoo_api_network="eisledger-odoo-api",
+        odoo_bootstrap_image="unused",
+        odoo_bootstrap_network="unused",
+        odoo_host_env_file=tmp_path / "odoo.env",
+        odoo_host_addons=tmp_path / "addons",
+        odoo_host_data=tmp_path / "data",
         auto_bootstrap_unknown_senders=True,
         workspace_uid=None,
         workspace_gid=None,
@@ -89,7 +96,13 @@ class ConcurrencyRuntime:
         self.active = 0
         self.maximum = 0
 
-    def run(self, job_path: Path, host_job_dir: Path, host_workspace: Path) -> dict:
+    def run(
+        self,
+        job_path: Path,
+        host_job_dir: Path,
+        host_workspace: Path,
+        host_odoo_secret: Path | None = None,
+    ) -> dict:
         with self.guard:
             self.active += 1
             self.maximum = max(self.maximum, self.active)

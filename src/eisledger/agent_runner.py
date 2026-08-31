@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 
+from .odoo import OdooCredentials, wait_for_company_context
+
 REQUIRED_ONBOARDING_FIELDS = {
     "legal_name": "legal company name",
     "rcs_number": "RCS registration number",
@@ -22,6 +24,15 @@ def run_job(job_path: Path) -> dict:
     profile = json.loads(profile_path.read_text(encoding="utf-8"))
     missing = [label for key, label in REQUIRED_ONBOARDING_FIELDS.items() if not profile.get(key)]
     attachments = job["message"].get("attachments", [])
+    odoo_context = None
+    odoo_secret = os.getenv("EISLEDGER_ODOO_SECRET")
+    if odoo_secret:
+        credentials = OdooCredentials.from_file(
+            Path(odoo_secret),
+            expected_tenant_id=job["tenant"]["id"],
+            expected_database=job["tenant"]["odoo_database"],
+        )
+        odoo_context = wait_for_company_context(credentials)
 
     case_ref = job["id"].split("_", 1)[-1][:8].upper()
     if missing:
@@ -55,6 +66,7 @@ def run_job(job_path: Path) -> dict:
             "missing_onboarding_fields": missing,
             "odoo_database": job["tenant"]["odoo_database"],
             "odoo_provisioner": job["tenant"]["odoo_provisioner"],
+            "odoo_context": odoo_context,
         },
     }
     status_dir = workspace / "reports" / "status"
@@ -81,4 +93,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

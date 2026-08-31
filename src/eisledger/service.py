@@ -29,7 +29,7 @@ class EisledgerService:
             settings.workspace_uid,
             settings.workspace_gid,
         )
-        self.odoo = OdooProvisioner(settings.odoo_provisioner)
+        self.odoo = OdooProvisioner(settings)
         self.runtime = runtime or build_runtime(
             settings.agent_runtime,
             settings.agent_image,
@@ -47,6 +47,13 @@ class EisledgerService:
         email = normalize_email(email)
         existing = self.store.tenant_by_email(email)
         if existing:
+            missing_live_ledger = (
+                self.settings.odoo_provisioner == "live"
+                and not self.odoo.secret_path(existing["id"]).exists()
+            )
+            if existing["status"] == "provisioning_failed" or missing_live_ledger:
+                self.store.set_tenant_status(existing["id"], "provisioning")
+                return self._provision_client(existing), False
             return existing, False
         tenant_id = new_id("tnt")
         now = utcnow()
@@ -59,12 +66,28 @@ class EisledgerService:
             "status": "provisioning",
             "created_at": now,
         }
-        workspace = self.workspaces.create(provisional)
-        provisional["odoo_database"] = self.odoo.provision(tenant_id, workspace)
-        provisional["status"] = "ready"
         tenant = self.store.create_tenant(provisional)
+        workspace = self.workspaces.create(tenant)
         self.store.audit("tenant.created", {"email": email}, tenant_id)
-        return tenant, True
+        try:
+            return self._provision_client(tenant, workspace), True
+        except Exception:
+            self.store.set_tenant_status(tenant_id, "provisioning_failed")
+            self.store.audit("tenant.provisioning_failed", {}, tenant_id)
+            raise
+
+    def _provision_client(self, tenant: dict, workspace: Path | None = None) -> dict:
+        workspace = workspace or self.workspaces.workspace(tenant["id"])
+        database = self.odoo.provision(tenant, workspace)
+        if database != tenant["odoo_database"]:
+            raise ValueError("Odoo provisioner returned an unexpected database")
+        self.store.set_tenant_status(tenant["id"], "ready")
+        self.store.audit(
+            "tenant.provisioned",
+            {"odoo_database": database, "mode": self.settings.odoo_provisioner},
+            tenant["id"],
+        )
+        return self.store.get_tenant(tenant["id"])
 
     def receive_mail(self, mail: MockMail) -> tuple[dict, bool]:
         sender = normalize_email(mail.from_email)
@@ -144,6 +167,9 @@ class EisledgerService:
                     job_path,
                     self.workspaces.host_job_directory(job_id),
                     self.workspaces.host_workspace(tenant["id"]),
+                    self.odoo.secret_path(tenant["id"], host=True)
+                    if self.settings.odoo_provisioner == "live"
+                    else None,
                 )
                 outbound_id = new_id("mail")
                 reply = result["reply"]

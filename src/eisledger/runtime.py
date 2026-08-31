@@ -10,11 +10,23 @@ from .agent_runner import run_job
 
 
 class AgentRuntime(Protocol):
-    def run(self, job_path: Path, host_job_dir: Path, host_workspace: Path) -> dict: ...
+    def run(
+        self,
+        job_path: Path,
+        host_job_dir: Path,
+        host_workspace: Path,
+        host_odoo_secret: Path | None = None,
+    ) -> dict: ...
 
 
 class LocalAgentRuntime:
-    def run(self, job_path: Path, host_job_dir: Path, host_workspace: Path) -> dict:
+    def run(
+        self,
+        job_path: Path,
+        host_job_dir: Path,
+        host_workspace: Path,
+        host_odoo_secret: Path | None = None,
+    ) -> dict:
         return run_job(job_path)
 
 
@@ -24,21 +36,35 @@ class DockerAgentRuntime:
         self.network = network
         self.timeout_seconds = timeout_seconds
 
-    def run(self, job_path: Path, host_job_dir: Path, host_workspace: Path) -> dict:
+    def run(
+        self,
+        job_path: Path,
+        host_job_dir: Path,
+        host_workspace: Path,
+        host_odoo_secret: Path | None = None,
+    ) -> dict:
         import docker
 
         client = docker.from_env()
+        volumes = {
+            str(host_workspace): {"bind": "/workspace", "mode": "rw"},
+            str(host_job_dir): {"bind": "/run/job", "mode": "rw"},
+        }
+        environment = {"EISLEDGER_WORKSPACE": "/workspace"}
+        if host_odoo_secret is not None:
+            volumes[str(host_odoo_secret)] = {
+                "bind": "/run/secrets/odoo.json",
+                "mode": "ro",
+            }
+            environment["EISLEDGER_ODOO_SECRET"] = "/run/secrets/odoo.json"
         kwargs = {
             "image": self.image,
             "command": ["/run/job/job.json"],
             "detach": True,
             "remove": False,
             "read_only": True,
-            "volumes": {
-                str(host_workspace): {"bind": "/workspace", "mode": "rw"},
-                str(host_job_dir): {"bind": "/run/job", "mode": "rw"},
-            },
-            "environment": {"EISLEDGER_WORKSPACE": "/workspace"},
+            "volumes": volumes,
+            "environment": environment,
             "labels": {
                 "com.eisledger.role": "agent-job",
                 "com.eisledger.job": job_path.parent.name,
@@ -83,4 +109,3 @@ def build_runtime(kind: str, image: str, network: str, timeout_seconds: int) -> 
     if kind == "docker":
         return DockerAgentRuntime(image, network, timeout_seconds)
     raise ValueError(f"Unknown agent runtime: {kind}")
-

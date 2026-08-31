@@ -12,8 +12,15 @@ services:
       EISLEDGER_HOST_DATA_ROOT: ${EISLEDGER_HOST_DATA_ROOT:-/srv/eisledger}
       EISLEDGER_AGENT_IMAGE: ${EISLEDGER_AGENT_IMAGE:-eisledger-agent:local}
       EISLEDGER_AGENT_RUNTIME: docker
-      EISLEDGER_AGENT_NETWORK: none
-      EISLEDGER_ODOO_PROVISIONER: mock
+      EISLEDGER_AGENT_NETWORK: ${EISLEDGER_ODOO_API_NETWORK:-eisledger-odoo-api}
+      EISLEDGER_ODOO_PROVISIONER: ${EISLEDGER_ODOO_PROVISIONER:-live}
+      EISLEDGER_ODOO_URL: ${EISLEDGER_ODOO_URL:-http://odoo-app:8069}
+      EISLEDGER_ODOO_API_NETWORK: ${EISLEDGER_ODOO_API_NETWORK:-eisledger-odoo-api}
+      EISLEDGER_ODOO_BOOTSTRAP_IMAGE: ${EISLEDGER_ODOO_BOOTSTRAP_IMAGE:-eisledger-odoo-bootstrap:local}
+      EISLEDGER_ODOO_BOOTSTRAP_NETWORK: ${EISLEDGER_ODOO_BOOTSTRAP_NETWORK:-odoo-docker_default}
+      EISLEDGER_ODOO_HOST_ENV_FILE: ${EISLEDGER_ODOO_HOST_ENV_FILE:-/root/odoo-docker/.env}
+      EISLEDGER_ODOO_HOST_ADDONS: ${EISLEDGER_ODOO_HOST_ADDONS:-/root/odoo-docker/odoo-addons}
+      EISLEDGER_ODOO_HOST_DATA: ${EISLEDGER_ODOO_HOST_DATA:-/root/odoo-docker/odoo-data}
       EISLEDGER_AUTO_BOOTSTRAP_UNKNOWN_SENDERS: "true"
       EISLEDGER_WORKSPACE_UID: "10001"
       EISLEDGER_WORKSPACE_GID: "10001"
@@ -33,4 +40,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.agent
+    profiles: ["build-only"]
+
+  odoo-bootstrap-image:
+    image: eisledger-odoo-bootstrap:local
+    build:
+      context: .
+      dockerfile: Dockerfile.odoo-bootstrap
     profiles: ["build-only"]

@@ -26,6 +26,13 @@ class Settings:
     agent_network: str
     agent_timeout_seconds: int
     odoo_provisioner: str
+    odoo_url: str
+    odoo_api_network: str
+    odoo_bootstrap_image: str
+    odoo_bootstrap_network: str
+    odoo_host_env_file: Path
+    odoo_host_addons: Path
+    odoo_host_data: Path
     auto_bootstrap_unknown_senders: bool
     workspace_uid: int | None
     workspace_gid: int | None
@@ -46,10 +53,31 @@ class Settings:
             agent_network=os.getenv("EISLEDGER_AGENT_NETWORK", "none"),
             agent_timeout_seconds=int(os.getenv("EISLEDGER_AGENT_TIMEOUT_SECONDS", "300")),
             odoo_provisioner=os.getenv("EISLEDGER_ODOO_PROVISIONER", "mock"),
+            odoo_url=os.getenv("EISLEDGER_ODOO_URL", "http://odoo-app:8069"),
+            odoo_api_network=os.getenv(
+                "EISLEDGER_ODOO_API_NETWORK", "eisledger-odoo-api"
+            ),
+            odoo_bootstrap_image=os.getenv(
+                "EISLEDGER_ODOO_BOOTSTRAP_IMAGE",
+                "eisledger-odoo-bootstrap:local",
+            ),
+            odoo_bootstrap_network=os.getenv(
+                "EISLEDGER_ODOO_BOOTSTRAP_NETWORK", "odoo-docker_default"
+            ),
+            odoo_host_env_file=Path(
+                os.getenv("EISLEDGER_ODOO_HOST_ENV_FILE", "/root/odoo-docker/.env")
+            ),
+            odoo_host_addons=Path(
+                os.getenv(
+                    "EISLEDGER_ODOO_HOST_ADDONS", "/root/odoo-docker/odoo-addons"
+                )
+            ),
+            odoo_host_data=Path(
+                os.getenv("EISLEDGER_ODOO_HOST_DATA", "/root/odoo-docker/odoo-data")
+            ),
             auto_bootstrap_unknown_senders=_bool(
                 "EISLEDGER_AUTO_BOOTSTRAP_UNKNOWN_SENDERS", True
             ),
             workspace_uid=_optional_int("EISLEDGER_WORKSPACE_UID"),
             workspace_gid=_optional_int("EISLEDGER_WORKSPACE_GID"),
         )
-
