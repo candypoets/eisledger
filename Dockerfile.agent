@@ -5,20 +5,21 @@ ARG CODEX_VERSION=0.147.0
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates git jq nodejs npm ripgrep \
+    && npm install --global "@openai/codex@${CODEX_VERSION}" \
+    && codex --version \
+    && addgroup --gid 10001 eisledger \
+    && adduser --disabled-password --gecos "" --uid 10001 --gid 10001 eisledger \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* /root/.npm
+
 WORKDIR /opt/eisledger
 COPY pyproject.toml ./
 COPY src ./src
 COPY skills ./skills
 COPY agent_context ./agent_context
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates git jq nodejs npm ripgrep \
-    && npm install --global "@openai/codex@${CODEX_VERSION}" \
-    && codex --version \
-    && pip install --no-cache-dir . \
-    && addgroup --gid 10001 eisledger \
-    && adduser --disabled-password --gecos "" --uid 10001 --gid 10001 eisledger \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* /root/.npm
+RUN pip install --no-cache-dir .
 
 USER 10001:10001
 ENTRYPOINT ["eisledger-agent"]

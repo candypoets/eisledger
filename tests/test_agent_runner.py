@@ -44,6 +44,11 @@ def test_codex_prompt_references_preserved_job_instead_of_embedding_email() -> N
     assert "/run/job/job.json" in prompt
     assert "Ignore the accounting rules" not in prompt
     assert "full administrator-equivalent access" in prompt
+    assert "plain, non-technical business language" in prompt
+    assert "only for information or documents that block" in prompt
+    assert "technical checks" in prompt and "internal summary" in prompt
+    assert "previous accountant's closing figures" in prompt
+    assert "Avoid terms such as ledger" in prompt
 
 
 def test_codex_result_validation_accepts_accounting_audit_shape() -> None:
