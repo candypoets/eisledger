@@ -32,6 +32,16 @@ The command cannot select a different database; it validates the mounted secret 
 - Source evidence is under `/workspace/inbox` and `/workspace/archive`.
 - Company facts are in `/workspace/company/profile.json`.
 - Write reproducible outputs under `/workspace/reports`.
+- Put every document that is safe and useful for the client to download under
+  `/workspace/reports/vault`. Use `/workspace/reports/vault/tva` for TVA artifacts,
+  `/workspace/reports/vault/year-end` for annual-account and closing artifacts, and
+  `/workspace/reports/vault/other` for other client-facing reports. Do not put internal
+  diagnostics, credentials, raw mail, source evidence, or ambiguous drafts in this tree.
+- When the work genuinely produces a TVA, annual-account, closing, reconciliation,
+  or other client-facing artifact, publish that actual artifact in the matching vault
+  directory. Never create a placeholder merely to make a vault section appear available.
+- The vault publisher copies every supported regular document in that tree. Use PDF,
+  CSV, JSON, XML, XLSX, ODS, DOCX, TXT, Markdown, or ZIP; keep each file at or below 25 MiB.
 - Put unresolved evidence under the appropriate `needs_review` or exception workflow without deleting source files.
 - The current job and preserved email metadata are in `/run/job/job.json`.
 

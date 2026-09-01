@@ -1,0 +1,17 @@
+server {
+    listen 80;
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Render the inbound accounting mailbox into the static page at request
+    # time. The value comes from the container environment; the stock nginx
+    # entrypoint envsubstitutes this template into /etc/nginx/conf.d/.
+    sub_filter_once off;
+    sub_filter '__EISLEDGER_MAIL_ADDRESS__' '${EISLEDGER_MAIL_ADDRESS}';
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

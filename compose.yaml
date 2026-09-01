@@ -17,7 +17,7 @@ services:
       EISLEDGER_AGENT_EGRESS_NETWORK: ${EISLEDGER_AGENT_EGRESS_NETWORK:-eisledger-agent-egress}
       EISLEDGER_AGENT_TIMEOUT_SECONDS: ${EISLEDGER_AGENT_TIMEOUT_SECONDS:-1800}
       EISLEDGER_HOST_CODEX_HOME: ${EISLEDGER_HOST_CODEX_HOME:-/srv/eisledger/codex}
-      EISLEDGER_ODOO_PROVISIONER: ${EISLEDGER_ODOO_PROVISIONER:-live}
+      EISLEDGER_ODOO_PROVISIONER: ${EISLEDGER_ODOO_PROVISIONER:-mock}
       EISLEDGER_ODOO_URL: ${EISLEDGER_ODOO_URL:-http://odoo-app:8069}
       EISLEDGER_ODOO_API_NETWORK: ${EISLEDGER_ODOO_API_NETWORK:-eisledger-odoo-api}
       EISLEDGER_ODOO_BOOTSTRAP_IMAGE: ${EISLEDGER_ODOO_BOOTSTRAP_IMAGE:-eisledger-odoo-bootstrap:local}
@@ -25,14 +25,37 @@ services:
       EISLEDGER_ODOO_HOST_ENV_FILE: ${EISLEDGER_ODOO_HOST_ENV_FILE:-/root/odoo-docker/.env}
       EISLEDGER_ODOO_HOST_ADDONS: ${EISLEDGER_ODOO_HOST_ADDONS:-/root/odoo-docker/odoo-addons}
       EISLEDGER_ODOO_HOST_DATA: ${EISLEDGER_ODOO_HOST_DATA:-/root/odoo-docker/odoo-data}
-      EISLEDGER_AUTO_BOOTSTRAP_UNKNOWN_SENDERS: "true"
       EISLEDGER_WORKSPACE_UID: "10001"
       EISLEDGER_WORKSPACE_GID: "10001"
+      EISLEDGER_MAIL_MODE: ${EISLEDGER_MAIL_MODE:-mock}
+      EISLEDGER_IMAP_HOST: ${EISLEDGER_IMAP_HOST:-}
+      EISLEDGER_IMAP_PORT: ${EISLEDGER_IMAP_PORT:-}
+      EISLEDGER_IMAP_TLS_MODE: ${EISLEDGER_IMAP_TLS_MODE:-}
+      EISLEDGER_SMTP_HOST: ${EISLEDGER_SMTP_HOST:-}
+      EISLEDGER_SMTP_PORT: ${EISLEDGER_SMTP_PORT:-}
+      EISLEDGER_SMTP_TLS_MODE: ${EISLEDGER_SMTP_TLS_MODE:-}
+      EISLEDGER_MAIL_USERNAME: ${EISLEDGER_MAIL_USERNAME:-}
+      EISLEDGER_MAIL_PASSWORD: ${EISLEDGER_MAIL_PASSWORD:-}
+      EISLEDGER_IMAP_MAILBOX: ${EISLEDGER_IMAP_MAILBOX:-}
+      EISLEDGER_MAIL_SENDER: ${EISLEDGER_MAIL_SENDER:-}
+      EISLEDGER_MAIL_POLL_INTERVAL_SECONDS: ${EISLEDGER_MAIL_POLL_INTERVAL_SECONDS:-30}
+      EISLEDGER_VERIFICATION_EXPIRY_HOURS: ${EISLEDGER_VERIFICATION_EXPIRY_HOURS:-24}
+      EISLEDGER_VERIFICATION_RESEND_COOLDOWN_SECONDS: ${EISLEDGER_VERIFICATION_RESEND_COOLDOWN_SECONDS:-3600}
+      EISLEDGER_VERIFICATION_MAX_RESENDS: ${EISLEDGER_VERIFICATION_MAX_RESENDS:-2}
+      EISLEDGER_VAULT_BASE_URL: ${EISLEDGER_VAULT_BASE_URL:-}
+      EISLEDGER_VAULT_PUBLIC_ROOT: /vault-public
+      EISLEDGER_VAULT_CONTROL_SOCKET: /vault-control/vault.sock
+      EISLEDGER_VAULT_MAGIC_LINK_MINUTES: ${EISLEDGER_VAULT_MAGIC_LINK_MINUTES:-60}
+      EISLEDGER_VAULT_SESSION_HOURS: ${EISLEDGER_VAULT_SESSION_HOURS:-8}
+      EISLEDGER_VAULT_GRANT_MINUTES: ${EISLEDGER_VAULT_GRANT_MINUTES:-5}
+      EISLEDGER_VAULT_RESEND_COOLDOWN_SECONDS: ${EISLEDGER_VAULT_RESEND_COOLDOWN_SECONDS:-60}
     ports:
       - "127.0.0.1:${EISLEDGER_PORT:-18081}:8080"
     volumes:
       - ${EISLEDGER_HOST_DATA_ROOT:-/srv/eisledger}:/data
       - /var/run/docker.sock:/var/run/docker.sock
+      - vault-public:/vault-public
+      - vault-control:/vault-control
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
       interval: 10s
@@ -52,3 +75,66 @@ services:
       context: .
       dockerfile: Dockerfile.odoo-bootstrap
     profiles: ["build-only"]
+
+  landing:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    environment:
+      EISLEDGER_MAIL_ADDRESS: ${EISLEDGER_MAIL_ADDRESS:-eisledger@eisledger.example}
+    volumes:
+      - ./landing:/usr/share/nginx/html:ro
+      - ./docker/landing/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    networks:
+      - traefik-net
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: traefik-net
+      traefik.http.routers.eisledger-landing.rule: Host(`eisledger.eisledger.example`)
+      traefik.http.routers.eisledger-landing.entrypoints: web
+      traefik.http.services.eisledger-landing.loadbalancer.server.port: "80"
+
+  vault:
+    image: eisledger-vault:local
+    build:
+      context: .
+      dockerfile: Dockerfile.vault
+    restart: unless-stopped
+    profiles: ["vault"]
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    environment:
+      EISLEDGER_VAULT_PUBLIC_ROOT: /vault-public
+      EISLEDGER_VAULT_CONTROL_SOCKET: /vault-control/vault.sock
+    volumes:
+      - vault-public:/vault-public:ro
+      - vault-control:/vault-control
+    networks:
+      - traefik-net
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: traefik-net
+      traefik.http.routers.eisledger-vault.rule: Host(`${EISLEDGER_VAULT_HOST:-vault.eisledger.eisledger.example}`)
+      traefik.http.routers.eisledger-vault.entrypoints: websecure
+      traefik.http.routers.eisledger-vault.tls: "true"
+      traefik.http.routers.eisledger-vault.middlewares: eisledger-vault-rate
+      traefik.http.middlewares.eisledger-vault-rate.ratelimit.average: "30"
+      traefik.http.middlewares.eisledger-vault-rate.ratelimit.period: 1m
+      traefik.http.middlewares.eisledger-vault-rate.ratelimit.burst: "10"
+      traefik.http.services.eisledger-vault.loadbalancer.server.port: "8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+networks:
+  traefik-net:
+    external: true
+
+volumes:
+  vault-public:
+  vault-control:

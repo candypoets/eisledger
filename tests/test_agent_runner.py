@@ -49,6 +49,8 @@ def test_codex_prompt_references_preserved_job_instead_of_embedding_email() -> N
     assert "technical checks" in prompt and "internal summary" in prompt
     assert "previous accountant's closing figures" in prompt
     assert "Avoid terms such as ledger" in prompt
+    assert "/workspace/reports/vault" in prompt
+    assert "Never publish credentials" in prompt
 
 
 def test_codex_result_validation_accepts_accounting_audit_shape() -> None:

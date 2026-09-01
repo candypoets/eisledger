@@ -1,6 +1,27 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from pydantic import BaseModel, Field
+
+
+@dataclass(frozen=True)
+class InboundAttachment:
+    filename: str
+    content_type: str
+    content: bytes
+
+
+@dataclass(frozen=True)
+class InboundMail:
+    message_id: str
+    from_email: str
+    subject: str
+    text: str
+    attachments: tuple[InboundAttachment, ...]
+    raw: bytes
+    in_reply_to: tuple[str, ...] = ()
+    references: tuple[str, ...] = ()
 
 
 class ClientCreate(BaseModel):
@@ -22,6 +43,8 @@ class MockMail(BaseModel):
     subject: str
     text: str = ""
     attachments: list[MockAttachment] = Field(default_factory=list)
+    in_reply_to: str | None = None
+    references: list[str] = Field(default_factory=list)
 
 
 class TenantView(BaseModel):
@@ -44,4 +67,3 @@ class JobView(BaseModel):
     created_at: str
     started_at: str | None = None
     finished_at: str | None = None
-
