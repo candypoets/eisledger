@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "additionalProperties": false,
-  "required": ["status", "reply", "summary"],
+  "required": ["status", "filing_artifacts", "reply", "summary"],
   "properties": {
     "status": {
       "type": "string",
@@ -14,8 +14,46 @@
         "ready_for_expert_review",
         "expert_changes_requested",
         "approved_for_submission",
-        "submitted"
+        "work_complete"
       ]
+    },
+    "filing_artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "period",
+          "state",
+          "authority",
+          "artifact_path",
+          "evidence_paths",
+          "schema_id"
+        ],
+        "properties": {
+          "kind": {"type": "string", "minLength": 1},
+          "period": {"type": ["string", "null"]},
+          "state": {
+            "type": "string",
+            "enum": [
+              "generated",
+              "locally_schema_validated",
+              "expert_reviewed",
+              "authority_platform_validated",
+              "client_reported_submitted",
+              "externally_submitted"
+            ]
+          },
+          "authority": {"type": ["string", "null"]},
+          "artifact_path": {"type": ["string", "null"]},
+          "evidence_paths": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1}
+          },
+          "schema_id": {"type": ["string", "null"]}
+        }
+      }
     },
     "reply": {
       "type": "object",

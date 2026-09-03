@@ -94,6 +94,10 @@
     .doc-row { display: grid; grid-template-columns: 34px 1fr auto; gap: .9rem; align-items: center; min-height: 64px; border-top: 1px solid var(--border); font-size: .83rem; }
     .doc-row svg { width: 20px; }
     .doc-row span:last-child { color: var(--muted); font-family: var(--font-mono); font-size: .68rem; }
+    .doc-attention { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px dashed var(--border); }
+    .doc-attention-head { display: flex; align-items: center; gap: .5rem; margin: 0 0 .35rem; color: var(--accent); font: 550 .71rem/1.4 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
+    .doc-attention-head::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .doc-row--attention span:last-child { color: var(--accent); }
     .handoff-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(3rem, 8vw, 8rem); align-items: center; }
     .handoff-copy .lede { margin-bottom: 2rem; }
     .ledger-line { position: relative; padding: 1.5rem 0 1.5rem 3rem; border-left: 1px solid var(--border); }
@@ -129,6 +133,7 @@
       .avatar { width: 42px; height: 42px; }
       .step { grid-template-columns: 38px 1fr; }
       .ledger-line { padding-left: 2rem; }
+      .doc-attention { margin-top: 1rem; padding-top: 1rem; }
       .footer-inner { padding: 2rem 0; min-height: 0; flex-direction: column; align-items: flex-start; gap: .7rem; }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -197,10 +202,14 @@
         </div>
         <div class="doc-window reveal" data-od-id="dashboard-preview" aria-label="Illustration of the Eisledger document dashboard">
           <div class="doc-bar"><b>Eisledger documents</b><span class="secure">Secure link active</span></div>
-          <div class="doc-summary"><small>August 2026</small><h3>Everything in its place.</h3></div>
+          <div class="doc-summary"><small>August 2026</small><h3>Nearly everything in its place.</h3></div>
           <div class="doc-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2h8l4 4v16H6zM14 2v5h5"/></svg><b>Supplier invoice</b><span>ORGANISED</span></div>
           <div class="doc-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2h8l4 4v16H6zM14 2v5h5"/></svg><b>Bank document</b><span>CHECKED</span></div>
           <div class="doc-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2h8l4 4v16H6zM14 2v5h5"/></svg><b>Receipt</b><span>FILED</span></div>
+          <div class="doc-attention" data-od-id="dashboard-attention">
+            <p class="doc-attention-head">Needs your attention</p>
+            <div class="doc-row doc-row--attention"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 2h8l4 4v16H6zM14 2v5h5M12 11v4M12 17.5h.01"/></svg><b>Restaurant receipt</b><span>1 QUESTION</span></div>
+          </div>
         </div>
       </div>
     </section>

@@ -27,6 +27,7 @@ services:
       EISLEDGER_ODOO_HOST_DATA: ${EISLEDGER_ODOO_HOST_DATA:-/root/odoo-docker/odoo-data}
       EISLEDGER_WORKSPACE_UID: "10001"
       EISLEDGER_WORKSPACE_GID: "10001"
+      EISLEDGER_VAULT_READER_GID: "10002"
       EISLEDGER_MAIL_MODE: ${EISLEDGER_MAIL_MODE:-mock}
       EISLEDGER_IMAP_HOST: ${EISLEDGER_IMAP_HOST:-}
       EISLEDGER_IMAP_PORT: ${EISLEDGER_IMAP_PORT:-}
@@ -39,10 +40,13 @@ services:
       EISLEDGER_IMAP_MAILBOX: ${EISLEDGER_IMAP_MAILBOX:-}
       EISLEDGER_MAIL_SENDER: ${EISLEDGER_MAIL_SENDER:-}
       EISLEDGER_MAIL_POLL_INTERVAL_SECONDS: ${EISLEDGER_MAIL_POLL_INTERVAL_SECONDS:-30}
+      EISLEDGER_MAIL_AUTHENTICATION_MODE: ${EISLEDGER_MAIL_AUTHENTICATION_MODE:-}
+      EISLEDGER_MAIL_TRUSTED_AUTHSERV_IDS: ${EISLEDGER_MAIL_TRUSTED_AUTHSERV_IDS:-}
+      EISLEDGER_MAIL_AUTH_RESULTS_RECEIVER_GUARANTEE: ${EISLEDGER_MAIL_AUTH_RESULTS_RECEIVER_GUARANTEE:-}
       EISLEDGER_VERIFICATION_EXPIRY_HOURS: ${EISLEDGER_VERIFICATION_EXPIRY_HOURS:-24}
       EISLEDGER_VERIFICATION_RESEND_COOLDOWN_SECONDS: ${EISLEDGER_VERIFICATION_RESEND_COOLDOWN_SECONDS:-3600}
       EISLEDGER_VERIFICATION_MAX_RESENDS: ${EISLEDGER_VERIFICATION_MAX_RESENDS:-2}
-      EISLEDGER_VAULT_BASE_URL: ${EISLEDGER_VAULT_BASE_URL:-}
+      EISLEDGER_VAULT_BASE_URL: ${EISLEDGER_VAULT_BASE_URL:-https://vault.eisledger.example}
       EISLEDGER_VAULT_PUBLIC_ROOT: /vault-public
       EISLEDGER_VAULT_CONTROL_SOCKET: /vault-control/vault.sock
       EISLEDGER_VAULT_MAGIC_LINK_MINUTES: ${EISLEDGER_VAULT_MAGIC_LINK_MINUTES:-60}
@@ -56,6 +60,11 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - vault-public:/vault-public
       - vault-control:/vault-control
+    networks:
+      - default
+      # Vault publication reads the tenant-bound Odoo projection after each job.
+      # Agent jobs are attached independently by the Docker runtime below.
+      - odoo-api
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
       interval: 10s
@@ -109,17 +118,20 @@ services:
     environment:
       EISLEDGER_VAULT_PUBLIC_ROOT: /vault-public
       EISLEDGER_VAULT_CONTROL_SOCKET: /vault-control/vault.sock
+      EISLEDGER_VAULT_WORKSPACE_ROOT: /tenant-workspaces
+      EISLEDGER_MAIL_ADDRESS: ${EISLEDGER_MAIL_ADDRESS:-eisledger@eisledger.example}
     volumes:
       - vault-public:/vault-public:ro
       - vault-control:/vault-control
+      - ${EISLEDGER_HOST_DATA_ROOT:-/srv/eisledger}/tenants:/tenant-workspaces:ro
     networks:
       - traefik-net
     labels:
       traefik.enable: "true"
       traefik.docker.network: traefik-net
-      traefik.http.routers.eisledger-vault.rule: Host(`${EISLEDGER_VAULT_HOST:-vault.eisledger.eisledger.example}`)
-      traefik.http.routers.eisledger-vault.entrypoints: websecure
-      traefik.http.routers.eisledger-vault.tls: "true"
+      traefik.http.routers.eisledger-vault.rule: Host(`${EISLEDGER_VAULT_HOST:-vault.eisledger.example}`)
+      # The host's edge terminates public TLS before Traefik's `web` entrypoint.
+      traefik.http.routers.eisledger-vault.entrypoints: web
       traefik.http.routers.eisledger-vault.middlewares: eisledger-vault-rate
       traefik.http.middlewares.eisledger-vault-rate.ratelimit.average: "30"
       traefik.http.middlewares.eisledger-vault-rate.ratelimit.period: 1m
@@ -134,6 +146,9 @@ services:
 networks:
   traefik-net:
     external: true
+  odoo-api:
+    external: true
+    name: ${EISLEDGER_ODOO_API_NETWORK:-eisledger-odoo-api}
 
 volumes:
   vault-public:

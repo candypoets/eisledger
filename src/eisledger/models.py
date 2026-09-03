@@ -24,6 +24,28 @@ class InboundMail:
     references: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class AuthenticationEvidence:
+    """Non-secret authentication results asserted by a trusted mail boundary.
+
+    Raw MIME headers are deliberately not part of this model.  A mailbox adapter
+    must establish the receiver trust boundary before constructing an instance.
+    """
+
+    source: str
+    trusted: bool
+    reason: str | None = None
+    authserv_id: str | None = None
+    dmarc_result: str | None = None
+    dmarc_from_domain: str | None = None
+    dkim_result: str | None = None
+    dkim_signing_domain: str | None = None
+    dkim_identity: str | None = None
+    spf_result: str | None = None
+    spf_domain: str | None = None
+    spf_identity: str | None = None
+
+
 class ClientCreate(BaseModel):
     email: str
     legal_name: str | None = None

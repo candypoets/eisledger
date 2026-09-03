@@ -22,6 +22,8 @@ from eisledger.mail import (
     MailWorker,
     parse_inbound,
 )
+from eisledger.mail_auth import synthetic_authentication_evidence
+from eisledger.models import AuthenticationEvidence
 from eisledger.service import EisledgerService
 from eisledger.store import Store
 from test_service import mail, settings
@@ -75,6 +77,46 @@ def threaded_reply(
         in_reply_to=None if use_references else thread_reference,
         references=(thread_reference,) if use_references else (),
     )
+
+
+def receive_authenticated(service: EisledgerService, raw: bytes):
+    sender = parse_inbound(raw).from_email
+    return service.receive_raw_mail(raw, synthetic_authentication_evidence(sender))
+
+
+def receiver_evidence(sender: str = "client@example.com") -> AuthenticationEvidence:
+    synthetic = synthetic_authentication_evidence(sender, "mx.receiver.example")
+    return AuthenticationEvidence(
+        **{**synthetic.__dict__, "source": "receiver"}
+    )
+
+
+def establish_profile(
+    service: EisledgerService,
+    tenant: dict,
+    message_id: str = "<profile-enrollment@example.com>",
+) -> AuthenticationEvidence:
+    evidence = (
+        receiver_evidence(tenant["email"])
+        if service.settings.mail_mode == "imap_smtp"
+        else synthetic_authentication_evidence(tenant["email"])
+    )
+    from eisledger.mail_auth import decision_values
+
+    service.store.establish_synthetic_sender_profile(
+        tenant["email"],
+        tenant["id"],
+        decision_values(
+            message_id,
+            tenant["email"],
+            evidence,
+            "accepted",
+            "test_profile",
+            tenant_id=tenant["id"],
+            created_at="2026-01-01T00:00:00+00:00",
+        ),
+    )
+    return evidence
 
 
 class CountingRuntime:
@@ -134,6 +176,9 @@ def real_mail_settings(tmp_path: Path) -> Settings:
         imap_mailbox="INBOX",
         mail_sender="books@example.com",
         mail_poll_interval_seconds=60,
+        mail_authentication_mode="authentication_results",
+        trusted_authserv_ids=("mx.receiver.example",),
+        auth_results_receiver_guarantee=True,
     )
 
 
@@ -158,8 +203,9 @@ def test_parse_normal_mime_thread_headers_and_preserve_exact_raw(
     )
 
     service = EisledgerService(settings(tmp_path))
-    service.create_client("client@example.com")
-    job, _ = service.receive_raw_mail(raw)
+    tenant, _ = service.create_client("client@example.com")
+    evidence = establish_profile(service, tenant)
+    job, _ = service.receive_raw_mail(raw, evidence)
     message = service.store.get_message(job["message_id"])
     stored_raw = service.workspaces.workspace(job["tenant_id"]) / message["raw_path"]
     assert stored_raw.read_bytes() == raw
@@ -238,6 +284,64 @@ def test_unknown_first_mail_creates_only_durable_verification_state(
     assert str(challenge_mail["Message-ID"]) == outbound[0]["external_message_id"]
 
 
+def test_authenticated_first_contact_immediately_creates_and_routes_tenant(
+    tmp_path: Path,
+) -> None:
+    service = EisledgerService(settings(tmp_path))
+    raw = raw_mail("<authenticated-first-contact@example.com>")
+
+    job, created = receive_authenticated(service, raw)
+
+    assert created is True
+    assert job is not None
+    tenant = service.store.tenant_by_email("client@example.com")
+    assert tenant is not None
+    assert job["tenant_id"] == tenant["id"]
+    assert service.store.list_verification_outbound() == []
+    assert service.store.latest_challenge_for_email("client@example.com") is None
+    profile = service.store.sender_authentication_profile("client@example.com")
+    assert profile["status"] == "active"
+    assert profile["enrolled_from_message_id"] == (
+        "<authenticated-first-contact@example.com>"
+    )
+    decision = service.store.get_authentication_decision(
+        "<authenticated-first-contact@example.com>"
+    )
+    assert decision["decision"] == "accepted"
+    assert decision["reason"] == "authenticated_aligned_dkim"
+
+
+def test_exact_spf_first_contact_is_immediate_verification(tmp_path: Path) -> None:
+    service = EisledgerService(settings(tmp_path))
+    raw = raw_mail("<exact-spf-first-contact@example.com>")
+    authentication = replace(
+        receiver_evidence(),
+        source="synthetic",
+        dmarc_result="none",
+        dmarc_from_domain=None,
+        dkim_result="none",
+        dkim_signing_domain=None,
+        dkim_identity=None,
+        spf_result="pass",
+        spf_domain="example.com",
+        spf_identity="client@example.com",
+    )
+
+    job, created = service.receive_raw_mail(raw, authentication)
+
+    assert created is True
+    assert job is not None
+    assert service.store.list_verification_outbound() == []
+    assert service.store.latest_challenge_for_email("client@example.com") is None
+    profile = service.store.sender_authentication_profile("client@example.com")
+    assert profile["spf_identity"] == "client@example.com"
+    decision = service.store.get_authentication_decision(
+        "<exact-spf-first-contact@example.com>"
+    )
+    assert decision["decision"] == "accepted"
+    assert decision["reason"] == "authenticated_aligned_spf"
+
+
 def test_duplicate_unknown_message_id_does_not_create_another_challenge(
     tmp_path: Path,
 ) -> None:
@@ -282,7 +386,7 @@ def test_valid_same_address_reply_provisions_and_releases_original_once(
         use_references=True,
     )
 
-    job, created = service.receive_raw_mail(reply)
+    job, created = receive_authenticated(service, reply)
     assert created is True
     assert job["status"] == "queued"
     assert len(service.store.list_tenants()) == 1
@@ -299,7 +403,7 @@ def test_valid_same_address_reply_provisions_and_releases_original_once(
     assert service.workspaces.read_control_mail(verification["raw_path"]) == reply
 
     service.process_job(job["id"])
-    duplicate, duplicate_created = service.receive_raw_mail(reply)
+    duplicate, duplicate_created = receive_authenticated(service, reply)
     service.process_job(duplicate["id"])
     assert duplicate_created is False
     assert duplicate["id"] == job["id"]
@@ -356,8 +460,8 @@ def test_unthreaded_cross_address_expired_and_malformed_replies_never_provision(
             (challenge["id"],),
         )
     expired = threaded_reply(service, "<expired@example.com>")
-    service.receive_raw_mail(expired)
-    service.receive_raw_mail(expired)
+    receive_authenticated(service, expired)
+    receive_authenticated(service, expired)
 
     assert service.store.list_tenants() == []
     assert runtime.calls == 0
@@ -479,7 +583,7 @@ def test_verification_recovery_finishes_provisioning_and_release(
 
     monkeypatch.setattr(service.odoo, "provision", interrupted_once)
     with pytest.raises(RuntimeError, match="synthetic provisioning interruption"):
-        service.receive_raw_mail(reply)
+        receive_authenticated(service, reply)
     challenge = service.store.latest_challenge_for_email("client@example.com")
     assert challenge["status"] == "verifying"
     assert len(service.store.list_tenants()) == 1
@@ -493,6 +597,12 @@ def test_verification_recovery_finishes_provisioning_and_release(
     assert service.store.get_onboarding_inbound(
         "<recover-original@example.com>"
     )["released_at"] is not None
+    profile = service.store.sender_authentication_profile("client@example.com")
+    assert profile["enrolled_from_message_id"] == "<recover-verification@example.com>"
+    with service.store.connect() as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM sender_authentication_profiles"
+        ).fetchone()[0] == 1
 
 
 def test_inbound_is_acknowledged_only_after_durable_acceptance(tmp_path: Path) -> None:
@@ -617,6 +727,14 @@ def test_real_mail_configuration_requires_complete_valid_values(tmp_path: Path) 
 
     with pytest.raises(ValueError, match="EISLEDGER_SMTP_TLS_MODE"):
         replace(configured, smtp_tls_mode="sometimes").validate_mail()
+    with pytest.raises(ValueError, match="AUTHENTICATION_MODE"):
+        replace(configured, mail_authentication_mode="synthetic").validate_mail()
+    with pytest.raises(ValueError, match="TRUSTED_AUTHSERV_IDS"):
+        replace(configured, trusted_authserv_ids=()).validate_mail()
+    with pytest.raises(ValueError, match="TRUSTED_AUTHSERV_IDS"):
+        replace(configured, trusted_authserv_ids=("mx..receiver.example",)).validate_mail()
+    with pytest.raises(ValueError, match="header-stripping guarantee"):
+        replace(configured, auth_results_receiver_guarantee=False).validate_mail()
 
 
 def test_mail_credentials_never_enter_workspace_jobs_or_control_data(
@@ -624,8 +742,9 @@ def test_mail_credentials_never_enter_workspace_jobs_or_control_data(
 ) -> None:
     configured = real_mail_settings(tmp_path)
     service = EisledgerService(configured)
-    service.create_client("client@example.com")
-    job, _ = service.receive_raw_mail(raw_mail())
+    tenant, _ = service.create_client("client@example.com")
+    evidence = establish_profile(service, tenant)
+    job, _ = service.receive_raw_mail(raw_mail(), evidence)
     service.process_job(job["id"])
 
     persisted = b"".join(
@@ -652,6 +771,9 @@ def test_settings_from_env_keeps_mock_default_and_loads_explicit_real_mode(
         "EISLEDGER_MAIL_PASSWORD",
         "EISLEDGER_IMAP_MAILBOX",
         "EISLEDGER_MAIL_SENDER",
+        "EISLEDGER_MAIL_AUTHENTICATION_MODE",
+        "EISLEDGER_MAIL_TRUSTED_AUTHSERV_IDS",
+        "EISLEDGER_MAIL_AUTH_RESULTS_RECEIVER_GUARANTEE",
     ]
     for name in names:
         monkeypatch.delenv(name, raising=False)
@@ -673,6 +795,11 @@ def test_settings_from_env_keeps_mock_default_and_loads_explicit_real_mode(
         "EISLEDGER_MAIL_PASSWORD": configured.mail_password,
         "EISLEDGER_IMAP_MAILBOX": configured.imap_mailbox,
         "EISLEDGER_MAIL_SENDER": configured.mail_sender,
+        "EISLEDGER_MAIL_AUTHENTICATION_MODE": configured.mail_authentication_mode,
+        "EISLEDGER_MAIL_TRUSTED_AUTHSERV_IDS": ",".join(
+            configured.trusted_authserv_ids
+        ),
+        "EISLEDGER_MAIL_AUTH_RESULTS_RECEIVER_GUARANTEE": "receiver_strips_forged",
     }
     for name, value in values.items():
         monkeypatch.setenv(name, value)
@@ -682,6 +809,9 @@ def test_settings_from_env_keeps_mock_default_and_loads_explicit_real_mode(
     assert loaded.imap_port == 993
     assert loaded.mail_sender == "books@example.com"
     assert loaded.verification_expiry_hours == 12
+    assert loaded.mail_authentication_mode == "authentication_results"
+    assert loaded.trusted_authserv_ids == ("mx.receiver.example",)
+    assert loaded.auth_results_receiver_guarantee is True
 
 
 def test_standard_library_adapter_peeks_acknowledges_and_sends_exact_bytes(
@@ -741,7 +871,12 @@ def test_standard_library_adapter_peeks_acknowledges_and_sends_exact_bytes(
     monkeypatch.setattr("eisledger.mail.smtplib.SMTP", FakeSmtp)
     adapter = ImapSmtpMailbox(real_mail_settings(tmp_path))
     fetched = adapter.fetch_unacknowledged()
-    assert fetched == [FetchedMail("42:7", raw)]
+    assert len(fetched) == 1
+    assert fetched[0].token == "42:7"
+    assert fetched[0].raw == raw
+    assert fetched[0].authentication is not None
+    assert fetched[0].authentication.trusted is False
+    assert fetched[0].authentication.reason == "missing_evidence"
     assert ("FETCH", b"7", "(BODY.PEEK[])") in imap_instances[0].commands
 
     adapter.acknowledge(fetched[0].token)
@@ -933,6 +1068,12 @@ def test_fastapi_lifespan_starts_and_stops_real_mail_worker(tmp_path: Path) -> N
             time.sleep(0.01)
         payload = response.json()
         assert payload["mail"]["mode"] == "imap_smtp"
+        assert payload["mail"]["authentication"] == {
+            "mode": "authentication_results",
+            "required": True,
+            "trusted_boundary_configured": True,
+            "trusted_authserv_count": 1,
+        }
         assert payload["mail"]["running"] is True
         assert payload["mail"]["last_error"] is None
         assert "not-a-real-secret" not in response.text

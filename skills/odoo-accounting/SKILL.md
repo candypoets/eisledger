@@ -1,0 +1,58 @@
+---
+name: odoo-accounting
+description: Execute and verify bookkeeping in the Eisledger tenant-bound Odoo company, including partners, customer invoices, supplier bills, credit notes, journal entries, payments, bank activity, reconciliation, corrections, lock dates, Luxembourg localization, reports, and audit links. Use before any Odoo accounting inspection or mutation.
+---
+
+# Odoo accounting
+
+Use Odoo to implement an accounting treatment, not to determine Luxembourg law or tax
+treatment. Read the Luxembourg accounting skill and its relevant reference when the
+treatment, filing requirement, or evidence classification is not already established.
+
+## Start every Odoo task
+
+1. Run `eisledger-odoo context` and confirm the expected company, Luxembourg country,
+   currency, and one visible company.
+2. Inspect the relevant records and search for duplicates before creating anything.
+3. Identify the source evidence, intended accounting treatment, period, journal, partner,
+   currency, taxes, and expected control total.
+4. Load only the relevant reference:
+   - Record creation, posting, correction, and verification: [record-operations.md](references/record-operations.md)
+   - Payments, bank activity, and reconciliation: [payments-and-reconciliation.md](references/payments-and-reconciliation.md)
+   - Luxembourg localization and filing data: [luxembourg-localization.md](references/luxembourg-localization.md)
+5. Execute the supported work, read the result back, and record the Odoo model, record
+   reference, action, and evidence path in the audit summary.
+
+## Tenant-bound command
+
+```text
+eisledger-odoo call MODEL METHOD --args-json 'JSON_ARRAY' --kwargs-json 'JSON_OBJECT'
+```
+
+The command is already bound to the assigned tenant database and validates its mounted
+secret. Never read or expose the secret. Never attempt to select a database through an
+alternative client.
+
+## Operating rules
+
+- The agent has full accounting access inside this tenant. Post, reverse, reconcile,
+  register payments, configure, and lock periods when the evidence and requested workflow
+  support those actions.
+- Never reduce or remove a company lock date unless an explicit instruction from the
+  verified client routing identity requires it. Advance a lock date only when explicitly
+  requested and after completed close controls; record the source Message-ID, previous
+  value, new value, reason, and requesting identity.
+- Do not leave supported work artificially incomplete merely because it changes Odoo.
+- Use stable business identifiers and search domains to make repeated jobs idempotent.
+- Do not create a second partner, invoice, bill, payment, or statement line when an
+  equivalent record already exists.
+- Use accounting-safe corrections that preserve history. Do not hide a posted fact by
+  deleting or rewriting it when a reversal or credit note is appropriate.
+- For bulk work, inspect counts and a representative sample before mutation, then verify
+  counts and control totals afterward.
+- Never let a convenient Odoo tax, account, or fiscal-position default replace documented
+  transaction treatment.
+- Record uncertainty as a precise exception; continue other supported work.
+
+Odoo records prove what was entered in the ledger. They do not prove that an external eCDF,
+LBR, MyGuichet, bank, or authority submission occurred.

@@ -6,6 +6,7 @@ import io
 import json
 import os
 import secrets
+import shutil
 import tempfile
 import threading
 from datetime import UTC, datetime, timedelta
@@ -24,10 +25,13 @@ MAX_VAULT_DOCUMENT_TOTAL_BYTES = 100 * 1024 * 1024
 VAULT_DOCUMENT_TYPES = {
     ".csv": "text/csv; charset=utf-8",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".jpeg": "image/jpeg",
+    ".jpg": "image/jpeg",
     ".json": "application/json",
     ".md": "text/markdown; charset=utf-8",
     ".ods": "application/vnd.oasis.opendocument.spreadsheet",
     ".pdf": "application/pdf",
+    ".png": "image/png",
     ".txt": "text/plain; charset=utf-8",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".xml": "application/xml",
@@ -35,8 +39,21 @@ VAULT_DOCUMENT_TYPES = {
 }
 
 
+def _has_valid_document_signature(suffix: str, content: bytes) -> bool:
+    if suffix == ".png":
+        return content.startswith(b"\x89PNG\r\n\x1a\n")
+    if suffix in {".jpg", ".jpeg"}:
+        return content.startswith(b"\xff\xd8\xff")
+    return True
+
+
 def _hash_secret(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _stable_handle(prefix: str, *values: object) -> str:
+    material = "\0".join(str(value) for value in values).encode("utf-8")
+    return f"{prefix}_{hashlib.sha256(material).hexdigest()[:24]}"
 
 
 def _write_atomic(path: Path, content: bytes) -> None:
@@ -135,105 +152,278 @@ class VaultProjectionBuilder:
             else MockLedgerProjectionSource()
         )
 
-    def publish(self, tenant: dict[str, Any], subject: dict[str, Any]) -> str:
-        version_id = new_id("vprj")
-        latest_job = self.store.latest_job_for_tenant(tenant["id"])
-        source_state = json.dumps(
-            {
-                "job_id": latest_job["id"] if latest_job else None,
-                "job_status": latest_job["status"] if latest_job else None,
+    def publish(
+        self,
+        tenant: dict[str, Any],
+        subject: dict[str, Any],
+        latest_job: dict[str, Any] | None = None,
+    ) -> str:
+        publication_id = new_id("vpub")
+        latest_job = latest_job or self.store.latest_job_for_tenant(tenant["id"])
+        subject_root = (
+            self.settings.resolved_vault_public_root / "subjects" / subject["id"]
+        )
+        root = subject_root / "current"
+        previous_manifest = self._current_manifest(root, subject["id"])
+        workspace = (
+            self.settings.data_root / "tenants" / tenant["id"] / "workspace"
+        )
+        ledger = self.source.read(tenant)
+        documents, document_downloads = self._documents(tenant)
+        company_profile = self._company_profile(workspace, tenant)
+        view_payloads = self._payloads(
+            tenant, latest_job, ledger, documents, company_profile
+        )
+        accounts_manifest = view_payloads.pop("_accounts_manifest")
+        view_root = f"views/{publication_id}"
+        accounting_root = workspace / "reports" / "accounting"
+
+        accounting_payloads = {
+            "grand-livre.json": view_payloads.pop("grand-livre.json"),
+            "grand-livre.csv": view_payloads.pop("downloads/grand-livre.csv"),
+        }
+        for relative in accounts_manifest.values():
+            accounting_relative = relative.removeprefix("accounts/")
+            accounting_payloads[f"accounts/{accounting_relative}"] = view_payloads.pop(
+                relative
+            )
+
+        for relative, content in accounting_payloads.items():
+            self._write_changed(accounting_root / relative, content)
+        for relative, content in view_payloads.items():
+            self._write_changed(root / view_root / relative, content)
+
+        manifest = {
+            "version": 5,
+            "mode": "workspace",
+            "subject": subject["id"],
+            "publication": publication_id,
+            "updated_at": utcnow(),
+            "views": {
+                "index": self._public_reference(f"{view_root}/index.json"),
+                "company": self._public_reference(f"{view_root}/company.json"),
+                "grand_livre": self._workspace_reference(
+                    "reports/accounting/grand-livre.json"
+                ),
+                "documents": self._public_reference(f"{view_root}/documents.json"),
+                "needs_review": self._public_reference(
+                    f"{view_root}/needs-review.json"
+                ),
+                "correspondence": self._public_reference(
+                    f"{view_root}/correspondence.json"
+                ),
+                "tva": self._public_reference(f"{view_root}/tva.json"),
+                "year_end": self._public_reference(f"{view_root}/year-end.json"),
             },
-            sort_keys=True,
-        )
-        self.store.create_vault_projection(
-            {
-                "id": version_id,
-                "subject_id": subject["id"],
-                "tenant_id": tenant["id"],
-                "source_state": source_state,
-                "created_at": utcnow(),
-            }
-        )
+            "accounts": {
+                handle: self._workspace_reference(
+                    f"reports/accounting/accounts/{Path(relative).name}"
+                )
+                for handle, relative in accounts_manifest.items()
+            },
+            "downloads": {
+                "grand-livre-csv": {
+                    "source": "workspace",
+                    "path": "reports/accounting/grand-livre.csv",
+                    "filename": "grand-livre.csv",
+                    "content_type": "text/csv; charset=utf-8",
+                },
+                **document_downloads,
+            },
+        }
+        manifest_bytes = json.dumps(manifest, sort_keys=True).encode("utf-8")
+        _write_atomic(root / "manifest.json", manifest_bytes)
+
+        # Keep files referenced by the immediately preceding manifest for requests that
+        # started during the atomic manifest switch. The next successful run removes them.
+        self._cleanup_current(root, manifest, previous_manifest)
+        self._cleanup_accounting(accounting_root, manifest, previous_manifest)
+        self._cleanup_legacy(subject_root)
+        return publication_id
+
+    @staticmethod
+    def _public_reference(path: str) -> dict[str, str]:
+        return {"source": "public", "path": path}
+
+    @staticmethod
+    def _workspace_reference(path: str) -> dict[str, str]:
+        return {"source": "workspace", "path": path}
+
+    @staticmethod
+    def _write_changed(path: Path, content: bytes) -> None:
+        if path.is_file() and path.stat().st_size == len(content):
+            if hashlib.sha256(path.read_bytes()).digest() == hashlib.sha256(content).digest():
+                return
+        _write_atomic(path, content)
+
+    @staticmethod
+    def _current_manifest(root: Path, subject_id: str) -> dict[str, Any] | None:
+        path = root / "manifest.json"
+        if not path.is_file() or path.is_symlink():
+            return None
         try:
-            ledger = self.source.read(tenant)
-            documents, document_payloads, document_downloads = self._documents(tenant)
-            payloads = self._payloads(tenant, latest_job, ledger, documents)
-            accounts_manifest = payloads.pop("_accounts_manifest")
-            payloads.update(document_payloads)
-            root = (
-                self.settings.resolved_vault_public_root
-                / "subjects"
-                / subject["id"]
-                / "versions"
-                / version_id
+            manifest = json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            return None
+        if not isinstance(manifest, dict) or manifest.get("subject") != subject_id:
+            return None
+        return manifest
+
+    @classmethod
+    def _cleanup_current(
+        cls,
+        root: Path,
+        manifest: dict[str, Any],
+        previous_manifest: dict[str, Any] | None,
+    ) -> None:
+        keep = {"manifest.json"}
+        keep.update(cls._manifest_paths(manifest))
+        if previous_manifest and previous_manifest.get("mode") == "workspace":
+            keep.update(cls._manifest_paths(previous_manifest))
+        try:
+            for path in sorted(root.rglob("*"), reverse=True):
+                relative = path.relative_to(root).as_posix()
+                if path.is_symlink():
+                    path.unlink()
+                elif path.is_file() and relative not in keep:
+                    path.unlink()
+                elif path.is_dir():
+                    try:
+                        path.rmdir()
+                    except OSError:
+                        pass
+        except OSError:
+            # Cleanup is storage hygiene. A fully written current manifest remains valid.
+            pass
+
+    @staticmethod
+    def _manifest_paths(manifest: dict[str, Any]) -> set[str]:
+        paths: set[str] = set()
+        for group in ("views", "accounts"):
+            values = manifest.get(group)
+            if isinstance(values, dict):
+                for value in values.values():
+                    if isinstance(value, str):
+                        paths.add(value)
+                    elif (
+                        isinstance(value, dict)
+                        and value.get("source") == "public"
+                        and isinstance(value.get("path"), str)
+                    ):
+                        paths.add(value["path"])
+        downloads = manifest.get("downloads")
+        if isinstance(downloads, dict):
+            for item in downloads.values():
+                if (
+                    isinstance(item, dict)
+                    and item.get("source", "public") == "public"
+                    and isinstance(item.get("path"), str)
+                ):
+                    paths.add(item["path"])
+        return {
+            value
+            for value in paths
+            if value and not value.startswith(("/", ".")) and ".." not in Path(value).parts
+        }
+
+    @classmethod
+    def _cleanup_accounting(
+        cls,
+        accounting_root: Path,
+        manifest: dict[str, Any],
+        previous_manifest: dict[str, Any] | None,
+    ) -> None:
+        prefix = "reports/accounting/"
+        keep = {
+            path.removeprefix(prefix)
+            for path in cls._workspace_manifest_paths(manifest)
+            if path.startswith(prefix)
+        }
+        if previous_manifest and previous_manifest.get("mode") == "workspace":
+            keep.update(
+                path.removeprefix(prefix)
+                for path in cls._workspace_manifest_paths(previous_manifest)
+                if path.startswith(prefix)
             )
-            for relative, content in payloads.items():
-                _write_atomic(root / relative, content)
-            manifest = {
-                "version": 2,
-                "subject": subject["id"],
-                "projection": version_id,
-                "created_at": utcnow(),
-                "views": {
-                    "index": "index.json",
-                    "grand_livre": "grand-livre.json",
-                    "documents": "documents.json",
-                    "tva": "tva.json",
-                    "year_end": "year-end.json",
-                },
-                "accounts": accounts_manifest,
-                "downloads": {
-                    "grand-livre-csv": {
-                        "path": "downloads/grand-livre.csv",
-                        "filename": "grand-livre.csv",
-                        "content_type": "text/csv; charset=utf-8",
-                    },
-                    **document_downloads,
-                },
-            }
-            manifest_bytes = json.dumps(manifest, sort_keys=True).encode("utf-8")
-            _write_atomic(root / "manifest.json", manifest_bytes)
-            pointer = json.dumps(
-                {"version": version_id, "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest()},
-                sort_keys=True,
-            ).encode("utf-8")
-            _write_atomic(root.parent.parent / "current.json", pointer)
-            self.store.finish_vault_projection(
-                version_id, hashlib.sha256(manifest_bytes).hexdigest(), utcnow()
-            )
-            return version_id
-        except Exception as exc:
-            self.store.fail_vault_projection(version_id, f"{type(exc).__name__}: refresh failed")
-            raise
+        try:
+            for path in sorted(accounting_root.rglob("*"), reverse=True):
+                relative = path.relative_to(accounting_root).as_posix()
+                if path.is_symlink():
+                    path.unlink()
+                elif path.is_file() and relative not in keep:
+                    path.unlink()
+                elif path.is_dir():
+                    try:
+                        path.rmdir()
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+
+    @staticmethod
+    def _workspace_manifest_paths(manifest: dict[str, Any]) -> set[str]:
+        paths: set[str] = set()
+        for group in ("views", "accounts"):
+            values = manifest.get(group)
+            if isinstance(values, dict):
+                for value in values.values():
+                    if (
+                        isinstance(value, dict)
+                        and value.get("source") == "workspace"
+                        and isinstance(value.get("path"), str)
+                    ):
+                        paths.add(value["path"])
+        downloads = manifest.get("downloads")
+        if isinstance(downloads, dict):
+            for item in downloads.values():
+                if (
+                    isinstance(item, dict)
+                    and item.get("source") == "workspace"
+                    and isinstance(item.get("path"), str)
+                ):
+                    paths.add(item["path"])
+        return paths
+
+    @staticmethod
+    def _cleanup_legacy(subject_root: Path) -> None:
+        pointer = subject_root / "current.json"
+        versions = subject_root / "versions"
+        try:
+            if pointer.is_file() or pointer.is_symlink():
+                pointer.unlink()
+            if versions.is_dir() and not versions.is_symlink():
+                shutil.rmtree(versions)
+        except OSError:
+            # The current export is already live; a later run can retry legacy cleanup.
+            pass
 
     def _documents(
         self, tenant: dict[str, Any]
-    ) -> tuple[list[dict[str, Any]], dict[str, bytes], dict[str, dict[str, Any]]]:
-        publication_root = (
-            self.settings.data_root
-            / "tenants"
-            / tenant["id"]
-            / "workspace"
-            / "reports"
-            / "vault"
+    ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+        workspace = (
+            self.settings.data_root / "tenants" / tenant["id"] / "workspace"
         )
-        if not publication_root.is_dir():
-            return [], {}, {}
-        resolved_root = publication_root.resolve()
+        resolved_workspace = workspace.resolve()
         documents: list[dict[str, Any]] = []
-        payloads: dict[str, bytes] = {}
         downloads: dict[str, dict[str, Any]] = {}
         total_bytes = 0
-        for source in sorted(publication_root.rglob("*")):
-            relative = source.relative_to(publication_root)
+        candidates: list[Path] = []
+        for scan_root in (workspace / "archive", workspace / "reports"):
+            if scan_root.is_dir() and not scan_root.is_symlink():
+                candidates.extend(scan_root.rglob("*"))
+        for source in sorted(candidates):
+            relative = source.relative_to(workspace)
             if any(part.startswith(".") for part in relative.parts):
+                continue
+            if not self._workspace_path_is_visible(relative):
                 continue
             if source.is_symlink() or not source.is_file():
                 continue
             resolved = source.resolve()
-            if resolved_root not in resolved.parents:
+            if resolved_workspace not in resolved.parents:
                 continue
-            content_type = VAULT_DOCUMENT_TYPES.get(source.suffix.lower())
+            suffix = source.suffix.lower()
+            content_type = VAULT_DOCUMENT_TYPES.get(suffix)
             if content_type is None:
                 continue
             size = source.stat().st_size
@@ -242,15 +432,17 @@ class VaultProjectionBuilder:
             content = source.read_bytes()
             if len(content) > MAX_VAULT_DOCUMENT_BYTES:
                 continue
+            if not _has_valid_document_signature(suffix, content):
+                continue
             if len(documents) >= MAX_VAULT_DOCUMENTS:
                 raise ValueError("Vault publication exceeds the document count bound")
             total_bytes += len(content)
             if total_bytes > MAX_VAULT_DOCUMENT_TOTAL_BYTES:
                 raise ValueError("Vault publication exceeds the total size bound")
-            handle = "doc_" + secrets.token_hex(12)
             filename = safe_component(source.name, f"document{source.suffix.lower()}")
             category = self._document_category(relative)
             digest = hashlib.sha256(content).hexdigest()
+            handle = _stable_handle("doc", tenant["id"], relative.as_posix(), digest)
             item = {
                 "handle": handle,
                 "title": source.stem.replace("_", " ").replace("-", " ").strip()
@@ -262,24 +454,59 @@ class VaultProjectionBuilder:
                 "content_type": content_type,
             }
             documents.append(item)
-            projected_path = f"documents/{handle}{source.suffix.lower()}"
-            payloads[projected_path] = content
             downloads[handle] = {
-                "path": projected_path,
+                "source": "workspace",
+                "path": relative.as_posix(),
                 "filename": filename,
                 "content_type": content_type,
                 "sha256": digest,
             }
-        return documents, payloads, downloads
+        return documents, downloads
+
+    @staticmethod
+    def _workspace_path_is_visible(relative: Path) -> bool:
+        parts = relative.parts
+        if not parts:
+            return False
+        if parts[0] == "archive":
+            return True
+        if parts[0] == "reports":
+            return (
+                len(parts) > 1
+                and not parts[1].startswith("job_")
+                and parts[1] not in {
+                    "status",
+                    "exceptions",
+                    "vault",
+                    "accounting",
+                }
+            )
+        return False
 
     @staticmethod
     def _document_category(relative: Path) -> str:
-        if len(relative.parts) > 1:
-            category = relative.parts[0].lower().replace("_", "-")
-            if category == "tva":
+        categories = {
+            "sales_invoices",
+            "purchase_invoices",
+            "receipts",
+            "bank_statements",
+            "payment_proofs",
+            "payroll_social",
+            "direct_tax",
+            "contracts",
+            "fixed_assets",
+            "needs_review",
+        }
+        for part in relative.parts:
+            normalized = part.lower().replace("-", "_")
+            if normalized in categories:
+                return normalized
+            if normalized in {"vat_tva", "tva"}:
                 return "tva"
-            if category == "year-end":
+            if normalized in {"annual", "year_end"}:
                 return "year_end"
+            if normalized == "correspondence":
+                return "correspondence"
         return "other"
 
     @staticmethod
@@ -288,12 +515,15 @@ class VaultProjectionBuilder:
         latest_job: dict[str, Any] | None,
         ledger: dict[str, Any],
         documents: list[dict[str, Any]],
+        company_profile: dict[str, Any],
     ) -> dict[str, Any]:
         account_by_id: dict[int, dict[str, Any]] = {}
         accounts_manifest: dict[str, str] = {}
         account_entries: dict[str, list[dict[str, Any]]] = {}
         for account in ledger.get("accounts", []):
-            handle = "acc_" + secrets.token_hex(12)
+            handle = _stable_handle(
+                "acc", tenant["id"], account.get("id"), account.get("code")
+            )
             normalized = {
                 "handle": handle,
                 "code": str(account.get("code") or ""),
@@ -330,14 +560,26 @@ class VaultProjectionBuilder:
         year_end_documents = [
             item for item in documents if item["category"] == "year_end"
         ]
+        correspondence_documents = [
+            item for item in documents if item["category"] == "correspondence"
+        ]
+        needs_review_documents = [
+            item for item in documents if item["category"] == "needs_review"
+        ]
         index = {
-            "company": tenant.get("legal_name") or "Your Eisledger workspace",
+            "company": company_profile.get("legal_name") or "Your Eisledger workspace",
             "accounting_status": tenant["status"],
             "last_job_status": latest_job["status"] if latest_job else None,
             "generated_at": generated_at,
             "sections": {
                 "grand_livre": "available",
                 "documents": "available" if documents else "not_available",
+                "needs_review": (
+                    "available" if needs_review_documents else "not_available"
+                ),
+                "correspondence": (
+                    "available" if correspondence_documents else "not_available"
+                ),
                 "tva": "available" if tva_documents else "not_available",
                 "year_end": "available" if year_end_documents else "not_available",
             },
@@ -345,6 +587,10 @@ class VaultProjectionBuilder:
         }
         payloads: dict[str, Any] = {
             "index.json": json.dumps(index, sort_keys=True).encode("utf-8"),
+            "company.json": json.dumps(
+                {"generated_at": generated_at, "company": company_profile},
+                sort_keys=True,
+            ).encode("utf-8"),
             "grand-livre.json": json.dumps(
                 {
                     "generated_at": generated_at,
@@ -355,6 +601,24 @@ class VaultProjectionBuilder:
             ).encode("utf-8"),
             "documents.json": json.dumps(
                 {"generated_at": generated_at, "documents": documents}, sort_keys=True
+            ).encode("utf-8"),
+            "needs-review.json": json.dumps(
+                {
+                    "generated_at": generated_at,
+                    "status": (
+                        "available" if needs_review_documents else "not_available"
+                    ),
+                    "documents": needs_review_documents,
+                },
+                sort_keys=True,
+            ).encode("utf-8"),
+            "correspondence.json": json.dumps(
+                {
+                    "generated_at": generated_at,
+                    "status": "available" if correspondence_documents else "not_available",
+                    "documents": correspondence_documents,
+                },
+                sort_keys=True,
             ).encode("utf-8"),
             "tva.json": json.dumps(
                 {
@@ -393,6 +657,34 @@ class VaultProjectionBuilder:
         payloads["downloads/grand-livre.csv"] = stream.getvalue().encode("utf-8")
         return payloads
 
+    @staticmethod
+    def _company_profile(workspace: Path, tenant: dict[str, Any]) -> dict[str, Any]:
+        allowed = (
+            "legal_name",
+            "rcs_number",
+            "vat_number",
+            "registered_address",
+            "fiscal_year_end",
+            "vat_filing_frequency",
+        )
+        value: dict[str, Any] = {}
+        path = workspace / "company" / "profile.json"
+        try:
+            if path.is_file() and not path.is_symlink() and path.stat().st_size <= 64 * 1024:
+                loaded = json.loads(path.read_bytes())
+                if isinstance(loaded, dict):
+                    value = loaded
+        except (OSError, ValueError):
+            value = {}
+        profile: dict[str, Any] = {}
+        for field in allowed:
+            item = value.get(field)
+            profile[field] = item[:500] if isinstance(item, str) else None
+        profile["legal_name"] = (
+            profile["legal_name"] or tenant.get("legal_name") or "Your Eisledger workspace"
+        )
+        return profile
+
 
 class VaultService:
     def __init__(
@@ -409,15 +701,26 @@ class VaultService:
         self.delivery_notifier: Any = None
         self._lock = threading.RLock()
 
-    def after_job(self, tenant: dict[str, Any]) -> None:
+    def after_job(
+        self,
+        tenant: dict[str, Any],
+        reply_outbound_id: str | None = None,
+        latest_job: dict[str, Any] | None = None,
+    ) -> tuple[str, dict[str, Any]] | None:
         if not self.settings.vault_enabled:
-            return
+            return None
         with self._lock:
             subject = self._subject(tenant["id"])
-            self.projections.publish(tenant, subject)
+            self.workspaces.prepare_vault_view(tenant["id"])
+            self.projections.publish(tenant, subject, latest_job)
+            self.workspaces.prepare_vault_view(tenant["id"])
             recipient = self.store.verified_routing_email_for_tenant(tenant["id"])
-            if recipient and not self.store.has_vault_magic_link(tenant["id"]):
-                self._issue(subject, recipient)
+            if (
+                recipient
+                and reply_outbound_id
+            ):
+                return self._issue_in_reply(subject, recipient, reply_outbound_id)
+        return None
 
     def inspect_link(self, token: str) -> dict[str, Any]:
         if len(token) > 512:
@@ -505,7 +808,7 @@ class VaultService:
         row = self.store.validate_vault_session(_hash_secret(session), utcnow())
         if not row:
             return None
-        return {"subject_id": row["subject_id"]}
+        return {"subject_id": row["subject_id"], "tenant_id": row["tenant_id"]}
 
     def end_session(self, session: str) -> None:
         if session:
@@ -516,6 +819,26 @@ class VaultService:
         if existing:
             return existing
         return self.store.ensure_vault_subject(new_id("vsub"), tenant_id, utcnow())
+
+    def _issue_in_reply(
+        self, subject: dict[str, Any], recipient: str, reply_outbound_id: str
+    ) -> tuple[str, dict[str, Any]]:
+        now = datetime.now(UTC)
+        token = secrets.token_urlsafe(32)
+        link_id = new_id("vlnk")
+        url = f"{self.settings.vault_base_url}/v/{token}"
+        return url, {
+            "id": link_id,
+            "subject_id": subject["id"],
+            "tenant_id": subject["tenant_id"],
+            "routing_email": recipient,
+            "token_hash": _hash_secret(token),
+            "outbound_id": reply_outbound_id,
+            "issued_at": now.isoformat(),
+            "expires_at": (
+                now + timedelta(minutes=self.settings.vault_magic_link_minutes)
+            ).isoformat(),
+        }
 
     def _issue(self, subject: dict[str, Any], recipient: str) -> None:
         now = datetime.now(UTC)

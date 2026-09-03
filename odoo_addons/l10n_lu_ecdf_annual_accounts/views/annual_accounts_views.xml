@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_lu_annual_accounts_tree" model="ir.ui.view">
+        <field name="name">lu.annual.accounts.tree</field>
+        <field name="model">lu.annual.accounts</field>
+        <field name="arch" type="xml">
+            <tree string="Luxembourg Annual Accounts">
+                <field name="name"/>
+                <field name="period_start"/>
+                <field name="period_end"/>
+                <field name="state"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_lu_annual_accounts_form" model="ir.ui.view">
+        <field name="name">lu.annual.accounts.form</field>
+        <field name="model">lu.annual.accounts</field>
+        <field name="arch" type="xml">
+            <form string="Luxembourg Annual Accounts">
+                <header>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,computed,locally_validated,expert_reviewed,authority_platform_validated,externally_submitted"/>
+                    <button name="action_compute" type="object" string="Compute" class="oe_highlight" invisible="state not in ('draft', 'computed', 'locally_validated')"/>
+                    <button name="action_validate" type="object" string="Validate Locally" class="oe_highlight" invisible="state not in ('draft', 'computed')"/>
+                    <button name="action_generate_pdfs" type="object" string="Generate Review PDFs" class="oe_highlight" invisible="state not in ('locally_validated', 'expert_reviewed', 'authority_platform_validated', 'externally_submitted')"/>
+                    <button name="action_reset" type="object" string="Reset" invisible="state == 'draft'"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert" invisible="submission_capability != 'review_only'">
+                        These are deterministic review PDFs. They are not official interactive eCDF forms and must not be presented as platform-submittable files.
+                    </div>
+                    <div class="alert alert-info" role="alert" invisible="source_mode != 'audited_snapshot'">
+                        This declaration is generated from an audited PCN snapshot. The CSV checksums preserve its provenance.
+                    </div>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="period_start"/>
+                            <field name="period_end"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                            <field name="source_mode"/>
+                        </group>
+                        <group>
+                            <field name="profile"/>
+                            <field name="submission_capability"/>
+                            <field name="computed_at"/>
+                            <field name="validated_at"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Source Snapshots" invisible="source_mode != 'audited_snapshot'">
+                            <group>
+                                <field name="current_snapshot_csv" filename="current_snapshot_filename"/>
+                                <field name="current_snapshot_filename" invisible="1"/>
+                                <field name="current_snapshot_sha256"/>
+                                <field name="previous_snapshot_csv" filename="previous_snapshot_filename"/>
+                                <field name="previous_snapshot_filename" invisible="1"/>
+                                <field name="previous_snapshot_sha256"/>
+                            </group>
+                        </page>
+                        <page string="PCN">
+                            <field name="line_ids" domain="[('section', '=', 'pcn')]" readonly="1">
+                                <tree>
+                                    <field name="field_id" string="Account"/>
+                                    <field name="label"/>
+                                    <field name="current_amount"/>
+                                    <field name="previous_amount"/>
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="Balance Sheet">
+                            <field name="line_ids" domain="[('section', '=', 'balance')]" readonly="1">
+                                <tree>
+                                    <field name="field_id"/>
+                                    <field name="label"/>
+                                    <field name="current_amount"/>
+                                    <field name="previous_amount"/>
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="Profit and Loss">
+                            <field name="line_ids" domain="[('section', '=', 'pnl')]" readonly="1">
+                                <tree>
+                                    <field name="field_id"/>
+                                    <field name="label"/>
+                                    <field name="current_amount"/>
+                                    <field name="previous_amount"/>
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="PDFs">
+                            <group>
+                                <field name="pcn_pdf" filename="pcn_pdf_filename"/>
+                                <field name="pcn_pdf_filename" invisible="1"/>
+                                <field name="pcn_pdf_sha256"/>
+                                <field name="balance_pdf" filename="balance_pdf_filename"/>
+                                <field name="balance_pdf_filename" invisible="1"/>
+                                <field name="balance_pdf_sha256"/>
+                                <field name="pnl_pdf" filename="pnl_pdf_filename"/>
+                                <field name="pnl_pdf_filename" invisible="1"/>
+                                <field name="pnl_pdf_sha256"/>
+                                <field name="pdf_generated_at"/>
+                            </group>
+                        </page>
+                        <page string="Validation">
+                            <field name="generation_exceptions"/>
+                            <field name="validation_errors"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_lu_annual_accounts" model="ir.actions.act_window">
+        <field name="name">Luxembourg Annual Accounts</field>
+        <field name="res_model">lu.annual.accounts</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <menuitem id="menu_lu_annual_accounts_root" name="eCDF Annual Accounts" parent="account.menu_finance_reports" sequence="51"/>
+    <menuitem id="menu_lu_annual_accounts" name="Annual Accounts" parent="menu_lu_annual_accounts_root" action="action_lu_annual_accounts" sequence="10"/>
+</odoo>

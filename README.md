@@ -5,9 +5,10 @@ Eisledger is a scale-to-zero accounting-agent orchestrator for small Luxembourg 
 The current milestone provides:
 
 - a provider-neutral mailbox boundary with mock HTTP and real IMAP/SMTP adapters;
-- an email-only verification gate that stages unknown senders before provisioning;
+- receiver-authenticated first-contact enrollment with a reply-thread fallback;
 - real Odoo 17 database-per-tenant provisioning with no demo data;
-- Luxembourg accounting modules `account`, `l10n_lu`, and `l10n_lu_ecdf`;
+- Luxembourg accounting modules `account`, `l10n_lu`, `l10n_lu_ecdf`, and
+  `l10n_lu_ecdf_annual_accounts`;
 - an administrator-equivalent, database-specific Odoo agent user per tenant;
 - Codex CLI `0.147.0` as the non-interactive accounting agent runtime;
 - SQLite control-plane state and real ephemeral Docker workers;
@@ -72,8 +73,22 @@ For each email job, the orchestrator creates a container with only the assigned 
 - the outer Docker container as the command sandbox;
 - JSONL execution events saved with the job;
 - a required JSON Schema for the client reply and accounting audit summary;
-- `/workspace/AGENTS.md` and the bundled Luxembourg accounting skill;
+- `/workspace/AGENTS.md` and two repository-owned skills copied into the image:
+  `luxembourg-accounting` for domain judgment and `odoo-accounting` for ledger execution;
 - the tenant-bound `eisledger-odoo` RPC command.
+
+Before Codex starts, the same unprivileged worker validates each preserved PDF or image
+against its recorded SHA-256 digest. It extracts embedded PDF text with Poppler, renders
+bounded PDF pages as JPEG, and runs local English, French, German, and Luxembourgish
+Tesseract OCR. A private job manifest records page counts, derived paths, limits, and
+completeness warnings.
+Rendered PDF pages and supported image attachments are passed to Codex as visual inputs;
+the original inbox evidence is never replaced. Encrypted, malformed, oversized, or partial
+extractions remain explicit review conditions rather than guessed accounting facts.
+
+The runtime instructions live in `agent_context/AGENTS.md`. The accounting playbooks live
+under `skills/` in this repository and are copied to `/opt/eisledger/skills` by
+`Dockerfile.agent`; they are not installed into the shared Codex profile.
 
 Check or renew the dedicated login at any time with:
 
@@ -104,18 +119,31 @@ EISLEDGER_MAIL_PASSWORD=replace-with-operator-secret
 EISLEDGER_IMAP_MAILBOX=INBOX
 EISLEDGER_MAIL_SENDER=books@example.com
 EISLEDGER_MAIL_POLL_INTERVAL_SECONDS=30
+EISLEDGER_MAIL_AUTHENTICATION_MODE=authentication_results
+EISLEDGER_MAIL_TRUSTED_AUTHSERV_IDS=mx-auth.example.com
+EISLEDGER_MAIL_AUTH_RESULTS_RECEIVER_GUARANTEE=receiver_strips_forged
 EISLEDGER_VERIFICATION_EXPIRY_HOURS=24
 EISLEDGER_VERIFICATION_RESEND_COOLDOWN_SECONDS=3600
 EISLEDGER_VERIFICATION_MAX_RESENDS=2
 ```
 
-`EISLEDGER_MAIL_MODE` accepts `mock` (the safe default) or `imap_smtp`. Both TLS mode variables accept `implicit`, `starttls`, or `plain`. Real mode refuses to start if a host, port, TLS mode, username, password, mailbox, or sender is missing or invalid. `GET /health` reports the selected mode, whether the polling loop is running, its last successful poll, and a sanitized error category; it never returns connection settings or credentials.
+`EISLEDGER_MAIL_MODE` accepts `mock` (the safe default) or `imap_smtp`. Both TLS mode variables accept `implicit`, `starttls`, or `plain`. Real mode refuses to start unless every connection value is present, authentication mode is `authentication_results`, at least one trusted receiver `authserv-id` is configured, and the operator sets the exact `receiver_strips_forged` guarantee. Set that guarantee only when the receiving service contractually removes incoming `Authentication-Results` fields claiming its identifiers before inserting its own result. `GET /health` reports the mode, whether authentication is required and configured, the count of trusted identifiers, polling state, and sanitized errors; it returns neither identifiers nor credentials.
 
-On each poll Eisledger fetches unseen messages without setting `\\Seen`, parses the MIME `Message-ID`, `From`, `Subject`, plain-text body, and ordinary attachments, and preserves the exact inbound bytes. Each attachment is limited to 25 MiB and stored under a safe generated path. Known routing identities are marked `\\Seen` only after their message and job are committed. A retry with the same Message-ID resolves to that existing job. Malformed or oversized mail is preserved in `control/mail-quarantine` before acknowledgement.
+On each poll Eisledger fetches unseen messages without setting `\\Seen`. The IMAP adapter deterministically selects exactly one RFC 8601 `Authentication-Results` field belonging to the configured receiver boundary; zero or multiple matching fields fail closed. The service receives that structured verdict separately from raw MIME and never interprets arbitrary raw headers as trust. ARC is recorded nowhere and grants no authority.
 
-An unknown address never creates a tenant, workspace, Odoo database, job, or agent execution. Its first message is preserved under `control/mail-onboarding`, and the staged inbound row, pending challenge, and exact outbound response are committed together before IMAP acknowledgement. That response simply asks the customer to reply; it contains no code or command. A later message verifies the address only when it comes from the same normalized address and its validated `In-Reply-To` or `References` header names the unpredictable Message-ID of the current Eisledger response. The reply body may contain anything. Subjects and unthreaded second messages are never verification signals.
+The adapter also parses the MIME `Message-ID`, `From`, `Subject`, plain-text body, and ordinary attachments and preserves the exact inbound bytes. Each attachment is limited to 25 MiB and stored under a safe generated path. Known routing identities are marked `\\Seen` only after either their authenticated message and job or their rejection evidence is durable. A retry with the same Message-ID resolves to that existing logical message. Malformed, oversized, or authentication-rejected mail is preserved in `control/mail-quarantine` before acknowledgement.
 
-A valid, unexpired reply provisions one tenant through the guarded provisioning path and releases only the exact preserved first business message into accounting. The verification reply remains control-plane evidence and is not an accounting job; later messages from the verified route follow the normal accounting path. Challenges expire after 24 hours by default. Once the configured cooldown has elapsed, additional pre-verification mail may resend the same preserved response bytes, or rotate an expired challenge to a fresh response, up to the configured resend limit. All such inbound mail is preserved even when it cannot verify or trigger another response.
+An unknown address is verified immediately when that first message carries a passing receiver-trusted verdict. The accepted verdict must contain either aligned DKIM or an exact SPF fallback: `spf=pass`, an envelope sender exactly equal to the normalized visible `From` address, and an aligned envelope domain. A hard DMARC failure never falls back to SPF. Eisledger then creates the tenant, workspace, isolated Odoo database and sender profile and processes that same first message; it does not send a redundant confirmation challenge.
+
+This is not a provider or domain whitelist. Trust is limited to the configured receiver's own `authserv-id`, under the explicit guarantee that the receiver removes forged headers claiming that identifier. The receiver's verdict is evaluated anew on every message, and the exact normalized routing address plus the enrolled DKIM/SPF profile must continue to match.
+
+When the first message lacks acceptable receiver evidence, Eisledger preserves it under `control/mail-onboarding` and sends the reply-thread challenge. The address is then verified only by a same-address reply whose validated `In-Reply-To` or `References` names the unpredictable Message-ID of the current Eisledger response and whose receiver authentication passes the same aligned-DKIM or exact-SPF rule. The reply body may contain anything. That verification reply remains control-plane evidence and releases only the preserved first business message; it is not an accounting job.
+
+Missing, failed, malformed, ambiguous, misaligned, or mismatched evidence is preserved and recorded but cannot create a job, touch Odoo, or launch an agent. Hard DMARC failures send no automatic response, preventing backscatter; missing or merely insufficient evidence may use the bounded reply challenge. A changed trusted receiver or enrolled DKIM/SPF identity suspends the profile in `review_required`; an operator must explicitly approve that exact authenticated quarantined candidate, and the client must then resend the business message. The quarantined candidate is never released automatically. Existing databases gain the new tables additively, but legacy routing identities receive no guessed profile and therefore fail closed until explicitly re-established. Interrupted legacy verifications without a durable authenticated reply move to `authentication_review_required` and are not recovered automatically. Legacy queued/running jobs with no durable accepted authentication decision are migrated to terminal `failed` state, so an orchestrator restart cannot launch work accepted under the older MIME-From-only policy; completed jobs remain historical evidence.
+
+Aligned DKIM normally authenticates domain use rather than the mailbox local-part. The SPF fallback is deliberately narrower: it requires the receiver-authenticated envelope sender to equal the complete visible address. This still does not protect against compromise of that real mailbox or its sending provider. The receiver trust-boundary and forged-header requirements follow [RFC 8601](https://www.rfc-editor.org/rfc/rfc8601.html); DKIM identity semantics follow [RFC 6376](https://www.rfc-editor.org/rfc/rfc6376.html), and ARC is not treated as authority because [RFC 8617](https://www.rfc-editor.org/rfc/rfc8617.html) is not a trust framework.
+
+Challenges expire after 24 hours by default. Once the configured cooldown has elapsed, additional pre-verification mail may resend the same preserved response bytes, or rotate an expired challenge to a fresh response, up to the configured resend limit. All such inbound mail is preserved even when it cannot verify or trigger another response.
 
 SQLite upgrades keep the obsolete code-challenge columns for additive compatibility, but tag every pre-existing challenge row as `legacy_code`. Pending or interrupted legacy challenge mail is made terminal as `superseded` and cannot be replayed; a legacy row cannot verify any message. After cooldown, the next message from that address can consume one bounded resend to create a fresh reply-thread challenge. The old outbound Message-ID remains non-authoritative, and already verified routing identities are not changed.
 
@@ -125,28 +153,29 @@ Outbox rows created before real delivery support are retained as historical evid
 
 ## Read-only client vault
 
-The first vault backend is deliberately view-only. One shared, unprivileged `vault` service handles every client; a new client adds only SQLite rows and sanitized projection files, never another process, route, vhost, or container. It cannot upload, approve, sign, pay, or submit anything. Clients send every accounting request and action by email.
+The first vault backend is deliberately view-only. One shared, unprivileged `vault` service handles every client; a new client adds only SQLite rows, workspace files, and a small reference index, never another process, route, vhost, or container. It cannot upload, approve, sign, pay, or submit anything. Clients send every accounting request and action by email.
 
-Set the public HTTPS origin to enable projection refreshes and initial link email after a verified client's first completed job:
+Set the public HTTPS origin to enable projection refreshes and the initial vault-link footer after a verified client's first completed job:
 
 ```dotenv
-EISLEDGER_VAULT_BASE_URL=https://vault.example.com
-EISLEDGER_VAULT_HOST=vault.example.com
+EISLEDGER_VAULT_BASE_URL=https://vault.eisledger.example
+EISLEDGER_VAULT_HOST=vault.eisledger.example
 EISLEDGER_VAULT_MAGIC_LINK_MINUTES=60
 EISLEDGER_VAULT_SESSION_HOURS=8
 EISLEDGER_VAULT_GRANT_MINUTES=5
 EISLEDGER_VAULT_RESEND_COOLDOWN_SECONDS=60
+EISLEDGER_VAULT_READER_GID=10002
 ```
 
 Deploying this backend requires building and restarting the two long-running services once for the new code and mounts: `docker compose up -d --build orchestrator vault`. Projection refreshes, new clients, link issuance, and ordinary vault use require no restart and never keep or restart an AI job container.
 
-The orchestrator builds immutable, sanitized projections in the dedicated `vault-public` volume and writes a small atomic current-version pointer. The gateway mounts that volume read-only. It does not mount tenant workspaces, the control database, Docker socket, Odoo or mail credentials, Codex state, or authority credentials. A narrow Unix socket on a private mounted volume allows only token inspection/exchange, session validation/logout, and bounded resend requests; do not expose it over TCP.
+After each successful agent run, the orchestrator indexes the tenant's organized archive and reports and atomically replaces a small reference index in the dedicated `vault-public` volume. Document bytes are not copied there. The gateway mounts the common tenant root and the reference volume read-only, resolves the authenticated subject to its opaque tenant server-side, and opens only indexed files beneath the allowed archive/report paths. Legacy full snapshot directories and copied public documents are removed after the tenant's first successful workspace-view refresh. The gateway does not receive the control database, Docker socket, Odoo or mail credentials, Codex state, or authority credentials. A narrow Unix socket on a private mounted volume allows only token inspection/exchange, session validation/logout, and bounded resend requests; do not expose it over TCP.
 
-Magic-link tokens and session secrets are stored only as SHA-256 hashes. The exact outbound `.eml` is durable and contains the raw link for stable SMTP retry. Redeeming a link exchanges it for a short-lived Secure, HttpOnly, SameSite cookie and removes the token from the URL. Used, expired, superseded, and revoked links offer a **Send a fresh link** button. A recognizable stale link queues a new link only for its stored, still-verified routing identity; an unknown token returns the same generic confirmation without sending mail or revealing whether an address exists.
+Magic-link tokens and session secrets are stored only as SHA-256 hashes. The first agent reply carries the initial vault link in a standard footer, avoiding a separate notification email; the agent-authored result does not contain or control the token. The exact outbound `.eml` is durable and contains the raw link for stable SMTP retry. Redeeming a link exchanges it for a short-lived Secure, HttpOnly, SameSite cookie and removes the token from the URL. Used, expired, superseded, and revoked links offer a **Send a fresh link** button. A recognizable stale link queues a replacement email only for its stored, still-verified routing identity; an unknown token returns the same generic confirmation without sending mail or revealing whether an address exists.
 
-The backend publishes a vault index, a posted-entry grand livre, opaque account drill-down handles, and a CSV grand-livre download. Mock Odoo produces an honest empty ledger. Agent-generated client documents are published only through the explicit `reports/vault` boundary: `tva/` for TVA artifacts, `year-end/` for annual and closing artifacts, and `other/` for other client-facing reports. Every supported regular file present there is copied into the immutable projection with an opaque handle, size, media type, and SHA-256 digest. TVA and year-end become `available` only when at least one real projected document exists in the corresponding category; no document or status is synthesized.
+The backend exposes a vault index, sanitized company information, posted-entry grand livre, opaque account drill-down handles, and a CSV grand-livre download. Mock Odoo produces an honest empty ledger. The orchestrator writes the deterministic current ledger export under `reports/accounting` after a successful agent run. Evidence is indexed where the accounting skills already organize it under `archive/<year>/<period>/<category>`; generated outputs are indexed where they exist under `reports`. `needs_review` evidence is visible through a read-only view but creates no vault action or workflow. The vault does not require the agent to copy, publish, or maintain a second document tree. TVA, year-end, correspondence, needs-review, and ordinary document availability comes only from real indexed files; no document or status is synthesized.
 
-The supported formats are PDF, CSV, JSON, XML, XLSX, ODS, DOCX, TXT, Markdown, and ZIP, limited to 25 MiB per file, 500 files, and 100 MiB per projection. Downloads are always served as attachments and rechecked against the projected digest. Symlinks, hidden files, unsupported formats, oversized files, raw mail, source attachments, internal status reports, and arbitrary workspace paths are never exposed. Reverse-proxy access logs must redact `/v/*`, TLS is mandatory outside local tests, and public ingress should enforce request-size limits and rate limits for link inspection and resend.
+The supported formats are PDF, JPEG, PNG, CSV, JSON, XML, XLSX, ODS, DOCX, TXT, Markdown, and ZIP, limited to 25 MiB per indexed document, 500 documents, and 100 MiB per refresh. JPEG and PNG files must carry their expected binary signatures; renaming arbitrary content to an image extension does not publish it. Downloads are served as attachments and rechecked against the indexed digest from an already-open, no-symlink file descriptor. The code and filesystem permissions exclude `inbox`, `outbox`, raw `company` files, Odoo internals, status/exception internals, the obsolete `reports/vault` tree, hidden files, unsupported formats, oversized files, and arbitrary paths. Company data is exposed only through an allowlisted sanitized JSON view; tenant IDs and routing email remain private. The browser never supplies or receives a tenant ID or workspace path. Reverse-proxy access logs must redact `/v/*`, TLS is mandatory outside local tests, and public ingress should enforce request-size limits and rate limits for link inspection and resend.
 
 There is no customer login flow. Operator-created tenants and existing routing addresses continue through the normal mail path without a challenge.
 

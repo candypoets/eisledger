@@ -95,7 +95,21 @@ def create_app(
                 "authenticated" if codex_authenticated else "login_required"
             ),
             "odoo_provisioner": configured_settings.odoo_provisioner,
-            "mail": {"mode": configured_settings.mail_mode, **mail_health},
+            "mail": {
+                "mode": configured_settings.mail_mode,
+                "authentication": {
+                    "mode": configured_settings.mail_authentication_mode,
+                    "required": configured_settings.mail_mode == "imap_smtp",
+                    "trusted_boundary_configured": bool(
+                        configured_settings.trusted_authserv_ids
+                        and configured_settings.auth_results_receiver_guarantee
+                    ),
+                    "trusted_authserv_count": len(
+                        configured_settings.trusted_authserv_ids
+                    ),
+                },
+                **mail_health,
+            },
             "vault": {"enabled": configured_settings.vault_enabled},
         }
 

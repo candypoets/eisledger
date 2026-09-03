@@ -8,14 +8,38 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .config import Settings
+from .mail_auth import (
+    authentication_decision,
+    decision_values,
+    evidence_from_decision,
+    synthetic_authentication_evidence,
+)
 from .mail import mock_mail_bytes, parse_inbound
-from .models import InboundMail, MockMail
+from .models import AuthenticationEvidence, InboundMail, MockMail
 from .odoo import OdooProvisioner
 from .runtime import AgentRuntime, build_runtime
 from .store import Store
 from .util import new_id, normalize_email, utcnow
 from .vault import VaultService
 from .workspace import WorkspaceManager
+
+
+def _reply_subject(inbound_subject: str, fallback: str) -> str:
+    subject = inbound_subject.strip()
+    if not subject:
+        return fallback
+    if subject.lower().startswith(("re:", "aw:", "sv:")):
+        return subject
+    return f"Re: {subject}"
+
+
+def _reply_references(mail: InboundMail) -> tuple[str, ...]:
+    identifiers = list(
+        dict.fromkeys((*mail.references, *mail.in_reply_to, mail.message_id))
+    )
+    if len(identifiers) > 20:
+        identifiers = [identifiers[0], *identifiers[-19:]]
+    return tuple(identifiers)
 
 
 class EisledgerService:
@@ -32,6 +56,7 @@ class EisledgerService:
             settings.host_data_root,
             settings.workspace_uid,
             settings.workspace_gid,
+            settings.vault_reader_gid,
         )
         self.odoo = OdooProvisioner(settings)
         self.runtime = runtime or build_runtime(
@@ -52,6 +77,49 @@ class EisledgerService:
     def tenant_lock(self, tenant_id: str) -> threading.Lock:
         with self._locks_guard:
             return self._tenant_locks[tenant_id]
+
+    def approve_sender_authentication_change(
+        self, email: str, external_message_id: str, reviewer: str
+    ) -> dict:
+        """Apply an explicit human-reviewed profile change; never release old mail."""
+        normalized = normalize_email(email)
+        previous = self.store.sender_authentication_profile(normalized)
+        profile = self.store.approve_sender_authentication_change(
+            normalized, external_message_id
+        )
+        self.store.audit(
+            "mail.authentication_profile_changed",
+            {
+                "message_id": external_message_id,
+                "reviewer": reviewer[:200],
+                "transition": (
+                    "review_required_to_active"
+                    if previous is not None
+                    else "legacy_missing_to_active"
+                ),
+            },
+            profile["tenant_id"],
+        )
+        return profile
+
+    def _authentication_decision(
+        self,
+        sender: str,
+        authentication: AuthenticationEvidence | None,
+        profile: dict | None = None,
+        *,
+        enrollment: bool = False,
+    ) -> tuple[str, str]:
+        expected_source = (
+            "receiver"
+            if self.settings.mail_mode == "imap_smtp"
+            else "synthetic"
+        )
+        if authentication is not None and authentication.source != expected_source:
+            return "rejected", "wrong_evidence_source"
+        return authentication_decision(
+            sender, authentication, profile, enrollment=enrollment
+        )
 
     def create_client(self, email: str, legal_name: str | None = None) -> tuple[dict, bool]:
         email = normalize_email(email)
@@ -106,13 +174,35 @@ class EisledgerService:
         return self.store.get_tenant(tenant["id"])
 
     def receive_mail(self, mail: MockMail) -> tuple[dict | None, bool]:
+        if self.settings.mail_mode != "mock":
+            raise PermissionError("Mock mail ingestion is disabled in real mail mode")
         sender_address = self.settings.mail_sender or "books@eisledger.invalid"
-        return self.receive_raw_mail(mock_mail_bytes(mail, sender_address))
+        raw = mock_mail_bytes(mail, sender_address)
+        evidence = synthetic_authentication_evidence(mail.from_email)
+        tenant = self.store.tenant_for_routing_email(normalize_email(mail.from_email))
+        if tenant and self.store.sender_authentication_profile(mail.from_email) is None:
+            values = decision_values(
+                mail.message_id,
+                mail.from_email,
+                evidence,
+                "accepted",
+                "synthetic_profile",
+                tenant_id=tenant["id"],
+                created_at=utcnow(),
+            )
+            self.store.establish_synthetic_sender_profile(
+                normalize_email(mail.from_email), tenant["id"], values
+            )
+        return self.receive_raw_mail(raw, evidence)
 
-    def receive_raw_mail(self, raw: bytes) -> tuple[dict | None, bool]:
-        return self._receive_parsed_mail(parse_inbound(raw))
+    def receive_raw_mail(
+        self, raw: bytes, authentication: AuthenticationEvidence | None = None
+    ) -> tuple[dict | None, bool]:
+        return self._receive_parsed_mail(parse_inbound(raw), authentication)
 
-    def _receive_parsed_mail(self, mail: InboundMail) -> tuple[dict | None, bool]:
+    def _receive_parsed_mail(
+        self, mail: InboundMail, authentication: AuthenticationEvidence | None
+    ) -> tuple[dict | None, bool]:
         with self._ingest_lock:
             sender = normalize_email(mail.from_email)
             staged = self.store.get_onboarding_inbound(mail.message_id)
@@ -122,15 +212,42 @@ class EisledgerService:
             accepted = self.store.message_by_external_id(mail.message_id)
             if accepted:
                 if tenant and accepted["tenant_id"] == tenant["id"]:
+                    profile = self.store.sender_authentication_profile(sender)
+                    decision, reason = self._authentication_decision(
+                        sender, authentication, profile
+                    )
+                    if decision != "accepted":
+                        return self._quarantine_known_mail(
+                            mail, tenant, authentication, reason
+                        )
                     return self.store.job_for_message(accepted["id"]), False
                 reason = "Message-ID is already assigned to another routing identity"
                 path = self.workspaces.quarantine_inbound(mail.raw, reason)
                 self.store.audit(
-                    "mail.quarantined", {"reason": reason, "raw_path": path}
+                    "mail.quarantined",
+                    {
+                        "reason": reason,
+                        "raw_path": path,
+                        "authentication_decision": "rejected",
+                        "authentication_reason": "message_id_collision",
+                    },
                 )
                 raise ValueError(reason)
             if tenant:
-                return self._accept_known_mail(mail, tenant)
+                profile = self.store.sender_authentication_profile(sender)
+                decision, reason = self._authentication_decision(
+                    sender, authentication, profile
+                )
+                if decision != "accepted":
+                    return self._quarantine_known_mail(
+                        mail, tenant, authentication, reason
+                    )
+                return self._accept_known_mail(
+                    mail,
+                    tenant,
+                    authentication,
+                    authentication_reason=reason,
+                )
             challenge = self.store.latest_challenge_for_email(sender)
             thread_ids = self._thread_ids(mail)
             if challenge and challenge["challenge_kind"] == "reply_thread":
@@ -138,16 +255,24 @@ class EisledgerService:
                     challenge["current_outbound_id"]
                 )
                 if outbound and outbound["external_message_id"] in thread_ids:
-                    return self._handle_thread_reply(mail, sender, challenge)
+                    return self._handle_thread_reply(
+                        mail, sender, challenge, authentication
+                    )
             referenced = self.store.challenge_for_outbound_message_ids(thread_ids)
             if referenced and (
                 challenge is None or referenced["id"] != challenge["id"]
             ):
-                return self._record_unrelated_reply(mail, sender)
-            return self._handle_unknown_mail(mail, sender)
+                return self._record_unrelated_reply(mail, sender, authentication)
+            return self._handle_unknown_mail(mail, sender, authentication)
 
     def _accept_known_mail(
-        self, mail: InboundMail, tenant: dict
+        self,
+        mail: InboundMail,
+        tenant: dict,
+        authentication: AuthenticationEvidence | None,
+        *,
+        released_after_verification: bool = False,
+        authentication_reason: str = "authenticated",
     ) -> tuple[dict, bool]:
         existing_message = self.store.message_by_external_id(mail.message_id)
         if existing_message:
@@ -157,6 +282,23 @@ class EisledgerService:
             if existing_job:
                 return existing_job, False
         raw_path, attachments = self.workspaces.store_inbound(tenant["id"], mail)
+        if released_after_verification:
+            decision, reason = (
+                "released_after_authenticated_verification",
+                "authenticated_verification_reply",
+            )
+        else:
+            decision, reason = "accepted", authentication_reason
+        authentication_values = decision_values(
+            mail.message_id,
+            mail.from_email,
+            authentication,
+            decision,
+            reason,
+            tenant_id=tenant["id"],
+            raw_path=raw_path,
+            created_at=utcnow(),
+        )
         _, job, created = self.store.accept_inbound(
             {
                 "tenant_id": tenant["id"],
@@ -174,6 +316,7 @@ class EisledgerService:
                 "status": "queued",
                 "created_at": utcnow(),
             },
+            authentication_values,
         )
         if created:
             self.store.audit(
@@ -181,19 +324,40 @@ class EisledgerService:
                 {
                     "message_id": mail.message_id,
                     "job_id": job["id"],
+                    "authentication_decision": decision,
+                    "authentication_reason": reason,
                 },
                 tenant["id"],
             )
         return job, created
 
     def _handle_unknown_mail(
-        self, mail: InboundMail, sender: str
+        self,
+        mail: InboundMail,
+        sender: str,
+        authentication: AuthenticationEvidence | None,
     ) -> tuple[dict | None, bool]:
         challenge = self.store.latest_challenge_for_email(sender)
         if challenge is None:
-            return self._create_challenge(mail, sender)
+            decision, reason = self._authentication_decision(
+                sender, authentication, enrollment=True
+            )
+            if decision == "enrollment_pass":
+                return self._accept_authenticated_first_contact(
+                    mail, sender, authentication, reason
+                )
+            return self._create_challenge(mail, sender, authentication)
 
         raw_path = self.workspaces.store_onboarding_inbound(mail.message_id, mail.raw)
+        authentication_values = decision_values(
+            mail.message_id,
+            sender,
+            authentication,
+            "onboarding_pending",
+            "unknown_sender",
+            raw_path=raw_path,
+            created_at=utcnow(),
+        )
         _, created = self.store.record_onboarding_inbound(
             {
                 "external_message_id": mail.message_id,
@@ -202,10 +366,19 @@ class EisledgerService:
                 "kind": "additional",
                 "challenge_id": challenge["id"],
                 "received_at": utcnow(),
-            }
+            },
+            authentication_values,
         )
         if not created:
             return None, False
+        self.store.audit(
+            "mail.onboarding_staged",
+            {
+                "message_id": mail.message_id,
+                "authentication_decision": "onboarding_pending",
+                "authentication_reason": "unknown_sender",
+            },
+        )
 
         now = datetime.now(UTC)
         if challenge["challenge_kind"] == "legacy_code":
@@ -226,8 +399,50 @@ class EisledgerService:
             return self._complete_verification(challenge["id"])
         return None, False
 
+    def _accept_authenticated_first_contact(
+        self,
+        mail: InboundMail,
+        sender: str,
+        authentication: AuthenticationEvidence,
+        reason: str,
+    ) -> tuple[dict, bool]:
+        tenant, _ = self.create_client(sender)
+        self.store.establish_authenticated_sender_profile(
+            sender,
+            tenant["id"],
+            decision_values(
+                mail.message_id,
+                sender,
+                authentication,
+                "enrollment_pass",
+                reason,
+                tenant_id=tenant["id"],
+                created_at=utcnow(),
+            ),
+        )
+        job, created = self._accept_known_mail(
+            mail,
+            tenant,
+            authentication,
+            authentication_reason=reason,
+        )
+        if created:
+            self.store.audit(
+                "verification.authenticated_first_contact",
+                {
+                    "message_id": mail.message_id,
+                    "authentication_decision": "enrollment_pass",
+                    "authentication_reason": reason,
+                },
+                tenant["id"],
+            )
+        return job, created
+
     def _create_challenge(
-        self, mail: InboundMail, sender: str
+        self,
+        mail: InboundMail,
+        sender: str,
+        authentication: AuthenticationEvidence | None,
     ) -> tuple[None, bool]:
         now = datetime.now(UTC)
         challenge_id = new_id("vrf")
@@ -281,18 +496,39 @@ class EisledgerService:
                 "raw_path": outbound_path,
                 "created_at": now.isoformat(),
             },
+            decision_values(
+                mail.message_id,
+                sender,
+                authentication,
+                "onboarding_pending",
+                "unknown_sender",
+                raw_path=inbound_path,
+                created_at=now.isoformat(),
+            ),
         )
         if created:
             self.store.audit(
                 "verification.challenge_created",
-                {"challenge_id": challenge_id, "message_id": mail.message_id},
+                {
+                    "challenge_id": challenge_id,
+                    "message_id": mail.message_id,
+                    "authentication_decision": "onboarding_pending",
+                    "authentication_reason": "unknown_sender",
+                },
             )
         return None, False
 
     def _handle_thread_reply(
-        self, mail: InboundMail, sender: str, challenge: dict
+        self,
+        mail: InboundMail,
+        sender: str,
+        challenge: dict,
+        authentication: AuthenticationEvidence | None,
     ) -> tuple[dict | None, bool]:
         raw_path = self.workspaces.store_onboarding_inbound(mail.message_id, mail.raw)
+        decision, reason = self._authentication_decision(
+            sender, authentication, enrollment=True
+        )
         _, created = self.store.record_onboarding_inbound(
             {
                 "external_message_id": mail.message_id,
@@ -301,12 +537,32 @@ class EisledgerService:
                 "kind": "verification",
                 "challenge_id": challenge["id"],
                 "received_at": utcnow(),
-            }
+            },
+            decision_values(
+                mail.message_id,
+                sender,
+                authentication,
+                decision,
+                reason,
+                raw_path=raw_path,
+                created_at=utcnow(),
+            ),
         )
         if not created:
             return self._resume_staged_message(
                 self.store.get_onboarding_inbound(mail.message_id)
             )
+        if decision != "enrollment_pass":
+            self.store.mark_onboarding_handled(mail.message_id)
+            self.store.audit(
+                "verification.authentication_rejected",
+                {
+                    "message_id": mail.message_id,
+                    "authentication_decision": decision,
+                    "authentication_reason": reason,
+                },
+            )
+            return None, False
         return self._evaluate_thread_reply(mail, sender, challenge)
 
     def _evaluate_thread_reply(
@@ -348,7 +604,10 @@ class EisledgerService:
         return self._complete_verification(challenge["id"])
 
     def _record_unrelated_reply(
-        self, mail: InboundMail, sender: str
+        self,
+        mail: InboundMail,
+        sender: str,
+        authentication: AuthenticationEvidence | None,
     ) -> tuple[None, bool]:
         raw_path = self.workspaces.store_onboarding_inbound(mail.message_id, mail.raw)
         _, created = self.store.record_onboarding_inbound(
@@ -359,10 +618,27 @@ class EisledgerService:
                 "kind": "additional",
                 "challenge_id": None,
                 "received_at": utcnow(),
-            }
+            },
+            decision_values(
+                mail.message_id,
+                sender,
+                authentication,
+                "onboarding_rejected",
+                "cross_address_or_superseded_challenge",
+                raw_path=raw_path,
+                created_at=utcnow(),
+            ),
         )
         if created:
             self.store.mark_onboarding_handled(mail.message_id)
+            self.store.audit(
+                "mail.onboarding_rejected",
+                {
+                    "message_id": mail.message_id,
+                    "authentication_decision": "onboarding_rejected",
+                    "authentication_reason": "cross_address_or_superseded_challenge",
+                },
+            )
         return None, False
 
     def _resume_staged_message(
@@ -378,6 +654,13 @@ class EisledgerService:
         if staged["kind"] == "verification" and staged["handled_at"] is None:
             raw = self.workspaces.read_control_mail(staged["raw_path"])
             mail = parse_inbound(raw)
+            authentication_row = self.store.get_authentication_decision(mail.message_id)
+            if (
+                authentication_row is None
+                or authentication_row["decision"] != "enrollment_pass"
+            ):
+                self.store.mark_onboarding_handled(mail.message_id)
+                return None, False
             return self._evaluate_thread_reply(
                 mail, normalize_email(mail.from_email), challenge
             )
@@ -404,14 +687,73 @@ class EisledgerService:
             )
         raw = self.workspaces.read_control_mail(original["raw_path"])
         preserved_mail = parse_inbound(raw)
-        job, created = self._accept_known_mail(preserved_mail, tenant)
+        verification_authentication = self.store.get_authentication_decision(
+            challenge["verification_external_message_id"]
+        )
+        job, created = self._accept_known_mail(
+            preserved_mail,
+            tenant,
+            evidence_from_decision(verification_authentication),
+            released_after_verification=True,
+        )
         self.store.mark_onboarding_released(challenge["original_external_message_id"])
         self.store.audit(
             "verification.completed",
-            {"challenge_id": challenge_id, "job_id": job["id"]},
+            {
+                "challenge_id": challenge_id,
+                "job_id": job["id"],
+                "authentication_decision": "enrollment_pass",
+                "authentication_reason": "authenticated",
+            },
             tenant["id"],
         )
         return job, created
+
+    def _quarantine_known_mail(
+        self,
+        mail: InboundMail,
+        tenant: dict,
+        authentication: AuthenticationEvidence | None,
+        reason: str,
+    ) -> tuple[None, bool]:
+        path = self.workspaces.quarantine_inbound(mail.raw, reason)
+        values = decision_values(
+            mail.message_id,
+            mail.from_email,
+            authentication,
+            "rejected",
+            reason,
+            tenant_id=tenant["id"],
+            raw_path=path,
+            created_at=utcnow(),
+        )
+        try:
+            self.store.record_authentication_decision(values)
+        except ValueError:
+            # A Message-ID collision remains quarantined and cannot overwrite the
+            # first logical message's immutable authentication evidence.
+            pass
+        if reason == "profile_changed":
+            self.store.suspend_sender_authentication_profile(mail.from_email, reason)
+            self.store.audit(
+                "mail.authentication_profile_suspended",
+                {
+                    "message_id": mail.message_id,
+                    "transition": "active_to_review_required",
+                    "reason": reason,
+                },
+                tenant["id"],
+            )
+        self.store.audit(
+            "mail.authentication_rejected",
+            {
+                "message_id": mail.message_id,
+                "authentication_decision": "rejected",
+                "authentication_reason": reason,
+            },
+            tenant["id"],
+        )
+        return None, False
 
     def recover_onboarding(self) -> list[dict]:
         recovered: list[dict] = []
@@ -518,21 +860,67 @@ class EisledgerService:
                     if self.settings.odoo_provisioner == "live"
                     else None,
                 )
+                extraction_manifest = job_dir / "document-extraction.json"
+                if extraction_manifest.is_file():
+                    self.workspaces.ensure_source_evidence(
+                        tenant["id"],
+                        message["external_message_id"],
+                        message.get("attachments", []),
+                        extraction_manifest,
+                    )
+                # The agent and the evidence fallback create files as the private
+                # workspace owner. Re-apply the read-only vault group boundary
+                # before building references that the unprivileged gateway serves.
+                self.workspaces.prepare_vault_view(tenant["id"])
                 outbound_id = f"mail_{job_id.removeprefix('job_')}"
                 reply = result["reply"]
+                inbound = parse_inbound(
+                    self.workspaces.read_inbound(tenant["id"], message["raw_path"])
+                )
+                if inbound.message_id != message["external_message_id"]:
+                    raise ValueError("Preserved inbound Message-ID does not match the job")
+                delivered_subject = _reply_subject(inbound.subject, reply["subject"])
+                reply_references = _reply_references(inbound)
+                projected_tenant = {**tenant, "status": result["status"]}
+                projected_job = {**job, "status": "succeeded", "result": result}
                 if self.store.get_outbound(outbound_id) is None:
+                    vault_access = None
+                    try:
+                        vault_access = self.vault.after_job(
+                            projected_tenant, outbound_id, projected_job
+                        )
+                    except Exception as exc:
+                        self.store.audit(
+                            "vault.refresh_failed",
+                            {"job_id": job_id, "error_type": type(exc).__name__},
+                            tenant["id"],
+                        )
                     sender = self.settings.mail_sender or "books@eisledger.invalid"
                     domain = sender.rsplit("@", 1)[-1]
                     external_message_id = f"<reply-{job_id}@{domain}>"
+                    delivered_body = reply["body"]
+                    if vault_access:
+                        vault_url, _ = vault_access
+                        delivered_body = (
+                            delivered_body.rstrip()
+                            + "\n\n---\n"
+                            + "View your read-only Eisledger vault:\n"
+                            + vault_url
+                            + "\n"
+                            + "This link expires in "
+                            + str(self.settings.vault_magic_link_minutes)
+                            + " minutes."
+                        )
                     raw_path = self.workspaces.write_outbound(
                         tenant["id"],
                         outbound_id,
                         sender,
                         tenant["email"],
-                        reply["subject"],
-                        reply["body"],
+                        delivered_subject,
+                        delivered_body,
                         external_message_id,
-                        message["external_message_id"],
+                        inbound.message_id,
+                        reply_references,
                     )
                     self.store.create_outbound(
                         {
@@ -541,12 +929,35 @@ class EisledgerService:
                             "job_id": job_id,
                             "external_message_id": external_message_id,
                             "recipient": tenant["email"],
-                            "subject": reply["subject"],
+                            "subject": delivered_subject,
+                            # Keep the raw token only in the preserved .eml. The ordinary
+                            # searchable body column contains the agent-authored text.
                             "body": reply["body"],
                             "raw_path": raw_path,
                             "created_at": utcnow(),
-                        }
+                        },
+                        vault_access[1] if vault_access else None,
                     )
+                    if vault_access:
+                        self.store.audit(
+                            "vault.link_issued",
+                            {
+                                "outbound_id": outbound_id,
+                                "delivery": "agent_reply_footer",
+                            },
+                            tenant["id"],
+                        )
+                else:
+                    try:
+                        self.vault.after_job(
+                            projected_tenant, latest_job=projected_job
+                        )
+                    except Exception as exc:
+                        self.store.audit(
+                            "vault.refresh_failed",
+                            {"job_id": job_id, "error_type": type(exc).__name__},
+                            tenant["id"],
+                        )
                 self.store.finish_job(job_id, result)
                 self.store.set_tenant_status(tenant["id"], result["status"])
                 self.store.audit("job.succeeded", {"job_id": job_id}, tenant["id"])
@@ -556,14 +967,4 @@ class EisledgerService:
                 self.store.audit(
                     "job.failed", {"job_id": job_id, "error": str(exc)}, tenant["id"]
                 )
-            completed = self.store.get_job(job_id)
-            if completed["status"] == "succeeded":
-                try:
-                    self.vault.after_job(self.store.get_tenant(tenant["id"]))
-                except Exception as exc:
-                    self.store.audit(
-                        "vault.refresh_failed",
-                        {"job_id": job_id, "error_type": type(exc).__name__},
-                        tenant["id"],
-                    )
-            return completed
+            return self.store.get_job(job_id)

@@ -101,6 +101,41 @@ CREATE TABLE IF NOT EXISTS routing_identities (
     tenant_id TEXT NOT NULL REFERENCES tenants(id),
     verified_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sender_authentication_profiles (
+    routing_email TEXT PRIMARY KEY REFERENCES routing_identities(email),
+    tenant_id TEXT NOT NULL REFERENCES tenants(id),
+    normalized_from TEXT NOT NULL,
+    trusted_authserv_id TEXT NOT NULL,
+    dmarc_result TEXT NOT NULL,
+    dkim_signing_domain TEXT NOT NULL,
+    dkim_identity TEXT,
+    spf_domain TEXT,
+    spf_identity TEXT,
+    enrolled_from_message_id TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    review_reason TEXT
+);
+CREATE TABLE IF NOT EXISTS inbound_authentication_decisions (
+    external_message_id TEXT PRIMARY KEY,
+    normalized_from TEXT NOT NULL,
+    tenant_id TEXT REFERENCES tenants(id),
+    decision TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    evidence_source TEXT,
+    trusted_authserv_id TEXT,
+    dmarc_result TEXT,
+    dmarc_from_domain TEXT,
+    dkim_result TEXT,
+    dkim_signing_domain TEXT,
+    dkim_identity TEXT,
+    spf_result TEXT,
+    spf_domain TEXT,
+    spf_identity TEXT,
+    raw_path TEXT,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS vault_subjects (
     id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL UNIQUE REFERENCES tenants(id),
@@ -157,17 +192,6 @@ CREATE TABLE IF NOT EXISTS vault_outbound_messages (
     delivered_at TEXT,
     created_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS vault_projection_versions (
-    id TEXT PRIMARY KEY,
-    subject_id TEXT NOT NULL REFERENCES vault_subjects(id),
-    tenant_id TEXT NOT NULL REFERENCES tenants(id),
-    status TEXT NOT NULL,
-    manifest_sha256 TEXT,
-    source_state TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    ready_at TEXT,
-    error TEXT
-);
 CREATE TABLE IF NOT EXISTS audit_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     tenant_id TEXT,
@@ -180,14 +204,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS verification_one_challenge_per_email
     ON verification_challenges(email);
 CREATE INDEX IF NOT EXISTS verification_outbound_delivery
     ON verification_outbound_messages(delivery_status, created_at);
+CREATE INDEX IF NOT EXISTS inbound_authentication_tenant
+    ON inbound_authentication_decisions(tenant_id, created_at);
+CREATE INDEX IF NOT EXISTS sender_authentication_status
+    ON sender_authentication_profiles(status, updated_at);
 CREATE INDEX IF NOT EXISTS vault_magic_link_route
     ON vault_magic_links(routing_email, issued_at);
 CREATE INDEX IF NOT EXISTS vault_session_lookup
     ON vault_sessions(session_hash, status);
 CREATE INDEX IF NOT EXISTS vault_outbound_delivery
     ON vault_outbound_messages(delivery_status, created_at);
-CREATE INDEX IF NOT EXISTS vault_projection_subject
-    ON vault_projection_versions(subject_id, created_at);
 """
 
 
@@ -288,6 +314,70 @@ class Store:
                  AND delivery_status IN ('pending', 'sending')"""
         )
         connection.execute("DROP INDEX IF EXISTS verification_challenge_code_hash")
+        for table in (
+            "sender_authentication_profiles",
+            "inbound_authentication_decisions",
+        ):
+            auth_columns = {
+                row["name"]
+                for row in connection.execute(f"PRAGMA table_info({table})")
+            }
+            if "spf_identity" not in auth_columns:
+                connection.execute(
+                    f"ALTER TABLE {table} ADD COLUMN spf_identity TEXT"
+                )
+        connection.execute(
+            """UPDATE sender_authentication_profiles
+               SET spf_identity = routing_email
+               WHERE spf_identity IS NULL AND spf_domain IS NOT NULL"""
+        )
+        # An interrupted pre-feature verification cannot be resumed because its
+        # reply never carried a durable receiver-authentication decision.
+        connection.execute(
+            """UPDATE verification_challenges
+               SET status = 'authentication_review_required'
+               WHERE (
+                   status = 'verifying'
+                   OR (
+                       status = 'verified'
+                       AND EXISTS (
+                           SELECT 1 FROM onboarding_inbound_messages AS inbound
+                           WHERE inbound.external_message_id =
+                                 verification_challenges.original_external_message_id
+                             AND inbound.released_at IS NULL
+                       )
+                   )
+               )
+                 AND NOT EXISTS (
+                     SELECT 1 FROM inbound_authentication_decisions AS auth
+                     WHERE auth.external_message_id =
+                           verification_challenges.verification_external_message_id
+                       AND auth.decision = 'enrollment_pass'
+                 )"""
+        )
+        # Queued/running jobs accepted before per-message authentication have no
+        # receiver-trusted decision. They must never launch after an upgrade.
+        connection.execute(
+            """UPDATE jobs
+               SET status = 'failed',
+                   error = COALESCE(
+                       error,
+                       'sender authentication unavailable after security upgrade'
+                   ),
+                   finished_at = COALESCE(finished_at, ?)
+               WHERE status IN ('queued', 'running')
+                 AND NOT EXISTS (
+                     SELECT 1 FROM inbound_authentication_decisions AS auth
+                     JOIN messages AS message
+                       ON message.external_message_id = auth.external_message_id
+                     WHERE message.id = jobs.message_id
+                       AND auth.decision IN (
+                           'accepted',
+                           'released_after_authenticated_verification'
+                       )
+                 )""",
+            (utcnow(),),
+        )
 
     def connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=30)
@@ -339,6 +429,209 @@ class Store:
                 ).fetchone()
         return self._dict(row)
 
+    def sender_authentication_profile(self, email: str) -> dict[str, Any] | None:
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM sender_authentication_profiles WHERE routing_email = ?",
+                (email,),
+            ).fetchone()
+        return self._dict(row)
+
+    def get_authentication_decision(
+        self, external_message_id: str
+    ) -> dict[str, Any] | None:
+        with self.connect() as connection:
+            row = connection.execute(
+                """SELECT * FROM inbound_authentication_decisions
+                   WHERE external_message_id = ?""",
+                (external_message_id,),
+            ).fetchone()
+        return self._dict(row)
+
+    def record_authentication_decision(
+        self, values: dict[str, Any]
+    ) -> tuple[dict[str, Any], bool]:
+        with self.connect() as connection:
+            created = self._record_authentication_decision(connection, values)
+            row = connection.execute(
+                """SELECT * FROM inbound_authentication_decisions
+                   WHERE external_message_id = ?""",
+                (values["external_message_id"],),
+            ).fetchone()
+        return dict(row), created
+
+    @staticmethod
+    def _record_authentication_decision(
+        connection: sqlite3.Connection, values: dict[str, Any]
+    ) -> bool:
+        existing = connection.execute(
+            """SELECT * FROM inbound_authentication_decisions
+               WHERE external_message_id = ?""",
+            (values["external_message_id"],),
+        ).fetchone()
+        if existing is not None:
+            if existing["normalized_from"] != values["normalized_from"]:
+                raise ValueError(
+                    "Authentication Message-ID is already assigned to another sender"
+                )
+            if (
+                existing["decision"] == "onboarding_pending"
+                and values["decision"]
+                == "released_after_authenticated_verification"
+            ):
+                connection.execute(
+                    """UPDATE inbound_authentication_decisions
+                       SET decision = ?, reason = ?,
+                           tenant_id = COALESCE(?, tenant_id),
+                           raw_path = COALESCE(?, raw_path)
+                       WHERE external_message_id = ?""",
+                    (
+                        values["decision"],
+                        values["reason"],
+                        values.get("tenant_id"),
+                        values.get("raw_path"),
+                        values["external_message_id"],
+                    ),
+                )
+            return False
+        connection.execute(
+            """INSERT INTO inbound_authentication_decisions
+            (external_message_id, normalized_from, tenant_id, decision, reason,
+             evidence_source, trusted_authserv_id, dmarc_result,
+             dmarc_from_domain, dkim_result, dkim_signing_domain, dkim_identity,
+             spf_result, spf_domain, spf_identity, raw_path, created_at)
+            VALUES (:external_message_id, :normalized_from, :tenant_id, :decision,
+                    :reason, :evidence_source, :trusted_authserv_id,
+                    :dmarc_result, :dmarc_from_domain, :dkim_result,
+                    :dkim_signing_domain, :dkim_identity, :spf_result,
+                    :spf_domain, :spf_identity, :raw_path, :created_at)""",
+            values,
+        )
+        return True
+
+    def suspend_sender_authentication_profile(self, email: str, reason: str) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                """UPDATE sender_authentication_profiles
+                   SET status = 'review_required', review_reason = ?, updated_at = ?
+                   WHERE routing_email = ? AND status = 'active'""",
+                (reason, utcnow(), email),
+            )
+
+    def approve_sender_authentication_change(
+        self, email: str, external_message_id: str
+    ) -> dict[str, Any]:
+        """Activate one reviewed, receiver-authenticated replacement profile.
+
+        The quarantined message is never released; the client must send a new
+        message after approval.  An authenticated operator surface can call this
+        method in a future release without broadening the public HTTP API.
+        """
+        now = utcnow()
+        with self.connect() as connection:
+            current = connection.execute(
+                """SELECT * FROM sender_authentication_profiles
+                   WHERE routing_email = ?""",
+                (email,),
+            ).fetchone()
+            candidate = connection.execute(
+                """SELECT * FROM inbound_authentication_decisions
+                   WHERE external_message_id = ? AND normalized_from = ?""",
+                (external_message_id, email),
+            ).fetchone()
+            if candidate is None or candidate["reason"] not in {
+                "profile_changed",
+                "profile_missing",
+            }:
+                raise ValueError("Authentication decision is not a profile-change candidate")
+            if current is None and candidate["reason"] != "profile_missing":
+                raise ValueError("Sender authentication profile does not exist")
+            if current is not None and current["status"] != "review_required":
+                raise ValueError("Sender authentication profile is not awaiting review")
+            sender_domain = email.rsplit("@", 1)[-1]
+            signing_domain = candidate["dkim_signing_domain"]
+            aligned_dkim = (
+                candidate["dmarc_result"] == "pass"
+                and candidate["dmarc_from_domain"] == sender_domain
+                and candidate["dkim_result"] == "pass"
+                and bool(signing_domain)
+                and (
+                    signing_domain == sender_domain
+                    or signing_domain.endswith("." + sender_domain)
+                )
+            )
+            exact_spf = (
+                candidate["dmarc_result"] not in {"fail", "temperror", "permerror"}
+                and candidate["spf_result"] == "pass"
+                and candidate["spf_domain"] == sender_domain
+                and candidate["spf_identity"] == email
+            )
+            if not candidate["trusted_authserv_id"] or not (aligned_dkim or exact_spf):
+                raise ValueError("Profile-change candidate is not authenticated")
+            if current is None:
+                if not candidate["tenant_id"]:
+                    raise ValueError("Profile candidate is not tenant-bound")
+                routing = connection.execute(
+                    "SELECT * FROM routing_identities WHERE email = ?", (email,)
+                ).fetchone()
+                if routing is not None and routing["tenant_id"] != candidate["tenant_id"]:
+                    raise ValueError("Routing identity is assigned to another tenant")
+                connection.execute(
+                    """INSERT OR IGNORE INTO routing_identities
+                       (email, tenant_id, verified_at) VALUES (?, ?, ?)""",
+                    (email, candidate["tenant_id"], now),
+                )
+                connection.execute(
+                    """INSERT INTO sender_authentication_profiles
+                    (routing_email, tenant_id, normalized_from,
+                     trusted_authserv_id, dmarc_result, dkim_signing_domain,
+                     dkim_identity, spf_domain, spf_identity,
+                     enrolled_from_message_id,
+                     status, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)""",
+                    (
+                        email,
+                        candidate["tenant_id"],
+                        candidate["normalized_from"],
+                        candidate["trusted_authserv_id"],
+                        candidate["dmarc_result"] or "none",
+                        candidate["dkim_signing_domain"] or "",
+                        candidate["dkim_identity"],
+                        candidate["spf_domain"],
+                        candidate["spf_identity"],
+                        candidate["external_message_id"],
+                        now,
+                        now,
+                    ),
+                )
+            else:
+                connection.execute(
+                    """UPDATE sender_authentication_profiles
+                       SET trusted_authserv_id = ?, dmarc_result = ?,
+                           dkim_signing_domain = ?, dkim_identity = ?, spf_domain = ?,
+                           spf_identity = ?,
+                           enrolled_from_message_id = ?, status = 'active',
+                           review_reason = NULL, updated_at = ?
+                       WHERE routing_email = ?""",
+                    (
+                        candidate["trusted_authserv_id"],
+                        candidate["dmarc_result"] or "none",
+                        candidate["dkim_signing_domain"] or "",
+                        candidate["dkim_identity"],
+                        candidate["spf_domain"],
+                        candidate["spf_identity"],
+                        candidate["external_message_id"],
+                        now,
+                        email,
+                    ),
+                )
+            row = connection.execute(
+                """SELECT * FROM sender_authentication_profiles
+                   WHERE routing_email = ?""",
+                (email,),
+            ).fetchone()
+        return dict(row)
+
     def list_tenants(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute("SELECT * FROM tenants ORDER BY created_at").fetchall()
@@ -375,10 +668,15 @@ class Store:
         return dict(row), created
 
     def accept_inbound(
-        self, message_values: dict[str, Any], job_values: dict[str, Any]
+        self,
+        message_values: dict[str, Any],
+        job_values: dict[str, Any],
+        authentication_values: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], dict[str, Any], bool]:
         """Atomically bind a new Message-ID to its one accounting job."""
         with self.connect() as connection:
+            if authentication_values is not None:
+                self._record_authentication_decision(connection, authentication_values)
             existing = connection.execute(
                 "SELECT * FROM messages WHERE external_message_id = ?",
                 (message_values["external_message_id"],),
@@ -514,6 +812,7 @@ class Store:
         inbound: dict[str, Any],
         challenge: dict[str, Any],
         outbound: dict[str, Any],
+        authentication: dict[str, Any],
     ) -> tuple[dict[str, Any], bool]:
         """Atomically accept first-contact evidence, challenge state, and its reply."""
         with self.connect() as connection:
@@ -524,6 +823,7 @@ class Store:
             ).fetchone()
             if existing is not None:
                 return dict(existing), False
+            self._record_authentication_decision(connection, authentication)
             connection.execute(
                 """INSERT INTO onboarding_inbound_messages
                 (external_message_id, sender, raw_path, kind, challenge_id, received_at)
@@ -559,10 +859,14 @@ class Store:
         return dict(row), True
 
     def record_onboarding_inbound(
-        self, values: dict[str, Any]
+        self,
+        values: dict[str, Any],
+        authentication: dict[str, Any] | None = None,
     ) -> tuple[dict[str, Any], bool]:
         with self.connect() as connection:
             try:
+                if authentication is not None:
+                    self._record_authentication_decision(connection, authentication)
                 connection.execute(
                     """INSERT INTO onboarding_inbound_messages
                     (external_message_id, sender, raw_path, kind, challenge_id,
@@ -684,11 +988,167 @@ class Store:
                 (email, tenant_id, verified_at) VALUES (?, ?, ?)""",
                 (email, tenant_id, now),
             )
+            challenge = connection.execute(
+                "SELECT * FROM verification_challenges WHERE id = ?",
+                (challenge_id,),
+            ).fetchone()
+            if challenge is None or not challenge["verification_external_message_id"]:
+                raise ValueError("Verification has no authenticated reply evidence")
+            authentication = connection.execute(
+                """SELECT * FROM inbound_authentication_decisions
+                   WHERE external_message_id = ?""",
+                (challenge["verification_external_message_id"],),
+            ).fetchone()
+            if authentication is None or authentication["decision"] != "enrollment_pass":
+                raise ValueError("Verification reply did not pass sender authentication")
+            profile_values = (
+                email,
+                tenant_id,
+                authentication["normalized_from"],
+                authentication["trusted_authserv_id"],
+                authentication["dmarc_result"] or "none",
+                authentication["dkim_signing_domain"] or "",
+                authentication["dkim_identity"],
+                authentication["spf_domain"],
+                authentication["spf_identity"],
+                authentication["external_message_id"],
+                now,
+                now,
+            )
+            connection.execute(
+                """INSERT OR IGNORE INTO sender_authentication_profiles
+                (routing_email, tenant_id, normalized_from, trusted_authserv_id,
+                 dmarc_result, dkim_signing_domain, dkim_identity, spf_domain,
+                 spf_identity,
+                 enrolled_from_message_id, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)""",
+                profile_values,
+            )
+            profile = connection.execute(
+                """SELECT * FROM sender_authentication_profiles
+                   WHERE routing_email = ?""",
+                (email,),
+            ).fetchone()
+            expected = {
+                "tenant_id": tenant_id,
+                "normalized_from": authentication["normalized_from"],
+                "trusted_authserv_id": authentication["trusted_authserv_id"],
+                "dmarc_result": authentication["dmarc_result"] or "none",
+                "dkim_signing_domain": authentication["dkim_signing_domain"] or "",
+                "dkim_identity": authentication["dkim_identity"],
+                "spf_identity": authentication["spf_identity"],
+                "enrolled_from_message_id": authentication["external_message_id"],
+            }
+            if profile is None or any(profile[key] != value for key, value in expected.items()):
+                raise ValueError("Sender authentication profile conflicts with existing state")
             connection.execute(
                 """UPDATE verification_challenges
                    SET status = 'verified', verified_at = ?
                    WHERE id = ? AND status IN ('verifying', 'verified')""",
                 (now, challenge_id),
+            )
+
+    def establish_authenticated_sender_profile(
+        self,
+        email: str,
+        tenant_id: str,
+        authentication: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Bind a first-contact sender whose receiver evidence already passed."""
+        if authentication.get("decision") != "enrollment_pass":
+            raise ValueError("First-contact sender authentication did not pass")
+        now = utcnow()
+        profile_values = (
+            email,
+            tenant_id,
+            authentication["normalized_from"],
+            authentication["trusted_authserv_id"],
+            authentication["dmarc_result"] or "none",
+            authentication["dkim_signing_domain"] or "",
+            authentication["dkim_identity"],
+            authentication["spf_domain"],
+            authentication["spf_identity"],
+            authentication["external_message_id"],
+            now,
+            now,
+        )
+        with self.connect() as connection:
+            existing = connection.execute(
+                "SELECT * FROM routing_identities WHERE email = ?", (email,)
+            ).fetchone()
+            if existing is not None and existing["tenant_id"] != tenant_id:
+                raise ValueError("Routing identity is already assigned")
+            connection.execute(
+                """INSERT OR IGNORE INTO routing_identities
+                   (email, tenant_id, verified_at) VALUES (?, ?, ?)""",
+                (email, tenant_id, now),
+            )
+            connection.execute(
+                """INSERT OR IGNORE INTO sender_authentication_profiles
+                (routing_email, tenant_id, normalized_from, trusted_authserv_id,
+                 dmarc_result, dkim_signing_domain, dkim_identity, spf_domain,
+                 spf_identity, enrolled_from_message_id, status, created_at,
+                 updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)""",
+                profile_values,
+            )
+            profile = connection.execute(
+                """SELECT * FROM sender_authentication_profiles
+                   WHERE routing_email = ?""",
+                (email,),
+            ).fetchone()
+            expected = {
+                "tenant_id": tenant_id,
+                "normalized_from": authentication["normalized_from"],
+                "trusted_authserv_id": authentication["trusted_authserv_id"],
+                "dmarc_result": authentication["dmarc_result"] or "none",
+                "dkim_signing_domain": authentication["dkim_signing_domain"] or "",
+                "dkim_identity": authentication["dkim_identity"],
+                "spf_domain": authentication["spf_domain"],
+                "spf_identity": authentication["spf_identity"],
+                "enrolled_from_message_id": authentication["external_message_id"],
+            }
+            if profile is None or any(
+                profile[key] != value for key, value in expected.items()
+            ):
+                raise ValueError("Sender authentication profile conflicts with existing state")
+        return dict(profile)
+
+    def establish_synthetic_sender_profile(
+        self,
+        email: str,
+        tenant_id: str,
+        authentication: dict[str, Any],
+    ) -> None:
+        """Test/development compatibility for operator-created mock tenants only."""
+        now = utcnow()
+        with self.connect() as connection:
+            connection.execute(
+                """INSERT OR IGNORE INTO routing_identities
+                   (email, tenant_id, verified_at) VALUES (?, ?, ?)""",
+                (email, tenant_id, now),
+            )
+            connection.execute(
+                """INSERT OR IGNORE INTO sender_authentication_profiles
+                (routing_email, tenant_id, normalized_from, trusted_authserv_id,
+                 dmarc_result, dkim_signing_domain, dkim_identity, spf_domain,
+                 spf_identity, enrolled_from_message_id, status, created_at,
+                 updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)""",
+                (
+                    email,
+                    tenant_id,
+                    authentication["normalized_from"],
+                    authentication["trusted_authserv_id"],
+                    authentication["dmarc_result"],
+                    authentication["dkim_signing_domain"],
+                    authentication["dkim_identity"],
+                    authentication["spf_domain"],
+                    authentication["spf_identity"],
+                    authentication["external_message_id"],
+                    now,
+                    now,
+                ),
             )
 
     def mark_onboarding_released(self, external_message_id: str) -> None:
@@ -917,32 +1377,7 @@ class Store:
         self, link: dict[str, Any], outbound: dict[str, Any]
     ) -> None:
         with self.connect() as connection:
-            previous = connection.execute(
-                """SELECT outbound_id FROM vault_magic_links
-                   WHERE routing_email = ? AND status = 'active'""",
-                (link["routing_email"],),
-            ).fetchall()
-            connection.execute(
-                """UPDATE vault_magic_links SET status = 'superseded', revoked_at = ?
-                   WHERE routing_email = ? AND status = 'active'""",
-                (link["issued_at"], link["routing_email"]),
-            )
-            for row in previous:
-                connection.execute(
-                    """UPDATE vault_outbound_messages
-                       SET delivery_status = 'superseded'
-                       WHERE id = ? AND delivery_status = 'pending'""",
-                    (row["outbound_id"],),
-                )
-            connection.execute(
-                """INSERT INTO vault_magic_links
-                   (id, subject_id, tenant_id, routing_email, token_hash, status,
-                    outbound_id, issued_at, expires_at)
-                   VALUES (:id, :subject_id, :tenant_id, :routing_email,
-                           :token_hash, 'active', :outbound_id, :issued_at,
-                           :expires_at)""",
-                link,
-            )
+            self._insert_vault_link(connection, link)
             connection.execute(
                 """INSERT INTO vault_outbound_messages
                    (id, link_id, tenant_id, recipient, external_message_id,
@@ -951,6 +1386,37 @@ class Store:
                            :external_message_id, :raw_path, 'pending', :created_at)""",
                 outbound,
             )
+
+    @staticmethod
+    def _insert_vault_link(
+        connection: sqlite3.Connection, link: dict[str, Any]
+    ) -> None:
+        previous = connection.execute(
+            """SELECT outbound_id FROM vault_magic_links
+               WHERE routing_email = ? AND status = 'active'""",
+            (link["routing_email"],),
+        ).fetchall()
+        connection.execute(
+            """UPDATE vault_magic_links SET status = 'superseded', revoked_at = ?
+               WHERE routing_email = ? AND status = 'active'""",
+            (link["issued_at"], link["routing_email"]),
+        )
+        for row in previous:
+            connection.execute(
+                """UPDATE vault_outbound_messages
+                   SET delivery_status = 'superseded'
+                   WHERE id = ? AND delivery_status = 'pending'""",
+                (row["outbound_id"],),
+            )
+        connection.execute(
+            """INSERT INTO vault_magic_links
+               (id, subject_id, tenant_id, routing_email, token_hash, status,
+                outbound_id, issued_at, expires_at)
+               VALUES (:id, :subject_id, :tenant_id, :routing_email,
+                       :token_hash, 'active', :outbound_id, :issued_at,
+                       :expires_at)""",
+            link,
+        )
 
     def get_vault_magic_link_by_hash(
         self, token_hash: str
@@ -1130,37 +1596,11 @@ class Store:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def create_vault_projection(self, values: dict[str, Any]) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """INSERT INTO vault_projection_versions
-                   (id, subject_id, tenant_id, status, source_state, created_at)
-                   VALUES (:id, :subject_id, :tenant_id, 'building',
-                           :source_state, :created_at)""",
-                values,
-            )
-
-    def finish_vault_projection(
-        self, projection_id: str, manifest_sha256: str, ready_at: str
-    ) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """UPDATE vault_projection_versions
-                   SET status = 'ready', manifest_sha256 = ?, ready_at = ?, error = NULL
-                   WHERE id = ? AND status = 'building'""",
-                (manifest_sha256, ready_at, projection_id),
-            )
-
-    def fail_vault_projection(self, projection_id: str, error: str) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """UPDATE vault_projection_versions
-                   SET status = 'failed', error = ?
-                   WHERE id = ? AND status = 'building'""",
-                (error[:1000], projection_id),
-            )
-
-    def create_outbound(self, values: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    def create_outbound(
+        self,
+        values: dict[str, Any],
+        vault_link: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any], bool]:
         with self.connect() as connection:
             try:
                 connection.execute(
@@ -1172,9 +1612,12 @@ class Store:
                             :created_at)""",
                     values,
                 )
-                created = True
             except sqlite3.IntegrityError:
                 created = False
+            else:
+                if vault_link is not None:
+                    self._insert_vault_link(connection, vault_link)
+                created = True
             row = connection.execute(
                 "SELECT * FROM outbound_messages WHERE id = ?", (values["id"],)
             ).fetchone()

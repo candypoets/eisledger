@@ -4,13 +4,15 @@ import hashlib
 import json
 import os
 import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
 from fastapi import Cookie, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
+from . import vault_ui
 from .vault_control import VaultControlClient
 
 OPAQUE_ID = re.compile(r"^[a-z]+_[a-f0-9]{20}$")
@@ -27,6 +29,12 @@ class ControlClient(Protocol):
 class VaultGatewaySettings:
     projection_root: Path
     control_socket: Path
+    workspace_root: Path | None = None
+    contact_email: str | None = None
+
+    @property
+    def resolved_workspace_root(self) -> Path:
+        return self.workspace_root or self.projection_root.parent / "tenants"
 
     @classmethod
     def from_env(cls) -> "VaultGatewaySettings":
@@ -37,6 +45,10 @@ class VaultGatewaySettings:
             control_socket=Path(
                 os.getenv("EISLEDGER_VAULT_CONTROL_SOCKET", "/run/eisledger/vault.sock")
             ),
+            workspace_root=Path(
+                os.getenv("EISLEDGER_VAULT_WORKSPACE_ROOT", "/tenant-workspaces")
+            ),
+            contact_email=os.getenv("EISLEDGER_MAIL_ADDRESS") or None,
         )
 
 
@@ -62,6 +74,19 @@ def create_vault_app(
         response.headers.setdefault("Cache-Control", "no-store")
         return response
 
+    @application.exception_handler(HTTPException)
+    async def http_exception_handler(request: Request, exc: HTTPException) -> Response:
+        if request.url.path.startswith("/vault/app"):
+            return _html(
+                vault_ui.render_error(exc.status_code, settings.contact_email),
+                status_code=exc.status_code,
+            )
+        return JSONResponse(
+            {"detail": exc.detail},
+            status_code=exc.status_code,
+            headers=getattr(exc, "headers", None),
+        )
+
     @application.get("/health")
     def health() -> Response:
         try:
@@ -70,24 +95,21 @@ def create_vault_app(
         except Exception:
             control_ready = False
         projection_ready = settings.projection_root.is_dir()
-        ready = control_ready and projection_ready
+        workspace_ready = settings.resolved_workspace_root.is_dir()
+        ready = control_ready and projection_ready and workspace_ready
         return JSONResponse(
             {
                 "status": "ok" if ready else "degraded",
                 "control": "ready" if control_ready else "unavailable",
                 "projections": "ready" if projection_ready else "unavailable",
+                "workspaces": "ready" if workspace_ready else "unavailable",
             },
             status_code=200 if ready else 503,
         )
 
     @application.get("/", response_class=HTMLResponse)
     def home() -> str:
-        return """<!doctype html><html lang=en><meta charset=utf-8>
-<meta name=viewport content=\"width=device-width,initial-scale=1\"><title>Eisledger vault</title>
-<style>body{font:18px system-ui;max-width:42rem;margin:12vh auto;padding:1.5rem;color:#17211b}
-p{line-height:1.55}</style><main><h1>Eisledger vault</h1>
-<p>Your vault is a read-only view of your accounting information. Use the private link
-sent by Eisledger, or email Eisledger to request access or any accounting action.</p></main></html>"""
+        return vault_ui.render_home(settings.contact_email)
 
     @application.get("/v/{token}")
     def inspect(token: str) -> Response:
@@ -108,19 +130,7 @@ sent by Eisledger, or email Eisledger to request access or any accounting action
 
     @application.get("/vault/open", response_class=HTMLResponse)
     def open_page(state: str = "invalid") -> str:
-        if state == "active":
-            return _page(
-                "Open your Eisledger vault",
-                "This is a read-only view of your accounting information.",
-                "/vault/session",
-                "Open vault",
-            )
-        return _page(
-            "This link is no longer available",
-            "Request a fresh link. If this address is eligible, Eisledger will email it immediately.",
-            "/vault/access/resend",
-            "Send a fresh link",
-        )
+        return vault_ui.render_open(state, settings.contact_email)
 
     @application.post("/vault/session")
     def establish_session(
@@ -129,7 +139,7 @@ sent by Eisledger, or email Eisledger to request access or any accounting action
         result = control.call("exchange", grant=grant or "")
         if not result.get("ok") or not result.get("session"):
             return RedirectResponse("/vault/open?state=used", status_code=303)
-        response = RedirectResponse("/vault/", status_code=303)
+        response = RedirectResponse("/vault/app", status_code=303)
         _set_cookie(
             response,
             SESSION_COOKIE,
@@ -143,7 +153,7 @@ sent by Eisledger, or email Eisledger to request access or any accounting action
     def resend(grant: str | None = Cookie(default=None, alias=GRANT_COOKIE)) -> Response:
         control.call("resend", grant=grant or "")
         response = HTMLResponse(
-            _confirmation_page(),
+            vault_ui.render_confirmation(settings.contact_email),
             status_code=202,
         )
         response.delete_cookie(GRANT_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
@@ -155,37 +165,82 @@ sent by Eisledger, or email Eisledger to request access or any accounting action
         result = control.call("session", session=session)
         if not result.get("ok") or not OPAQUE_ID.fullmatch(str(result.get("subject_id") or "")):
             raise HTTPException(status_code=401, detail="A current magic-link session is required")
+        tenant_id = str(result.get("tenant_id") or "")
+        if not OPAQUE_ID.fullmatch(tenant_id):
+            raise HTTPException(status_code=401, detail="A current magic-link session is required")
         return result
 
     @application.get("/vault/")
     def index(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
-        subject = authorized(session)["subject_id"]
+        identity = authorized(session)
+        subject = identity["subject_id"]
         root, manifest = _projection(settings.projection_root, subject)
-        return _json_file(root, _view(manifest, "index"))
+        return _json_reference(settings, root, identity["tenant_id"], _view(manifest, "index"))
 
     @application.get("/vault/grand-livre")
     def grand_livre(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
-        subject = authorized(session)["subject_id"]
+        identity = authorized(session)
+        subject = identity["subject_id"]
         root, manifest = _projection(settings.projection_root, subject)
-        return _json_file(root, _view(manifest, "grand_livre"))
+        return _json_reference(
+            settings, root, identity["tenant_id"], _view(manifest, "grand_livre")
+        )
+
+    @application.get("/vault/company")
+    def company(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        identity = authorized(session)
+        subject = identity["subject_id"]
+        root, manifest = _projection(settings.projection_root, subject)
+        return _json_reference(
+            settings, root, identity["tenant_id"], _view(manifest, "company")
+        )
 
     @application.get("/vault/documents")
     def documents(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
-        subject = authorized(session)["subject_id"]
+        identity = authorized(session)
+        subject = identity["subject_id"]
         root, manifest = _projection(settings.projection_root, subject)
-        return _json_file(root, _view(manifest, "documents"))
+        return _json_reference(
+            settings, root, identity["tenant_id"], _view(manifest, "documents")
+        )
+
+    @application.get("/vault/correspondence")
+    def correspondence(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> Response:
+        identity = authorized(session)
+        subject = identity["subject_id"]
+        root, manifest = _projection(settings.projection_root, subject)
+        return _json_reference(
+            settings, root, identity["tenant_id"], _view(manifest, "correspondence")
+        )
+
+    @application.get("/vault/needs-review")
+    def needs_review(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> Response:
+        identity = authorized(session)
+        subject = identity["subject_id"]
+        root, manifest = _projection(settings.projection_root, subject)
+        return _json_reference(
+            settings, root, identity["tenant_id"], _view(manifest, "needs_review")
+        )
 
     @application.get("/vault/tva")
     def tva(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
-        subject = authorized(session)["subject_id"]
+        identity = authorized(session)
+        subject = identity["subject_id"]
         root, manifest = _projection(settings.projection_root, subject)
-        return _json_file(root, _view(manifest, "tva"))
+        return _json_reference(settings, root, identity["tenant_id"], _view(manifest, "tva"))
 
     @application.get("/vault/year-end")
     def year_end(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
-        subject = authorized(session)["subject_id"]
+        identity = authorized(session)
+        subject = identity["subject_id"]
         root, manifest = _projection(settings.projection_root, subject)
-        return _json_file(root, _view(manifest, "year_end"))
+        return _json_reference(
+            settings, root, identity["tenant_id"], _view(manifest, "year_end")
+        )
 
     @application.get("/vault/accounts/{handle}")
     def account(
@@ -194,31 +249,151 @@ sent by Eisledger, or email Eisledger to request access or any accounting action
     ) -> Response:
         if not HANDLE.fullmatch(handle):
             raise HTTPException(status_code=404)
-        subject = authorized(session)["subject_id"]
+        identity = authorized(session)
+        subject = identity["subject_id"]
         root, manifest = _projection(settings.projection_root, subject)
         relative = manifest.get("accounts", {}).get(handle)
         if not relative:
             raise HTTPException(status_code=404)
-        return _json_file(root, relative)
+        return _json_reference(settings, root, identity["tenant_id"], relative)
+
+    def render_page(identity: dict[str, Any], view: str, render: Any, **extra: Any) -> Response:
+        """Server-render a vault view from the authorized session identity only."""
+        subject = identity["subject_id"]
+        root, manifest = _projection(settings.projection_root, subject)
+        payload = _json_value(settings, root, identity["tenant_id"], _view(manifest, view))
+        company = payload.get("company")
+        if not isinstance(company, str) or not company.strip():
+            company = _company_name(settings, root, identity["tenant_id"], manifest)
+        return _html(
+            render(payload, company=company, contact_email=settings.contact_email, **extra)
+        )
+
+    @application.get("/vault/app")
+    def app_index(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        identity = authorized(session)
+        root, manifest = _projection(settings.projection_root, identity["subject_id"])
+        documents = _optional_json(
+            settings, root, identity["tenant_id"], manifest, "documents"
+        )
+        company = _company_name(settings, root, identity["tenant_id"], manifest)
+        payload = _json_value(
+            settings, root, identity["tenant_id"], _view(manifest, "index")
+        )
+        return _html(
+            vault_ui.render_index(
+                payload,
+                documents,
+                company=company or str(payload.get("company") or "") or None,
+                contact_email=settings.contact_email,
+            )
+        )
+
+    @application.get("/vault/app/documents")
+    def app_documents(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> Response:
+        return render_page(authorized(session), "documents", vault_ui.render_documents)
+
+    @application.get("/vault/app/grand-livre")
+    def app_grand_livre(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> Response:
+        return render_page(authorized(session), "grand_livre", vault_ui.render_ledger)
+
+    @application.get("/vault/app/tva")
+    def app_tva(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        return render_page(
+            authorized(session),
+            "tva",
+            lambda payload, **context: vault_ui.render_document_section(
+                "tva", payload, **context
+            ),
+        )
+
+    @application.get("/vault/app/year-end")
+    def app_year_end(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> Response:
+        return render_page(
+            authorized(session),
+            "year_end",
+            lambda payload, **context: vault_ui.render_document_section(
+                "year_end", payload, **context
+            ),
+        )
+
+    @application.get("/vault/app/correspondence")
+    def app_correspondence(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> Response:
+        return render_page(
+            authorized(session),
+            "correspondence",
+            lambda payload, **context: vault_ui.render_document_section(
+                "correspondence", payload, **context
+            ),
+        )
+
+    @application.get("/vault/app/needs-review")
+    def app_needs_review(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> Response:
+        return render_page(
+            authorized(session),
+            "needs_review",
+            lambda payload, **context: vault_ui.render_document_section(
+                "needs_review", payload, **context
+            ),
+        )
+
+    @application.get("/vault/app/company")
+    def app_company(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> Response:
+        return render_page(authorized(session), "company", vault_ui.render_company)
+
+    @application.get("/vault/app/accounts/{handle}")
+    def app_account(
+        handle: str,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> Response:
+        if not HANDLE.fullmatch(handle):
+            raise HTTPException(status_code=404)
+        identity = authorized(session)
+        subject = identity["subject_id"]
+        root, manifest = _projection(settings.projection_root, subject)
+        relative = manifest.get("accounts", {}).get(handle)
+        if not relative:
+            raise HTTPException(status_code=404)
+        payload = _json_value(settings, root, identity["tenant_id"], relative)
+        return _html(
+            vault_ui.render_account(
+                payload,
+                company=_company_name(settings, root, identity["tenant_id"], manifest),
+                contact_email=settings.contact_email,
+            )
+        )
 
     @application.get("/vault/downloads/{handle}")
     def download(
         handle: str,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> Response:
-        subject = authorized(session)["subject_id"]
+        identity = authorized(session)
+        subject = identity["subject_id"]
         root, manifest = _projection(settings.projection_root, subject)
         item = manifest.get("downloads", {}).get(handle)
         if not item:
             raise HTTPException(status_code=404)
-        path = _safe_file(root, item["path"])
-        digest = _file_hash(path)
+        content, digest = _read_reference(settings, root, identity["tenant_id"], item)
         if item.get("sha256") and item["sha256"] != digest:
             raise HTTPException(status_code=503, detail="Vault view is not ready")
-        response = FileResponse(
-            path,
+        filename = re.sub(r"[^A-Za-z0-9._ -]", "_", str(item["filename"]))[:200]
+        response = Response(
+            content=content,
             media_type=item["content_type"],
-            filename=item["filename"],
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["ETag"] = f'"{digest}"'
@@ -237,6 +412,22 @@ sent by Eisledger, or email Eisledger to request access or any accounting action
 
 def _projection(public_root: Path, subject: str) -> tuple[Path, dict[str, Any]]:
     subject_root = public_root / "subjects" / subject
+    current_root = subject_root / "current"
+    current_manifest = current_root / "manifest.json"
+    if current_manifest.is_file() and not current_manifest.is_symlink():
+        manifest = _load_json(_safe_file(current_root, "manifest.json"))
+        publication = str(manifest.get("publication") or "")
+        if (
+            manifest.get("version") != 5
+            or manifest.get("mode") != "workspace"
+            or manifest.get("subject") != subject
+            or not OPAQUE_ID.fullmatch(publication)
+        ):
+            raise HTTPException(status_code=503, detail="Vault view is not ready")
+        return current_root, manifest
+
+    # Read the previous immutable-projection layout until this tenant's next successful
+    # agent run promotes a current export. This makes deployment upgrade-safe.
     pointer = _load_json(_safe_file(subject_root, "current.json"))
     version = str(pointer.get("version") or "")
     if not OPAQUE_ID.fullmatch(version):
@@ -262,10 +453,10 @@ def _safe_file(root: Path, relative: str) -> Path:
     return path
 
 
-def _view(manifest: dict[str, Any], name: str) -> str:
+def _view(manifest: dict[str, Any], name: str) -> Any:
     views = manifest.get("views")
     relative = views.get(name) if isinstance(views, dict) else None
-    if not isinstance(relative, str):
+    if not isinstance(relative, (str, dict)):
         raise HTTPException(status_code=503, detail="Vault view requires a fresh projection")
     return relative
 
@@ -280,12 +471,152 @@ def _load_json(path: Path) -> dict[str, Any]:
     return value
 
 
-def _json_file(root: Path, relative: str) -> Response:
-    path = _safe_file(root, relative)
-    response = FileResponse(path, media_type="application/json")
-    response.headers["Cache-Control"] = "private, no-cache"
-    response.headers["ETag"] = f'"{_file_hash(path)}"'
+def _html(markup: str, status_code: int = 200) -> HTMLResponse:
+    response = HTMLResponse(markup, status_code=status_code)
+    response.headers["Cache-Control"] = "private, no-store"
     return response
+
+
+def _json_value(
+    settings: VaultGatewaySettings,
+    root: Path,
+    tenant_id: str,
+    reference: Any,
+) -> dict[str, Any]:
+    content, _digest = _read_reference(settings, root, tenant_id, reference)
+    try:
+        value = json.loads(content)
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Vault view is not ready") from exc
+    if not isinstance(value, dict):
+        raise HTTPException(status_code=503, detail="Vault view is not ready")
+    return value
+
+
+def _optional_json(
+    settings: VaultGatewaySettings,
+    root: Path,
+    tenant_id: str,
+    manifest: dict[str, Any],
+    view: str,
+) -> dict[str, Any] | None:
+    """Best-effort secondary view for page chrome; never fails the page itself."""
+    try:
+        return _json_value(settings, root, tenant_id, _view(manifest, view))
+    except HTTPException:
+        return None
+
+
+def _company_name(
+    settings: VaultGatewaySettings,
+    root: Path,
+    tenant_id: str,
+    manifest: dict[str, Any],
+) -> str | None:
+    payload = _optional_json(settings, root, tenant_id, manifest, "index")
+    if not payload:
+        return None
+    company = payload.get("company")
+    return company if isinstance(company, str) and company.strip() else None
+
+
+def _json_reference(
+    settings: VaultGatewaySettings,
+    root: Path,
+    tenant_id: str,
+    reference: Any,
+) -> Response:
+    content, digest = _read_reference(settings, root, tenant_id, reference)
+    try:
+        value = json.loads(content)
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Vault view is not ready") from exc
+    response = JSONResponse(value)
+    response.headers["Cache-Control"] = "private, no-cache"
+    response.headers["ETag"] = f'"{digest}"'
+    return response
+
+
+def _read_reference(
+    settings: VaultGatewaySettings,
+    projection_root: Path,
+    tenant_id: str,
+    reference: Any,
+) -> tuple[bytes, str]:
+    if isinstance(reference, str):
+        path = _safe_file(projection_root, reference)
+        content = path.read_bytes()
+        return content, hashlib.sha256(content).hexdigest()
+    if not isinstance(reference, dict):
+        raise HTTPException(status_code=503, detail="Vault view is not ready")
+    source = reference.get("source")
+    relative = reference.get("path")
+    if source == "public":
+        path = _safe_file(projection_root, relative)
+        content = path.read_bytes()
+        return content, hashlib.sha256(content).hexdigest()
+    if source != "workspace" or not OPAQUE_ID.fullmatch(tenant_id):
+        raise HTTPException(status_code=503, detail="Vault view is not ready")
+    return _read_workspace_file(settings.resolved_workspace_root, tenant_id, relative)
+
+
+def _read_workspace_file(
+    workspace_root: Path, tenant_id: str, relative: Any
+) -> tuple[bytes, str]:
+    if not isinstance(relative, str) or relative.startswith(("/", ".")):
+        raise HTTPException(status_code=503, detail="Vault view is not ready")
+    parts = Path(relative).parts
+    if not parts or any(part in {"", ".", ".."} for part in parts):
+        raise HTTPException(status_code=503, detail="Vault view is not ready")
+    if parts[0] not in {"archive", "reports"}:
+        raise HTTPException(status_code=503, detail="Vault view is not ready")
+    if (
+        parts[0] == "reports"
+        and len(parts) > 1
+        and (
+            parts[1].startswith("job_")
+            or parts[1] in {"status", "exceptions", "vault"}
+        )
+    ):
+        raise HTTPException(status_code=503, detail="Vault view is not ready")
+
+    # Tenant workspaces intentionally grant the vault group execute-only access
+    # at their root so the gateway can traverse a manifest-proved path without
+    # listing private workspace contents. O_RDONLY would additionally require
+    # directory read permission and make every workspace-backed download fail.
+    directory_flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    file_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+    descriptors: list[int] = []
+    try:
+        descriptor = os.open(workspace_root / tenant_id / "workspace", directory_flags)
+        descriptors.append(descriptor)
+        for component in parts[:-1]:
+            descriptor = os.open(component, directory_flags, dir_fd=descriptor)
+            descriptors.append(descriptor)
+        file_descriptor = os.open(parts[-1], file_flags, dir_fd=descriptor)
+        descriptors.append(file_descriptor)
+        before = os.fstat(file_descriptor)
+        if not stat.S_ISREG(before.st_mode) or before.st_size > 128 * 1024 * 1024:
+            raise OSError("unsupported workspace file")
+        with os.fdopen(os.dup(file_descriptor), "rb") as handle:
+            content = handle.read(128 * 1024 * 1024 + 1)
+        after = os.fstat(file_descriptor)
+        if (
+            len(content) > 128 * 1024 * 1024
+            or before.st_ino != after.st_ino
+            or before.st_size != after.st_size
+            or before.st_mtime_ns != after.st_mtime_ns
+        ):
+            raise OSError("workspace file changed during read")
+        return content, hashlib.sha256(content).hexdigest()
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="Vault view is not ready") from exc
+    finally:
+        for descriptor in reversed(descriptors):
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
 
 
 def _file_hash(path: Path) -> str:
@@ -301,24 +632,6 @@ def _set_cookie(response: Response, name: str, value: str, max_age: int) -> None
         httponly=True,
         samesite="lax",
         path="/",
-    )
-
-
-def _page(title: str, explanation: str, action: str, label: str) -> str:
-    return f"""<!doctype html><html lang=en><meta charset=utf-8>
-<meta name=viewport content=\"width=device-width,initial-scale=1\"><title>{title}</title>
-<style>body{{font:18px system-ui;max-width:42rem;margin:12vh auto;padding:1.5rem;color:#17211b}}
-button{{font:inherit;padding:.7rem 1rem}}p{{line-height:1.55}}</style>
-<main><h1>{title}</h1><p>{explanation}</p><form method=post action=\"{action}\">
-<button type=submit>{label}</button></form></main></html>"""
-
-
-def _confirmation_page() -> str:
-    return _page(
-        "Check your email",
-        "If this link belongs to a verified Eisledger address, a fresh link is on its way.",
-        "/vault/access/resend",
-        "Send again",
     )
 
 

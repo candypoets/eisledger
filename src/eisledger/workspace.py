@@ -20,11 +20,13 @@ class WorkspaceManager:
         host_data_root: Path,
         uid: int | None = None,
         gid: int | None = None,
+        vault_gid: int | None = None,
     ):
         self.data_root = data_root
         self.host_data_root = host_data_root
         self.uid = uid
         self.gid = gid
+        self.vault_gid = vault_gid
 
     def relative_workspace(self, tenant_id: str) -> Path:
         return Path("tenants") / tenant_id / "workspace"
@@ -67,6 +69,7 @@ class WorkspaceManager:
         profile_path = root / "company" / "profile.json"
         profile_path.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
         self._ownership(profile_path)
+        self.prepare_vault_view(tenant["id"])
         return root
 
     def prepare_for_agent(self, tenant_id: str) -> Path:
@@ -86,7 +89,43 @@ class WorkspaceManager:
         for path in directories:
             if path.is_dir():
                 self._ownership(path)
+        self.prepare_vault_view(tenant_id)
         return root
+
+    def prepare_vault_view(self, tenant_id: str) -> None:
+        """Expose only organized archive/reports content to the read-only vault group."""
+        if self.vault_gid is None:
+            return
+        root = self.workspace(tenant_id)
+        if not root.is_dir():
+            return
+        os.chown(root, -1, self.vault_gid)
+        os.chmod(root, 0o710)
+        for visible_root in (root / "archive", root / "reports"):
+            if not visible_root.is_dir() or visible_root.is_symlink():
+                continue
+            for path in (visible_root, *visible_root.rglob("*")):
+                if path.is_symlink():
+                    continue
+                relative = path.relative_to(root)
+                private = (
+                    relative.parts[0] == "reports"
+                    and len(relative.parts) > 1
+                    and relative.parts[1] in {"status", "exceptions", "vault"}
+                )
+                if private:
+                    if self.gid is not None:
+                        os.chown(path, -1, self.gid)
+                    os.chmod(path, 0o700 if path.is_dir() else 0o600)
+                    continue
+                os.chown(path, -1, self.vault_gid)
+                os.chmod(path, 0o2750 if path.is_dir() else 0o640)
+        for private_name in ("company", "inbox", "outbox", "odoo"):
+            private = root / private_name
+            if private.is_dir() and not private.is_symlink():
+                if self.gid is not None:
+                    os.chown(private, -1, self.gid)
+                os.chmod(private, 0o700)
 
     def store_inbound(self, tenant_id: str, mail: InboundMail) -> tuple[str, list[dict]]:
         root = self.workspace(tenant_id)
@@ -135,6 +174,97 @@ class WorkspaceManager:
         self._ownership(metadata_path)
         return str(raw_path.relative_to(root)), stored
 
+    def ensure_source_evidence(
+        self,
+        tenant_id: str,
+        message_id: str,
+        attachments: list[dict],
+        extraction_manifest: Path,
+    ) -> list[str]:
+        """Ensure every successfully extracted source has a visible evidence copy.
+
+        The accounting agent may archive a source into a more precise category.
+        If it did not, retain an exact fallback under ``needs_review`` rather
+        than inventing a date or accounting classification. The private inbox
+        original remains untouched. A trusted-wrapper extraction record is
+        required so ordinary non-document attachments are not published merely
+        because a job completed.
+        """
+        manifest = json.loads(extraction_manifest.read_text(encoding="utf-8"))
+        extracted = manifest.get("attachments")
+        if not isinstance(extracted, list):
+            raise ValueError("Document extraction manifest is incomplete")
+        processed: set[tuple[str, str]] = set()
+        for item in extracted:
+            if not isinstance(item, dict) or item.get("status") != "processed":
+                continue
+            source_path = item.get("source_path")
+            digest = item.get("sha256")
+            if isinstance(source_path, str) and isinstance(digest, str):
+                processed.add((source_path, digest))
+
+        root = self.workspace(tenant_id).resolve()
+        archive = (root / "archive").resolve()
+        if archive.parent != root or not archive.is_dir() or archive.is_symlink():
+            raise ValueError("Tenant archive is unavailable")
+        existing: dict[tuple[int, str], Path] = {}
+        scanned = 0
+        for candidate in archive.rglob("*"):
+            if candidate.is_symlink() or not candidate.is_file():
+                continue
+            scanned += 1
+            if scanned > 10_000:
+                raise ValueError("Tenant archive exceeds the evidence scan bound")
+            resolved = candidate.resolve()
+            if archive not in resolved.parents:
+                continue
+            size = resolved.stat().st_size
+            digest = hashlib.sha256(resolved.read_bytes()).hexdigest()
+            existing[(size, digest)] = resolved
+
+        message_key = hashlib.sha256(message_id.encode()).hexdigest()[:20]
+        fallback = archive / "UNKNOWN" / "needs_review" / message_key
+        archived: list[str] = []
+        for index, attachment in enumerate(attachments, start=1):
+            stored_path = attachment.get("stored_path")
+            expected_size = attachment.get("size")
+            expected_digest = attachment.get("sha256")
+            if (
+                not isinstance(stored_path, str)
+                or not isinstance(expected_size, int)
+                or not isinstance(expected_digest, str)
+            ):
+                raise ValueError("Attachment evidence metadata is incomplete")
+            if (stored_path, expected_digest) not in processed:
+                continue
+            source = (root / stored_path).resolve(strict=True)
+            if root not in source.parents or source.relative_to(root).parts[0] != "inbox":
+                raise ValueError("Attachment evidence source is outside the tenant inbox")
+            content = source.read_bytes()
+            if (
+                len(content) != expected_size
+                or hashlib.sha256(content).hexdigest() != expected_digest
+            ):
+                raise ValueError("Attachment evidence no longer matches preserved metadata")
+            existing_path = existing.get((expected_size, expected_digest))
+            if existing_path is not None:
+                archived.append(str(existing_path.relative_to(root)))
+                continue
+            fallback.mkdir(parents=True, exist_ok=True)
+            self._ownership(fallback.parent.parent)
+            self._ownership(fallback.parent)
+            self._ownership(fallback)
+            safe_name = safe_component(
+                Path(str(attachment.get("filename") or "attachment")).name,
+                "attachment",
+            )
+            target = fallback / f"{index:02d}_{safe_name}"
+            self._write_bytes(target, content)
+            self._ownership(target)
+            existing[(expected_size, expected_digest)] = target
+            archived.append(str(target.relative_to(root)))
+        return archived
+
     def write_outbound(
         self,
         tenant_id: str,
@@ -145,6 +275,7 @@ class WorkspaceManager:
         body: str,
         external_message_id: str,
         in_reply_to: str,
+        references: tuple[str, ...],
     ) -> str:
         root = self.workspace(tenant_id)
         message = EmailMessage()
@@ -153,12 +284,25 @@ class WorkspaceManager:
         message["Subject"] = subject
         message["Message-ID"] = external_message_id
         message["In-Reply-To"] = in_reply_to
-        message["References"] = in_reply_to
+        message["References"] = " ".join(
+            dict.fromkeys((*references, in_reply_to))
+        )
         message.set_content(body)
         path = root / "outbox" / f"{outbound_id}.eml"
         self._write_bytes(path, message.as_bytes())
         self._ownership(path)
         return str(path.relative_to(root))
+
+    def read_inbound(self, tenant_id: str, raw_path: str) -> bytes:
+        root = self.workspace(tenant_id).resolve()
+        path = (root / raw_path).resolve()
+        try:
+            relative = path.relative_to(root)
+        except ValueError as exc:
+            raise ValueError("Inbound path escapes the tenant workspace") from exc
+        if not relative.parts or relative.parts[0] != "inbox":
+            raise ValueError("Inbound path is outside the tenant inbox")
+        return path.read_bytes()
 
     def read_outbound(self, tenant_id: str, raw_path: str) -> bytes:
         root = self.workspace(tenant_id).resolve()

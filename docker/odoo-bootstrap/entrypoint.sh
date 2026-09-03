@@ -86,6 +86,6 @@ else
   odoo_run "eisledger_company_seed"
 fi
 
-odoo_run "account,l10n_lu,l10n_lu_ecdf,eisledger_agent_access"
+odoo_run "account,l10n_lu,l10n_lu_ecdf,l10n_lu_ecdf_annual_accounts,eisledger_agent_access"
 odoo_shell "from odoo.addons.eisledger_agent_access.hooks import configure_agent_user; configure_agent_user(env); env.cr.commit()"
 echo "tenant Odoo database initialized"

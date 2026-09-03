@@ -1,0 +1,11 @@
+{
+  "resources": [
+    {
+      "path": "ecdf-envelope-v1.1.xsd",
+      "purpose": "Legacy 2011-namespace eCDF envelope validation only",
+      "source": "odoo8_addon_l10n_lu_ecdf-8.0.1.1.0.99.dev10",
+      "sha256": "6d25b27e4beda9623bc0a763ce5b8b785d511fd800434dcf5488c3bb9bf200ae",
+      "limitations": "This generic XSD does not validate the current TVA form profile or authority business rules."
+    }
+  ]
+}

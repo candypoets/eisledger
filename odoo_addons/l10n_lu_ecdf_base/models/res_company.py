@@ -1,0 +1,43 @@
+import re
+
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
+
+
+class ResCompany(models.Model):
+    _inherit = "res.company"
+
+    l10n_lu_ecdf_matricule = fields.Char(
+        string="eCDF Matricule",
+        help="Luxembourg national identification number used in eCDF files.",
+    )
+    l10n_lu_ecdf_file_prefix = fields.Char(
+        string="eCDF File Prefix",
+        size=6,
+        help="Six-character prefix assigned for eCDF file references.",
+    )
+    l10n_lu_ecdf_interface = fields.Char(
+        string="eCDF Interface",
+        help="Interface identifier supplied for the eCDF XML workflow.",
+    )
+
+    @api.constrains("l10n_lu_ecdf_matricule")
+    def _check_ecdf_matricule(self):
+        for company in self:
+            value = (company.l10n_lu_ecdf_matricule or "").strip()
+            if value and not re.fullmatch(r"\d{11}|\d{13}", value):
+                raise ValidationError(_("The eCDF matricule must contain 11 or 13 digits."))
+
+    @api.constrains("l10n_lu_ecdf_file_prefix")
+    def _check_ecdf_file_prefix(self):
+        for company in self:
+            value = (company.l10n_lu_ecdf_file_prefix or "").strip().upper()
+            if value and not re.fullmatch(r"[0-9A-Z]{6}", value):
+                raise ValidationError(_("The eCDF file prefix must contain 6 letters or digits."))
+
+    @api.constrains("l10n_lu_ecdf_interface")
+    def _check_ecdf_interface(self):
+        for company in self:
+            value = (company.l10n_lu_ecdf_interface or "").strip()
+            if value and not re.fullmatch(r"[0-9A-Za-z_-]{1,20}", value):
+                raise ValidationError(_("The eCDF interface identifier is invalid."))

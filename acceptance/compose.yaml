@@ -1,0 +1,146 @@
+name: eisledger-acceptance
+
+services:
+  mail:
+    image: greenmail/standalone:2.1.13@sha256:3df66b7edd01c8a301343ca5e3601d8674760d4708655573560c24745e624fb2
+    restart: "no"
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.smtp
+        -Dgreenmail.setup.test.imap
+        -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.users=books:acceptance-books@example.test,client:acceptance-client@example.test
+        -Dgreenmail.users.login=email
+    ports:
+      - "127.0.0.1:${ACCEPTANCE_SMTP_PORT:?set ACCEPTANCE_SMTP_PORT}:3025"
+      - "127.0.0.1:${ACCEPTANCE_IMAP_PORT:?set ACCEPTANCE_IMAP_PORT}:3143"
+    networks:
+      - acceptance
+
+  orchestrator:
+    image: ${ACCEPTANCE_ORCHESTRATOR_IMAGE:?set ACCEPTANCE_ORCHESTRATOR_IMAGE}
+    build:
+      context: ..
+      dockerfile: Dockerfile.orchestrator
+    restart: "no"
+    depends_on:
+      - mail
+    environment:
+      EISLEDGER_DATA_ROOT: /data
+      EISLEDGER_HOST_DATA_ROOT: ${ACCEPTANCE_DATA_ROOT:?set ACCEPTANCE_DATA_ROOT}
+      EISLEDGER_AGENT_IMAGE: ${ACCEPTANCE_AGENT_IMAGE:?set ACCEPTANCE_AGENT_IMAGE}
+      EISLEDGER_AGENT_RUNTIME: docker
+      EISLEDGER_AGENT_ENGINE: deterministic
+      EISLEDGER_AGENT_NETWORK: none
+      EISLEDGER_AGENT_EGRESS_NETWORK: ""
+      EISLEDGER_AGENT_TIMEOUT_SECONDS: "60"
+      EISLEDGER_HOST_CODEX_HOME: /acceptance/no-codex-profile
+      EISLEDGER_ODOO_PROVISIONER: mock
+      EISLEDGER_ODOO_URL: http://odoo.invalid:8069
+      EISLEDGER_ODOO_API_NETWORK: acceptance-no-odoo
+      EISLEDGER_ODOO_BOOTSTRAP_IMAGE: unused
+      EISLEDGER_ODOO_BOOTSTRAP_NETWORK: acceptance-no-odoo
+      EISLEDGER_ODOO_HOST_ENV_FILE: /acceptance/no-odoo.env
+      EISLEDGER_ODOO_HOST_ADDONS: /acceptance/no-odoo-addons
+      EISLEDGER_ODOO_HOST_DATA: /acceptance/no-odoo-data
+      EISLEDGER_WORKSPACE_UID: "10001"
+      EISLEDGER_WORKSPACE_GID: "10001"
+      EISLEDGER_VAULT_READER_GID: "10002"
+      EISLEDGER_MAIL_MODE: imap_smtp
+      EISLEDGER_IMAP_HOST: mail
+      EISLEDGER_IMAP_PORT: "3143"
+      EISLEDGER_IMAP_TLS_MODE: plain
+      EISLEDGER_SMTP_HOST: mail
+      EISLEDGER_SMTP_PORT: "3025"
+      EISLEDGER_SMTP_TLS_MODE: plain
+      EISLEDGER_MAIL_USERNAME: books@example.test
+      EISLEDGER_MAIL_PASSWORD: acceptance-books
+      EISLEDGER_IMAP_MAILBOX: INBOX
+      EISLEDGER_MAIL_SENDER: books@example.test
+      EISLEDGER_MAIL_POLL_INTERVAL_SECONDS: "0.2"
+      EISLEDGER_MAIL_AUTHENTICATION_MODE: authentication_results
+      EISLEDGER_MAIL_TRUSTED_AUTHSERV_IDS: acceptance.receiver.example
+      EISLEDGER_MAIL_AUTH_RESULTS_RECEIVER_GUARANTEE: receiver_strips_forged
+      EISLEDGER_VERIFICATION_EXPIRY_HOURS: "1"
+      EISLEDGER_VERIFICATION_RESEND_COOLDOWN_SECONDS: "3600"
+      EISLEDGER_VERIFICATION_MAX_RESENDS: "1"
+      EISLEDGER_VAULT_BASE_URL: https://127.0.0.1:${ACCEPTANCE_VAULT_PORT:?set ACCEPTANCE_VAULT_PORT}
+      EISLEDGER_VAULT_PUBLIC_ROOT: /vault-public
+      EISLEDGER_VAULT_CONTROL_SOCKET: /vault-control/vault.sock
+      EISLEDGER_VAULT_MAGIC_LINK_MINUTES: "10"
+      EISLEDGER_VAULT_SESSION_HOURS: "1"
+      EISLEDGER_VAULT_GRANT_MINUTES: "2"
+      EISLEDGER_VAULT_RESEND_COOLDOWN_SECONDS: "60"
+    ports:
+      - "127.0.0.1:${ACCEPTANCE_ORCHESTRATOR_PORT:?set ACCEPTANCE_ORCHESTRATOR_PORT}:8080"
+    volumes:
+      - ${ACCEPTANCE_DATA_ROOT}:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - vault-public:/vault-public
+      - vault-control:/vault-control
+    networks:
+      - acceptance
+
+  agent-image:
+    image: ${ACCEPTANCE_AGENT_IMAGE}
+    build:
+      context: ..
+      dockerfile: Dockerfile.agent
+    network_mode: none
+    profiles:
+      - build-only
+
+  vault:
+    image: ${ACCEPTANCE_VAULT_IMAGE:?set ACCEPTANCE_VAULT_IMAGE}
+    build:
+      context: ..
+      dockerfile: Dockerfile.vault
+    restart: "no"
+    depends_on:
+      - orchestrator
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    command:
+      - uvicorn
+      - eisledger.vault_gateway:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --workers
+      - "1"
+      - --no-access-log
+      - --ssl-keyfile
+      - /acceptance-tls/key.pem
+      - --ssl-certfile
+      - /acceptance-tls/cert.pem
+    environment:
+      EISLEDGER_VAULT_PUBLIC_ROOT: /vault-public
+      EISLEDGER_VAULT_CONTROL_SOCKET: /vault-control/vault.sock
+      EISLEDGER_VAULT_WORKSPACE_ROOT: /tenant-workspaces
+      EISLEDGER_MAIL_ADDRESS: books@example.test
+    ports:
+      - "127.0.0.1:${ACCEPTANCE_VAULT_PORT}:8080"
+    volumes:
+      - vault-public:/vault-public:ro
+      - vault-control:/vault-control
+      - ${ACCEPTANCE_DATA_ROOT}/tenants:/tenant-workspaces:ro
+      - ${ACCEPTANCE_TLS_DIR:?set ACCEPTANCE_TLS_DIR}:/acceptance-tls:ro
+    networks:
+      - acceptance
+
+networks:
+  acceptance:
+    # This is a project-scoped bridge, never an external/production network.
+    # It cannot be marked internal because Docker then suppresses the loopback-only
+    # host ports used by the acceptance driver.
+    internal: false
+
+volumes:
+  vault-public:
+  vault-control:

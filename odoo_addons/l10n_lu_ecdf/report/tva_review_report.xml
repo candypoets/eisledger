@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <template id="report_tva_review_document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <div style="float:right; font-size:9px; color:#555;">Eisledger review output - not an official interactive eCDF form</div>
+                        <h2>QUARTERLY TVA DECLARATION - REVIEW</h2>
+                        <div><strong t-field="o.company_id.name"/></div>
+                        <div>Period: <span t-field="o.period_start"/> to <span t-field="o.period_end"/> - Quarter <span t-field="o.period_number"/></div>
+                        <div>RCS: <span t-esc="o.company_id.company_registry or 'NE'"/> | Matricule: <span t-esc="o.company_id.l10n_lu_ecdf_matricule or 'not configured'"/></div>
+                        <div>Local status: <span t-field="o.state"/> | XML SHA-256: <span t-field="o.xml_sha256"/></div>
+                        <table class="table table-sm mt-4" style="font-size:10px;">
+                            <thead><tr><th>eCDF field</th><th>Description</th><th class="text-end">Amount</th><th>Source</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="o.ecdf_field_values" t-as="line">
+                                    <td><span t-field="line.field_id"/></td><td><span t-field="line.description"/></td>
+                                    <td class="text-end"><span t-field="line.amount" t-options="{'widget': 'monetary', 'display_currency': o.currency_id}"/></td>
+                                    <td><span t-field="line.source"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <record id="action_report_tva_review" model="ir.actions.report">
+        <field name="name">TVA Review PDF</field>
+        <field name="model">lu.vat.declaration</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">l10n_lu_ecdf.report_tva_review_document</field>
+        <field name="report_file">l10n_lu_ecdf.report_tva_review_document</field>
+    </record>
+</odoo>

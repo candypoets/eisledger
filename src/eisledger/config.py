@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .util import normalize_email
+
+
+_AUTHSERV_ID = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62})(?:\.[a-z0-9](?:[a-z0-9-]{0,62}))*$")
 
 
 def _optional_int(name: str) -> int | None:
@@ -33,6 +37,7 @@ class Settings:
     odoo_host_data: Path
     workspace_uid: int | None
     workspace_gid: int | None
+    vault_reader_gid: int | None = None
     mail_mode: str = "mock"
     imap_host: str | None = None
     imap_port: int | None = None
@@ -45,6 +50,9 @@ class Settings:
     imap_mailbox: str | None = None
     mail_sender: str | None = None
     mail_poll_interval_seconds: float = 30.0
+    mail_authentication_mode: str = "synthetic"
+    trusted_authserv_ids: tuple[str, ...] = ()
+    auth_results_receiver_guarantee: bool = False
     verification_expiry_hours: int = 24
     verification_resend_cooldown_seconds: int = 3600
     verification_max_resends: int = 2
@@ -106,6 +114,10 @@ class Settings:
                 "EISLEDGER_VAULT_BASE_URL must use HTTPS outside local tests"
             )
         if self.mail_mode == "mock":
+            if self.mail_authentication_mode != "synthetic":
+                raise ValueError(
+                    "Mock mail mode requires EISLEDGER_MAIL_AUTHENTICATION_MODE=synthetic"
+                )
             return
         required = {
             "EISLEDGER_IMAP_HOST": self.imap_host,
@@ -138,12 +150,44 @@ class Settings:
             raise ValueError("EISLEDGER_SMTP_PORT must be between 1 and 65535")
         if self.mail_poll_interval_seconds <= 0:
             raise ValueError("EISLEDGER_MAIL_POLL_INTERVAL_SECONDS must be positive")
+        if self.mail_authentication_mode != "authentication_results":
+            raise ValueError(
+                "Real mail mode requires "
+                "EISLEDGER_MAIL_AUTHENTICATION_MODE=authentication_results"
+            )
+        if not self.trusted_authserv_ids:
+            raise ValueError(
+                "Real mail mode requires EISLEDGER_MAIL_TRUSTED_AUTHSERV_IDS"
+            )
+        if len(set(self.trusted_authserv_ids)) != len(self.trusted_authserv_ids):
+            raise ValueError("EISLEDGER_MAIL_TRUSTED_AUTHSERV_IDS contains duplicates")
+        if any(
+            value != value.lower()
+            or len(value) > 253
+            or _AUTHSERV_ID.fullmatch(value) is None
+            for value in self.trusted_authserv_ids
+        ):
+            raise ValueError("EISLEDGER_MAIL_TRUSTED_AUTHSERV_IDS is invalid")
+        if not self.auth_results_receiver_guarantee:
+            raise ValueError(
+                "Real mail mode requires the receiver header-stripping guarantee"
+            )
         normalize_email(str(self.mail_sender))
 
     @classmethod
     def from_env(cls) -> "Settings":
         data_root = Path(os.getenv("EISLEDGER_DATA_ROOT", "./runtime")).resolve()
         host_root = Path(os.getenv("EISLEDGER_HOST_DATA_ROOT", str(data_root))).resolve()
+        mail_mode = os.getenv("EISLEDGER_MAIL_MODE", "mock").strip().lower()
+        authentication_mode = (
+            os.getenv("EISLEDGER_MAIL_AUTHENTICATION_MODE")
+            or ("synthetic" if mail_mode == "mock" else "")
+        ).strip().lower()
+        trusted_authserv_ids = tuple(
+            value.strip().lower()
+            for value in os.getenv("EISLEDGER_MAIL_TRUSTED_AUTHSERV_IDS", "").split(",")
+            if value.strip()
+        )
         settings = cls(
             data_root=data_root,
             host_data_root=host_root,
@@ -181,7 +225,8 @@ class Settings:
             ),
             workspace_uid=_optional_int("EISLEDGER_WORKSPACE_UID"),
             workspace_gid=_optional_int("EISLEDGER_WORKSPACE_GID"),
-            mail_mode=os.getenv("EISLEDGER_MAIL_MODE", "mock").strip().lower(),
+            vault_reader_gid=_optional_int("EISLEDGER_VAULT_READER_GID"),
+            mail_mode=mail_mode,
             imap_host=os.getenv("EISLEDGER_IMAP_HOST") or None,
             imap_port=_optional_int("EISLEDGER_IMAP_PORT"),
             imap_tls_mode=(os.getenv("EISLEDGER_IMAP_TLS_MODE") or "").strip().lower()
@@ -196,6 +241,12 @@ class Settings:
             mail_sender=os.getenv("EISLEDGER_MAIL_SENDER") or None,
             mail_poll_interval_seconds=float(
                 os.getenv("EISLEDGER_MAIL_POLL_INTERVAL_SECONDS", "30")
+            ),
+            mail_authentication_mode=authentication_mode,
+            trusted_authserv_ids=trusted_authserv_ids,
+            auth_results_receiver_guarantee=(
+                os.getenv("EISLEDGER_MAIL_AUTH_RESULTS_RECEIVER_GUARANTEE", "")
+                == "receiver_strips_forged"
             ),
             verification_expiry_hours=int(
                 os.getenv("EISLEDGER_VERIFICATION_EXPIRY_HOURS", "24")

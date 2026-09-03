@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <template id="annual_report_header">
+        <div class="mb-3">
+            <div style="float:right; font-size:9px; color:#555;">Eisledger review output - not an official interactive eCDF form</div>
+            <h2><t t-esc="title"/></h2>
+            <div><strong t-field="o.company_id.name"/></div>
+            <div>Financial year: <span t-field="o.period_start"/> to <span t-field="o.period_end"/> - <span t-field="o.currency_id.name"/></div>
+            <div>RCS: <span t-esc="o.company_id.company_registry or 'NE'"/> | Matricule: <span t-esc="o.company_id.l10n_lu_ecdf_matricule or 'not configured'"/></div>
+        </div>
+    </template>
+
+    <template id="report_pcn_document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <t t-set="title" t-value="'PLAN COMPTABLE NORMALISÉ - REVIEW'"/>
+                        <t t-call="l10n_lu_ecdf_annual_accounts.annual_report_header"/>
+                        <table class="table table-sm" style="font-size:9px;">
+                            <thead><tr><th>Account</th><th>Description</th><th class="text-end">Debit</th><th class="text-end">Credit</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="o.line_ids.filtered(lambda line: line.section == 'pcn')" t-as="line">
+                                    <td><span t-field="line.field_id"/></td><td><span t-field="line.label"/></td>
+                                    <td class="text-end"><t t-if="line.current_amount &gt;= 0"><span t-field="line.current_amount" t-options="{'widget': 'monetary', 'display_currency': o.currency_id}"/></t></td>
+                                    <td class="text-end"><t t-if="line.current_amount &lt; 0"><span t-esc="'{:,.2f}'.format(-line.current_amount)"/></t></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <template id="statement_table">
+        <table class="table table-sm" style="font-size:10px;">
+            <thead><tr><th>Field</th><th>Description</th><th class="text-end">Current year</th><th class="text-end">Previous year</th></tr></thead>
+            <tbody>
+                <tr t-foreach="lines" t-as="line">
+                    <td><span t-field="line.field_id"/></td><td><span t-field="line.label"/></td>
+                    <td class="text-end"><span t-field="line.current_amount" t-options="{'widget': 'monetary', 'display_currency': o.currency_id}"/></td>
+                    <td class="text-end"><span t-field="line.previous_amount" t-options="{'widget': 'monetary', 'display_currency': o.currency_id}"/></td>
+                </tr>
+            </tbody>
+        </table>
+    </template>
+
+    <template id="report_balance_document">
+        <t t-call="web.html_container"><t t-foreach="docs" t-as="o"><t t-call="web.external_layout"><div class="page">
+            <t t-set="title" t-value="'BILAN ABRÉGÉ - REVIEW'"/><t t-call="l10n_lu_ecdf_annual_accounts.annual_report_header"/>
+            <t t-set="lines" t-value="o.line_ids.filtered(lambda line: line.section == 'balance')"/><t t-call="l10n_lu_ecdf_annual_accounts.statement_table"/>
+        </div></t></t></t>
+    </template>
+
+    <template id="report_pnl_document">
+        <t t-call="web.html_container"><t t-foreach="docs" t-as="o"><t t-call="web.external_layout"><div class="page">
+            <t t-set="title" t-value="'COMPTE DE PROFITS ET PERTES ABRÉGÉ - REVIEW'"/><t t-call="l10n_lu_ecdf_annual_accounts.annual_report_header"/>
+            <t t-set="lines" t-value="o.line_ids.filtered(lambda line: line.section == 'pnl')"/><t t-call="l10n_lu_ecdf_annual_accounts.statement_table"/>
+        </div></t></t></t>
+    </template>
+
+    <record id="action_report_pcn" model="ir.actions.report">
+        <field name="name">PCN Review</field><field name="model">lu.annual.accounts</field><field name="report_type">qweb-pdf</field>
+        <field name="report_name">l10n_lu_ecdf_annual_accounts.report_pcn_document</field><field name="report_file">l10n_lu_ecdf_annual_accounts.report_pcn_document</field>
+    </record>
+    <record id="action_report_balance" model="ir.actions.report">
+        <field name="name">Balance Sheet Review</field><field name="model">lu.annual.accounts</field><field name="report_type">qweb-pdf</field>
+        <field name="report_name">l10n_lu_ecdf_annual_accounts.report_balance_document</field><field name="report_file">l10n_lu_ecdf_annual_accounts.report_balance_document</field>
+    </record>
+    <record id="action_report_pnl" model="ir.actions.report">
+        <field name="name">Profit and Loss Review</field><field name="model">lu.annual.accounts</field><field name="report_type">qweb-pdf</field>
+        <field name="report_name">l10n_lu_ecdf_annual_accounts.report_pnl_document</field><field name="report_file">l10n_lu_ecdf_annual_accounts.report_pnl_document</field>
+    </record>
+</odoo>

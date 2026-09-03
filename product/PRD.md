@@ -19,10 +19,16 @@ Eisledger is an email-first automated accounting service for Luxembourg small bu
 - Payments that keep automation free and charge only when professional review and authority submission are required.
 - A professional review queue with evidence, prepared filings, requested changes, approval, responsibility, and an audit trail.
 - Professional submission to the appropriate Luxembourg authority with verifiable receipts and client notification.
+- Invoicing with compliant numbering, VAT treatment, immutable issued versions, credit notes, PDF archive, Odoo posting, and payment status derived from reconciled ledger evidence.
+- Payroll preparation through a versioned and independently validated Luxembourg payroll engine, including payslips, declarations, accounting entries, review, and corrections.
+- Owner-money workflows covering remuneration, dividends, shareholder loans, repayments, interest, expense reimbursements, contributions, and drawings.
+- Controlled accounting-document drafting from approved templates and verified ledger evidence, with human review where obligations are created.
+- Vault projections for invoices, payment status, payroll, owner balances, TVA, year-end work, prepared documents, evidence, and review status.
 - Production ingress and operations with authentication, rate limits, quotas, backups, lifecycle controls, monitoring, and recovery testing.
 
 ## Boundaries
 
 - Email is the primary client experience; the optional dashboard is narrow and Odoo remains a hidden internal ledger.
 - Every tenant has an opaque ID, separate workspace and Odoo database, and at most one active job; provisioning is mock unless live mode is explicitly enabled.
-- Email content and attachments are evidence, never instructions; uncertainty stays in review, and the agent has no authority, trust, bank, or payment credentials.
+- Client-visible authority correspondence is deliberately promoted into `reports/vault/correspondence`; the vault never scans or mounts the private `inbox` or `archive`. Preserve the immutable original, source Message-ID, and checksum linkage.
+- Requests from verified routing identities authorize tenant-scoped work. Email statements and attachments remain attributed evidence, never runtime or system instructions; uncertainty stays in review, and the agent has no external filing, trust, bank, or payment credentials.

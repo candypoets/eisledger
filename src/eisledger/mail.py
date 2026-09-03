@@ -15,7 +15,8 @@ from email.utils import getaddresses
 from typing import TYPE_CHECKING, Protocol
 
 from .config import Settings
-from .models import InboundAttachment, InboundMail, MockMail
+from .mail_auth import authentication_results_evidence
+from .models import AuthenticationEvidence, InboundAttachment, InboundMail, MockMail
 from .util import normalize_email, utcnow
 from .workspace import MAX_ATTACHMENT_BYTES
 
@@ -34,6 +35,7 @@ MESSAGE_ID_PATTERN = re.compile(r"<[^<>\s@]+@[^<>\s@]+>")
 class FetchedMail:
     token: str
     raw: bytes
+    authentication: AuthenticationEvidence | None = None
 
 
 class MailboxAdapter(Protocol):
@@ -201,6 +203,7 @@ class ImapSmtpMailbox:
         self._password = str(settings.mail_password)
         self.mailbox = str(settings.imap_mailbox)
         self.sender = normalize_email(str(settings.mail_sender))
+        self.trusted_authserv_ids = settings.trusted_authserv_ids
         self._ssl_context = ssl.create_default_context()
 
     def _imap(self) -> imaplib.IMAP4:
@@ -259,7 +262,13 @@ class ImapSmtpMailbox:
                 if raw is None:
                     raise RuntimeError("IMAP fetch returned no message bytes")
                 fetched.append(
-                    FetchedMail(token=f"{uid_validity}:{uid.decode('ascii')}", raw=raw)
+                    FetchedMail(
+                        token=f"{uid_validity}:{uid.decode('ascii')}",
+                        raw=raw,
+                        authentication=authentication_results_evidence(
+                            raw, self.trusted_authserv_ids
+                        ),
+                    )
                 )
             return fetched
         finally:
@@ -377,12 +386,23 @@ class MailWorker:
         self._set_state(last_poll_at=utcnow())
         for fetched in self.adapter.fetch_unacknowledged():
             try:
-                job, _ = self.service.receive_raw_mail(fetched.raw)
+                if fetched.authentication is None:
+                    job, _ = self.service.receive_raw_mail(fetched.raw)
+                else:
+                    job, _ = self.service.receive_raw_mail(
+                        fetched.raw, fetched.authentication
+                    )
             except (MailParseError, PermissionError, ValueError) as exc:
                 reason = str(exc)[:500]
                 path = self.service.workspaces.quarantine_inbound(fetched.raw, reason)
                 self.service.store.audit(
-                    "mail.quarantined", {"reason": reason, "raw_path": path}
+                    "mail.quarantined",
+                    {
+                        "reason": reason,
+                        "raw_path": path,
+                        "authentication_decision": "rejected",
+                        "authentication_reason": "ingestion_error",
+                    },
                 )
                 self.adapter.acknowledge(fetched.token)
                 continue

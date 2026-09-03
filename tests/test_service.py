@@ -135,6 +135,7 @@ def test_duplicate_id_cannot_cross_tenants_or_replace_evidence(tmp_path: Path) -
     preserved = service.store.get_message(first["message_id"])
     assert preserved["sender"] == original["sender"]
     assert preserved["attachments"] == original["attachments"]
+    assert list((tmp_path / "control" / "mail-quarantine").rglob("*.eml"))
 
 
 class ConcurrencyRuntime:
