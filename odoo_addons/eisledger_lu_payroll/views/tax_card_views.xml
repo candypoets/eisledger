@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="lu_tax_card_view_search" model="ir.ui.view">
+        <field name="name">eisledger.lu.tax.card.search</field>
+        <field name="model">eisledger.lu.tax.card</field>
+        <field name="arch" type="xml">
+            <search string="Luxembourg Tax Cards">
+                <field name="employee_id" />
+                <field name="mode" />
+                <field name="tax_class" />
+                <field name="valid_from" />
+                <field name="valid_to" />
+                <filter string="Draft" name="draft" domain="[('state', '=', 'draft')]" />
+                <filter string="Recorded" name="recorded" domain="[('state', '=', 'recorded')]" />
+                <filter string="Superseded" name="superseded" domain="[('state', '=', 'superseded')]" />
+                <group expand="0" string="Group By">
+                    <filter string="Employee" name="group_employee" context="{'group_by': 'employee_id'}" />
+                    <filter string="Mode" name="group_mode" context="{'group_by': 'mode'}" />
+                    <filter string="Company" name="group_company" context="{'group_by': 'company_id'}" groups="base.group_multi_company" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="lu_tax_card_view_tree" model="ir.ui.view">
+        <field name="name">eisledger.lu.tax.card.tree</field>
+        <field name="model">eisledger.lu.tax.card</field>
+        <field name="arch" type="xml">
+            <tree decoration-success="state == 'recorded'">
+                <field name="employee_id" />
+                <field name="mode" />
+                <field name="tax_class" optional="show" />
+                <field name="additional_rate" optional="show" />
+                <field name="valid_from" />
+                <field name="valid_to" />
+                <field name="state" widget="badge" />
+                <field name="company_id" groups="base.group_multi_company" />
+            </tree>
+        </field>
+    </record>
+
+    <record id="lu_tax_card_view_form" model="ir.ui.view">
+        <field name="name">eisledger.lu.tax.card.form</field>
+        <field name="model">eisledger.lu.tax.card</field>
+        <field name="arch" type="xml">
+            <form string="Luxembourg Tax Card">
+                <header>
+                    <button name="action_record" string="Record" type="object" class="oe_highlight" invisible="state != 'draft'" />
+                    <field name="state" widget="statusbar" statusbar_visible="draft,recorded,superseded" />
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1" /></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="employee_id" readonly="state != 'draft'" />
+                            <field name="company_id" readonly="state != 'draft'" groups="base.group_multi_company" />
+                            <field name="company_id" invisible="1" groups="!base.group_multi_company" />
+                            <field name="mode" readonly="state != 'draft'" />
+                            <field name="tax_class" readonly="state != 'draft'" invisible="mode != 'main'" required="mode == 'main'" />
+                            <field name="additional_rate" readonly="state != 'draft'" invisible="mode not in ('main_rate', 'additional')" required="mode in ('main_rate', 'additional')" />
+                            <field name="supersedes_id" readonly="state != 'draft'" />
+                        </group>
+                        <group>
+                            <field name="valid_from" readonly="state != 'draft'" />
+                            <field name="valid_to" readonly="state != 'draft'" />
+                            <field name="recorded_at" />
+                            <field name="currency_id" invisible="1" />
+                        </group>
+                    </group>
+                    <group string="Tax-card amounts and credits">
+                        <group>
+                            <field name="monthly_deduction" readonly="state != 'draft'" />
+                            <field name="cim_amount" readonly="state != 'draft'" />
+                            <field name="amvp_amount" readonly="state != 'draft'" />
+                        </group>
+                        <group>
+                            <field name="cis_eligible" readonly="state != 'draft'" />
+                            <field name="co2_credit_eligible" readonly="state != 'draft'" />
+                            <field name="cissm_eligible" readonly="state != 'draft'" />
+                        </group>
+                    </group>
+                    <group string="Retained source">
+                        <field name="authority_document_id" readonly="state != 'draft'" />
+                        <field name="source_reference" readonly="state != 'draft'" />
+                        <field name="source_sha256" readonly="state != 'draft'" />
+                    </group>
+                    <group string="Replacement history" invisible="not superseded_by_ids">
+                        <field name="superseded_by_ids" readonly="1">
+                            <tree>
+                                <field name="valid_from" />
+                                <field name="valid_to" />
+                                <field name="mode" />
+                                <field name="state" />
+                            </tree>
+                        </field>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="lu_tax_card_action" model="ir.actions.act_window">
+        <field name="name">Employee Tax Cards</field>
+        <field name="res_model">eisledger.lu.tax.card</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="lu_tax_card_view_search" />
+    </record>
+
+    <menuitem id="lu_tax_card_menu" name="Employee Tax Cards" parent="payroll.payroll_menu_configuration" action="lu_tax_card_action" sequence="6" groups="payroll.group_payroll_manager" />
+</odoo>

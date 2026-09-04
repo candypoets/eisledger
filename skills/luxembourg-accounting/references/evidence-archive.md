@@ -56,6 +56,23 @@ Classify authority correspondence by substance first. A scanned CCSS letter belo
 `payroll_social`; an AED enforcement notice belongs in `vat_tva`; an ACD assessment belongs
 in `direct_tax`. Use `correspondence` only for general administrative communication.
 
+Authority correspondence is supplied through the ordinary verified client email, never a
+separate upload channel. Preserve the raw message and attachment in `inbox`, archive the
+genuine scanned document under the substantive category above, then register its internal
+authority-evidence projection with the exact inbound Message-ID, archive-relative path and
+SHA-256. Record extracted effective-dated facts and the affected company or employees so
+later payroll and accounting work can find the correspondence without asking the client to
+send it again. The workspace copy remains the evidence; the Odoo projection is its
+classification, fact and audit linkage.
+
+Create that projection through
+`eisledger.authority.document.ingest_document(payload)`. The idempotent payload identifies
+the authority, extensible document type, accounting domain, filename/MIME type, Message-ID,
+normalized path beginning with `archive/`, lowercase SHA-256, affected employee IDs and
+typed facts. It returns a draft record ID; verify it, then call `action_record` to freeze the
+projection. Neither method accepts document bytes. A corrected letter is a new email-backed
+record linked with `supersedes_id`, never an edit to recorded evidence.
+
 ## Filename and metadata
 
 Use a practical stable name:

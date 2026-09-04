@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo noupdate="1">
+    <record id="ruleset_company_rule" model="ir.rule">
+        <field name="name">Luxembourg payroll ruleset: company</field>
+        <field name="model_id" ref="model_eisledger_lu_payroll_ruleset" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="tax_card_company_rule" model="ir.rule">
+        <field name="name">Luxembourg tax card: company</field>
+        <field name="model_id" ref="model_eisledger_lu_tax_card" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="payroll_export_company_rule" model="ir.rule">
+        <field name="name">Luxembourg payroll export: company</field>
+        <field name="model_id" ref="model_eisledger_lu_payroll_export" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="payroll_batch_attempt_company_rule" model="ir.rule">
+        <field name="name">Luxembourg payroll batch attempt: company</field>
+        <field name="model_id" ref="model_eisledger_lu_payroll_batch_attempt" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="payroll_batch_exception_company_rule" model="ir.rule">
+        <field name="name">Luxembourg payroll batch exception: company</field>
+        <field name="model_id" ref="model_eisledger_lu_payroll_batch_exception" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="payroll_case_company_rule" model="ir.rule">
+        <field name="name">Luxembourg payroll case: company</field>
+        <field name="model_id" ref="model_eisledger_lu_payroll_case" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="payroll_case_attempt_company_rule" model="ir.rule">
+        <field name="name">Luxembourg payroll case attempt: company</field>
+        <field name="model_id" ref="model_eisledger_lu_payroll_case_attempt" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="payroll_case_issue_company_rule" model="ir.rule">
+        <field name="name">Luxembourg payroll case issue: company</field>
+        <field name="model_id" ref="model_eisledger_lu_payroll_case_issue" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="payroll_review_package_company_rule" model="ir.rule">
+        <field name="name">Luxembourg payroll review package: company</field>
+        <field name="model_id" ref="model_eisledger_lu_payroll_review_package" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="ccss_reconciliation_company_rule" model="ir.rule">
+        <field name="name">Luxembourg CCSS reconciliation: company</field>
+        <field name="model_id" ref="model_eisledger_lu_ccss_reconciliation" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+
+    <!-- Payslip child records carry no company rule upstream.  Derive both
+         tenant isolation and officer scope from their owning payslip. -->
+    <record id="payslip_input_company_rule" model="ir.rule">
+        <field name="name">Payslip input: multi-company</field>
+        <field name="model_id" ref="payroll.model_hr_payslip_input" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('payslip_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="payslip_input_officer_rule" model="ir.rule">
+        <field name="name">Officer and subordinates payslip inputs</field>
+        <field name="model_id" ref="payroll.model_hr_payslip_input" />
+        <field name="groups" eval="[(4, ref('payroll.group_payroll_user'))]" />
+        <field name="domain_force">
+            ['|', '|',
+             ('payslip_id.employee_id.user_id', '=', user.id),
+             ('payslip_id.employee_id.department_id', '=', False),
+             ('payslip_id.employee_id.department_id.manager_id.user_id', '=', user.id)]
+        </field>
+    </record>
+    <record id="payslip_input_manager_rule" model="ir.rule">
+        <field name="name">Payroll managers: all payslip inputs</field>
+        <field name="model_id" ref="payroll.model_hr_payslip_input" />
+        <field name="groups" eval="[(4, ref('payroll.group_payroll_manager'))]" />
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+
+    <record id="payslip_worked_days_company_rule" model="ir.rule">
+        <field name="name">Payslip worked days: multi-company</field>
+        <field name="model_id" ref="payroll.model_hr_payslip_worked_days" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('payslip_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="payslip_worked_days_officer_rule" model="ir.rule">
+        <field name="name">Officer and subordinates payslip worked days</field>
+        <field name="model_id" ref="payroll.model_hr_payslip_worked_days" />
+        <field name="groups" eval="[(4, ref('payroll.group_payroll_user'))]" />
+        <field name="domain_force">
+            ['|', '|',
+             ('payslip_id.employee_id.user_id', '=', user.id),
+             ('payslip_id.employee_id.department_id', '=', False),
+             ('payslip_id.employee_id.department_id.manager_id.user_id', '=', user.id)]
+        </field>
+    </record>
+    <record id="payslip_worked_days_manager_rule" model="ir.rule">
+        <field name="name">Payroll managers: all payslip worked days</field>
+        <field name="model_id" ref="payroll.model_hr_payslip_worked_days" />
+        <field name="groups" eval="[(4, ref('payroll.group_payroll_manager'))]" />
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+
+    <record id="payslip_line_company_rule" model="ir.rule">
+        <field name="name">Payslip line: multi-company</field>
+        <field name="model_id" ref="payroll.model_hr_payslip_line" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('slip_id.company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="payslip_line_officer_rule" model="ir.rule">
+        <field name="name">Officer and subordinates payslip lines</field>
+        <field name="model_id" ref="payroll.model_hr_payslip_line" />
+        <field name="groups" eval="[(4, ref('payroll.group_payroll_user'))]" />
+        <field name="domain_force">
+            ['|', '|',
+             ('slip_id.employee_id.user_id', '=', user.id),
+             ('slip_id.employee_id.department_id', '=', False),
+             ('slip_id.employee_id.department_id.manager_id.user_id', '=', user.id)]
+        </field>
+    </record>
+    <record id="payslip_line_manager_rule" model="ir.rule">
+        <field name="name">Payroll managers: all payslip lines</field>
+        <field name="model_id" ref="payroll.model_hr_payslip_line" />
+        <field name="groups" eval="[(4, ref('payroll.group_payroll_manager'))]" />
+        <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+
+    <record id="payslip_run_company_rule" model="ir.rule">
+        <field name="name">Payslip batch: multi-company</field>
+        <field name="model_id" ref="payroll.model_hr_payslip_run" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="lu_payroll_ruleset_view_tree" model="ir.ui.view">
+        <field name="name">eisledger.lu.payroll.ruleset.tree</field>
+        <field name="model">eisledger.lu.payroll.ruleset</field>
+        <field name="arch" type="xml">
+            <tree decoration-success="state == 'recorded'" decoration-muted="state == 'retired'">
+                <field name="name" />
+                <field name="code" />
+                <field name="version" />
+                <field name="structure_id" />
+                <field name="valid_from" />
+                <field name="valid_to" />
+                <field name="state" widget="badge" />
+                <field name="company_id" groups="base.group_multi_company" />
+            </tree>
+        </field>
+    </record>
+
+    <record id="lu_payroll_ruleset_view_form" model="ir.ui.view">
+        <field name="name">eisledger.lu.payroll.ruleset.form</field>
+        <field name="model">eisledger.lu.payroll.ruleset</field>
+        <field name="arch" type="xml">
+            <form string="Luxembourg Payroll Knowledge Version">
+                <header>
+                    <button name="action_record_version" string="Record version" type="object" class="oe_highlight" invisible="state != 'draft'" />
+                    <button name="action_retire" string="Retire" type="object" invisible="state != 'recorded'" />
+                    <field name="state" widget="statusbar" statusbar_visible="draft,recorded,retired" />
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name" readonly="state != 'draft'" />
+                            <field name="code" readonly="state != 'draft'" />
+                            <field name="version" readonly="state != 'draft'" />
+                            <field name="company_id" readonly="state != 'draft'" />
+                            <field name="structure_id" readonly="state != 'draft'" />
+                        </group>
+                        <group>
+                            <field name="valid_from" readonly="state != 'draft'" />
+                            <field name="valid_to" readonly="state != 'draft'" />
+                            <field name="rules_digest" />
+                            <field name="calculator_version" />
+                            <field name="recorded_at" />
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Statutory sources">
+                            <field name="source_references" readonly="state != 'draft'" placeholder="One retained primary source reference per line" />
+                            <field name="source_bundle_sha256" readonly="state != 'draft'" />
+                        </page>
+                        <page string="Prior review and implementation context">
+                            <field name="review_notes" readonly="state != 'draft'" />
+                        </page>
+                        <page string="Immutable rule payload" invisible="not rules_payload">
+                            <field name="rules_payload" widget="text" />
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter />
+            </form>
+        </field>
+    </record>
+
+    <record id="lu_payroll_ruleset_action" model="ir.actions.act_window">
+        <field name="name">Payroll Knowledge Versions</field>
+        <field name="res_model">eisledger.lu.payroll.ruleset</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <menuitem id="lu_payroll_ruleset_menu" name="Payroll Knowledge Versions" parent="payroll.payroll_menu_configuration" action="lu_payroll_ruleset_action" sequence="5" groups="payroll.group_payroll_manager" />
+</odoo>

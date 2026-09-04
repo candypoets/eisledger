@@ -1,0 +1,440 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="category_lu_earnings" model="hr.salary.rule.category">
+        <field name="name">LU Earnings</field>
+        <field name="code">LU_EARNINGS</field>
+        <field name="company_id" ref="base.main_company" />
+    </record>
+    <record id="category_lu_deductions" model="hr.salary.rule.category">
+        <field name="name">LU Employee deductions</field>
+        <field name="code">LU_DEDUCTIONS</field>
+        <field name="company_id" ref="base.main_company" />
+    </record>
+    <record id="category_lu_credits" model="hr.salary.rule.category">
+        <field name="name">LU Refundable tax credits</field>
+        <field name="code">LU_CREDITS</field>
+        <field name="company_id" ref="base.main_company" />
+    </record>
+    <record id="category_lu_tax_base" model="hr.salary.rule.category">
+        <field name="name">LU Tax-base adjustments</field>
+        <field name="code">LU_TAX_BASE</field>
+        <field name="company_id" ref="base.main_company" />
+    </record>
+    <record id="category_lu_employer" model="hr.salary.rule.category">
+        <field name="name">LU Employer contributions</field>
+        <field name="code">LU_EMPLOYER</field>
+        <field name="company_id" ref="base.main_company" />
+    </record>
+    <record id="category_lu_net" model="hr.salary.rule.category">
+        <field name="name">LU Net pay</field>
+        <field name="code">LU_NET_CATEGORY</field>
+        <field name="company_id" ref="base.main_company" />
+    </record>
+
+    <record id="rule_lu_basic" model="hr.salary.rule">
+        <field name="name">Contractual base salary</field>
+        <field name="code">LU_BASIC</field>
+        <field name="sequence">10</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="condition_select">none</field>
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_BASIC</field>
+    </record>
+
+    <!-- Each pay item has an explicit tax/social classification on its input
+         line. The known codes receive statutory defaults; an operator must
+         explicitly confirm the treatment of any custom code. -->
+    <record id="rule_lu_regular" model="hr.salary.rule">
+        <field name="name">Other regular remuneration</field>
+        <field name="code">LU_REGULAR</field>
+        <field name="sequence">20</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_REGULAR</field>
+    </record>
+    <record id="input_lu_regular" model="hr.rule.input">
+        <field name="name">Other regular remuneration</field>
+        <field name="code">LU_REGULAR</field>
+        <field name="input_id" ref="rule_lu_regular" />
+    </record>
+
+    <record id="rule_lu_monthly_accessory" model="hr.salary.rule">
+        <field name="name">Monthly accessory</field>
+        <field name="code">LU_MONTHLY_ACCESSORY</field>
+        <field name="sequence">30</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_MONTHLY_ACCESSORY</field>
+    </record>
+    <record id="input_lu_monthly_accessory" model="hr.rule.input">
+        <field name="name">Monthly accessory</field>
+        <field name="code">LU_MONTHLY_ACCESSORY</field>
+        <field name="input_id" ref="rule_lu_monthly_accessory" />
+    </record>
+
+    <record id="rule_lu_leave_pay" model="hr.salary.rule">
+        <field name="name">Statutory leave pay adjustment</field>
+        <field name="code">LU_LEAVE_PAY</field>
+        <field name="sequence">40</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_LEAVE_PAY</field>
+    </record>
+    <record id="input_lu_leave_pay" model="hr.rule.input">
+        <field name="name">Statutory leave pay adjustment</field>
+        <field name="code">LU_LEAVE_PAY</field>
+        <field name="input_id" ref="rule_lu_leave_pay" />
+    </record>
+
+    <record id="rule_lu_overtime_base" model="hr.salary.rule">
+        <field name="name">Qualifying overtime base (100%)</field>
+        <field name="code">LU_OVERTIME_BASE</field>
+        <field name="sequence">50</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_OVERTIME_BASE</field>
+    </record>
+    <record id="input_lu_overtime_base" model="hr.rule.input">
+        <field name="name">Qualifying overtime base (100%)</field>
+        <field name="code">LU_OVERTIME_BASE</field>
+        <field name="input_id" ref="rule_lu_overtime_base" />
+    </record>
+
+    <record id="rule_lu_overtime_premium" model="hr.salary.rule">
+        <field name="name">Qualifying overtime premium</field>
+        <field name="code">LU_OVERTIME_PREMIUM</field>
+        <field name="sequence">60</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_OVERTIME_PREMIUM</field>
+    </record>
+    <record id="input_lu_overtime_premium" model="hr.rule.input">
+        <field name="name">Qualifying overtime premium</field>
+        <field name="code">LU_OVERTIME_PREMIUM</field>
+        <field name="input_id" ref="rule_lu_overtime_premium" />
+    </record>
+
+    <record id="rule_lu_sunday_premium" model="hr.salary.rule">
+        <field name="name">Qualifying Sunday premium</field>
+        <field name="code">LU_SUNDAY_PREMIUM</field>
+        <field name="sequence">70</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_SUNDAY_PREMIUM</field>
+    </record>
+    <record id="input_lu_sunday_premium" model="hr.rule.input">
+        <field name="name">Qualifying Sunday premium</field>
+        <field name="code">LU_SUNDAY_PREMIUM</field>
+        <field name="input_id" ref="rule_lu_sunday_premium" />
+    </record>
+
+    <record id="rule_lu_holiday_base" model="hr.salary.rule">
+        <field name="name">Public-holiday base remuneration</field>
+        <field name="code">LU_HOLIDAY_BASE</field>
+        <field name="sequence">80</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_HOLIDAY_BASE</field>
+    </record>
+    <record id="input_lu_holiday_base" model="hr.rule.input">
+        <field name="name">Public-holiday base remuneration</field>
+        <field name="code">LU_HOLIDAY_BASE</field>
+        <field name="input_id" ref="rule_lu_holiday_base" />
+    </record>
+
+    <record id="rule_lu_holiday_premium" model="hr.salary.rule">
+        <field name="name">Qualifying public-holiday premium</field>
+        <field name="code">LU_HOLIDAY_PREMIUM</field>
+        <field name="sequence">90</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_HOLIDAY_PREMIUM</field>
+    </record>
+    <record id="input_lu_holiday_premium" model="hr.rule.input">
+        <field name="name">Qualifying public-holiday premium</field>
+        <field name="code">LU_HOLIDAY_PREMIUM</field>
+        <field name="input_id" ref="rule_lu_holiday_premium" />
+    </record>
+
+    <record id="rule_lu_night_premium" model="hr.salary.rule">
+        <field name="name">Qualifying night premium</field>
+        <field name="code">LU_NIGHT_PREMIUM</field>
+        <field name="sequence">100</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_NIGHT_PREMIUM</field>
+    </record>
+    <record id="input_lu_night_premium" model="hr.rule.input">
+        <field name="name">Qualifying night premium</field>
+        <field name="code">LU_NIGHT_PREMIUM</field>
+        <field name="input_id" ref="rule_lu_night_premium" />
+    </record>
+
+    <record id="rule_lu_gratuity" model="hr.salary.rule">
+        <field name="name">Non-periodic remuneration / gratuity</field>
+        <field name="code">LU_GRATUITY</field>
+        <field name="sequence">110</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_GRATUITY</field>
+    </record>
+    <record id="input_lu_gratuity" model="hr.rule.input">
+        <field name="name">Non-periodic remuneration / gratuity</field>
+        <field name="code">LU_GRATUITY</field>
+        <field name="input_id" ref="rule_lu_gratuity" />
+    </record>
+
+    <record id="rule_lu_benefit" model="hr.salary.rule">
+        <field name="name">Benefit in kind</field>
+        <field name="code">LU_BENEFIT</field>
+        <field name="sequence">120</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_BENEFIT</field>
+    </record>
+    <record id="input_lu_benefit" model="hr.rule.input">
+        <field name="name">Benefit in kind</field>
+        <field name="code">LU_BENEFIT</field>
+        <field name="input_id" ref="rule_lu_benefit" />
+    </record>
+
+    <record id="rule_lu_tax_exempt_regular" model="hr.salary.rule">
+        <field name="name">Tax-exempt regular-social remuneration</field>
+        <field name="code">LU_TAX_EXEMPT_REGULAR</field>
+        <field name="sequence">130</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_TAX_EXEMPT_REGULAR</field>
+    </record>
+    <record id="input_lu_tax_exempt_regular" model="hr.rule.input">
+        <field name="name">Tax-exempt regular-social remuneration</field>
+        <field name="code">LU_TAX_EXEMPT_REGULAR</field>
+        <field name="input_id" ref="rule_lu_tax_exempt_regular" />
+    </record>
+
+    <record id="rule_lu_tax_exempt_gratuity" model="hr.salary.rule">
+        <field name="name">Tax-exempt gratuity share</field>
+        <field name="code">LU_TAX_EXEMPT_GRATUITY</field>
+        <field name="sequence">140</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_TAX_EXEMPT_GRATUITY</field>
+    </record>
+    <record id="input_lu_tax_exempt_gratuity" model="hr.rule.input">
+        <field name="name">Tax-exempt gratuity share</field>
+        <field name="code">LU_TAX_EXEMPT_GRATUITY</field>
+        <field name="input_id" ref="rule_lu_tax_exempt_gratuity" />
+    </record>
+
+    <record id="rule_lu_taxable_social_exempt" model="hr.salary.rule">
+        <field name="name">Taxable, social-exempt remuneration</field>
+        <field name="code">LU_TAXABLE_SOCIAL_EXEMPT</field>
+        <field name="sequence">150</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_TAXABLE_SOCIAL_EXEMPT</field>
+    </record>
+    <record id="input_lu_taxable_social_exempt" model="hr.rule.input">
+        <field name="name">Taxable, social-exempt remuneration</field>
+        <field name="code">LU_TAXABLE_SOCIAL_EXEMPT</field>
+        <field name="input_id" ref="rule_lu_taxable_social_exempt" />
+    </record>
+
+    <record id="rule_lu_fully_exempt" model="hr.salary.rule">
+        <field name="name">Fully exempt remuneration</field>
+        <field name="code">LU_FULLY_EXEMPT</field>
+        <field name="sequence">160</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_FULLY_EXEMPT</field>
+    </record>
+    <record id="input_lu_fully_exempt" model="hr.rule.input">
+        <field name="name">Fully exempt remuneration</field>
+        <field name="code">LU_FULLY_EXEMPT</field>
+        <field name="input_id" ref="rule_lu_fully_exempt" />
+    </record>
+
+    <record id="rule_lu_reimbursement" model="hr.salary.rule">
+        <field name="name">Documented expense reimbursement</field>
+        <field name="code">LU_REIMBURSEMENT</field>
+        <field name="sequence">170</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_REIMBURSEMENT</field>
+    </record>
+    <record id="input_lu_reimbursement" model="hr.rule.input">
+        <field name="name">Documented expense reimbursement</field>
+        <field name="code">LU_REIMBURSEMENT</field>
+        <field name="input_id" ref="rule_lu_reimbursement" />
+    </record>
+
+    <record id="rule_lu_unemployment" model="hr.salary.rule">
+        <field name="name">Unemployment replacement income</field>
+        <field name="code">LU_UNEMPLOYMENT</field>
+        <field name="sequence">180</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_UNEMPLOYMENT</field>
+    </record>
+    <record id="input_lu_unemployment" model="hr.rule.input">
+        <field name="name">Unemployment replacement income</field>
+        <field name="code">LU_UNEMPLOYMENT</field>
+        <field name="input_id" ref="rule_lu_unemployment" />
+    </record>
+
+    <record id="rule_lu_notice_indemnity" model="hr.salary.rule">
+        <field name="name">Notice indemnity</field>
+        <field name="code">LU_NOTICE_INDEMNITY</field>
+        <field name="sequence">190</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_NOTICE_INDEMNITY</field>
+    </record>
+    <record id="input_lu_notice_indemnity" model="hr.rule.input">
+        <field name="name">Notice indemnity</field>
+        <field name="code">LU_NOTICE_INDEMNITY</field>
+        <field name="input_id" ref="rule_lu_notice_indemnity" />
+    </record>
+
+    <record id="rule_lu_severance" model="hr.salary.rule">
+        <field name="name">Statutory severance</field>
+        <field name="code">LU_SEVERANCE_STATUTORY</field>
+        <field name="sequence">200</field>
+        <field name="category_id" ref="category_lu_earnings" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_SEVERANCE_STATUTORY</field>
+    </record>
+    <record id="input_lu_severance" model="hr.rule.input">
+        <field name="name">Statutory severance</field>
+        <field name="code">LU_SEVERANCE_STATUTORY</field>
+        <field name="input_id" ref="rule_lu_severance" />
+    </record>
+
+    <!-- Employee contributions and withholding. -->
+    <record id="rule_lu_ee_health_care" model="hr.salary.rule">
+        <field name="name">Employee health-care contribution</field><field name="code">LU_EE_HEALTH_CARE</field><field name="sequence">400</field>
+        <field name="category_id" ref="category_lu_deductions"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_EE_HEALTH_CARE</field>
+    </record>
+    <record id="rule_lu_ee_health_cash" model="hr.salary.rule">
+        <field name="name">Employee cash-sickness contribution</field><field name="code">LU_EE_HEALTH_CASH</field><field name="sequence">410</field>
+        <field name="category_id" ref="category_lu_deductions"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_EE_HEALTH_CASH</field>
+    </record>
+    <record id="rule_lu_ee_pension" model="hr.salary.rule">
+        <field name="name">Employee pension contribution</field><field name="code">LU_EE_PENSION</field><field name="sequence">420</field>
+        <field name="category_id" ref="category_lu_deductions"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_EE_PENSION</field>
+    </record>
+    <record id="rule_lu_ee_dependency" model="hr.salary.rule">
+        <field name="name">Dependency-insurance contribution</field><field name="code">LU_EE_DEPENDENCY</field><field name="sequence">430</field>
+        <field name="category_id" ref="category_lu_deductions"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_EE_DEPENDENCY</field>
+    </record>
+    <record id="rule_lu_tax_periodic" model="hr.salary.rule">
+        <field name="name">Periodic wage withholding</field><field name="code">LU_TAX_PERIODIC</field><field name="sequence">440</field>
+        <field name="category_id" ref="category_lu_deductions"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_TAX_PERIODIC</field>
+    </record>
+    <record id="rule_lu_tax_nonperiodic" model="hr.salary.rule">
+        <field name="name">Non-periodic wage withholding</field><field name="code">LU_TAX_NONPERIODIC</field><field name="sequence">450</field>
+        <field name="category_id" ref="category_lu_deductions"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_TAX_NONPERIODIC</field>
+    </record>
+
+    <!-- Refundable credits shown separately on the payslip. -->
+    <record id="rule_lu_cis" model="hr.salary.rule">
+        <field name="name">CIS refundable credit</field><field name="code">LU_CIS</field><field name="sequence">500</field>
+        <field name="category_id" ref="category_lu_credits"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_CIS</field>
+    </record>
+    <record id="rule_lu_ci_co2" model="hr.salary.rule">
+        <field name="name">CI-CO2 refundable credit</field><field name="code">LU_CI_CO2</field><field name="sequence">510</field>
+        <field name="category_id" ref="category_lu_credits"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_CI_CO2</field>
+    </record>
+    <record id="rule_lu_cissm" model="hr.salary.rule">
+        <field name="name">CISSM refundable credit</field><field name="code">LU_CISSM</field><field name="sequence">520</field>
+        <field name="category_id" ref="category_lu_credits"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_CISSM</field>
+    </record>
+    <record id="rule_lu_cim" model="hr.salary.rule">
+        <field name="name">CIM refundable credit</field><field name="code">LU_CIM</field><field name="sequence">530</field>
+        <field name="category_id" ref="category_lu_credits"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_CIM</field>
+    </record>
+    <record id="rule_lu_amvp" model="hr.salary.rule">
+        <field name="name">AMVP taxable-base deduction (informational)</field><field name="code">LU_AMVP</field><field name="sequence">540</field>
+        <field name="category_id" ref="category_lu_tax_base"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_AMVP</field>
+    </record>
+
+    <!-- Employer-only contributions. -->
+    <record id="rule_lu_er_health" model="hr.salary.rule">
+        <field name="name">Employer health contribution</field><field name="code">LU_ER_HEALTH</field><field name="sequence">600</field>
+        <field name="category_id" ref="category_lu_employer"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_ER_HEALTH</field>
+    </record>
+    <record id="rule_lu_er_pension" model="hr.salary.rule">
+        <field name="name">Employer pension contribution</field><field name="code">LU_ER_PENSION</field><field name="sequence">610</field>
+        <field name="category_id" ref="category_lu_employer"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_ER_PENSION</field>
+    </record>
+    <record id="rule_lu_er_accident" model="hr.salary.rule">
+        <field name="name">Employer accident contribution</field><field name="code">LU_ER_ACCIDENT</field><field name="sequence">620</field>
+        <field name="category_id" ref="category_lu_employer"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_ER_ACCIDENT</field>
+    </record>
+    <record id="rule_lu_er_mutuality" model="hr.salary.rule">
+        <field name="name">Employer mutuality contribution</field><field name="code">LU_ER_MUTUALITY</field><field name="sequence">630</field>
+        <field name="category_id" ref="category_lu_employer"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_ER_MUTUALITY</field>
+    </record>
+    <record id="rule_lu_er_occ_health" model="hr.salary.rule">
+        <field name="name">Employer occupational-health contribution</field><field name="code">LU_ER_OCC_HEALTH</field><field name="sequence">640</field>
+        <field name="category_id" ref="category_lu_employer"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_ER_OCC_HEALTH</field>
+    </record>
+    <record id="rule_lu_er_family" model="hr.salary.rule">
+        <field name="name">Exceptional employer family-benefit contribution</field><field name="code">LU_ER_FAMILY</field><field name="sequence">650</field>
+        <field name="category_id" ref="category_lu_employer"/><field name="company_id" ref="base.main_company"/><field name="amount_select">code</field><field name="amount_python_compute">result = payroll.LU_ER_FAMILY</field>
+    </record>
+
+    <record id="rule_lu_net" model="hr.salary.rule">
+        <field name="name">Net salary payable</field>
+        <field name="code">LU_NET</field>
+        <field name="sequence">900</field>
+        <field name="category_id" ref="category_lu_net" />
+        <field name="company_id" ref="base.main_company" />
+        <field name="amount_select">code</field>
+        <field name="amount_python_compute">result = payroll.LU_NET</field>
+    </record>
+
+    <record id="structure_lu_monthly" model="hr.payroll.structure">
+        <field name="name">Luxembourg Monthly Payroll</field>
+        <field name="code">LU_MONTHLY</field>
+        <field name="company_id" ref="base.main_company" />
+        <field name="parent_id" eval="False" />
+        <field name="lu_use_statutory_engine" eval="True" />
+        <field name="note">Eisledger effective-dated Luxembourg private-sector payroll structure. External filings and payments require human review.</field>
+        <field name="rule_ids" eval="[(6, 0, [
+            ref('rule_lu_basic'), ref('rule_lu_regular'), ref('rule_lu_monthly_accessory'),
+            ref('rule_lu_leave_pay'), ref('rule_lu_overtime_base'), ref('rule_lu_overtime_premium'),
+            ref('rule_lu_sunday_premium'), ref('rule_lu_holiday_base'), ref('rule_lu_holiday_premium'),
+            ref('rule_lu_night_premium'), ref('rule_lu_gratuity'), ref('rule_lu_benefit'),
+            ref('rule_lu_tax_exempt_regular'), ref('rule_lu_tax_exempt_gratuity'),
+            ref('rule_lu_taxable_social_exempt'), ref('rule_lu_fully_exempt'),
+            ref('rule_lu_reimbursement'), ref('rule_lu_unemployment'), ref('rule_lu_notice_indemnity'),
+            ref('rule_lu_severance'), ref('rule_lu_ee_health_care'), ref('rule_lu_ee_health_cash'),
+            ref('rule_lu_ee_pension'), ref('rule_lu_ee_dependency'), ref('rule_lu_tax_periodic'),
+            ref('rule_lu_tax_nonperiodic'), ref('rule_lu_cis'), ref('rule_lu_ci_co2'),
+            ref('rule_lu_cissm'), ref('rule_lu_cim'), ref('rule_lu_amvp'), ref('rule_lu_er_health'),
+            ref('rule_lu_er_pension'), ref('rule_lu_er_accident'), ref('rule_lu_er_mutuality'),
+            ref('rule_lu_er_occ_health'), ref('rule_lu_er_family'), ref('rule_lu_net')
+        ])]" />
+    </record>
+</odoo>

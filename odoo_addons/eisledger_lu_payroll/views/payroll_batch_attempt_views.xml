@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="lu_payroll_batch_attempt_view_tree" model="ir.ui.view">
+        <field name="name">eisledger.lu.payroll.batch.attempt.tree</field>
+        <field name="model">eisledger.lu.payroll.batch.attempt</field>
+        <field name="arch" type="xml">
+            <tree create="0" edit="0" delete="0">
+                <field name="attempted_at" />
+                <field name="attempted_by_id" />
+                <field name="date_from" />
+                <field name="date_to" />
+                <field name="credit_note" />
+                <field name="prepared_count" />
+                <field name="resumed_count" />
+                <field name="reused_count" />
+                <field name="failure_count" />
+                <field name="payload_sha256" />
+            </tree>
+        </field>
+    </record>
+
+    <record id="lu_payroll_batch_attempt_view_form" model="ir.ui.view">
+        <field name="name">eisledger.lu.payroll.batch.attempt.form</field>
+        <field name="model">eisledger.lu.payroll.batch.attempt</field>
+        <field name="arch" type="xml">
+            <form create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="run_id" />
+                            <field name="attempted_at" />
+                            <field name="attempted_by_id" />
+                            <field name="source_message_id" />
+                            <field name="company_id" />
+                            <field name="date_from" />
+                            <field name="date_to" />
+                            <field name="structure_id" />
+                            <field name="journal_id" />
+                            <field name="credit_note" />
+                        </group>
+                        <group>
+                            <field name="prepared_count" />
+                            <field name="resumed_count" />
+                            <field name="reused_count" />
+                            <field name="failure_count" />
+                            <field name="payload_sha256" />
+                        </group>
+                    </group>
+                    <group>
+                        <field name="employee_ids_snapshot" />
+                        <field name="summary" />
+                    </group>
+                    <field name="exception_ids" nolabel="1">
+                        <tree create="0" edit="0" delete="0">
+                            <field name="employee_id" />
+                            <field name="request_key" />
+                            <field name="reason" />
+                        </tree>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+</odoo>

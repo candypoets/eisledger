@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <template id="report_payslip_lu_trace" inherit_id="payroll.report_payslip">
+        <xpath expr="//h2" position="after">
+            <p t-if="o.lu_ruleset_id" class="text-muted small">
+                Payroll knowledge version:
+                <span t-field="o.lu_ruleset_id.code" />
+                <span t-field="o.lu_ruleset_id.version" />
+            </p>
+            <div t-if="o.lu_uses_statutory_engine">
+                <p class="small">
+                    <strong>Luxembourg social-security ID:</strong>
+                    <span t-esc="o.employee_id.lu_ccss_matricule or '—'" />
+                </p>
+                <table class="table table-sm table-bordered">
+                    <thead>
+                        <tr>
+                            <th>Period detail</th>
+                            <th class="text-end">Hours</th>
+                            <th class="text-end">Unit rate</th>
+                            <th class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Paid base time</td>
+                            <td class="text-end"><span t-esc="o.lu_effective_paid_hours" /></td>
+                            <td class="text-end">—</td>
+                            <td class="text-end">—</td>
+                        </tr>
+                        <tr>
+                            <td>Contract scheduled time</td>
+                            <td class="text-end"><span t-esc="o.lu_effective_scheduled_hours" /></td>
+                            <td class="text-end">—</td>
+                            <td class="text-end">—</td>
+                        </tr>
+                        <tr>
+                            <td>Full-time reference time</td>
+                            <td class="text-end"><span t-esc="o.lu_effective_theoretical_hours" /></td>
+                            <td class="text-end">—</td>
+                            <td class="text-end">—</td>
+                        </tr>
+                        <tr t-foreach="o.input_line_ids.filtered(lambda line: line.amount)" t-as="input_line">
+                            <td><span t-field="input_line.name" /></td>
+                            <td class="text-end"><span t-esc="input_line.lu_component_hours or '—'" /></td>
+                            <td class="text-end">
+                                <span
+                                    t-if="input_line.lu_component_hours"
+                                    t-esc="input_line.amount / input_line.lu_component_hours"
+                                    t-options='{"widget": "monetary", "display_currency": o.company_id.currency_id}'
+                                />
+                                <span t-else="">—</span>
+                            </td>
+                            <td class="text-end">
+                                <span
+                                    t-esc="input_line.amount"
+                                    t-options='{"widget": "monetary", "display_currency": o.company_id.currency_id}'
+                                />
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </xpath>
+        <xpath expr="//p[hasclass('text-right')]" position="replace">
+            <p class="text-muted small">
+                Prepared payroll document. Eisledger does not execute salary payment or authority submission.
+            </p>
+        </xpath>
+    </template>
+</odoo>

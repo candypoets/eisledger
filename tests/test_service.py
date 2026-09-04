@@ -6,7 +6,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from eisledger.agent_runner import run_job
+from eisledger.agent_runner import VerifiedPayrollDelivery, run_job
 from eisledger.config import Settings
 from eisledger.models import MockMail
 from eisledger.service import EisledgerService
@@ -67,6 +67,121 @@ def test_bootstrap_process_and_persist(tmp_path: Path) -> None:
     assert (service.workspaces.workspace(tenant["id"]) / "reports/status/latest.json").exists()
     assert len(service.store.list_outbound(tenant["id"])) == 1
     assert service.store.list_verification_outbound() == []
+
+
+class PreparedPayrollRuntime:
+    def run(
+        self,
+        job_path: Path,
+        host_job_dir: Path,
+        host_workspace: Path,
+        host_odoo_secret: Path | None = None,
+    ) -> dict:
+        return {
+            "status": "ready_for_expert_review",
+            "filing_artifacts": [],
+            "reply": {
+                "subject": "Payroll preparation update",
+                "body": "The payroll preparation is complete. We will contact you about the next step.",
+            },
+            "summary": {
+                "actions": ["Prepared the immutable payroll review package"],
+                "missing_information": [],
+                "odoo_records": [
+                    {
+                        "model": "eisledger.lu.payroll.review.package",
+                        "reference": "Payroll review — January 2026 — v1",
+                        "action": "prepared",
+                    }
+                ],
+                "risks": [],
+                "payroll_work": True,
+                "payroll_case_ids": [41],
+                "payroll_client_document_issues": [],
+                "payroll_review_packages": [
+                    {
+                        "model": "eisledger.lu.payroll.review.package",
+                        "id": 91,
+                        "case_id": 41,
+                        "reference": "Payroll review — January 2026 — v1",
+                        "state": "ready_for_expert_review",
+                        "payload_sha256": "b" * 64,
+                    }
+                ],
+                "odoo_context": {},
+            },
+        }
+
+
+def test_payroll_expert_package_stays_internal_to_separate_handoff(
+    tmp_path: Path, monkeypatch
+) -> None:
+    service = EisledgerService(settings(tmp_path), runtime=PreparedPayrollRuntime())
+    ledger_client = object()
+    monkeypatch.setattr(service, "_payroll_odoo_client", lambda tenant: ledger_client)
+    verified: list[tuple[dict, object]] = []
+
+    def verify(result: dict, client: object) -> VerifiedPayrollDelivery:
+        verified.append((result, client))
+        return VerifiedPayrollDelivery((41,), ())
+
+    monkeypatch.setattr("eisledger.service.verify_payroll_result_against_odoo", verify)
+    service.create_client("client@example.com")
+    job, _ = service.receive_mail(mail("<payroll-handoff@example>"))
+
+    assert service.process_job(job["id"])["status"] == "succeeded"
+
+    outbound = service.store.list_outbound(job["tenant_id"])
+    assert len(outbound) == 1
+    assert outbound[0]["recipient"] == "client@example.com"
+    assert verified and verified[0][1] is ledger_client
+    assert "Payroll review — January 2026 — v1" not in outbound[0]["body"]
+    assert "b" * 64 not in outbound[0]["body"]
+    assert "next step" not in outbound[0]["body"]
+    assert "No documents are needed from you" in outbound[0]["body"]
+    stored_result = service.store.get_job(job["id"])["result"]
+    package = stored_result["summary"]["payroll_review_packages"][0]
+    assert package["reference"] == "Payroll review — January 2026 — v1"
+    assert package["payload_sha256"] == "b" * 64
+
+
+class PayrollClientDocumentRuntime(PreparedPayrollRuntime):
+    def run(self, *args, **kwargs) -> dict:
+        result = super().run(*args, **kwargs)
+        result["status"] = "needs_client_input"
+        result["reply"] = {
+            "subject": "Internal reviewer instructions",
+            "body": "agent_action: repair configuration; professional_review: approve payroll",
+        }
+        result["summary"]["missing_information"] = ["Employee tax card"]
+        result["summary"]["payroll_client_document_issues"] = [
+            {"case_id": 41, "issue_id": 72}
+        ]
+        result["summary"]["payroll_review_packages"] = []
+        return result
+
+
+def test_service_constructs_payroll_document_email_from_verified_odoo_request(
+    tmp_path: Path, monkeypatch
+) -> None:
+    service = EisledgerService(settings(tmp_path), runtime=PayrollClientDocumentRuntime())
+    monkeypatch.setattr(service, "_payroll_odoo_client", lambda tenant: object())
+    odoo_request = "Please provide the current employee tax card."
+    monkeypatch.setattr(
+        "eisledger.service.verify_payroll_result_against_odoo",
+        lambda result, client: VerifiedPayrollDelivery((41,), (odoo_request,)),
+    )
+    service.create_client("client@example.com")
+    job, _ = service.receive_mail(mail("<payroll-client-document@example>"))
+
+    assert service.process_job(job["id"])["status"] == "succeeded"
+
+    outbound = service.store.list_outbound(job["tenant_id"])
+    assert len(outbound) == 1
+    assert odoo_request in outbound[0]["body"]
+    assert "agent_action" not in outbound[0]["body"]
+    assert "professional_review" not in outbound[0]["body"]
+    assert "Internal reviewer" not in outbound[0]["subject"]
 
 
 def test_workspace_prepares_all_agent_write_roots(tmp_path: Path, monkeypatch) -> None:

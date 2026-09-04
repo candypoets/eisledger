@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo noupdate="1">
+    <record id="authority_document_company_rule" model="ir.rule">
+        <field name="name">Authority evidence document: company</field>
+        <field name="model_id" ref="model_eisledger_authority_document" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+    <record id="authority_fact_company_rule" model="ir.rule">
+        <field name="name">Authority evidence fact: company</field>
+        <field name="model_id" ref="model_eisledger_authority_fact" />
+        <field name="global" eval="True" />
+        <field name="domain_force">[('company_id', 'in', company_ids)]</field>
+    </record>
+</odoo>

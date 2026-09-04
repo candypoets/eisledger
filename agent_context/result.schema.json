@@ -67,7 +67,17 @@
     "summary": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["actions", "missing_information", "odoo_records", "risks", "odoo_context"],
+      "required": [
+        "actions",
+        "missing_information",
+        "odoo_records",
+        "risks",
+        "payroll_work",
+        "payroll_case_ids",
+        "payroll_client_document_issues",
+        "payroll_review_packages",
+        "odoo_context"
+      ],
       "properties": {
         "actions": {"type": "array", "items": {"type": "string"}},
         "missing_information": {"type": "array", "items": {"type": "string"}},
@@ -85,6 +95,49 @@
           }
         },
         "risks": {"type": "array", "items": {"type": "string"}},
+        "payroll_work": {"type": "boolean"},
+        "payroll_case_ids": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 1}
+        },
+        "payroll_client_document_issues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["case_id", "issue_id"],
+            "properties": {
+              "case_id": {"type": "integer", "minimum": 1},
+              "issue_id": {"type": "integer", "minimum": 1}
+            }
+          }
+        },
+        "payroll_review_packages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "model",
+              "id",
+              "case_id",
+              "reference",
+              "state",
+              "payload_sha256"
+            ],
+            "properties": {
+              "model": {"const": "eisledger.lu.payroll.review.package"},
+              "id": {"type": "integer", "minimum": 1},
+              "case_id": {"type": "integer", "minimum": 1},
+              "reference": {"type": "string", "minLength": 1},
+              "state": {"const": "ready_for_expert_review"},
+              "payload_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
+          }
+        },
         "odoo_context": {
           "type": "object",
           "additionalProperties": false,

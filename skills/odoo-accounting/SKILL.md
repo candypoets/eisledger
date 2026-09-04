@@ -20,6 +20,7 @@ treatment, filing requirement, or evidence classification is not already establi
    - Record creation, posting, correction, and verification: [record-operations.md](references/record-operations.md)
    - Payments, bank activity, and reconciliation: [payments-and-reconciliation.md](references/payments-and-reconciliation.md)
    - Luxembourg localization and filing data: [luxembourg-localization.md](references/luxembourg-localization.md)
+   - Luxembourg payroll: [luxembourg-payroll.md](references/luxembourg-payroll.md)
 5. Execute the supported work, read the result back, and record the Odoo model, record
    reference, action, and evidence path in the audit summary.
 
@@ -46,6 +47,11 @@ alternative client.
 - Use stable business identifiers and search domains to make repeated jobs idempotent.
 - Do not create a second partner, invoice, bill, payment, or statement line when an
   equivalent record already exists.
+- Do not create a second payslip for the same payroll request key. Payroll uses the same
+  evidence and exception workflow as other accounting work: calculate and complete every
+  supported employee, and request only the facts that block the affected employee or
+  output. A recorded payroll knowledge version is optional context, never a calculation
+  gate.
 - Use accounting-safe corrections that preserve history. Do not hide a posted fact by
   deleting or rewriting it when a reversal or credit note is appropriate.
 - For bulk work, inspect counts and a representative sample before mutation, then verify

@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="lu_payroll_export_view_tree" model="ir.ui.view">
+        <field name="name">eisledger.lu.payroll.export.tree</field>
+        <field name="model">eisledger.lu.payroll.export</field>
+        <field name="arch" type="xml">
+            <tree
+                decoration-info="state == 'prepared'"
+                decoration-success="state == 'reviewed'"
+                decoration-muted="state == 'superseded'"
+            >
+                <field name="name" />
+                <field name="export_type" />
+                <field name="date_from" />
+                <field name="date_to" />
+                <field name="version" />
+                <field name="included_payslip_count" optional="show" />
+                <field name="excluded_payslip_count" optional="show" />
+                <field name="prepared_at" optional="show" />
+                <field name="prepared_by_id" optional="hide" />
+                <field name="state" widget="badge" />
+                <field name="company_id" groups="base.group_multi_company" />
+            </tree>
+        </field>
+    </record>
+
+    <record id="lu_payroll_export_view_form" model="ir.ui.view">
+        <field name="name">eisledger.lu.payroll.export.form</field>
+        <field name="model">eisledger.lu.payroll.export</field>
+        <field name="arch" type="xml">
+            <form string="Luxembourg Payroll Export Preparation">
+                <header>
+                    <button
+                        name="action_prepare"
+                        string="Prepare Artifact"
+                        type="object"
+                        class="oe_highlight"
+                        invisible="state != 'draft'"
+                        groups="payroll.group_payroll_manager"
+                    />
+                    <button
+                        name="action_download"
+                        string="Download Prepared Artifact"
+                        type="object"
+                        invisible="not attachment_id"
+                        groups="payroll.group_payroll_manager"
+                    />
+                    <button
+                        name="action_new_version"
+                        string="New Version"
+                        type="object"
+                        invisible="state not in ('prepared', 'reviewed') or superseded_by_id"
+                        groups="payroll.group_payroll_manager"
+                    />
+                    <field
+                        name="state"
+                        widget="statusbar"
+                        statusbar_visible="draft,prepared,reviewed,superseded"
+                    />
+                </header>
+                <sheet>
+                    <div
+                        class="alert alert-warning"
+                        role="alert"
+                        invisible="export_type == 'DECSAL'"
+                    >
+                        <strong>NOT AN AUTHORITY SUBMISSION.</strong>
+                        DECSAL preview, RTS CSV and ECSP amount-control workpapers
+                        are review artifacts, not authority filings.
+                        A human must review and separately create, validate, sign, and submit
+                        any authority filing through an authorized channel.
+                    </div>
+                    <div class="oe_title">
+                        <label for="name" />
+                        <h1><field name="name" /></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="company_id" readonly="state != 'draft'" />
+                            <field name="export_type" readonly="state != 'draft'" />
+                            <field name="date_from" readonly="state != 'draft'" />
+                            <field name="date_to" readonly="state != 'draft'" />
+                        </group>
+                        <group>
+                            <field name="version" />
+                            <field name="supersedes_id" />
+                            <field name="superseded_by_id" />
+                            <field name="included_payslip_count" />
+                            <field name="excluded_payslip_count" />
+                        </group>
+                    </group>
+                    <group string="Authority identifiers">
+                        <group>
+                            <field
+                                name="ccss_employer_matricule"
+                                readonly="state != 'draft'"
+                                required="export_type in ('DECSAL', 'DECSAL_REVIEW')"
+                                invisible="export_type not in ('DECSAL', 'DECSAL_REVIEW')"
+                            />
+                            <field
+                                name="seculine_id"
+                                readonly="state != 'draft'"
+                                required="export_type in ('DECSAL', 'DECSAL_REVIEW')"
+                                invisible="export_type not in ('DECSAL', 'DECSAL_REVIEW')"
+                            />
+                        </group>
+                        <group>
+                            <field
+                                name="authority_employer_identifier"
+                                readonly="state != 'draft'"
+                                required="export_type in ('RTS_REVIEW', 'ECSP_PREPARATION')"
+                                invisible="export_type not in ('RTS_REVIEW', 'ECSP_PREPARATION')"
+                            />
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Finalized Payslips" name="payslips">
+                            <field
+                                name="payslip_ids"
+                                readonly="state != 'draft'"
+                                domain="[('company_id', '=', company_id), ('state', '=', 'done'), ('lu_history_locked', '=', True), ('date_from', '&gt;=', date_from), ('date_to', '&lt;=', date_to)]"
+                                options="{'no_create': True, 'no_create_edit': True}"
+                            >
+                                <tree create="0" edit="0">
+                                    <field name="number" />
+                                    <field name="employee_id" />
+                                    <field name="date_from" />
+                                    <field name="date_to" />
+                                    <field name="lu_correction_kind" optional="show" />
+                                    <field name="state" widget="badge" />
+                                    <field name="lu_history_locked" />
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="Artifact" name="artifact">
+                            <group>
+                                <group>
+                                    <field name="attachment_id" options="{'no_create': True}" />
+                                    <field name="sha256" />
+                                    <field name="source_format" />
+                                    <field name="source_version" />
+                                    <field name="source_url" widget="url" />
+                                </group>
+                                <group>
+                                    <field name="prepared_at" />
+                                    <field name="prepared_by_id" />
+                                    <field name="reviewed_at" />
+                                    <field name="reviewed_by_id" />
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Exceptions" name="exceptions">
+                            <field
+                                name="exception_details"
+                                nolabel="1"
+                                placeholder="No preparation exceptions"
+                            />
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="lu_payroll_export_action" model="ir.actions.act_window">
+        <field name="name">Luxembourg Payroll Exports</field>
+        <field name="res_model">eisledger.lu.payroll.export</field>
+        <field name="view_mode">tree,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Prepare a payroll review artifact</p>
+            <p>
+                Generated records are immutable and never submit data to CCSS or ACD.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="lu_payroll_reporting_menu"
+        name="Reporting"
+        parent="payroll.payroll_menu_root"
+        sequence="80"
+        groups="payroll.group_payroll_manager"
+    />
+    <menuitem
+        id="lu_payroll_export_menu"
+        name="Luxembourg Payroll Exports"
+        parent="lu_payroll_reporting_menu"
+        action="lu_payroll_export_action"
+        sequence="10"
+        groups="payroll.group_payroll_manager"
+    />
+</odoo>

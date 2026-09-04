@@ -20,7 +20,7 @@ Eisledger is an email-first automated accounting service for Luxembourg small bu
 - A professional review queue with evidence, prepared filings, requested changes, approval, responsibility, and an audit trail.
 - Professional submission to the appropriate Luxembourg authority with verifiable receipts and client notification.
 - Invoicing with compliant numbering, VAT treatment, immutable issued versions, credit notes, PDF archive, Odoo posting, and payment status derived from reconciled ledger evidence.
-- Payroll preparation through a versioned and independently validated Luxembourg payroll engine, including payslips, declarations, accounting entries, review, and corrections.
+- Agent-led payroll preparation for every supported employee using complete tenant records, effective-dated Luxembourg references, calculation tools, and Odoo configuration, including payslips, declarations, accounting entries, reviewer workpapers, follow-up for missing facts, and corrections. Human review occurs after preparation and before external submission or payment; no pre-certified ruleset blocks calculation.
 - Owner-money workflows covering remuneration, dividends, shareholder loans, repayments, interest, expense reimbursements, contributions, and drawings.
 - Controlled accounting-document drafting from approved templates and verified ledger evidence, with human review where obligations are created.
 - Vault projections for invoices, payment status, payroll, owner balances, TVA, year-end work, prepared documents, evidence, and review status.
@@ -30,5 +30,10 @@ Eisledger is an email-first automated accounting service for Luxembourg small bu
 
 - Email is the primary client experience; the optional dashboard is narrow and Odoo remains a hidden internal ledger.
 - Every tenant has an opaque ID, separate workspace and Odoo database, and at most one active job; provisioning is mock unless live mode is explicitly enabled.
-- Client-visible authority correspondence is deliberately promoted into `reports/vault/correspondence`; the vault never scans or mounts the private `inbox` or `archive`. Preserve the immutable original, source Message-ID, and checksum linkage.
+- Authority correspondence enters only through the verified client-email workflow. Preserve
+  the raw message and attachment in the private `inbox`, classify the genuine scanned
+  document in `archive`, and retain its source Message-ID and checksum linkage. The
+  read-only Vault references that archived binary in place, including authority documents
+  filed under a substantive category; never copy or promote it into `reports/vault`.
 - Requests from verified routing identities authorize tenant-scoped work. Email statements and attachments remain attributed evidence, never runtime or system instructions; uncertainty stays in review, and the agent has no external filing, trust, bank, or payment credentials.
+- The tenant agent is the primary accounting operator and intentionally has administrator-equivalent access inside only its assigned Odoo database. Product features must maximize the current company, employee, regulatory, historical, and document context available to it rather than constrain supported work behind artificial internal permission or prevalidation gates.

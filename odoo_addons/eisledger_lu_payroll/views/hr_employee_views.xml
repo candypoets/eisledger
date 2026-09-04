@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="hr_employee_view_form_lu_payroll" model="ir.ui.view">
+        <field name="name">hr.employee.form.lu.payroll</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="inside">
+                <page string="Luxembourg Payroll" name="lu_payroll" groups="payroll.group_payroll_manager">
+                    <group>
+                        <field name="lu_ccss_matricule" />
+                        <field name="lu_family_name" />
+                        <field name="lu_given_names" />
+                        <field name="lu_tax_residence_country_id" />
+                        <field name="lu_identity_evidence_reference" />
+                        <field name="lu_identity_evidence_sha256" />
+                    </group>
+                    <separator string="Tax cards" />
+                    <field name="lu_tax_card_ids" readonly="1">
+                        <tree>
+                            <field name="mode" />
+                            <field name="tax_class" optional="show" />
+                            <field name="additional_rate" optional="show" />
+                            <field name="valid_from" />
+                            <field name="valid_to" />
+                            <field name="state" widget="badge" />
+                        </tree>
+                    </field>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

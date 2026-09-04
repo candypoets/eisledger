@@ -7,8 +7,9 @@ The current milestone provides:
 - a provider-neutral mailbox boundary with mock HTTP and real IMAP/SMTP adapters;
 - receiver-authenticated first-contact enrollment with a reply-thread fallback;
 - real Odoo 17 database-per-tenant provisioning with no demo data;
-- Luxembourg accounting modules `account`, `l10n_lu`, `l10n_lu_ecdf`, and
-  `l10n_lu_ecdf_annual_accounts`;
+- Luxembourg accounting modules `account`, `l10n_lu`, `l10n_lu_ecdf`,
+  `l10n_lu_ecdf_annual_accounts`, and an agent-operated Odoo 17 Community payroll
+  foundation `eisledger_lu_payroll`;
 - an administrator-equivalent, database-specific Odoo agent user per tenant;
 - Codex CLI `0.147.0` as the non-interactive accounting agent runtime;
 - SQLite control-plane state and real ephemeral Docker workers;
@@ -101,6 +102,138 @@ Compose defaults to `EISLEDGER_ODOO_PROVISIONER=mock` and will not create Odoo d
 ```bash
 EISLEDGER_ODOO_PROVISIONER=live docker compose up -d orchestrator
 ```
+
+## Luxembourg payroll for Odoo 17 Community
+
+Eisledger remains on Odoo 17 Community. The repository vendors the OCA 17.0
+`payroll` and `payroll_account` modules at the exact commit recorded in
+`odoo_addons/OCA_PAYROLL_UPSTREAM.md`; deployment does not download a moving
+branch. `eisledger_lu_payroll` adds a deterministic, effective-dated 2025–2026
+Luxembourg monthly engine, retained electronic tax-card versions, stable email
+request keys, calculation/source fingerprints, per-employee batch isolation,
+balanced payroll posting, immutable correction chains and PDFs, strict CCSS
+DECSAL output, and review-only RTS/ECSP control workpapers. The separate
+`eisledger_authority_evidence` add-on projects scanned government correspondence
+that has already arrived by email and been placed in the tenant archive; it
+stores the exact Message-ID, archive-relative path, SHA-256 and extracted facts,
+never another copy or upload channel. Authority-driven company configuration
+(CCSS, SECUline and ACD identifiers, accident factor and MDE class), contract
+social-risk decisions, exceptional employer-risk/rate settings, and tax cards
+link back to the applicable recorded
+projection and matching typed facts. A tax card additionally requires the exact
+ACD projection for the employee and effective period, with an archive path and
+digest matching its own source fields. Its detailed supported-case and exception
+matrix is in `odoo_addons/eisledger_lu_payroll/README.md`.
+
+The bundled production scope is evidence-backed, EUR-denominated payroll for
+complete calendar months with pay dates from 1 January 2025 through 31 December
+2026. Within that boundary it covers the configured tax-card methods, ordinary
+and non-periodic remuneration, statutory credits, Luxembourg social risks and
+cumulative ceilings, minimum-wage controls, supported employment schemes,
+posting, payslip archival, and declaration preparation described in the add-on
+README. This is a bounded rule pack, not a claim to cover every Luxembourg fact
+pattern and not authority or professional certification.
+
+The tenant accounting agent operates the complete payroll workflow using the
+company and employee records in its assigned Odoo database, retained evidence,
+current official references, prior payroll, calculation tools, and reviewer
+feedback. It may configure salary structures and rules, calculate every
+supported employee, generate payslips and related declarations, post configured
+accounting entries, and prepare reviewer workpapers. A recorded payroll knowledge
+version can preserve source references and a snapshot of the rules used, but it
+is optional context and never a prerequisite for calculation.
+
+Every Luxembourg payslip requires the preserved source email Message-ID and a
+stable request key, normally derived from Message-ID, employee, and period.
+Calculation traces record the exact salary-rule, input, and output fingerprints.
+One immutable preparation case per employee-period links matching recorded
+authority correspondence and retains every autonomous attempt. Issues are kept
+separately as `client_document`, `agent_action`, or `professional_review`; an
+expert-review package can be built only after the first two categories are
+resolved. Only an absent source classified as `client_document` becomes a
+request in the next client email; agent work and professional disclosures never
+do. The expert package is an immutable internal handoff for the separate review
+workflow, not an attachment or reference in client correspondence. A problem for
+one employee never rolls back another employee's case.
+Each regular payroll run snapshots the complete roster of company contracts active
+for the period. The batch wizard expands a partial selection to that roster and the
+case layer rejects silent omissions or duplicates. An employee genuinely waiting on
+a client document does not stop another completed employee's expert package, although
+the aggregate declarations remain explicitly deferred until the roster is complete.
+The minimum-wage classification defaults to `Needs classification`. A missing or
+provisional but unconfirmed classification can be calculated as a draft, but it
+cannot be finalized. Confirmation requires a retained evidence reference and
+lowercase SHA-256 covering the relevant age, qualification, occupation,
+contract, or authority evidence.
+
+For a supported complete case, `prepare_maximally` calculates the payslip,
+finalizes and posts it, archives the exact PDF with its digest, and retains the
+complete immutable attempt. After every statutory case in the linked batch is
+final, it prepares the eligible DECSAL and RTS control workpaper; a December case
+also prepares the annual ECSP control workpaper. For the still-open reference month
+it prepares a fully validated `DECSAL_REVIEW` preview that is conspicuously marked
+not submission-eligible; the strict `DECSAL` replaces it only after the month closes.
+Once client-document and agent
+actions are empty, the agent separately builds the immutable
+`ready_for_expert_review` package containing the finalized payroll, posting, PDF,
+declaration artifacts, correspondence projections and disclosed review items.
+Neither operation claims expert approval, filing, acceptance or payment.
+
+Finalized payroll and its accounting move/PDF are retained; corrections use
+evidence-referenced reversals and replacements rather than reset or
+cancellation. A retroactive correction must reverse active later same-year
+payroll newest-to-oldest, reverse the affected period, and then finalize the
+evidence-linked replacements oldest-to-newest. This ordering rebuilds the signed
+immutable YTD tax-credit and social-ceiling context before each later month. A
+full reversal cannot itself be refunded or corrected.
+When a CCSS calculation statement arrives after a locked payslip, the agent records
+an append-only, versioned reconciliation linked to that exact email/archive
+projection. It never edits the finalized payslip. Authority-document corrections are
+resolved to the active recorded version for the payroll period, so a superseded A1,
+tax card, or contribution notice cannot continue to satisfy a new case.
+
+Unsupported period shapes and facts needed to select a statutory calculation
+fail before calculation, including partial calendar months, mid-month starters
+or leavers, concurrent contracts for the employee in the company, and dates
+outside the effective rule pack. Other cases may be prepared as calculated
+drafts but cannot be finalized until the precise exception is resolved. These
+include missing or unconfirmed minimum-wage evidence, incomplete prior YTD,
+unallocated notice indemnity, missing annual ordinary semi-net needed for
+non-periodic withholding, a CCSS catch-up still pending the agent's recorded
+reconciliation decision/work note, and foreign contribution/accounting
+treatment. Cross-border workdays, CNS payer
+transitions, A1/foreign rates, CBA or apprentice tables, and employee-specific
+benefit valuations remain explicit autonomous-work gaps rather than guessed
+results. The client is asked by email only for an unavailable source fact or
+document; when it arrives, the agent archives it, records the immutable authority
+projection, and resumes without waiting for the professional. A problem blocks
+only the affected employee or output.
+
+Fresh tenants install the current module data through the managed bootstrap.
+For an existing assigned tenant database, the orchestrator's controlled
+`ensure` path first installs newly added modules and then explicitly updates
+`eisledger_company_seed`, `eisledger_authority_evidence`, `eisledger_lu_payroll`, and
+`eisledger_agent_access`. Tenant agents do not receive Docker or database
+credentials and must not bypass that upgrade path. Existing contracts remain
+unconfirmed when the evidence flag is introduced; retain the evidence and
+confirm the classification before finalizing later payroll. Previously finalized
+snapshots remain immutable. Live provisioning remains an explicit
+integration/production mode, and an existing client database is never used as a
+database template.
+
+Human review occurs after the payroll package is prepared as far as the agent can
+take it, all requested client evidence is applied, and remaining agent actions
+are resolved. It occurs before external filing, authority submission, or salary
+payment. The agent has no bank,
+salary-payment, MyGuichet, CCSS, ACD, LuxTrust, filing, or signature authority.
+It also cannot mark an export professionally reviewed; that state belongs to the
+separate expert workflow.
+The module intentionally fails closed outside verified effective dates and for
+cases needing an authority decision or an unimplemented daily/cross-border/CNS
+calculation. These are precise work items, not issues silently handed to the
+professional and not a pre-certification gate on supported calculation. DECSAL
+bytes for an eligible closed reference month can be prepared in Odoo; RTS and ECSP
+outputs are internal review artifacts and cannot be submitted as authority XML.
 
 ## Real email configuration
 

@@ -7,6 +7,11 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from .agent_runner import (
+    _validate_codex_result,
+    payroll_client_reply,
+    verify_payroll_result_against_odoo,
+)
 from .config import Settings
 from .mail_auth import (
     authentication_decision,
@@ -16,7 +21,7 @@ from .mail_auth import (
 )
 from .mail import mock_mail_bytes, parse_inbound
 from .models import AuthenticationEvidence, InboundMail, MockMail
-from .odoo import OdooProvisioner
+from .odoo import OdooClient, OdooCredentials, OdooProvisioner
 from .runtime import AgentRuntime, build_runtime
 from .store import Store
 from .util import new_id, normalize_email, utcnow
@@ -73,6 +78,18 @@ class EisledgerService:
         self._locks_guard = threading.Lock()
         self._tenant_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
         self._ingest_lock = threading.RLock()
+
+    def _payroll_odoo_client(self, tenant: dict) -> OdooClient:
+        if self.settings.odoo_provisioner != "live":
+            raise ValueError(
+                "Payroll delivery requires read-only verification against live tenant Odoo"
+            )
+        credentials = OdooCredentials.from_file(
+            self.odoo.secret_path(tenant["id"]),
+            expected_tenant_id=tenant["id"],
+            expected_database=tenant["odoo_database"],
+        )
+        return OdooClient(credentials)
 
     def tenant_lock(self, tenant_id: str) -> threading.Lock:
         with self._locks_guard:
@@ -860,6 +877,12 @@ class EisledgerService:
                     if self.settings.odoo_provisioner == "live"
                     else None,
                 )
+                result = _validate_codex_result(result)
+                payroll_verification = None
+                if result["summary"]["payroll_work"]:
+                    payroll_verification = verify_payroll_result_against_odoo(
+                        result, self._payroll_odoo_client(tenant)
+                    )
                 extraction_manifest = job_dir / "document-extraction.json"
                 if extraction_manifest.is_file():
                     self.workspaces.ensure_source_evidence(
@@ -873,7 +896,11 @@ class EisledgerService:
                 # before building references that the unprivileged gateway serves.
                 self.workspaces.prepare_vault_view(tenant["id"])
                 outbound_id = f"mail_{job_id.removeprefix('job_')}"
-                reply = result["reply"]
+                reply = (
+                    payroll_client_reply(result, payroll_verification)
+                    if payroll_verification is not None
+                    else result["reply"]
+                )
                 inbound = parse_inbound(
                     self.workspaces.read_inbound(tenant["id"], message["raw_path"])
                 )
@@ -931,7 +958,8 @@ class EisledgerService:
                             "recipient": tenant["email"],
                             "subject": delivered_subject,
                             # Keep the raw token only in the preserved .eml. The ordinary
-                            # searchable body column contains the agent-authored text.
+                            # searchable body column contains exactly the delivered body
+                            # before the short-lived vault footer.
                             "body": reply["body"],
                             "raw_path": raw_path,
                             "created_at": utcnow(),

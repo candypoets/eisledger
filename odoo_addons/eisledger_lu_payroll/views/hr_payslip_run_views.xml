@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="hr_payslip_run_view_form_lu_eisledger" model="ir.ui.view">
+        <field name="name">hr.payslip.run.form.lu.eisledger</field>
+        <field name="model">hr.payslip.run</field>
+        <field name="inherit_id" ref="payroll.hr_payslip_run_view_form" />
+        <field name="arch" type="xml">
+            <field name="credit_note" position="after">
+                <field name="lu_is_luxembourg" invisible="1" />
+                <field
+                    name="lu_source_message_id"
+                    invisible="not lu_is_luxembourg"
+                    required="lu_is_luxembourg"
+                    readonly="state != 'draft' or (lu_source_message_id and (slip_ids or lu_last_batch_at))"
+                />
+            </field>
+            <field name="slip_ids" position="after">
+                <group
+                    string="Last Luxembourg generation attempt"
+                    invisible="not lu_is_luxembourg"
+                >
+                    <field name="lu_last_batch_at" />
+                    <field name="lu_last_batch_attempt_id" />
+                    <field name="lu_last_batch_summary" nolabel="1" />
+                </group>
+                <separator
+                    string="Luxembourg generation history"
+                    invisible="not lu_is_luxembourg"
+                />
+                <group
+                    string="Expected company roster"
+                    invisible="not lu_is_luxembourg"
+                >
+                    <field name="lu_expected_roster_captured_at" />
+                    <field name="lu_expected_roster_sha256" />
+                    <field
+                        name="lu_expected_employee_ids"
+                        widget="many2many_tags"
+                        options="{'no_create': True, 'no_create_edit': True}"
+                    />
+                </group>
+                <field
+                    name="lu_batch_attempt_ids"
+                    nolabel="1"
+                    invisible="not lu_is_luxembourg"
+                />
+            </field>
+        </field>
+    </record>
+</odoo>

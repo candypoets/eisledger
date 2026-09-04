@@ -22,6 +22,7 @@ from .workspace import WorkspaceManager
 MAX_VAULT_DOCUMENT_BYTES = 25 * 1024 * 1024
 MAX_VAULT_DOCUMENTS = 500
 MAX_VAULT_DOCUMENT_TOTAL_BYTES = 100 * 1024 * 1024
+MAX_AUTHORITY_DOCUMENT_PROJECTIONS = 10000
 VAULT_DOCUMENT_TYPES = {
     ".csv": "text/csv; charset=utf-8",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -77,7 +78,12 @@ class LedgerProjectionSource(Protocol):
 
 class MockLedgerProjectionSource:
     def read(self, tenant: dict[str, Any]) -> dict[str, Any]:
-        return {"accounts": [], "entries": [], "source": "mock"}
+        return {
+            "accounts": [],
+            "entries": [],
+            "authority_documents": [],
+            "source": "mock",
+        }
 
 
 class OdooLedgerProjectionSource:
@@ -134,7 +140,42 @@ class OdooLedgerProjectionSource:
                 "limit": 100000,
             },
         )
-        return {"accounts": accounts, "entries": entries, "source": "odoo"}
+        authority_documents = []
+        authority_model_count = client.execute_kw(
+            "ir.model",
+            "search_count",
+            [[["model", "=", "eisledger.authority.document"]]],
+        )
+        if authority_model_count:
+            authority_count = client.execute_kw(
+                "eisledger.authority.document",
+                "search_count",
+                [[["state", "=", "recorded"]]],
+            )
+            if authority_count > MAX_AUTHORITY_DOCUMENT_PROJECTIONS:
+                raise ValueError("Authority correspondence projection exceeds the safe bound")
+            authority_documents = client.execute_kw(
+                "eisledger.authority.document",
+                "search_read",
+                [[["state", "=", "recorded"]]],
+                {
+                    "fields": [
+                        "authority",
+                        "document_type",
+                        "archive_path",
+                        "source_sha256",
+                        "state",
+                    ],
+                    "order": "id",
+                    "limit": MAX_AUTHORITY_DOCUMENT_PROJECTIONS,
+                },
+            )
+        return {
+            "accounts": accounts,
+            "entries": entries,
+            "authority_documents": authority_documents,
+            "source": "odoo",
+        }
 
 
 class VaultProjectionBuilder:
@@ -169,7 +210,9 @@ class VaultProjectionBuilder:
             self.settings.data_root / "tenants" / tenant["id"] / "workspace"
         )
         ledger = self.source.read(tenant)
-        documents, document_downloads = self._documents(tenant)
+        documents, document_downloads = self._documents(
+            tenant, ledger.get("authority_documents", [])
+        )
         company_profile = self._company_profile(workspace, tenant)
         view_payloads = self._payloads(
             tenant, latest_job, ledger, documents, company_profile
@@ -398,7 +441,9 @@ class VaultProjectionBuilder:
             pass
 
     def _documents(
-        self, tenant: dict[str, Any]
+        self,
+        tenant: dict[str, Any],
+        authority_documents: list[dict[str, Any]] | None = None,
     ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
         workspace = (
             self.settings.data_root / "tenants" / tenant["id"] / "workspace"
@@ -407,6 +452,18 @@ class VaultProjectionBuilder:
         documents: list[dict[str, Any]] = []
         downloads: dict[str, dict[str, Any]] = {}
         total_bytes = 0
+        authority_sources: dict[str, list[dict[str, Any]]] = {}
+        for projection in authority_documents or []:
+            if not isinstance(projection, dict) or projection.get("state") != "recorded":
+                continue
+            archive_path = projection.get("archive_path")
+            source_sha256 = projection.get("source_sha256")
+            if (
+                isinstance(archive_path, str)
+                and archive_path.startswith("archive/")
+                and isinstance(source_sha256, str)
+            ):
+                authority_sources.setdefault(archive_path, []).append(projection)
         candidates: list[Path] = []
         for scan_root in (workspace / "archive", workspace / "reports"):
             if scan_root.is_dir() and not scan_root.is_symlink():
@@ -442,6 +499,14 @@ class VaultProjectionBuilder:
             filename = safe_component(source.name, f"document{source.suffix.lower()}")
             category = self._document_category(relative)
             digest = hashlib.sha256(content).hexdigest()
+            authority_projection = next(
+                (
+                    projection
+                    for projection in authority_sources.get(relative.as_posix(), [])
+                    if projection["source_sha256"] == digest
+                ),
+                None,
+            )
             handle = _stable_handle("doc", tenant["id"], relative.as_posix(), digest)
             item = {
                 "handle": handle,
@@ -453,6 +518,14 @@ class VaultProjectionBuilder:
                 "sha256": digest,
                 "content_type": content_type,
             }
+            if authority_projection:
+                item["authority_correspondence"] = True
+                authority = authority_projection.get("authority")
+                document_type = authority_projection.get("document_type")
+                if isinstance(authority, str) and authority:
+                    item["authority"] = authority
+                if isinstance(document_type, str) and document_type:
+                    item["authority_document_type"] = document_type
             documents.append(item)
             downloads[handle] = {
                 "source": "workspace",
@@ -561,7 +634,10 @@ class VaultProjectionBuilder:
             item for item in documents if item["category"] == "year_end"
         ]
         correspondence_documents = [
-            item for item in documents if item["category"] == "correspondence"
+            item
+            for item in documents
+            if item["category"] == "correspondence"
+            or item.get("authority_correspondence") is True
         ]
         needs_review_documents = [
             item for item in documents if item["category"] == "needs_review"

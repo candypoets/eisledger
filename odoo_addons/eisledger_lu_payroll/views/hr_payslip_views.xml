@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="hr_payslip_view_form_lu_eisledger" model="ir.ui.view">
+        <field name="name">hr.payslip.form.lu.eisledger</field>
+        <field name="model">hr.payslip</field>
+        <field name="inherit_id" ref="payroll.hr_payslip_view_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//header/button[@name='refund_sheet']" position="after">
+                <button
+                    string="Archived PDF"
+                    name="action_open_lu_archived_pdf"
+                    type="object"
+                    invisible="not lu_payslip_pdf_attachment_id"
+                />
+            </xpath>
+            <field name="struct_id" position="after">
+                <field name="company_id" invisible="1" groups="!base.group_multi_company" />
+                <field name="lu_uses_statutory_engine" invisible="1" />
+                <field name="lu_ruleset_id" readonly="state != 'draft'" />
+                <field name="lu_correction_of_id" readonly="state != 'draft'" />
+                <field name="lu_correction_kind" invisible="not lu_correction_of_id" readonly="state != 'draft'" />
+                <field name="lu_correction_reason" invisible="not lu_correction_of_id" readonly="state != 'draft'" />
+            </field>
+            <xpath expr="//page[@name='input']/separator[@name='worked']" position="before">
+                <group string="Luxembourg statutory inputs" invisible="not lu_uses_statutory_engine">
+                    <group>
+                        <field name="lu_tax_card_id" readonly="state != 'draft'" />
+                        <field name="lu_paid_hours" readonly="state != 'draft'" />
+                        <field name="lu_theoretical_hours" readonly="state != 'draft'" />
+                        <field name="lu_contract_scheduled_hours" readonly="state != 'draft'" />
+                    </group>
+                    <group>
+                        <field name="lu_salary_proration_percent" readonly="state != 'draft'" />
+                        <field name="lu_annual_ordinary_semi_net" readonly="state != 'draft'" />
+                        <field name="lu_presumed_annual_credit_gross" readonly="state != 'draft'" />
+                        <field name="lu_is_final_allocation_of_year" readonly="state != 'draft'" />
+                        <field name="lu_ccss_reconciliation_status" readonly="state != 'draft'" />
+                        <field
+                            name="lu_ccss_reconciliation_document_id"
+                            readonly="state != 'draft'"
+                            invisible="lu_ccss_reconciliation_status != 'reconciled'"
+                        />
+                        <field
+                            name="lu_ccss_reconciliation_note"
+                            readonly="state != 'draft'"
+                            invisible="lu_ccss_reconciliation_status == 'pending'"
+                        />
+                        <field name="lu_effective_paid_hours" />
+                        <field name="lu_effective_theoretical_hours" />
+                        <field name="lu_effective_scheduled_hours" />
+                        <field name="lu_exception_state" widget="badge" />
+                    </group>
+                    <field name="lu_exception_details" nolabel="1" colspan="4" />
+                    <field name="lu_finalization_blockers" nolabel="1" colspan="4" />
+                </group>
+            </xpath>
+            <xpath expr="//field[@name='input_line_ids']/tree/field[@name='amount']" position="after">
+                <field name="lu_tax_treatment" optional="show" />
+                <field name="lu_social_treatment" optional="show" />
+                <field name="lu_is_cash" optional="hide" />
+                <field name="lu_is_gross" optional="hide" />
+                <field name="lu_counts_for_minimum_wage" optional="hide" />
+                <field name="lu_component_hours" optional="show" />
+                <field name="lu_treatment_confirmed" optional="show" />
+                <field name="lu_decsal_category" optional="show" />
+                <field name="lu_evidence_reference" optional="hide" />
+                <field name="lu_evidence_sha256" optional="hide" />
+            </xpath>
+            <xpath expr="//field[@name='input_line_ids']/form//field[@name='amount']" position="after">
+                <field name="lu_tax_treatment" />
+                <field name="lu_social_treatment" />
+                <field name="lu_is_cash" />
+                <field name="lu_is_gross" />
+                <field name="lu_counts_for_minimum_wage" />
+                <field name="lu_component_hours" />
+                <field name="lu_treatment_confirmed" />
+                <field name="lu_decsal_category" />
+                <field name="lu_evidence_reference" />
+                <field name="lu_evidence_sha256" />
+            </xpath>
+            <notebook position="inside">
+                <page string="Eisledger trace" name="eisledger_lu_trace">
+                    <group>
+                        <field name="lu_source_message_id" readonly="state != 'draft'" />
+                        <field name="lu_request_key" readonly="state != 'draft'" />
+                        <field name="lu_salary_rules_digest" />
+                        <field name="lu_input_digest" />
+                        <field name="lu_output_digest" />
+                        <field name="lu_history_locked" />
+                        <field name="lu_payslip_pdf_attachment_id" />
+                        <field name="lu_payslip_pdf_sha256" />
+                    </group>
+                    <separator string="Immutable statutory calculation" />
+                    <field name="lu_statutory_payload" widget="text" />
+                    <field name="lu_statutory_result" widget="text" />
+                    <separator string="Final subject snapshot" />
+                    <field name="lu_snapshot" widget="text" />
+                    <separator string="Complete calculation trace" />
+                    <field name="lu_calculation_trace" widget="text" />
+                    <field name="lu_correction_ids" readonly="1">
+                        <tree>
+                            <field name="number" />
+                            <field name="date_from" />
+                            <field name="date_to" />
+                            <field name="state" />
+                        </tree>
+                    </field>
+                    <separator string="Post-finalization CCSS reconciliation" />
+                    <field name="lu_ccss_reconciliation_record_ids" readonly="1">
+                        <tree create="0" delete="0" edit="0">
+                            <field name="version" />
+                            <field name="authority_document_id" />
+                            <field name="note" />
+                            <field name="recorded_at" />
+                            <field name="recorded_by_id" />
+                            <field name="supersedes_id" optional="hide" />
+                            <field name="payload_sha256" optional="hide" />
+                        </tree>
+                    </field>
+                </page>
+            </notebook>
+        </field>
+    </record>
+</odoo>

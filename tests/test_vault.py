@@ -18,6 +18,7 @@ from eisledger import vault_gateway
 from eisledger.mail import MailWorker
 from eisledger.mail_auth import decision_values, synthetic_authentication_evidence
 from eisledger.service import EisledgerService
+from eisledger.vault import OdooLedgerProjectionSource
 from eisledger.vault_control import VaultControlServer, dispatch
 from eisledger.vault_gateway import VaultGatewaySettings, create_vault_app
 from test_mail import FakeMailbox
@@ -25,6 +26,9 @@ from test_service import mail, settings
 
 
 class LedgerSource:
+    def __init__(self, authority_documents: list[dict] | None = None):
+        self.authority_documents = authority_documents or []
+
     def read(self, tenant: dict) -> dict:
         return {
             "source": "fake",
@@ -44,6 +48,7 @@ class LedgerSource:
                     "currency_id": [1, "EUR"],
                 }
             ],
+            "authority_documents": self.authority_documents,
         }
 
 
@@ -53,6 +58,62 @@ class DirectControl:
 
     def call(self, operation: str, **values: str) -> dict:
         return dispatch(self.vault, {"operation": operation, **values})
+
+
+def test_odoo_projection_reads_recorded_authority_document_references(
+    tmp_path: Path, monkeypatch
+) -> None:
+    calls: list[tuple[str, str, list, dict | None]] = []
+    authority_reference = {
+        "authority": "ccss",
+        "document_type": "contribution_notice",
+        "archive_path": "archive/payroll_social/2026/2026-09/notice.pdf",
+        "source_sha256": "d" * 64,
+        "state": "recorded",
+    }
+
+    class FakeCredentials:
+        @classmethod
+        def from_file(cls, path, *, expected_tenant_id, expected_database):
+            assert expected_tenant_id == "tenant_projection"
+            assert expected_database == "tenant_projection_db"
+            return object()
+
+    class FakeOdooClient:
+        def __init__(self, credentials):
+            assert credentials is not None
+
+        def execute_kw(self, model, method, args, kwargs=None):
+            calls.append((model, method, args, kwargs))
+            if method == "search_count":
+                return 1
+            if model == "eisledger.authority.document":
+                return [authority_reference]
+            return []
+
+    monkeypatch.setattr("eisledger.vault.OdooCredentials", FakeCredentials)
+    monkeypatch.setattr("eisledger.vault.OdooClient", FakeOdooClient)
+    projection = OdooLedgerProjectionSource(settings(tmp_path)).read(
+        {"id": "tenant_projection", "odoo_database": "tenant_projection_db"}
+    )
+
+    assert projection["authority_documents"] == [authority_reference]
+    assert (
+        "eisledger.authority.document",
+        "search_read",
+        [[["state", "=", "recorded"]]],
+        {
+            "fields": [
+                "authority",
+                "document_type",
+                "archive_path",
+                "source_sha256",
+                "state",
+            ],
+            "order": "id",
+            "limit": 10000,
+        },
+    ) in calls
 
 
 def configured_service(tmp_path: Path) -> EisledgerService:
@@ -402,6 +463,111 @@ def test_scanned_jpeg_and_png_correspondence_is_signature_checked_and_downloadab
             assert response.content == images[item["filename"]]
             assert response.headers["content-disposition"].startswith("attachment;")
             assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_recorded_authority_projection_surfaces_substantive_archive_file_as_correspondence(
+    tmp_path: Path,
+) -> None:
+    service = configured_service(tmp_path)
+    tenant = verified_tenant(service, "authority-scan@example.com")
+    workspace = service.workspaces.workspace(tenant["id"])
+    archived = (
+        workspace
+        / "archive"
+        / "payroll_social"
+        / "2026"
+        / "2026-09"
+        / "ccss-contribution-notice.pdf"
+    )
+    archived.parent.mkdir(parents=True)
+    content = b"%PDF-1.4 recorded CCSS authority correspondence"
+    archived.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    service.vault.projections.source = LedgerSource(
+        [
+            {
+                "authority": "ccss",
+                "document_type": "contribution_notice",
+                "archive_path": archived.relative_to(workspace).as_posix(),
+                "source_sha256": digest,
+                "state": "recorded",
+            }
+        ]
+    )
+
+    job, created = service.receive_mail(
+        mail("<vault-authority-scan@example.com>", tenant["email"])
+    )
+    assert created is True
+    assert service.process_job(job["id"])["status"] == "succeeded"
+
+    token, _ = vault_token(service)
+    app = create_vault_app(
+        VaultGatewaySettings(tmp_path / "vault-public", tmp_path / "unused.sock"),
+        DirectControl(service),
+    )
+    with TestClient(app, base_url="https://vault.example.com") as client:
+        client.get(f"/v/{token}")
+        client.post("/vault/session")
+        documents = client.get("/vault/documents").json()["documents"]
+        correspondence = client.get("/vault/correspondence").json()["documents"]
+        assert len(documents) == 1
+        assert len(correspondence) == 1
+        assert correspondence[0]["handle"] == documents[0]["handle"]
+        assert correspondence[0]["category"] == "payroll_social"
+        assert correspondence[0]["authority_correspondence"] is True
+        assert correspondence[0]["authority"] == "ccss"
+        response = client.get(f"/vault/downloads/{correspondence[0]['handle']}")
+        assert response.content == content
+
+    assert archived.read_bytes() == content
+    assert not (workspace / "reports" / "vault").exists()
+    assert [path for path in workspace.rglob("ccss-contribution-notice.pdf")] == [
+        archived
+    ]
+
+
+def test_authority_projection_digest_must_match_archive_before_correspondence_visibility(
+    tmp_path: Path,
+) -> None:
+    service = configured_service(tmp_path)
+    tenant = verified_tenant(service, "authority-mismatch@example.com")
+    workspace = service.workspaces.workspace(tenant["id"])
+    archived = workspace / "archive" / "direct_tax" / "2026" / "acd-notice.pdf"
+    archived.parent.mkdir(parents=True)
+    archived.write_bytes(b"%PDF-1.4 current archive bytes")
+    service.vault.projections.source = LedgerSource(
+        [
+            {
+                "authority": "acd",
+                "document_type": "assessment",
+                "archive_path": archived.relative_to(workspace).as_posix(),
+                "source_sha256": hashlib.sha256(b"older bytes").hexdigest(),
+                "state": "recorded",
+            }
+        ]
+    )
+
+    job, created = service.receive_mail(
+        mail("<vault-authority-mismatch@example.com>", tenant["email"])
+    )
+    assert created is True
+    assert service.process_job(job["id"])["status"] == "succeeded"
+
+    token, _ = vault_token(service)
+    app = create_vault_app(
+        VaultGatewaySettings(tmp_path / "vault-public", tmp_path / "unused.sock"),
+        DirectControl(service),
+    )
+    with TestClient(app, base_url="https://vault.example.com") as client:
+        client.get(f"/v/{token}")
+        client.post("/vault/session")
+        assert client.get("/vault/documents").json()["documents"][0]["category"] == (
+            "direct_tax"
+        )
+        correspondence = client.get("/vault/correspondence").json()
+        assert correspondence["status"] == "not_available"
+        assert correspondence["documents"] == []
 
 
 def test_each_agent_run_refreshes_one_current_export_without_recopying_unchanged_documents(

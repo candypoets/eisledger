@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="hr_contract_view_form_lu_payroll" model="ir.ui.view">
+        <field name="name">hr.contract.form.lu.payroll</field>
+        <field name="model">hr.contract</field>
+        <field name="inherit_id" ref="hr_contract.hr_contract_view_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='salary']" position="inside">
+                <separator string="Luxembourg Payroll" colspan="2" />
+                <field name="lu_employment_scheme" />
+                <field name="lu_employment_scheme_confirmed" invisible="lu_employment_scheme == 'standard'" />
+                <field name="lu_social_authority_document_id" invisible="lu_employment_scheme not in ('foreign_exempt', 'pensioner') and lu_health_cash_applicable and lu_health_applicable and lu_pension_applicable and lu_dependency_applicable" />
+                <field name="lu_minimum_wage_status" />
+                <field name="lu_minimum_wage_status_confirmed" />
+                <field name="lu_standard_monthly_hours" />
+                <field name="lu_wage_indexed" />
+                <field name="lu_reference_index" invisible="not lu_wage_indexed" required="lu_wage_indexed" />
+                <field name="lu_payroll_evidence_reference" />
+                <field name="lu_payroll_evidence_sha256" />
+                <field name="lu_health_cash_applicable" />
+                <field name="lu_health_applicable" />
+                <field name="lu_pension_applicable" />
+                <field name="lu_dependency_applicable" />
+            </xpath>
+        </field>
+    </record>
+</odoo>

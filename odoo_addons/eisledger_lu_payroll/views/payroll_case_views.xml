@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="lu_payroll_case_view_search" model="ir.ui.view">
+        <field name="name">eisledger.lu.payroll.case.search</field>
+        <field name="model">eisledger.lu.payroll.case</field>
+        <field name="arch" type="xml">
+            <search string="Luxembourg Payroll Preparation Cases">
+                <field name="request_key" />
+                <field name="employee_id" />
+                <field name="source_message_id" />
+                <field name="date_from" />
+                <field name="date_to" />
+                <filter
+                    name="needs_client_document"
+                    string="Needs Client Document"
+                    domain="[('client_input_state', '=', 'needed')]"
+                />
+                <filter
+                    name="ready_for_expert"
+                    string="Ready for Expert Review"
+                    domain="[('expert_review_readiness', 'in', ('ready', 'ready_with_exceptions'))]"
+                />
+                <group expand="0" string="Group By">
+                    <filter
+                        name="group_employee"
+                        string="Employee"
+                        context="{'group_by': 'employee_id'}"
+                    />
+                    <filter
+                        name="group_preparation"
+                        string="Preparation"
+                        context="{'group_by': 'preparation_state'}"
+                    />
+                    <filter
+                        name="group_client_input"
+                        string="Client Input"
+                        context="{'group_by': 'client_input_state'}"
+                    />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="lu_payroll_case_view_tree" model="ir.ui.view">
+        <field name="name">eisledger.lu.payroll.case.tree</field>
+        <field name="model">eisledger.lu.payroll.case</field>
+        <field name="arch" type="xml">
+            <tree
+                decoration-success="expert_review_readiness == 'ready'"
+                decoration-warning="expert_review_readiness == 'ready_with_exceptions'"
+                decoration-danger="client_input_state == 'needed'"
+            >
+                <field name="employee_id" />
+                <field name="date_from" />
+                <field name="date_to" />
+                <field name="request_key" optional="show" />
+                <field name="preparation_state" widget="badge" />
+                <field name="client_input_state" widget="badge" />
+                <field name="expert_review_readiness" widget="badge" />
+                <field name="payslip_id" optional="show" />
+                <field name="latest_attempt_id" optional="hide" />
+                <field name="latest_review_package_id" optional="show" />
+                <field name="company_id" groups="base.group_multi_company" />
+            </tree>
+        </field>
+    </record>
+
+    <record id="lu_payroll_case_view_form" model="ir.ui.view">
+        <field name="name">eisledger.lu.payroll.case.form</field>
+        <field name="model">eisledger.lu.payroll.case</field>
+        <field name="arch" type="xml">
+            <form string="Luxembourg Payroll Preparation Case">
+                <sheet>
+                    <div class="alert alert-info" role="alert">
+                        This record prepares an expert-review package. It never records
+                        expert review, authority submission, or salary payment.
+                    </div>
+                    <div class="oe_title">
+                        <label for="name" />
+                        <h1><field name="name" /></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="company_id" readonly="attempt_ids" />
+                            <field name="employee_id" readonly="attempt_ids" />
+                            <field name="date_from" readonly="attempt_ids" />
+                            <field name="date_to" readonly="attempt_ids" />
+                            <field name="source_message_id" readonly="attempt_ids" />
+                            <field name="request_key" readonly="attempt_ids" />
+                        </group>
+                        <group>
+                            <field name="payslip_run_id" readonly="attempt_ids" />
+                            <field name="structure_id" readonly="attempt_ids" />
+                            <field name="journal_id" readonly="attempt_ids" />
+                            <field name="payslip_id" />
+                            <field name="preparation_state" widget="badge" />
+                            <field name="client_input_state" widget="badge" />
+                            <field name="expert_review_readiness" widget="badge" />
+                        </group>
+                    </group>
+                    <notebook>
+                        <page name="issues" string="Current Structured Issues">
+                            <field name="latest_attempt_id" invisible="1" />
+                            <field
+                                name="attempt_ids"
+                                nolabel="1"
+                                readonly="1"
+                                context="{'default_case_id': id}"
+                            >
+                                <tree create="0" edit="0" delete="0">
+                                    <field name="attempt_number" />
+                                    <field name="attempted_at" />
+                                    <field name="outcome" widget="badge" />
+                                    <field name="payslip_id" />
+                                    <field name="payload_sha256" />
+                                </tree>
+                                <form create="0" edit="0" delete="0">
+                                    <sheet>
+                                        <group>
+                                            <group>
+                                                <field name="case_id" />
+                                                <field name="attempt_number" />
+                                                <field name="attempted_at" />
+                                                <field name="attempted_by_id" />
+                                                <field name="outcome" />
+                                            </group>
+                                            <group>
+                                                <field name="company_id" />
+                                                <field name="employee_id" />
+                                                <field name="date_from" />
+                                                <field name="date_to" />
+                                                <field name="payslip_id" />
+                                                <field name="payload_sha256" />
+                                            </group>
+                                        </group>
+                                        <field name="issue_ids" nolabel="1">
+                                            <tree create="0" edit="0" delete="0">
+                                                <field name="category" widget="badge" />
+                                                <field name="code" />
+                                                <field name="affected_output" />
+                                                <field name="required_document_type" optional="show" />
+                                                <field name="blocks_finalization" optional="show" />
+                                                <field name="required_fact_or_document" />
+                                                <field name="client_safe_request" />
+                                            </tree>
+                                        </field>
+                                        <group string="Canonical audit payload">
+                                            <field name="payload_json" nolabel="1" />
+                                        </group>
+                                    </sheet>
+                                </form>
+                            </field>
+                        </page>
+                        <page name="authority_evidence" string="Authority Evidence">
+                            <div class="alert alert-secondary" role="alert">
+                                Read-only projections of scanned email attachments. New
+                                evidence enters through the tenant email archive, not here.
+                            </div>
+                            <field
+                                name="authority_document_ids"
+                                nolabel="1"
+                                readonly="1"
+                                options="{'no_create': True, 'no_create_edit': True, 'no_open': True}"
+                            >
+                                <tree create="0" edit="0" delete="0">
+                                    <field name="document_type" />
+                                    <field name="source_message_id" />
+                                    <field name="archive_path" />
+                                    <field name="source_sha256" />
+                                    <field name="effective_from" />
+                                    <field name="effective_to" />
+                                    <field name="state" widget="badge" />
+                                </tree>
+                            </field>
+                        </page>
+                        <page name="review_packages" string="Expert Review Packages">
+                            <field name="latest_review_package_id" invisible="1" />
+                            <field name="review_package_ids" nolabel="1" readonly="1">
+                                <tree create="0" edit="0" delete="0">
+                                    <field name="version" />
+                                    <field name="prepared_at" />
+                                    <field name="prepared_by_id" optional="hide" />
+                                    <field name="attempt_id" />
+                                    <field name="state" widget="badge" />
+                                    <field name="payload_sha256" />
+                                </tree>
+                                <form create="0" edit="0" delete="0">
+                                    <sheet>
+                                        <div class="alert alert-warning" role="alert">
+                                            Ready for expert review does not mean reviewed or submitted.
+                                        </div>
+                                        <group>
+                                            <group>
+                                                <field name="name" />
+                                                <field name="case_id" />
+                                                <field name="attempt_id" />
+                                                <field name="version" />
+                                                <field name="state" />
+                                            </group>
+                                            <group>
+                                                <field name="employee_id" />
+                                                <field name="date_from" />
+                                                <field name="date_to" />
+                                                <field name="payslip_id" />
+                                                <field name="prepared_at" />
+                                                <field name="prepared_by_id" />
+                                                <field name="payload_sha256" />
+                                            </group>
+                                        </group>
+                                        <field name="issue_ids" nolabel="1">
+                                            <tree create="0" edit="0" delete="0">
+                                                <field name="category" widget="badge" />
+                                                <field name="code" />
+                                                <field name="affected_output" />
+                                                <field name="required_document_type" optional="show" />
+                                                <field name="blocks_finalization" optional="show" />
+                                                <field name="client_safe_request" />
+                                            </tree>
+                                        </field>
+                                        <group string="Canonical review payload">
+                                            <field name="payload_json" nolabel="1" />
+                                        </group>
+                                    </sheet>
+                                </form>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="lu_payroll_case_action" model="ir.actions.act_window">
+        <field name="name">Payroll Preparation Cases</field>
+        <field name="res_model">eisledger.lu.payroll.case</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="lu_payroll_case_view_search" />
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Prepare one employee-period as far as possible</p>
+            <p>
+                The accounting agent records structured gaps and builds an immutable
+                package for final expert review.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="lu_payroll_case_menu"
+        name="Preparation Cases"
+        parent="payroll.payroll_menu_root"
+        action="lu_payroll_case_action"
+        sequence="35"
+        groups="payroll.group_payroll_manager"
+    />
+</odoo>

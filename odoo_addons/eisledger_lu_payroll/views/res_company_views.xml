@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="res_company_view_form_lu_payroll" model="ir.ui.view">
+        <field name="name">res.company.form.lu.payroll</field>
+        <field name="model">res.company</field>
+        <field name="inherit_id" ref="base.view_company_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='general_info']" position="after">
+                <page string="Luxembourg Payroll" name="lu_payroll" groups="payroll.group_payroll_manager">
+                    <group>
+                        <group string="Registrations and rates">
+                            <field name="lu_ccss_employer_matricule" />
+                            <field name="lu_seculine_id" />
+                            <field name="lu_ccss_registration_document_id" />
+                            <field name="lu_acd_employer_identifier" />
+                            <field name="lu_acd_registration_document_id" />
+                            <field name="lu_accident_factor" />
+                            <field name="lu_accident_factor_document_id" />
+                            <field name="lu_mde_class" />
+                            <field name="lu_mde_class_document_id" />
+                            <field name="lu_occupational_health_applicable" />
+                            <field
+                                name="lu_occupational_health_document_id"
+                                invisible="lu_occupational_health_applicable"
+                            />
+                            <field name="lu_family_benefit_rate" />
+                            <field
+                                name="lu_family_benefit_document_id"
+                                invisible="not lu_family_benefit_rate"
+                            />
+                        </group>
+                        <group string="Payroll accounting">
+                            <field name="lu_payroll_journal_id" />
+                            <field name="lu_salary_expense_account_id" />
+                            <field name="lu_employer_contribution_expense_account_id" />
+                            <field name="lu_net_salary_payable_account_id" />
+                            <field name="lu_withholding_payable_account_id" />
+                            <field name="lu_social_security_payable_account_id" />
+                            <field name="lu_benefit_clearing_account_id" />
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

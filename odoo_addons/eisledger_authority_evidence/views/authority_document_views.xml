@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <record id="authority_document_view_search" model="ir.ui.view">
+        <field name="name">eisledger.authority.document.search</field>
+        <field name="model">eisledger.authority.document</field>
+        <field name="arch" type="xml">
+            <search string="Authority Evidence">
+                <field name="name" />
+                <field name="source_message_id" />
+                <field name="source_filename" />
+                <field name="source_sha256" />
+                <field name="authority_reference" />
+                <field name="employee_ids" />
+                <filter name="draft" string="Draft projections" domain="[('state', '=', 'draft')]" />
+                <filter name="recorded" string="Recorded evidence" domain="[('state', '=', 'recorded')]" />
+                <separator />
+                <filter name="payroll_social" string="Payroll and social" domain="[('accounting_domain', '=', 'payroll_social')]" />
+                <group expand="0" string="Group By">
+                    <filter name="group_authority" string="Authority" context="{'group_by': 'authority'}" />
+                    <filter name="group_domain" string="Accounting domain" context="{'group_by': 'accounting_domain'}" />
+                    <filter name="group_type" string="Document type" context="{'group_by': 'document_type'}" />
+                    <filter name="group_company" string="Company" context="{'group_by': 'company_id'}" groups="base.group_multi_company" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="authority_document_view_tree" model="ir.ui.view">
+        <field name="name">eisledger.authority.document.tree</field>
+        <field name="model">eisledger.authority.document</field>
+        <field name="arch" type="xml">
+            <tree decoration-success="state == 'recorded'" decoration-warning="response_deadline and state == 'draft'">
+                <field name="received_at" />
+                <field name="name" />
+                <field name="authority" />
+                <field name="document_type" />
+                <field name="accounting_domain" optional="show" />
+                <field name="employee_ids" widget="many2many_tags" optional="show" />
+                <field name="effective_from" optional="show" />
+                <field name="effective_to" optional="show" />
+                <field name="response_deadline" optional="show" />
+                <field name="source_filename" optional="hide" />
+                <field name="state" widget="badge" />
+                <field name="company_id" groups="base.group_multi_company" />
+            </tree>
+        </field>
+    </record>
+
+    <record id="authority_document_view_form" model="ir.ui.view">
+        <field name="name">eisledger.authority.document.form</field>
+        <field name="model">eisledger.authority.document</field>
+        <field name="arch" type="xml">
+            <form string="Authority Correspondence Evidence">
+                <header>
+                    <button name="action_record" string="Record Evidence" type="object" class="oe_highlight" invisible="state != 'draft'" />
+                    <field name="state" widget="statusbar" statusbar_visible="draft,recorded" />
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert">
+                        This record projects correspondence already preserved in the tenant archive. Recording binds it to the archive-reported digest; it does not authenticate the purported issuing authority.
+                    </div>
+                    <group>
+                        <group>
+                            <field name="name" readonly="state != 'draft'" />
+                            <field name="company_id" readonly="state != 'draft'" />
+                            <field name="authority" readonly="state != 'draft'" />
+                            <field name="document_type" readonly="state != 'draft'" placeholder="tax_card, contribution_notice, payer_transition…" />
+                            <field name="accounting_domain" readonly="state != 'draft'" />
+                            <field name="employee_ids" widget="many2many_tags" domain="[('company_id', '=', company_id)]" readonly="state != 'draft'" />
+                        </group>
+                        <group>
+                            <field name="received_at" readonly="state != 'draft'" />
+                            <field name="issued_date" readonly="state != 'draft'" />
+                            <field name="effective_from" readonly="state != 'draft'" />
+                            <field name="effective_to" readonly="state != 'draft'" />
+                            <field name="authority_reference" readonly="state != 'draft'" />
+                            <field name="response_deadline" readonly="state != 'draft'" />
+                            <field name="supersedes_id" domain="[('company_id', '=', company_id), ('state', '=', 'recorded')]" readonly="state != 'draft'" />
+                            <field name="supersession_reason" readonly="state != 'draft'" invisible="not supersedes_id" />
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Archived source">
+                            <group>
+                                <group>
+                                    <field name="source_message_id" readonly="state != 'draft'" />
+                                    <field name="archive_path" readonly="state != 'draft'" placeholder="archive/correspondence/…" />
+                                    <field name="source_filename" readonly="state != 'draft'" />
+                                    <field name="source_mimetype" readonly="state != 'draft'" />
+                                </group>
+                                <group>
+                                    <field name="source_sha256" readonly="state != 'draft'" />
+                                    <field name="source_key" />
+                                    <field name="document_digest" />
+                                    <field name="recorded_at" />
+                                    <field name="recorded_by_id" />
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Extracted facts">
+                            <field name="fact_ids" readonly="state != 'draft'">
+                                <tree>
+                                    <field name="fact_key" />
+                                    <field name="employee_id" domain="[('company_id', '=', parent.company_id)]" />
+                                    <field name="value_type" />
+                                    <field name="value_text" optional="show" />
+                                    <field name="value_decimal" optional="show" />
+                                    <field name="value_date" optional="show" />
+                                    <field name="unit" optional="show" />
+                                    <field name="valid_from" optional="show" />
+                                    <field name="valid_to" optional="show" />
+                                    <field name="fact_digest" optional="hide" />
+                                </tree>
+                                <form string="Extracted Authority Fact">
+                                    <group>
+                                        <group>
+                                            <field name="fact_key" />
+                                            <field name="employee_id" domain="[('company_id', '=', company_id)]" />
+                                            <field name="company_id" invisible="1" />
+                                            <field name="value_type" />
+                                            <field name="unit" />
+                                        </group>
+                                        <group>
+                                            <field name="valid_from" />
+                                            <field name="valid_to" />
+                                            <field name="source_locator" />
+                                            <field name="fact_digest" />
+                                        </group>
+                                    </group>
+                                    <group string="Typed value">
+                                        <field name="value_text" invisible="value_type != 'text'" />
+                                        <field name="value_integer" invisible="value_type != 'integer'" />
+                                        <field name="value_decimal" invisible="value_type != 'decimal'" />
+                                        <field name="value_boolean" invisible="value_type != 'boolean'" />
+                                        <field name="value_date" invisible="value_type != 'date'" />
+                                        <field name="value_datetime" invisible="value_type != 'datetime'" />
+                                        <field name="value_json" invisible="value_type != 'json'" />
+                                        <field name="value_reference" invisible="value_type != 'reference'" />
+                                        <field name="canonical_value_json" />
+                                    </group>
+                                    <field name="extraction_notes" placeholder="Extraction ambiguity or parser context; never invent a missing fact." />
+                                </form>
+                            </field>
+                        </page>
+                        <page string="Classification">
+                            <group>
+                                <field name="parser_name" readonly="state != 'draft'" />
+                                <field name="parser_version" readonly="state != 'draft'" />
+                            </group>
+                            <field name="classification_notes" readonly="state != 'draft'" />
+                        </page>
+                        <page string="Corrections" invisible="not superseded_by_ids">
+                            <field name="superseded_by_ids" readonly="1">
+                                <tree>
+                                    <field name="received_at" />
+                                    <field name="name" />
+                                    <field name="source_sha256" />
+                                    <field name="state" widget="badge" />
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="authority_fact_view_search" model="ir.ui.view">
+        <field name="name">eisledger.authority.fact.search</field>
+        <field name="model">eisledger.authority.fact</field>
+        <field name="arch" type="xml">
+            <search string="Extracted Authority Facts">
+                <field name="fact_key" />
+                <field name="employee_id" />
+                <field name="document_id" />
+                <field name="valid_from" />
+                <group expand="0" string="Group By">
+                    <filter name="group_key" string="Fact" context="{'group_by': 'fact_key'}" />
+                    <filter name="group_employee" string="Employee" context="{'group_by': 'employee_id'}" />
+                    <filter name="group_company" string="Company" context="{'group_by': 'company_id'}" groups="base.group_multi_company" />
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="authority_fact_view_tree" model="ir.ui.view">
+        <field name="name">eisledger.authority.fact.tree</field>
+        <field name="model">eisledger.authority.fact</field>
+        <field name="arch" type="xml">
+            <tree create="0" edit="0" delete="0">
+                <field name="fact_key" />
+                <field name="employee_id" />
+                <field name="value_type" />
+                <field name="canonical_value_json" />
+                <field name="unit" />
+                <field name="valid_from" />
+                <field name="valid_to" />
+                <field name="document_id" />
+                <field name="company_id" groups="base.group_multi_company" />
+            </tree>
+        </field>
+    </record>
+
+    <record id="authority_fact_view_form" model="ir.ui.view">
+        <field name="name">eisledger.authority.fact.form</field>
+        <field name="model">eisledger.authority.fact</field>
+        <field name="arch" type="xml">
+            <form string="Extracted Authority Fact" create="0" edit="0" delete="0">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="fact_key" />
+                            <field name="document_id" />
+                            <field name="employee_id" />
+                            <field name="company_id" groups="base.group_multi_company" />
+                            <field name="value_type" />
+                        </group>
+                        <group>
+                            <field name="valid_from" />
+                            <field name="valid_to" />
+                            <field name="unit" />
+                            <field name="source_locator" />
+                            <field name="fact_digest" />
+                        </group>
+                    </group>
+                    <group string="Canonical typed value">
+                        <field name="canonical_value_json" />
+                    </group>
+                    <field name="extraction_notes" />
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="authority_document_action" model="ir.actions.act_window">
+        <field name="name">Authority Correspondence</field>
+        <field name="res_model">eisledger.authority.document</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="authority_document_view_search" />
+    </record>
+
+    <record id="authority_fact_action" model="ir.actions.act_window">
+        <field name="name">Extracted Authority Facts</field>
+        <field name="res_model">eisledger.authority.fact</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="authority_fact_view_search" />
+    </record>
+
+    <menuitem id="authority_evidence_menu_root" name="Authority Evidence" sequence="85" groups="base.group_user" />
+    <menuitem id="authority_document_menu" name="Correspondence" parent="authority_evidence_menu_root" action="authority_document_action" sequence="10" />
+    <menuitem id="authority_fact_menu" name="Extracted Facts" parent="authority_evidence_menu_root" action="authority_fact_action" sequence="20" />
+</odoo>

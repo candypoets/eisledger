@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_eisledger_authority_document_user,Authority evidence document user,model_eisledger_authority_document,base.group_user,1,1,1,1
+access_eisledger_authority_fact_user,Authority evidence fact user,model_eisledger_authority_fact,base.group_user,1,1,1,1

@@ -1,0 +1,18 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_lu_payroll_ruleset_user,LU payroll ruleset user,model_eisledger_lu_payroll_ruleset,payroll.group_payroll_user,1,0,0,0
+access_lu_payroll_ruleset_manager,LU payroll ruleset manager,model_eisledger_lu_payroll_ruleset,payroll.group_payroll_manager,1,1,1,1
+access_lu_tax_card_user,LU tax card user,model_eisledger_lu_tax_card,payroll.group_payroll_user,1,0,0,0
+access_lu_tax_card_manager,LU tax card manager,model_eisledger_lu_tax_card,payroll.group_payroll_manager,1,1,1,1
+access_lu_payroll_export_manager,LU payroll export manager,model_eisledger_lu_payroll_export,payroll.group_payroll_manager,1,1,1,1
+access_lu_payroll_batch_attempt_user,LU payroll batch attempt user,model_eisledger_lu_payroll_batch_attempt,payroll.group_payroll_user,1,0,1,0
+access_lu_payroll_batch_exception_user,LU payroll batch exception user,model_eisledger_lu_payroll_batch_exception,payroll.group_payroll_user,1,0,1,0
+access_lu_payroll_case_user,LU payroll case user,model_eisledger_lu_payroll_case,payroll.group_payroll_user,1,0,0,0
+access_lu_payroll_case_manager,LU payroll case manager,model_eisledger_lu_payroll_case,payroll.group_payroll_manager,1,1,1,1
+access_lu_payroll_case_attempt_user,LU payroll case attempt user,model_eisledger_lu_payroll_case_attempt,payroll.group_payroll_user,1,0,0,0
+access_lu_payroll_case_attempt_manager,LU payroll case attempt manager,model_eisledger_lu_payroll_case_attempt,payroll.group_payroll_manager,1,0,1,0
+access_lu_payroll_case_issue_user,LU payroll case issue user,model_eisledger_lu_payroll_case_issue,payroll.group_payroll_user,1,0,0,0
+access_lu_payroll_case_issue_manager,LU payroll case issue manager,model_eisledger_lu_payroll_case_issue,payroll.group_payroll_manager,1,0,1,0
+access_lu_payroll_review_package_user,LU payroll review package user,model_eisledger_lu_payroll_review_package,payroll.group_payroll_user,1,0,0,0
+access_lu_payroll_review_package_manager,LU payroll review package manager,model_eisledger_lu_payroll_review_package,payroll.group_payroll_manager,1,0,1,0
+access_lu_ccss_reconciliation_user,LU CCSS reconciliation user,model_eisledger_lu_ccss_reconciliation,payroll.group_payroll_user,1,0,0,0
+access_lu_ccss_reconciliation_manager,LU CCSS reconciliation manager,model_eisledger_lu_ccss_reconciliation,payroll.group_payroll_manager,1,0,1,0
