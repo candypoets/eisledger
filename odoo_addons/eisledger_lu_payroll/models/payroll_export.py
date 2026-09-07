@@ -41,6 +41,7 @@ from ..services.decsal import (
     DecsalValidationError,
     export_decsal,
 )
+from ..services.documents import DOCUMENT_TYPES, check_binding, evidence, generate_document, generator_contract
 
 
 CENT = Decimal("0.01")
@@ -77,6 +78,7 @@ _GENERATED_FIELDS = frozenset(
         "superseded_by_id",
         "supersedes_id",
         "version",
+        "request_sha256",
     }
 )
 _DRAFT_INPUT_FIELDS = frozenset(
@@ -89,6 +91,9 @@ _DRAFT_INPUT_FIELDS = frozenset(
         "ccss_employer_matricule",
         "seculine_id",
         "authority_employer_identifier",
+        "document_payload_json",
+        "document_evidence_json",
+        "request_key",
     }
 )
 
@@ -175,6 +180,11 @@ class LuxembourgPayrollExport(models.Model):
             ),
             ("RTS_REVIEW", "RTS review (not a submission)"),
             ("ECSP_PREPARATION", "Annual ECSP control workpaper (not a filing)"),
+            ("DECMAL", "CCSS incapacity declaration DECMAL.dta"),
+            ("DECAFF", "CCSS entry/exit declaration DECAFF.dta"),
+            ("RTS_XML", "ACD RTS XML for MyGuichet"),
+            ("ECSP_XML", "ACD annual ECSP XML"),
+            ("SALARY_CERTIFICATE", "Employee annual salary certificate PDF"),
         ],
         required=True,
         default="DECSAL",
@@ -232,6 +242,18 @@ class LuxembourgPayrollExport(models.Model):
         readonly=True,
         copy=False,
     )
+    document_payload_json = fields.Text(
+        string="Document source facts (JSON)", copy=True,
+        help="Explicit facts selected by the accounting agent for this document. "
+             "Do not infer absent authority fields from current employee data.",
+    )
+    request_key = fields.Char(index=True, copy=False,
+                              help="Tenant-local inbound Message-ID plus document identity for retry safety.")
+    request_sha256 = fields.Char(readonly=True, copy=False)
+    document_evidence_json = fields.Text(
+        string="Source evidence (JSON)", copy=True,
+        help="Nonempty list of {reference, sha256} objects identifying retained source evidence.",
+    )
     sha256 = fields.Char(string="Artifact SHA-256", readonly=True, copy=False)
     source_format = fields.Char(readonly=True, copy=False)
     source_version = fields.Char(readonly=True, copy=False)
@@ -266,6 +288,8 @@ class LuxembourgPayrollExport(models.Model):
     )
 
     _sql_constraints = [
+        ("request_key_unique", "UNIQUE(company_id, request_key)",
+         "A document request key must be unique within its company."),
         (
             "version_positive",
             "CHECK(version >= 1)",
@@ -397,18 +421,22 @@ class LuxembourgPayrollExport(models.Model):
         ):
             if _GENERATED_FIELDS.intersection(values):
                 raise UserError(_("Generated payroll export metadata is immutable."))
+            if _DRAFT_INPUT_FIELDS.intersection(values) and any(export.request_sha256 for export in self):
+                raise UserError(_("Keyed document inputs are retained for retries; use a new request key."))
             if _DRAFT_INPUT_FIELDS.intersection(values) and any(
                 export.state != "draft" for export in self
             ):
                 raise UserError(
                     _("Prepared payroll export inputs are immutable; create a new version.")
                 )
+            if "request_key" in values:
+                raise UserError(_("The document request key is immutable; create a new request/version."))
             if "name" in values:
                 raise UserError(_("The payroll export audit reference is immutable."))
         return super().write(values)
 
     def unlink(self):
-        if any(export.state != "draft" for export in self):
+        if any(export.state != "draft" or export.request_sha256 for export in self):
             raise UserError(_("A prepared payroll export cannot be deleted."))
         return super().unlink()
 
@@ -1002,16 +1030,115 @@ class LuxembourgPayrollExport(models.Model):
 
         return fields.Datetime.now()
 
+    def _prepare_independent_document(self, prepared_at):
+        """Prepare the document the agent selected, retaining every input fact.
+
+        These documents are not necessarily payslip-derived: an entry can be
+        declared before any salary exists. No artificial payslip prerequisite.
+        """
+        metadata = {"format": self.export_type, "version": "", "url": ""}
+        try:
+            if len(self.document_payload_json or "") > 2_000_000:
+                raise ValueError("Document input exceeds the preparation size bound")
+            payload = json.loads(self.document_payload_json or "null")
+            sources = evidence(json.loads(self.document_evidence_json or "null"))
+            if not isinstance(payload, dict):
+                raise ValueError("Document source facts must be a JSON object")
+            if self.export_type == "DECMAL":
+                # Prevent future-dated caller input from bypassing the collection
+                # window. Freeze the actual preparation date in the input record.
+                payload["prepared_on"] = fields.Date.to_string(prepared_at.date())
+                self.with_context(lu_payroll_export_internal=_LU_PAYROLL_EXPORT_INTERNAL).write(
+                    {"document_payload_json": json.dumps(payload, sort_keys=True, ensure_ascii=False)})
+            if self.export_type == "SALARY_CERTIFICATE":
+                payload["evidence_refs"] = [source["reference"] for source in sources]
+                self.with_context(lu_payroll_export_internal=_LU_PAYROLL_EXPORT_INTERNAL).write(
+                    {"document_payload_json": json.dumps(payload, sort_keys=True, ensure_ascii=False)})
+            artifact, metadata = generate_document(self.export_type, payload)
+            predecessor = None
+            if self.supersedes_id and self.supersedes_id.document_payload_json:
+                predecessor = json.loads(self.supersedes_id.document_payload_json)
+            check_binding(
+                self.export_type, payload,
+                ccss_identifier=self.ccss_employer_matricule,
+                authority_identifier=self.authority_employer_identifier,
+                start=self.date_from, end=self.date_to, predecessor_payload=predecessor,
+            )
+        except (ValueError, KeyError, TypeError) as exc:
+            return None, ["[%s] %s" % (self.export_type, exc)], 0, metadata
+        return artifact, [], len(self.payslip_ids), metadata
+
+    @api.model
+    def describe_document_generator(self, kind):
+        """Read the installed input contract/format through ordinary tenant RPC."""
+        try:
+            return generator_contract(kind)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+
+    @api.model
+    def prepare_document_package(self, requests):
+        """Prepare explicitly selected independent documents via ordinary RPC.
+
+        Each request is {key, values}; values are normal export creation values.
+        A failing document remains a draft with precise exceptions; supported
+        documents remain prepared. No filing, approval, signature or payment.
+        Keys combine the preserved inbound Message-ID and document identity.
+        Identical retries reuse retained results; changed inputs require a new key.
+        """
+        if not isinstance(requests, list) or not requests or len(requests) > 1000:
+            raise ValidationError(_("Supply between 1 and 1000 document requests."))
+        keys = [item.get("key") for item in requests if isinstance(item, dict)]
+        if (len(keys) != len(requests) or any(not isinstance(key, str) or not key.strip() for key in keys)
+                or len(set(keys)) != len(keys)):
+            raise ValidationError(_("Document request keys must be nonempty and unique."))
+        results = []
+        for request in requests:
+            try:
+                with self.env.cr.savepoint():
+                    values = request.get("values")
+                    if not isinstance(values, dict) or values.get("export_type") not in DOCUMENT_TYPES:
+                        raise ValidationError(_("Select an independent payroll document type."))
+                    values = dict(values)
+                    if "request_key" in values:
+                        raise ValidationError(_("Supply the request key in the package key field."))
+                    digest = hashlib.sha256(_canonical_json_bytes(values)).hexdigest()
+                    company_id = values.get("company_id") or self.env.company.id
+                    export = self.search([("company_id", "=", company_id),
+                                          ("request_key", "=", request["key"])], limit=1)
+                    if export:
+                        if export.request_sha256 != digest:
+                            raise ValidationError(_("Request key reused with different input; use a new key."))
+                    else:
+                        values["request_key"] = request["key"]
+                        export = self.create(values)
+                        export.with_context(lu_payroll_export_internal=_LU_PAYROLL_EXPORT_INTERNAL).write(
+                            {"request_sha256": digest})
+                        export.action_prepare()
+                    results.append({
+                        "key": request["key"], "export_id": export.id,
+                        "status": "prepared" if export.state == "prepared" else "needs_review",
+                        "attachment_id": export.attachment_id.id or None,
+                        "sha256": export.sha256 or None,
+                        "exception": export.exception_details or None,
+                    })
+            except (ValueError, TypeError, UserError, ValidationError) as exc:
+                results.append({"key": request["key"], "status": "needs_review", "exception": str(exc)})
+        return results
+
     def action_prepare(self):
         self.ensure_one()
         if self.state != "draft":
             raise UserError(_("Only a draft export can be prepared."))
-        if not self.payslip_ids:
+        independent_document = self.export_type in DOCUMENT_TYPES
+        if not self.payslip_ids and not independent_document:
             raise UserError(_("Select at least one finalized immutable payslip."))
         if self.supersedes_id and self.supersedes_id.state not in {"prepared", "reviewed"}:
             raise UserError(_("The predecessor must still be prepared or reviewed."))
         prepared_at = self._preparation_timestamp()
-        if self.export_type == "DECSAL":
+        if independent_document:
+            artifact, errors, included, metadata = self._prepare_independent_document(prepared_at)
+        elif self.export_type == "DECSAL":
             artifact, errors, included, metadata = self._prepare_decsal(prepared_at)
         elif self.export_type == "DECSAL_REVIEW":
             artifact, errors, included, metadata = self._prepare_decsal(
@@ -1120,6 +1247,8 @@ class LuxembourgPayrollExport(models.Model):
                     "ccss_employer_matricule": self.ccss_employer_matricule,
                     "seculine_id": self.seculine_id,
                     "authority_employer_identifier": self.authority_employer_identifier,
+                    "document_payload_json": self.document_payload_json,
+                    "document_evidence_json": self.document_evidence_json,
                     "supersedes_id": self.id,
                     "version": self.version + 1,
                 }

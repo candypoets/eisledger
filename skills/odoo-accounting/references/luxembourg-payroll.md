@@ -103,9 +103,10 @@ authority certification.
    and archives the exact PDF with SHA-256 under
    `/workspace/reports/payroll_social/<fiscal-year>/YYYY-MM/`. The period segment is
    required, not optional. Store generated monthly CCSS declarations with that same period
-   and the CCSS annual statement under
-   `/workspace/reports/payroll_social/<fiscal-year>/annual/`. Received counterparts use the
-   matching `archive` paths. Use `undated` instead of guessing when the fiscal year is
+   and annual generated salary certificates/ECSP under
+   `/workspace/reports/payroll_social/<fiscal-year>/annual/`. A CCSS annual statement or
+   account recap is received evidence, not an employer-generated filing; received documents
+   use the matching `archive` paths. Use `undated` instead of guessing when the fiscal year is
    genuinely unknown. Do not configure debit/credit accounts on the `LU_MONTHLY` salary
    rules, which would create a second payroll entry.
 6. After the complete batch is final, prepare DECSAL from immutable slips when its
@@ -119,11 +120,44 @@ authority certification.
 7. Do not claim payment, filing, CCSS/ACD acceptance, or human review without matching
    external evidence.
 
+## Select the applicable document generators
+
+Read [payroll-documents.md](payroll-documents.md) when preparing authority submission
+files or an annual employee certificate. Select each generator from the actual case:
+DECSAL for salaries, DECMAL for reportable incapacities, DECAFF for entry/exit events,
+RTS XML at the evidenced declaration frequency, ECSP XML for annual reporting, and
+the employee salary certificate. Do not generate every document for every payroll run.
+Keep the existing calculation workpapers as supporting evidence; they do not substitute
+for these document outputs. Preparation needs no prior professional approval.
+
 ## Autonomous preparation cases
 
 Use one `eisledger.lu.payroll.case` for each employee and period, linked to the matching
 payroll run, `LU_MONTHLY` structure and journal. The source Message-ID and request key are
 stable identity fields. Then call:
+
+Resolve or create the `hr.payslip.run` before creating the case. Read back its
+`company_id`, `date_start`, `date_end`, `struct_id`, `journal_id` and
+`lu_source_message_id`; they must agree with the intended case. Include that run
+as `payslip_run_id` on the initial case creation. Calling `prepare_maximally` on
+an unlinked case records a failed audited attempt, after which its batch and other
+identity fields cannot be repaired in place. Search for an existing matching
+employee-period case and reuse it for retries; retain its original source identity
+when later evidence arrives. Create a replacement only when an immutable identity
+actually needs correction, and record why it supersedes the prior case.
+
+Missing inputs do not remove the need for a preparation case. This also applies
+to historical payroll: use the case to record preflight evidence gaps, while
+keeping unsupported calculations as `agent_action`; linking a structure for
+case tracking does not establish that its rules apply to the historical period.
+Run preparation and inspect the resulting issues before drafting client requests.
+For `payroll_work: true` with `status: needs_client_input`, the final result must
+include the actual case IDs in `summary.payroll_case_ids` and the matching latest
+`client_document` issue IDs as `{ "case_id": ID, "issue_id": ID }` entries in
+`summary.payroll_client_document_issues`. A prose-only request with empty issue
+references is rejected by the runtime and never delivered. Do not invent issues
+or switch off `payroll_work` to bypass this requirement; inspect the case and
+finish the evidence/configuration work needed to record the actual blocker.
 
 ```text
 eisledger-odoo call eisledger.lu.payroll.case prepare_maximally --args-json '[[CASE_ID]]'

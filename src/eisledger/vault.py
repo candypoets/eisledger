@@ -5,8 +5,8 @@ import hashlib
 import io
 import json
 import os
+import re
 import secrets
-import shutil
 import tempfile
 import threading
 from datetime import UTC, datetime, timedelta
@@ -17,15 +17,30 @@ from .config import Settings
 from .odoo import OdooClient, OdooCredentials
 from .store import Store
 from .util import new_id, safe_component, utcnow
+from .vault_payroll import (
+    MockPayrollProjectionSource,
+    OdooPayrollProjectionSource,
+    PayrollProjectionSource,
+    build_payroll_view,
+)
+from .vault_summary import (
+    build_financial_summary,
+    read_summary_metadata,
+    read_summary_policy,
+)
 from .workspace import WorkspaceManager
+from .contributors import ContributorManager
 
 MAX_VAULT_DOCUMENT_BYTES = 25 * 1024 * 1024
 MAX_VAULT_DOCUMENTS = 500
 MAX_VAULT_DOCUMENT_TOTAL_BYTES = 100 * 1024 * 1024
 MAX_AUTHORITY_DOCUMENT_PROJECTIONS = 10000
+_FACET_YEAR_RE = re.compile(r"^\d{4}$")
+_FACET_PERIOD_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$|^annual$")
 VAULT_DOCUMENT_TYPES = {
     ".csv": "text/csv; charset=utf-8",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".dta": "application/octet-stream",
     ".jpeg": "image/jpeg",
     ".jpg": "image/jpeg",
     ".json": "application/json",
@@ -111,9 +126,10 @@ class OdooLedgerProjectionSource:
             "search_read",
             [[]],
             {
-                "fields": ["code", "name", "account_type"],
+                "fields": ["code", "name", "account_type", "company_id"],
                 "order": "code,id",
                 "limit": 10000,
+                "context": {"active_test": False},
             },
         )
         domain = [["parent_state", "=", "posted"]]
@@ -135,6 +151,9 @@ class OdooLedgerProjectionSource:
                     "credit",
                     "balance",
                     "currency_id",
+                    "company_id",
+                    "move_id",
+                    "journal_id",
                 ],
                 "order": "date,id",
                 "limit": 100000,
@@ -171,10 +190,12 @@ class OdooLedgerProjectionSource:
                 },
             )
         return {
+            **read_summary_metadata(client),
             "accounts": accounts,
             "entries": entries,
             "authority_documents": authority_documents,
             "source": "odoo",
+            "extraction_complete": len(entries) == entry_count,
         }
 
 
@@ -184,6 +205,7 @@ class VaultProjectionBuilder:
         settings: Settings,
         store: Store,
         source: LedgerProjectionSource | None = None,
+        payroll_source: PayrollProjectionSource | None = None,
     ):
         self.settings = settings
         self.store = store
@@ -191,6 +213,11 @@ class VaultProjectionBuilder:
             OdooLedgerProjectionSource(settings)
             if settings.odoo_provisioner == "live"
             else MockLedgerProjectionSource()
+        )
+        self.payroll_source = payroll_source or (
+            OdooPayrollProjectionSource(settings)
+            if settings.odoo_provisioner == "live"
+            else MockPayrollProjectionSource()
         )
 
     def publish(
@@ -210,20 +237,35 @@ class VaultProjectionBuilder:
             self.settings.data_root / "tenants" / tenant["id"] / "workspace"
         )
         ledger = self.source.read(tenant)
+        payroll_raw = self.payroll_source.read(tenant)
         documents, document_downloads = self._documents(
             tenant, ledger.get("authority_documents", [])
         )
+        generated_at = utcnow()
+        payroll_view = build_payroll_view(payroll_raw, documents, generated_at)
         company_profile = self._company_profile(workspace, tenant)
+        summary = build_financial_summary(
+            ledger, payroll_raw, read_summary_policy(workspace), company_profile, generated_at,
+            document_years=[item["year"] for item in documents if type(item.get("year")) is int],
+        )
         view_payloads = self._payloads(
-            tenant, latest_job, ledger, documents, company_profile
+            tenant,
+            latest_job,
+            ledger,
+            documents,
+            company_profile,
+            payroll_view,
+            generated_at,
         )
         accounts_manifest = view_payloads.pop("_accounts_manifest")
+        view_payloads["summary.json"] = json.dumps(summary, sort_keys=True).encode("utf-8")
         view_root = f"views/{publication_id}"
         accounting_root = workspace / "reports" / "accounting"
 
         accounting_payloads = {
             "grand-livre.json": view_payloads.pop("grand-livre.json"),
             "grand-livre.csv": view_payloads.pop("downloads/grand-livre.csv"),
+            "payroll.json": view_payloads.pop("payroll.json"),
         }
         for relative in accounts_manifest.values():
             accounting_relative = relative.removeprefix("accounts/")
@@ -245,6 +287,7 @@ class VaultProjectionBuilder:
             "views": {
                 "index": self._public_reference(f"{view_root}/index.json"),
                 "company": self._public_reference(f"{view_root}/company.json"),
+                "summary": self._public_reference(f"{view_root}/summary.json"),
                 "grand_livre": self._workspace_reference(
                     "reports/accounting/grand-livre.json"
                 ),
@@ -257,6 +300,9 @@ class VaultProjectionBuilder:
                 ),
                 "tva": self._public_reference(f"{view_root}/tva.json"),
                 "year_end": self._public_reference(f"{view_root}/year-end.json"),
+                "payroll": self._workspace_reference(
+                    "reports/accounting/payroll.json"
+                ),
             },
             "accounts": {
                 handle: self._workspace_reference(
@@ -281,7 +327,6 @@ class VaultProjectionBuilder:
         # started during the atomic manifest switch. The next successful run removes them.
         self._cleanup_current(root, manifest, previous_manifest)
         self._cleanup_accounting(accounting_root, manifest, previous_manifest)
-        self._cleanup_legacy(subject_root)
         return publication_id
 
     @staticmethod
@@ -427,19 +472,6 @@ class VaultProjectionBuilder:
                     paths.add(item["path"])
         return paths
 
-    @staticmethod
-    def _cleanup_legacy(subject_root: Path) -> None:
-        pointer = subject_root / "current.json"
-        versions = subject_root / "versions"
-        try:
-            if pointer.is_file() or pointer.is_symlink():
-                pointer.unlink()
-            if versions.is_dir() and not versions.is_symlink():
-                shutil.rmtree(versions)
-        except OSError:
-            # The current export is already live; a later run can retry legacy cleanup.
-            pass
-
     def _documents(
         self,
         tenant: dict[str, Any],
@@ -518,6 +550,7 @@ class VaultProjectionBuilder:
                 "sha256": digest,
                 "content_type": content_type,
             }
+            item.update(self._document_facets(relative, category))
             if authority_projection:
                 item["authority_correspondence"] = True
                 authority = authority_projection.get("authority")
@@ -576,11 +609,69 @@ class VaultProjectionBuilder:
                 return normalized
             if normalized in {"vat_tva", "tva"}:
                 return "tva"
-            if normalized in {"annual", "year_end"}:
+            if normalized in {"annual", "year_end", "annual_accounts"}:
                 return "year_end"
             if normalized == "correspondence":
                 return "correspondence"
         return "other"
+
+    @staticmethod
+    def _document_facets(relative: Path, category: str) -> dict[str, Any]:
+        """Validated year/period facets from the canonical workspace layout.
+
+        Accept the current category-first layout and the original explicit
+        year/quarter layout. Never infer a year from a filename or file contents.
+        Paths are never exposed in the payload.
+        """
+        parts = relative.parts
+        if len(parts) < 3 or parts[0] not in {"archive", "reports"}:
+            return {}
+        category_segment = parts[1].lower().replace("-", "_")
+        known_segments = {
+            "sales_invoices",
+            "purchase_invoices",
+            "receipts",
+            "bank_statements",
+            "payment_proofs",
+            "payroll_social",
+            "direct_tax",
+            "contracts",
+            "fixed_assets",
+            "needs_review",
+            "vat_tva",
+            "tva",
+            "annual",
+            "year_end",
+            "annual_accounts",
+            "correspondence",
+        }
+        # Compatibility with archives created before category-first filing.
+        # Require a complete recognized structure, not an arbitrary year segment.
+        if _FACET_YEAR_RE.fullmatch(parts[1]):
+            legacy_year = int(parts[1])
+            if not 1900 <= legacy_year <= 2200:
+                return {}
+            if len(parts) >= 4 and parts[2] == "annual" and category == "year_end":
+                return {"year": legacy_year}
+            if (len(parts) >= 5 and re.fullmatch(r"Q[1-4]", parts[2])
+                    and parts[3].lower().replace("-", "_") in known_segments | {"tax_direct", "taxes_other"}):
+                return {"year": legacy_year}
+            return {}
+        if category_segment not in known_segments:
+            return {}
+        if not _FACET_YEAR_RE.fullmatch(parts[2]):
+            return {}
+        year = int(parts[2])
+        if not 1900 <= year <= 2200:
+            return {}
+        facets: dict[str, Any] = {"year": year}
+        if category == "payroll_social" and len(parts) >= 4:
+            period = parts[3].lower()
+            if _FACET_PERIOD_RE.fullmatch(period) and (
+                period == "annual" or period.startswith(parts[2])
+            ):
+                facets["period"] = period
+        return facets
 
     @staticmethod
     def _payloads(
@@ -589,6 +680,8 @@ class VaultProjectionBuilder:
         ledger: dict[str, Any],
         documents: list[dict[str, Any]],
         company_profile: dict[str, Any],
+        payroll_view: dict[str, Any] | None = None,
+        generated_at: str | None = None,
     ) -> dict[str, Any]:
         account_by_id: dict[int, dict[str, Any]] = {}
         accounts_manifest: dict[str, str] = {}
@@ -628,7 +721,11 @@ class VaultProjectionBuilder:
             entries.append(item)
             if account:
                 account_entries[account["handle"]].append(item)
-        generated_at = utcnow()
+        generated_at = generated_at or utcnow()
+        payroll_view = payroll_view or {"status": "not_available", "years": [], "metric": None}
+        payroll_status = (
+            "available" if payroll_view.get("status") == "available" else "not_available"
+        )
         tva_documents = [item for item in documents if item["category"] == "tva"]
         year_end_documents = [
             item for item in documents if item["category"] == "year_end"
@@ -658,6 +755,11 @@ class VaultProjectionBuilder:
                 ),
                 "tva": "available" if tva_documents else "not_available",
                 "year_end": "available" if year_end_documents else "not_available",
+                "payroll": payroll_status,
+            },
+            "payroll": {
+                "status": payroll_status,
+                "metric": payroll_view.get("metric"),
             },
             "guidance": "To request any accounting action, email Eisledger.",
         }
@@ -712,6 +814,7 @@ class VaultProjectionBuilder:
                 },
                 sort_keys=True,
             ).encode("utf-8"),
+            "payroll.json": json.dumps(payroll_view, sort_keys=True).encode("utf-8"),
             "_accounts_manifest": accounts_manifest,
         }
         for handle, rows in account_entries.items():
@@ -775,6 +878,7 @@ class VaultService:
         self.workspaces = workspaces
         self.projections = projection_builder or VaultProjectionBuilder(settings, store)
         self.delivery_notifier: Any = None
+        self.contributors = ContributorManager(self)
         self._lock = threading.RLock()
 
     def after_job(

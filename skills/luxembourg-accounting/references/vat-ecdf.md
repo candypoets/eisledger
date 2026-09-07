@@ -4,6 +4,16 @@ Use exact period dates. Calendar quarters are Q1 January–March, Q2 April–Jun
 July–September, and Q4 October–December, but determine the company's actual filing
 frequency and requested period from its profile and authority evidence.
 
+An annual TVA return proves the period covered by that return, not an annual-only filing
+regime: quarterly and monthly filers also submit annual returns. Do not set
+`vat_filing_frequency` from an annual return, its filename, or the absence of periodic
+returns in the inbox. Establish the applicable regime and effective period from an AED
+notification or other explicit, attributable regime evidence; retain its source and date.
+If unknown, leave it unresolved, request the missing confirmation, and continue supported
+bookkeeping and annual-return analysis. A prior-year regime does not silently establish
+the current year's regime. See the official
+[VAT filing guidance](https://guichet.public.lu/en/entreprises/fiscalite/impots-benefices/tva/declarations/declaration-tva.html).
+
 Luxembourg commonly uses 17%, 14%, 8%, and 3% VAT rates. Verify the official rate and its
 effective period before a filing-ready conclusion. A zero amount does not by itself
 distinguish exemption, outside-scope treatment, or reverse charge.
@@ -38,8 +48,10 @@ uncertain transactions in the exception report while completing the supported re
 8. Validate the artifact locally against the pinned official schema and form version.
    Record the validator, schema identifier and checksum, module version, validation output,
    artifact checksum, generation inputs, and control totals.
-9. Keep preparation outputs under `/workspace/reports`; archive only genuine submitted
-   artifacts and acknowledgements when external evidence is supplied.
+9. Keep preparation outputs under `/workspace/reports/vat_tva/<fiscal-year>/`; archive only
+   genuine submitted artifacts and acknowledgements under
+   `/workspace/archive/vat_tva/<fiscal-year>/` when external evidence is supplied. Use
+   `undated` instead of guessing when the fiscal year is genuinely unknown.
 
 ## Regression against accepted XML
 

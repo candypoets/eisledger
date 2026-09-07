@@ -1044,21 +1044,6 @@ class HrPayslip(models.Model):
             "cissm": card.cissm_eligible,
         }
 
-    def _lu_prior_nonperiodic_gross(self):
-        self.ensure_one()
-        previous = self._lu_prior_year_payslips()
-        total = ZERO
-        for slip in previous:
-            if not slip.lu_statutory_payload:
-                continue
-            payload = json.loads(slip.lu_statutory_payload)
-            total += slip._lu_history_sign() * sum(
-                Decimal(str(component["amount"]))
-                for component in payload.get("components", [])
-                if component.get("tax") == "nonperiodic"
-            )
-        return total
-
     def _lu_prior_year_payslips(self):
         self.ensure_one()
         return self.search(

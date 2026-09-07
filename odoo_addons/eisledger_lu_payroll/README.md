@@ -200,6 +200,33 @@ installed state.
 RTS CSV and the ECSP control JSON are explicitly **not authority submission files**. All
 artifacts are immutable, hash-addressed, versioned, and review-gated. Invalid
 employees are listed precisely and do not suppress valid records.
+
+### Independent document generators
+
+The agent can now explicitly select `DECMAL`, `DECAFF`, `RTS_XML`, `ECSP_XML`,
+or `SALARY_CERTIFICATE` on `eisledger.lu.payroll.export`. These supplement the
+existing DECSAL and payslip generators. The separate pure services validate the
+published CCSS traces, ACD XML schemas, or employee certificate fields; they do
+not submit documents. RTS XML pre-fills the official MyGuichet workflow.
+
+Supply `document_payload_json`, `document_evidence_json` (source references and
+SHA-256 digests), the evidenced employer identifier, and the document date range.
+`action_prepare` retains source facts and an immutable generated attachment.
+Independent event documents do not require a payslip. Use
+`describe_document_generator(TYPE)` to inspect the installed contract via RPC,
+or `prepare_document_package([{key, values}, ...])` to prepare explicitly chosen
+documents independently, preserving supported results when another document
+fails. Stable message/document keys provide retry safety; new facts use a new
+key or explicit version. No prior professional approval is required to prepare.
+
+ECSP XML supports the published 2025 format, including corrections and
+annulments. The employee PDF supports Model 160 for 2025. A later year's
+unpublished format remains an explicit exception while its calculation
+workpapers can still be completed. The current employee PDF uses Windows-1252;
+unsupported text is reported rather than silently altered. See
+`resources/README.md` for XML sources and schemas, and
+`skills/odoo-accounting/references/payroll-documents.md` in the repository for
+agent selection, input and archival instructions.
 The tenant accounting agent cannot call the professional-review transition; expert
 attestation is deliberately reserved for the separate human-review workflow.
 

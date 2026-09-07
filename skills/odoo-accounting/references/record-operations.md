@@ -39,6 +39,10 @@ permission to create a duplicate.
    account until it agrees with the treatment established by the Luxembourg skill.
 2. Build lines from documented net/tax/gross amounts and the accounting treatment.
 3. Create the record with a stable reference that can be searched on a repeated job.
+   Capture the IDs actually returned by the successful call. Never predict IDs from
+   a sequence or a previous failed creation: rolled-back transactions can consume
+   sequence numbers. After an error or uncertain response, search by the business
+   identifier before retrying or referring to a record.
 4. Preserve the source document date in `invoice_date`. Use a different accounting `date`
    only when the period treatment requires it, and record the reason; never substitute the
    due date or month-end merely for convenience.

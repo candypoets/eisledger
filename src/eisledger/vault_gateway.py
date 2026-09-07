@@ -5,6 +5,7 @@ import json
 import os
 import re
 import stat
+from urllib.parse import parse_qs
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -170,6 +171,70 @@ def create_vault_app(
             raise HTTPException(status_code=401, detail="A current magic-link session is required")
         return result
 
+    def contributor_result(operation: str, session: str | None, **values: str) -> dict:
+        authorized(session)
+        result = control.call(operation, session=session or "", **values)
+        if not result.get("ok"):
+            error = result.get("error", "request_failed")
+            status = {"unauthorized": 401, "owner_required": 403, "invalid_csrf": 403,
+                      "not_found": 404, "contributor_limit": 409, "invalid_input": 400}.get(error, 503)
+            raise HTTPException(status_code=status, detail=error)
+        return result
+
+    @application.get("/vault/contributors")
+    def contributors(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        return JSONResponse(contributor_result("contributors_list", session), headers={"Cache-Control": "private, no-store"})
+
+    async def mutate_contributor(request: Request, action: str, session: str | None, grant_id: str = "") -> Response:
+        authorized(session)
+        owner_context = contributor_result("contributors_list", session)
+        expected_origin = owner_context.get("origin")
+        if (not expected_origin or request.headers.get("origin") != expected_origin
+                or request.headers.get("sec-fetch-site") not in {None, "same-origin"}):
+            raise HTTPException(403, detail="invalid_origin")
+        content_type = request.headers.get("content-type", "").split(";", 1)[0].strip()
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > 4096:
+                raise HTTPException(413, detail="invalid_input")
+        try:
+            if content_type == "application/json":
+                values = json.loads(body)
+            elif content_type == "application/x-www-form-urlencoded":
+                parsed = parse_qs(body.decode("utf-8"), keep_blank_values=True, max_num_fields=4, strict_parsing=True)
+                if any(len(v) != 1 for v in parsed.values()):
+                    raise ValueError
+                values = {key: value[0] for key, value in parsed.items()}
+            else:
+                raise ValueError
+            allowed = {"email", "label", "csrf_token"} if action == "add" else {"csrf_token"}
+            if not isinstance(values, dict) or set(values) - allowed or any(not isinstance(v, str) for v in values.values()):
+                raise ValueError
+        except (ValueError, UnicodeError):
+            raise HTTPException(400, detail="invalid_input") from None
+        try:
+            result = contributor_result(f"contributors_{action}", session, **values, **({"id": grant_id} if action == "remove" else {}))
+        except HTTPException as exc:
+            if content_type != "application/x-www-form-urlencoded":
+                raise
+            # Render only after a fresh owner check. Never echo stale CSRF tokens.
+            current = contributor_result("contributors_list", session)
+            current.update(error=exc.detail, form_values={k: values.get(k, "")[:254] for k in ("email", "label")})
+            identity = authorized(session)
+            return render_page(identity, "company", vault_ui.render_company, contributors=current, response_status=exc.status_code)
+        if content_type == "application/x-www-form-urlencoded":
+            return RedirectResponse("/vault/app/company", status_code=303)
+        return JSONResponse(result, headers={"Cache-Control": "private, no-store"})
+
+    @application.post("/vault/contributors/add")
+    async def contributor_add(request: Request, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        return await mutate_contributor(request, "add", session)
+
+    @application.post("/vault/contributors/{grant_id}/remove")
+    async def contributor_remove(grant_id: str, request: Request, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        return await mutate_contributor(request, "remove", session, grant_id)
+
     @application.get("/vault/")
     def index(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
         identity = authorized(session)
@@ -193,6 +258,14 @@ def create_vault_app(
         root, manifest = _projection(settings.projection_root, subject)
         return _json_reference(
             settings, root, identity["tenant_id"], _view(manifest, "company")
+        )
+
+    @application.get("/vault/summary")
+    def summary(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        identity = authorized(session)
+        root, manifest = _projection(settings.projection_root, identity["subject_id"])
+        return _json_reference(
+            settings, root, identity["tenant_id"], _view(manifest, "summary")
         )
 
     @application.get("/vault/documents")
@@ -242,6 +315,15 @@ def create_vault_app(
             settings, root, identity["tenant_id"], _view(manifest, "year_end")
         )
 
+    @application.get("/vault/payroll")
+    def payroll(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        identity = authorized(session)
+        subject = identity["subject_id"]
+        root, manifest = _projection(settings.projection_root, subject)
+        return _json_reference(
+            settings, root, identity["tenant_id"], _view(manifest, "payroll")
+        )
+
     @application.get("/vault/accounts/{handle}")
     def account(
         handle: str,
@@ -257,7 +339,12 @@ def create_vault_app(
             raise HTTPException(status_code=404)
         return _json_reference(settings, root, identity["tenant_id"], relative)
 
-    def render_page(identity: dict[str, Any], view: str, render: Any, **extra: Any) -> Response:
+    def page_year_context(identity: dict[str, Any], root: Path, manifest: dict[str, Any], year: str | None) -> dict[str, Any]:
+        views = [_optional_json(settings, root, identity["tenant_id"], manifest, name)
+                 for name in ("documents", "payroll", "grand_livre")]
+        return vault_ui.resolve_year_context(*views, year, _optional_json(settings, root, identity["tenant_id"], manifest, "summary"))
+
+    def render_page(identity: dict[str, Any], view: str, render: Any, year: str | None = None, response_status: int = 200, **extra: Any) -> Response:
         """Server-render a vault view from the authorized session identity only."""
         subject = identity["subject_id"]
         root, manifest = _projection(settings.projection_root, subject)
@@ -266,11 +353,14 @@ def create_vault_app(
         if not isinstance(company, str) or not company.strip():
             company = _company_name(settings, root, identity["tenant_id"], manifest)
         return _html(
-            render(payload, company=company, contact_email=settings.contact_email, **extra)
+            render(payload, company=company, contact_email=settings.contact_email,
+                   year_context=page_year_context(identity, root, manifest, year), **extra),
+            status_code=response_status,
         )
 
     @application.get("/vault/app")
-    def app_index(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+    def app_index(year: str | None = None,
+                  session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
         identity = authorized(session)
         root, manifest = _projection(settings.projection_root, identity["subject_id"])
         documents = _optional_json(
@@ -286,33 +376,52 @@ def create_vault_app(
                 documents,
                 company=company or str(payload.get("company") or "") or None,
                 contact_email=settings.contact_email,
+                year_context=page_year_context(identity, root, manifest, year),
+                financial_summary=_optional_json(
+                    settings, root, identity["tenant_id"], manifest, "summary"
+                ),
             )
         )
 
     @application.get("/vault/app/documents")
     def app_documents(
+        year: str | None = None,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> Response:
-        return render_page(authorized(session), "documents", vault_ui.render_documents)
+        return render_page(authorized(session), "documents", vault_ui.render_documents, year=year)
 
     @application.get("/vault/app/grand-livre")
     def app_grand_livre(
+        year: str | None = None,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> Response:
-        return render_page(authorized(session), "grand_livre", vault_ui.render_ledger)
+        return render_page(authorized(session), "grand_livre", vault_ui.render_ledger, year=year)
 
     @application.get("/vault/app/tva")
-    def app_tva(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+    def app_tva(year: str | None = None, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
         return render_page(
             authorized(session),
             "tva",
             lambda payload, **context: vault_ui.render_document_section(
                 "tva", payload, **context
             ),
+            year=year,
+        )
+
+    @application.get("/vault/app/payroll")
+    def app_payroll(
+        year: str | None = None,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> Response:
+        if year is not None and not re.fullmatch(r"\d{4}", year):
+            year = None
+        return render_page(
+            authorized(session), "payroll", vault_ui.render_payroll, year=year
         )
 
     @application.get("/vault/app/year-end")
     def app_year_end(
+        year: str | None = None,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> Response:
         return render_page(
@@ -321,10 +430,12 @@ def create_vault_app(
             lambda payload, **context: vault_ui.render_document_section(
                 "year_end", payload, **context
             ),
+            year=year,
         )
 
     @application.get("/vault/app/correspondence")
     def app_correspondence(
+        year: str | None = None,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> Response:
         return render_page(
@@ -333,10 +444,12 @@ def create_vault_app(
             lambda payload, **context: vault_ui.render_document_section(
                 "correspondence", payload, **context
             ),
+            year=year,
         )
 
     @application.get("/vault/app/needs-review")
     def app_needs_review(
+        year: str | None = None,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> Response:
         return render_page(
@@ -345,17 +458,23 @@ def create_vault_app(
             lambda payload, **context: vault_ui.render_document_section(
                 "needs_review", payload, **context
             ),
+            year=year,
         )
 
     @application.get("/vault/app/company")
     def app_company(
+        year: str | None = None,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> Response:
-        return render_page(authorized(session), "company", vault_ui.render_company)
+        identity = authorized(session)
+        result = control.call("contributors_list", session=session or "")
+        return render_page(identity, "company", vault_ui.render_company, year=year,
+                           contributors=result if result.get("ok") else None)
 
     @application.get("/vault/app/accounts/{handle}")
     def app_account(
         handle: str,
+        year: str | None = None,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> Response:
         if not HANDLE.fullmatch(handle):
@@ -372,6 +491,7 @@ def create_vault_app(
                 payload,
                 company=_company_name(settings, root, identity["tenant_id"], manifest),
                 contact_email=settings.contact_email,
+                year_context=page_year_context(identity, root, manifest, year),
             )
         )
 
@@ -617,10 +737,6 @@ def _read_workspace_file(
                 os.close(descriptor)
             except OSError:
                 pass
-
-
-def _file_hash(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _set_cookie(response: Response, name: str, value: str, max_age: int) -> None:

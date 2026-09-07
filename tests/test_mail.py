@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import sqlite3
 import time
 from dataclasses import replace
 from email import policy
@@ -25,7 +24,6 @@ from eisledger.mail import (
 from eisledger.mail_auth import synthetic_authentication_evidence
 from eisledger.models import AuthenticationEvidence
 from eisledger.service import EisledgerService
-from eisledger.store import Store
 from test_service import mail, settings
 
 
@@ -269,9 +267,6 @@ def test_unknown_first_mail_creates_only_durable_verification_state(
             connection.execute("SELECT * FROM verification_challenges").fetchone()
         )
     assert challenge["status"] == "pending"
-    assert challenge["challenge_kind"] == "reply_thread"
-    assert challenge["code_hash"] == ""
-    assert challenge["failed_attempts"] == 0
     outbound = service.store.list_verification_outbound()
     assert len(outbound) == 1
     assert outbound[0]["delivery_status"] == "pending"
@@ -281,7 +276,7 @@ def test_unknown_first_mail_creates_only_durable_verification_state(
     assert "Reply to this email to confirm your address" in body
     assert "VERIFY" not in body.upper()
     assert "code" not in body.lower()
-    assert str(challenge_mail["Message-ID"]) == outbound[0]["external_message_id"]
+    assert str(challenge_mail["Message-ID"]).strip() == outbound[0]["external_message_id"]
 
 
 def test_authenticated_first_contact_immediately_creates_and_routes_tenant(
@@ -561,7 +556,7 @@ def test_verification_smtp_retry_reuses_exact_preserved_message(tmp_path: Path) 
     first = BytesParser(policy=policy.default).parsebytes(adapter.deliveries[0][1])
     second = BytesParser(policy=policy.default).parsebytes(adapter.deliveries[1][1])
     assert first["Message-ID"] == second["Message-ID"]
-    assert str(first["Message-ID"]) == delivered["external_message_id"]
+    assert str(first["Message-ID"]).strip() == delivered["external_message_id"]
     assert service.store.list_tenants() == []
 
 
@@ -710,6 +705,15 @@ def test_outbound_retry_reuses_raw_message_and_stable_message_id(tmp_path: Path)
     parsed = BytesParser(policy=policy.default).parsebytes(adapter.deliveries[1][1])
     assert parsed["Message-ID"] == delivered["external_message_id"]
     assert parsed["In-Reply-To"] == "<reply-source@example.com>"
+    assert parsed.get_content_type() == "multipart/alternative"
+    assert [part.get_content_type() for part in parsed.iter_parts()] == [
+        "text/plain", "text/html"
+    ]
+    assert parsed["To"] == "client@example.com"
+    assert parsed["Cc"] is None
+    assert parsed["Bcc"] is None
+    assert not parsed.defects
+    assert all(not part.defects for part in parsed.walk())
 
 
 def test_real_mail_configuration_requires_complete_valid_values(tmp_path: Path) -> None:
@@ -885,173 +889,6 @@ def test_standard_library_adapter_peeks_acknowledges_and_sends_exact_bytes(
     adapter.deliver("client@example.com", raw)
     send = next(command for command in smtp_instances[0].commands if command[0] == "sendmail")
     assert send[1:] == ("books@example.com", ["client@example.com"], raw)
-
-
-def test_store_upgrades_existing_outbound_schema(tmp_path: Path) -> None:
-    database = tmp_path / "legacy.sqlite3"
-    with sqlite3.connect(database) as connection:
-        connection.executescript(
-            """CREATE TABLE tenants (
-                id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, legal_name TEXT,
-                odoo_database TEXT NOT NULL UNIQUE, workspace TEXT NOT NULL UNIQUE,
-                status TEXT NOT NULL, created_at TEXT NOT NULL
-            );
-            CREATE TABLE messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                tenant_id TEXT NOT NULL REFERENCES tenants(id),
-                external_message_id TEXT NOT NULL UNIQUE, sender TEXT NOT NULL,
-                subject TEXT NOT NULL, body TEXT NOT NULL, raw_path TEXT NOT NULL,
-                attachments_json TEXT NOT NULL, created_at TEXT NOT NULL
-            );
-            CREATE TABLE jobs (
-                id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id),
-                message_id INTEGER NOT NULL REFERENCES messages(id), status TEXT NOT NULL,
-                result_json TEXT, error TEXT, created_at TEXT NOT NULL,
-                started_at TEXT, finished_at TEXT
-            );
-            CREATE TABLE outbound_messages (
-                id TEXT PRIMARY KEY, tenant_id TEXT, job_id TEXT, recipient TEXT,
-                subject TEXT, body TEXT, raw_path TEXT, created_at TEXT
-            );"""
-        )
-        connection.execute(
-            """INSERT INTO tenants VALUES
-               ('tnt_old', 'client@example.com', NULL, 'acct_tnt_old',
-                'tenants/tnt_old/workspace', 'ready', '2026-01-01')"""
-        )
-        connection.execute(
-            """INSERT INTO messages VALUES
-               (1, 'tnt_old', '<source@example.com>', 'client@example.com',
-                'Source', 'Body', 'inbox/source/message.eml', '[]', '2026-01-01')"""
-        )
-        connection.execute(
-            """INSERT INTO jobs VALUES
-               ('job_old', 'tnt_old', 1, 'succeeded', NULL, NULL,
-                '2026-01-01', '2026-01-01', '2026-01-01')"""
-        )
-        connection.execute(
-            """INSERT INTO outbound_messages VALUES
-               ('mail_old', 'tnt_old', 'job_old', 'client@example.com',
-                'Subject', 'Body', 'outbox/mail_old.eml', '2026-01-01')"""
-        )
-    store = Store(database)
-    outbound = store.get_outbound("mail_old")
-    assert outbound["delivery_status"] == "sent"
-    assert outbound["delivered_at"] == "2026-01-01"
-    assert outbound["delivery_attempts"] == 0
-    assert outbound["external_message_id"] == "<legacy-mail_old@eisledger.invalid>"
-    assert store.claim_outbound() is None
-
-    # Simulate a database already touched by the earlier uncommitted migration,
-    # alongside a genuinely new pending reply from the real-mail implementation.
-    with store.connect() as connection:
-        connection.execute(
-            """UPDATE outbound_messages
-               SET delivery_status = 'pending', delivered_at = NULL
-               WHERE id = 'mail_old'"""
-        )
-    store.create_outbound(
-        {
-            "id": "mail_new",
-            "tenant_id": "tnt_old",
-            "job_id": "job_old",
-            "external_message_id": "<reply-job_old@example.com>",
-            "recipient": "client@example.com",
-            "subject": "New subject",
-            "body": "New body",
-            "raw_path": "outbox/mail_new.eml",
-            "created_at": "2026-02-01",
-        }
-    )
-
-    repaired = Store(database)
-    assert repaired.get_outbound("mail_old")["delivery_status"] == "sent"
-    assert repaired.get_outbound("mail_old")["delivered_at"] == "2026-01-01"
-    assert repaired.get_outbound("mail_new")["delivery_status"] == "pending"
-    assert repaired.get_outbound("mail_new")["delivered_at"] is None
-    assert repaired.claim_outbound()["id"] == "mail_new"
-
-
-def test_legacy_code_challenge_requires_fresh_reply_thread_challenge(
-    tmp_path: Path,
-) -> None:
-    database = tmp_path / "control" / "eisledger.sqlite3"
-    database.parent.mkdir(parents=True)
-    with sqlite3.connect(database) as connection:
-        connection.executescript(
-            """CREATE TABLE onboarding_inbound_messages (
-                external_message_id TEXT PRIMARY KEY, sender TEXT NOT NULL,
-                raw_path TEXT NOT NULL, kind TEXT NOT NULL, challenge_id TEXT,
-                received_at TEXT NOT NULL, handled_at TEXT, released_at TEXT
-            );
-            CREATE TABLE verification_challenges (
-                id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
-                original_external_message_id TEXT NOT NULL UNIQUE,
-                code_hash TEXT NOT NULL, status TEXT NOT NULL,
-                failed_attempts INTEGER NOT NULL DEFAULT 0,
-                max_attempts INTEGER NOT NULL,
-                resend_count INTEGER NOT NULL DEFAULT 0,
-                max_resends INTEGER NOT NULL, current_outbound_id TEXT NOT NULL,
-                verification_external_message_id TEXT, created_at TEXT NOT NULL,
-                expires_at TEXT NOT NULL, last_sent_at TEXT NOT NULL,
-                verified_at TEXT
-            );
-            CREATE TABLE verification_outbound_messages (
-                id TEXT PRIMARY KEY, challenge_id TEXT NOT NULL,
-                recipient TEXT NOT NULL, external_message_id TEXT NOT NULL UNIQUE,
-                raw_path TEXT NOT NULL, delivery_status TEXT NOT NULL DEFAULT 'pending',
-                delivery_attempts INTEGER NOT NULL DEFAULT 0,
-                last_delivery_error TEXT, delivered_at TEXT, created_at TEXT NOT NULL
-            );"""
-        )
-        connection.execute(
-            """INSERT INTO onboarding_inbound_messages
-               VALUES ('<legacy-original@example.com>', 'client@example.com',
-                       'mail-onboarding/legacy.eml', 'original', 'vrf_legacy',
-                       '2000-01-01T00:00:00+00:00', NULL, NULL)"""
-        )
-        connection.execute(
-            """INSERT INTO verification_challenges
-               VALUES ('vrf_legacy', 'client@example.com',
-                       '<legacy-original@example.com>', 'old-code-hash', 'pending',
-                       0, 5, 2, 0, 'vmail_legacy', NULL,
-                       '2000-01-01T00:00:00+00:00',
-                       '2099-01-01T00:00:00+00:00',
-                       '2000-01-01T00:00:00+00:00', NULL)"""
-        )
-        connection.execute(
-            """INSERT INTO verification_outbound_messages
-               (id, challenge_id, recipient, external_message_id, raw_path,
-                delivery_status, created_at)
-               VALUES ('vmail_legacy', 'vrf_legacy', 'client@example.com',
-                       '<legacy-code-mail@example.com>', 'legacy-outbound.eml',
-                       'pending', '2000-01-01T00:00:00+00:00')"""
-        )
-
-    service = EisledgerService(settings(tmp_path))
-    migrated = service.store.get_challenge("vrf_legacy")
-    assert migrated["challenge_kind"] == "legacy_code"
-    assert migrated["resend_count"] == 0
-    assert migrated["max_resends"] == 1
-    assert service.store.get_verification_outbound("vmail_legacy")[
-        "delivery_status"
-    ] == "superseded"
-    assert service.store.claim_verification_outbound() is None
-
-    service.receive_raw_mail(
-        raw_mail(
-            "<legacy-code-reply@example.com>",
-            attachment=False,
-            in_reply_to="<legacy-code-mail@example.com>",
-        )
-    )
-    current = service.store.get_challenge("vrf_legacy")
-    assert current["challenge_kind"] == "reply_thread"
-    assert current["status"] == "pending"
-    assert current["current_outbound_id"] != "vmail_legacy"
-    assert service.store.list_tenants() == []
-    with service.store.connect() as connection:
-        assert connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 0
 
 
 def test_fastapi_lifespan_starts_and_stops_real_mail_worker(tmp_path: Path) -> None:

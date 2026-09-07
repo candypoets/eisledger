@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sqlite3
 from email import policy
 from email.message import EmailMessage
 from pathlib import Path
@@ -14,7 +13,6 @@ from eisledger.mail_auth import (
 )
 from eisledger.models import AuthenticationEvidence
 from eisledger.service import EisledgerService
-from eisledger.store import Store
 from test_mail import CountingRuntime, raw_mail, threaded_reply
 from test_service import settings
 
@@ -475,118 +473,6 @@ def test_verification_reply_missing_authentication_never_provisions(
         "<unauthenticated-reply@example.com>"
     )
     assert decision["reason"] == "missing_evidence"
-
-
-def test_migration_adds_empty_profiles_and_legacy_routes_fail_closed(
-    tmp_path: Path,
-) -> None:
-    database = tmp_path / "legacy.sqlite3"
-    with sqlite3.connect(database) as connection:
-        connection.executescript(
-            """CREATE TABLE tenants (
-                id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, legal_name TEXT,
-                odoo_database TEXT NOT NULL UNIQUE, workspace TEXT NOT NULL UNIQUE,
-                status TEXT NOT NULL, created_at TEXT NOT NULL
-            );
-            CREATE TABLE routing_identities (
-                email TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, verified_at TEXT NOT NULL
-            );
-            CREATE TABLE messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id TEXT NOT NULL,
-                external_message_id TEXT NOT NULL UNIQUE, sender TEXT NOT NULL,
-                subject TEXT NOT NULL, body TEXT NOT NULL, raw_path TEXT NOT NULL,
-                attachments_json TEXT NOT NULL, created_at TEXT NOT NULL
-            );
-            CREATE TABLE jobs (
-                id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, message_id INTEGER NOT NULL,
-                status TEXT NOT NULL, result_json TEXT, error TEXT, created_at TEXT NOT NULL,
-                started_at TEXT, finished_at TEXT
-            );"""
-        )
-        connection.execute(
-            """INSERT INTO tenants VALUES
-               ('tnt_legacy', 'legacy@example.com', NULL, 'acct_tnt_legacy',
-                'tenants/tnt_legacy/workspace', 'ready', '2026-01-01')"""
-        )
-        connection.execute(
-            """INSERT INTO routing_identities VALUES
-               ('legacy@example.com', 'tnt_legacy', '2026-01-01')"""
-        )
-        connection.execute(
-            """INSERT INTO messages VALUES
-               (1, 'tnt_legacy', '<legacy-untrusted@example.com>',
-                'legacy@example.com', 'Legacy', 'Body', 'inbox/legacy/message.eml',
-                '[]', '2026-01-01')"""
-        )
-        connection.execute(
-            """INSERT INTO jobs
-               VALUES ('job_legacy', 'tnt_legacy', 1, 'queued', NULL, NULL,
-                       '2026-01-01', NULL, NULL)"""
-        )
-
-    store = Store(database)
-    assert store.sender_authentication_profile("legacy@example.com") is None
-    migrated_job = store.get_job("job_legacy")
-    assert migrated_job["status"] == "failed"
-    assert migrated_job["error"] == (
-        "sender authentication unavailable after security upgrade"
-    )
-    assert migrated_job["finished_at"] is not None
-    assert store.recoverable_jobs() == []
-    with store.connect() as connection:
-        tables = {
-            row[0]
-            for row in connection.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-            )
-        }
-    assert "sender_authentication_profiles" in tables
-    assert "inbound_authentication_decisions" in tables
-
-
-def test_migration_never_recovers_an_unauthenticated_verification_reply(
-    tmp_path: Path,
-) -> None:
-    database = tmp_path / "interrupted.sqlite3"
-    with sqlite3.connect(database) as connection:
-        connection.executescript(
-            """CREATE TABLE onboarding_inbound_messages (
-                external_message_id TEXT PRIMARY KEY, sender TEXT NOT NULL,
-                raw_path TEXT NOT NULL, kind TEXT NOT NULL, challenge_id TEXT,
-                received_at TEXT NOT NULL, handled_at TEXT, released_at TEXT
-            );
-            CREATE TABLE verification_challenges (
-                id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
-                original_external_message_id TEXT NOT NULL UNIQUE,
-                code_hash TEXT NOT NULL, challenge_kind TEXT NOT NULL,
-                status TEXT NOT NULL, failed_attempts INTEGER NOT NULL,
-                max_attempts INTEGER NOT NULL, resend_count INTEGER NOT NULL,
-                max_resends INTEGER NOT NULL, current_outbound_id TEXT NOT NULL,
-                verification_external_message_id TEXT, created_at TEXT NOT NULL,
-                expires_at TEXT NOT NULL, last_sent_at TEXT NOT NULL,
-                verified_at TEXT
-            );"""
-        )
-        connection.execute(
-            """INSERT INTO onboarding_inbound_messages VALUES
-               ('<legacy-root@example.com>', 'legacy@example.com',
-                'control/root.eml', 'original', 'vrf_interrupted',
-                '2026-01-01', NULL, NULL)"""
-        )
-        connection.execute(
-            """INSERT INTO verification_challenges VALUES
-               ('vrf_interrupted', 'legacy@example.com',
-                '<legacy-root@example.com>', '', 'reply_thread', 'verifying',
-                0, 0, 0, 1, 'vmail_interrupted',
-                '<legacy-reply@example.com>', '2026-01-01', '2026-01-02',
-                '2026-01-01', NULL)"""
-        )
-
-    store = Store(database)
-    assert store.get_challenge("vrf_interrupted")["status"] == (
-        "authentication_review_required"
-    )
-    assert store.recoverable_verifications() == []
 
 
 def _count(service: EisledgerService, table: str) -> int:

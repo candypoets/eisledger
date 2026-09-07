@@ -1,0 +1,2086 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="urn:lu:etat:acd:ecsp2025-1"
+            targetNamespace="urn:lu:etat:acd:ecsp2025-1" elementFormDefault="qualified" version="1.0">
+    <xsd:annotation>
+        <xsd:documentation xml:lang="fr">
+            Schéma XML pour le dépôt des ECSP année fiscale 2025 V2
+
+            Liste des modifications par rapport à la version V1 :
+                - Ajout de la déduction 'AC' pour les déclarations de type pension
+        </xsd:documentation>
+        <xsd:documentation>
+            Lien vers la description de ce format :
+            www.impotsdirects.public.lu/content/dam/acd/fr/echanges_electroniques/directive_cooperation/DocumentationIntegrateur_format_2025.pdf
+            Exemple de fichiers :
+            www.impotsdirects.public.lu/content/dam/acd/fr/echanges_electroniques/directive_cooperation/Scenarii%20-%20Guide%20utilisateur%20D%C3%A9p%C3%B4t%20XML%20ECSP%20Ann%C3%A9e%20fiscale%202025.pdf
+            Informations complémentaires :
+            http://www.impotsdirects.public.lu/fr/echanges_electroniques/directive_cooperation.html
+        </xsd:documentation>
+    </xsd:annotation>
+    <xsd:simpleType name="message_id">
+        <xsd:restriction base="xsd:string">
+            <xsd:minLength value="1"/>
+            <xsd:maxLength value="100"/>
+            <xsd:pattern value="[a-zA-Z0-9_\-]*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="rue">
+        <xsd:restriction base="xsd:string">
+            <xsd:maxLength value="100"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="numero_rue">
+        <xsd:restriction base="xsd:string">
+            <xsd:maxLength value="8"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="code_postal">
+        <xsd:restriction base="xsd:string">
+            <xsd:minLength value="1"/>
+            <xsd:maxLength value="15"/>
+            <xsd:pattern value=".*[^\s].*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="localite">
+        <xsd:restriction base="xsd:string">
+            <xsd:minLength value="1"/>
+            <xsd:maxLength value="100"/>
+            <xsd:pattern value=".*[^\s].*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="boite_postale">
+        <xsd:restriction base="xsd:string">
+            <xsd:minLength value="1"/>
+            <xsd:maxLength value="8"/>
+            <xsd:pattern value=".*[^\s].*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="code_pays">
+        <xsd:restriction base="xsd:string">
+            <xsd:enumeration value="AD">
+                <xsd:annotation>
+                    <xsd:documentation>Andorre</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AE">
+                <xsd:annotation>
+                    <xsd:documentation>Emirats Arabes unis</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AF">
+                <xsd:annotation>
+                    <xsd:documentation>Afghanistan</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AG">
+                <xsd:annotation>
+                    <xsd:documentation>Antigua et Barbuda</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AL">
+                <xsd:annotation>
+                    <xsd:documentation>Albanie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AM">
+                <xsd:annotation>
+                    <xsd:documentation>Arménie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AO">
+                <xsd:annotation>
+                    <xsd:documentation>Angola</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AR">
+                <xsd:annotation>
+                    <xsd:documentation>Argentine</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AT">
+                <xsd:annotation>
+                    <xsd:documentation>Autriche</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AU">
+                <xsd:annotation>
+                    <xsd:documentation>Australie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AW">
+                <xsd:annotation>
+                    <xsd:documentation>Aruba</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AZ">
+                <xsd:annotation>
+                    <xsd:documentation>Azerbaidjan</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BA">
+                <xsd:annotation>
+                    <xsd:documentation>Bosnie-Herzégovine</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BB">
+                <xsd:annotation>
+                    <xsd:documentation>Barbade</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BD">
+                <xsd:annotation>
+                    <xsd:documentation>Bangladesh</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BE">
+                <xsd:annotation>
+                    <xsd:documentation>Belgique</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BF">
+                <xsd:annotation>
+                    <xsd:documentation>Burkina Faso</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BG">
+                <xsd:annotation>
+                    <xsd:documentation>Bulgarie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BH">
+                <xsd:annotation>
+                    <xsd:documentation>Bahrein</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BI">
+                <xsd:annotation>
+                    <xsd:documentation>Burundi</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BJ">
+                <xsd:annotation>
+                    <xsd:documentation>Bénin</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BL">
+                <xsd:annotation>
+                    <xsd:documentation>Saint Barthélemy</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BM">
+                <xsd:annotation>
+                    <xsd:documentation>Bermudes</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BN">
+                <xsd:annotation>
+                    <xsd:documentation>Brunei</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BO">
+                <xsd:annotation>
+                    <xsd:documentation>Bolivie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BR">
+                <xsd:annotation>
+                    <xsd:documentation>Brésil</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BS">
+                <xsd:annotation>
+                    <xsd:documentation>Bahamas</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BT">
+                <xsd:annotation>
+                    <xsd:documentation>Bhoutan</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BW">
+                <xsd:annotation>
+                    <xsd:documentation>Botswana</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BY">
+                <xsd:annotation>
+                    <xsd:documentation>Bélarus</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BZ">
+                <xsd:annotation>
+                    <xsd:documentation>Belize</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CA">
+                <xsd:annotation>
+                    <xsd:documentation>Canada</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CD">
+                <xsd:annotation>
+                    <xsd:documentation>Congo (Rép. démocratique)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CF">
+                <xsd:annotation>
+                    <xsd:documentation>République Centrafricaine</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CG">
+                <xsd:annotation>
+                    <xsd:documentation>Congo (République)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CH">
+                <xsd:annotation>
+                    <xsd:documentation>Suisse</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CI">
+                <xsd:annotation>
+                    <xsd:documentation>Côte d'Ivoire</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CL">
+                <xsd:annotation>
+                    <xsd:documentation>Chili</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CM">
+                <xsd:annotation>
+                    <xsd:documentation>Cameroun</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CN">
+                <xsd:annotation>
+                    <xsd:documentation>Chine (Rép. pop.)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CO">
+                <xsd:annotation>
+                    <xsd:documentation>Colombie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CR">
+                <xsd:annotation>
+                    <xsd:documentation>Costa-Rica</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CU">
+                <xsd:annotation>
+                    <xsd:documentation>Cuba</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CV">
+                <xsd:annotation>
+                    <xsd:documentation>Cap-Vert</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CW">
+                <xsd:annotation>
+                    <xsd:documentation>Curaçao</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CY">
+                <xsd:annotation>
+                    <xsd:documentation>Chypre</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="CZ">
+                <xsd:annotation>
+                    <xsd:documentation>République tchèque</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="DE">
+                <xsd:annotation>
+                    <xsd:documentation>Allemagne</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="DJ">
+                <xsd:annotation>
+                    <xsd:documentation>Djibouti</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="DK">
+                <xsd:annotation>
+                    <xsd:documentation>Danemark</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="DM">
+                <xsd:annotation>
+                    <xsd:documentation>Dominique (Iles)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="DO">
+                <xsd:annotation>
+                    <xsd:documentation>République Dominicaine</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="DZ">
+                <xsd:annotation>
+                    <xsd:documentation>Algérie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="EC">
+                <xsd:annotation>
+                    <xsd:documentation>Equateur</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="EE">
+                <xsd:annotation>
+                    <xsd:documentation>Estonie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="EG">
+                <xsd:annotation>
+                    <xsd:documentation>Egypte</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="EH">
+                <xsd:annotation>
+                    <xsd:documentation>Sahara occidental</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="ER">
+                <xsd:annotation>
+                    <xsd:documentation>Erythrée</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="ES">
+                <xsd:annotation>
+                    <xsd:documentation>Espagne</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="ET">
+                <xsd:annotation>
+                    <xsd:documentation>Ethiopie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="FI">
+                <xsd:annotation>
+                    <xsd:documentation>Finlande</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="FJ">
+                <xsd:annotation>
+                    <xsd:documentation>Fidji (Iles)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="FM">
+                <xsd:annotation>
+                    <xsd:documentation>Micronésie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="FO">
+                <xsd:annotation>
+                    <xsd:documentation>Féroé (Iles)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="FR">
+                <xsd:annotation>
+                    <xsd:documentation>France</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GA">
+                <xsd:annotation>
+                    <xsd:documentation>Gabon</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GB">
+                <xsd:annotation>
+                    <xsd:documentation>Royaume-Uni</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GD">
+                <xsd:annotation>
+                    <xsd:documentation>Grenade</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GE">
+                <xsd:annotation>
+                    <xsd:documentation>Géorgie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GG">
+                <xsd:annotation>
+                    <xsd:documentation>Guernesey</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GH">
+                <xsd:annotation>
+                    <xsd:documentation>Ghana</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GI">
+                <xsd:annotation>
+                    <xsd:documentation>Gibraltar</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GM">
+                <xsd:annotation>
+                    <xsd:documentation>Gambie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GN">
+                <xsd:annotation>
+                    <xsd:documentation>Guinée</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GQ">
+                <xsd:annotation>
+                    <xsd:documentation>Guinée Equatoriale</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GR">
+                <xsd:annotation>
+                    <xsd:documentation>Grèce</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GT">
+                <xsd:annotation>
+                    <xsd:documentation>Guatemala</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GW">
+                <xsd:annotation>
+                    <xsd:documentation>Guinée-Bissau</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="GY">
+                <xsd:annotation>
+                    <xsd:documentation>Guyana</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="HK">
+                <xsd:annotation>
+                    <xsd:documentation>Hong-Kong</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="HN">
+                <xsd:annotation>
+                    <xsd:documentation>Honduras</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="HR">
+                <xsd:annotation>
+                    <xsd:documentation>Croatie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="HT">
+                <xsd:annotation>
+                    <xsd:documentation>Haiti</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="HU">
+                <xsd:annotation>
+                    <xsd:documentation>Hongrie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="ID">
+                <xsd:annotation>
+                    <xsd:documentation>Indonésie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="IE">
+                <xsd:annotation>
+                    <xsd:documentation>Irlande</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="IL">
+                <xsd:annotation>
+                    <xsd:documentation>Israel</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="IM">
+                <xsd:annotation>
+                    <xsd:documentation>Ile de Man</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="IN">
+                <xsd:annotation>
+                    <xsd:documentation>Inde</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="IQ">
+                <xsd:annotation>
+                    <xsd:documentation>Iraq</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="IR">
+                <xsd:annotation>
+                    <xsd:documentation>Iran</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="IS">
+                <xsd:annotation>
+                    <xsd:documentation>Islande</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="IT">
+                <xsd:annotation>
+                    <xsd:documentation>Italie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="JE">
+                <xsd:annotation>
+                    <xsd:documentation>Jersey</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="JM">
+                <xsd:annotation>
+                    <xsd:documentation>Jamaique</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="JO">
+                <xsd:annotation>
+                    <xsd:documentation>Jordanie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="JP">
+                <xsd:annotation>
+                    <xsd:documentation>Japon</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="KE">
+                <xsd:annotation>
+                    <xsd:documentation>Kenya</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="KG">
+                <xsd:annotation>
+                    <xsd:documentation>Kirghizistan</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="KH">
+                <xsd:annotation>
+                    <xsd:documentation>Cambodge</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="KI">
+                <xsd:annotation>
+                    <xsd:documentation>Kiribati</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="KM">
+                <xsd:annotation>
+                    <xsd:documentation>Comores</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="KN">
+                <xsd:annotation>
+                    <xsd:documentation>Saint-Kitts-et-Nevis</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="KP">
+                <xsd:annotation>
+                    <xsd:documentation>Corée du Nord</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="KR">
+                <xsd:annotation>
+                    <xsd:documentation>Corée du Sud</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="KW">
+                <xsd:annotation>
+                    <xsd:documentation>Koweit</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="KZ">
+                <xsd:annotation>
+                    <xsd:documentation>Kazakhstan</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="LA">
+                <xsd:annotation>
+                    <xsd:documentation>Lao</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="LB">
+                <xsd:annotation>
+                    <xsd:documentation>Liban</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="LC">
+                <xsd:annotation>
+                    <xsd:documentation>Sainte-Lucie (Ile)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="LI">
+                <xsd:annotation>
+                    <xsd:documentation>Liechtenstein</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="LK">
+                <xsd:annotation>
+                    <xsd:documentation>Sri Lanka</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="LR">
+                <xsd:annotation>
+                    <xsd:documentation>Liberia</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="LS">
+                <xsd:annotation>
+                    <xsd:documentation>Lesotho</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="LT">
+                <xsd:annotation>
+                    <xsd:documentation>Lituanie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="LU">
+                <xsd:annotation>
+                    <xsd:documentation>Luxembourg</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="LV">
+                <xsd:annotation>
+                    <xsd:documentation>Lettonie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="LY">
+                <xsd:annotation>
+                    <xsd:documentation>Libye</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MA">
+                <xsd:annotation>
+                    <xsd:documentation>Maroc</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MC">
+                <xsd:annotation>
+                    <xsd:documentation>Monaco</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MD">
+                <xsd:annotation>
+                    <xsd:documentation>Moldavie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="ME">
+                <xsd:annotation>
+                    <xsd:documentation>République du Monténégro</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MG">
+                <xsd:annotation>
+                    <xsd:documentation>Madagascar</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MH">
+                <xsd:annotation>
+                    <xsd:documentation>Marshall (Iles)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MK">
+                <xsd:annotation>
+                    <xsd:documentation>Macédoine</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="ML">
+                <xsd:annotation>
+                    <xsd:documentation>Mali</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MM">
+                <xsd:annotation>
+                    <xsd:documentation>Myanmar</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MN">
+                <xsd:annotation>
+                    <xsd:documentation>Mongolie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MO">
+                <xsd:annotation>
+                    <xsd:documentation>Macao</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MP">
+                <xsd:annotation>
+                    <xsd:documentation>Mariannes du nord (Iles)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MR">
+                <xsd:annotation>
+                    <xsd:documentation>Mauritanie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MT">
+                <xsd:annotation>
+                    <xsd:documentation>Malte</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MU">
+                <xsd:annotation>
+                    <xsd:documentation>Maurice</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MV">
+                <xsd:annotation>
+                    <xsd:documentation>Maldives (Iles)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MW">
+                <xsd:annotation>
+                    <xsd:documentation>Malawi</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MX">
+                <xsd:annotation>
+                    <xsd:documentation>Mexique</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MY">
+                <xsd:annotation>
+                    <xsd:documentation>Malaisie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="MZ">
+                <xsd:annotation>
+                    <xsd:documentation>Mozambique</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NA">
+                <xsd:annotation>
+                    <xsd:documentation>Namibie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NE">
+                <xsd:annotation>
+                    <xsd:documentation>Niger</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NG">
+                <xsd:annotation>
+                    <xsd:documentation>Nigéria</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NI">
+                <xsd:annotation>
+                    <xsd:documentation>Nicaragua</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NL">
+                <xsd:annotation>
+                    <xsd:documentation>Pays-Bas</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NO">
+                <xsd:annotation>
+                    <xsd:documentation>Norvège</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NP">
+                <xsd:annotation>
+                    <xsd:documentation>Népal</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NR">
+                <xsd:annotation>
+                    <xsd:documentation>Nauru</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NZ">
+                <xsd:annotation>
+                    <xsd:documentation>Nouvelle-Zélande</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="OM">
+                <xsd:annotation>
+                    <xsd:documentation>Oman</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PA">
+                <xsd:annotation>
+                    <xsd:documentation>Panama</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PE">
+                <xsd:annotation>
+                    <xsd:documentation>Pérou</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PF">
+                <xsd:annotation>
+                    <xsd:documentation>Polynésie française</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PG">
+                <xsd:annotation>
+                    <xsd:documentation>Papouasie-Nouvelle-Guinée</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PH">
+                <xsd:annotation>
+                    <xsd:documentation>Philippines</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PK">
+                <xsd:annotation>
+                    <xsd:documentation>Pakistan</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PL">
+                <xsd:annotation>
+                    <xsd:documentation>Pologne</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PS">
+                <xsd:annotation>
+                    <xsd:documentation>Palestinien occupé, territoire</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PT">
+                <xsd:annotation>
+                    <xsd:documentation>Portugal</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PW">
+                <xsd:annotation>
+                    <xsd:documentation>Palau</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PY">
+                <xsd:annotation>
+                    <xsd:documentation>Paraguay</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="QA">
+                <xsd:annotation>
+                    <xsd:documentation>Qatar</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="RO">
+                <xsd:annotation>
+                    <xsd:documentation>Roumanie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="RS">
+                <xsd:annotation>
+                    <xsd:documentation>République de Serbie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="RU">
+                <xsd:annotation>
+                    <xsd:documentation>Russie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="RW">
+                <xsd:annotation>
+                    <xsd:documentation>Rwanda</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SA">
+                <xsd:annotation>
+                    <xsd:documentation>Arabie Saoudite</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SB">
+                <xsd:annotation>
+                    <xsd:documentation>Salomon (Iles)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SC">
+                <xsd:annotation>
+                    <xsd:documentation>Seychelles (Iles)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SD">
+                <xsd:annotation>
+                    <xsd:documentation>Soudan</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SE">
+                <xsd:annotation>
+                    <xsd:documentation>Suède</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SG">
+                <xsd:annotation>
+                    <xsd:documentation>Singapour</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SI">
+                <xsd:annotation>
+                    <xsd:documentation>Slovénie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SK">
+                <xsd:annotation>
+                    <xsd:documentation>Slovaquie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SL">
+                <xsd:annotation>
+                    <xsd:documentation>Sierra Leone</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SM">
+                <xsd:annotation>
+                    <xsd:documentation>Saint-Marin</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SN">
+                <xsd:annotation>
+                    <xsd:documentation>Sénégal</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SO">
+                <xsd:annotation>
+                    <xsd:documentation>Somalie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SR">
+                <xsd:annotation>
+                    <xsd:documentation>Suriname</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SS">
+                <xsd:annotation>
+                    <xsd:documentation>Soudan du sud</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="ST">
+                <xsd:annotation>
+                    <xsd:documentation>Sao Tomé-et-Principe</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SV">
+                <xsd:annotation>
+                    <xsd:documentation>Salvador (El)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SX">
+                <xsd:annotation>
+                    <xsd:documentation>Saint-Martin (Royaume des Pays-Bas)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SY">
+                <xsd:annotation>
+                    <xsd:documentation>République arabe syrienne</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SZ">
+                <xsd:annotation>
+                    <xsd:documentation>Swaziland</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TD">
+                <xsd:annotation>
+                    <xsd:documentation>Tchad</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TG">
+                <xsd:annotation>
+                    <xsd:documentation>Togo</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TH">
+                <xsd:annotation>
+                    <xsd:documentation>Thailande</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TJ">
+                <xsd:annotation>
+                    <xsd:documentation>Tadjikistan</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TL">
+                <xsd:annotation>
+                    <xsd:documentation>Timor-Leste</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TM">
+                <xsd:annotation>
+                    <xsd:documentation>Turkménistan</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TN">
+                <xsd:annotation>
+                    <xsd:documentation>Tunisie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TO">
+                <xsd:annotation>
+                    <xsd:documentation>Tonga</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TR">
+                <xsd:annotation>
+                    <xsd:documentation>Turquie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TT">
+                <xsd:annotation>
+                    <xsd:documentation>Trinité-et-Tobago</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TV">
+                <xsd:annotation>
+                    <xsd:documentation>Tuvalu</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TW">
+                <xsd:annotation>
+                    <xsd:documentation>Chine (Taiwan)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="TZ">
+                <xsd:annotation>
+                    <xsd:documentation>Tanzanie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="UA">
+                <xsd:annotation>
+                    <xsd:documentation>Ukraine</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="UG">
+                <xsd:annotation>
+                    <xsd:documentation>Ouganda</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="US">
+                <xsd:annotation>
+                    <xsd:documentation>Etats-Unis d'Amérique</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="UY">
+                <xsd:annotation>
+                    <xsd:documentation>Uruguay</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="UZ">
+                <xsd:annotation>
+                    <xsd:documentation>Ouzbékistan</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="VA">
+                <xsd:annotation>
+                    <xsd:documentation>Vatican (Cité du)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="VC">
+                <xsd:annotation>
+                    <xsd:documentation>Saint-Vincent-et-les-Grenadines</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="VE">
+                <xsd:annotation>
+                    <xsd:documentation>Venezuela</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="VG">
+                <xsd:annotation>
+                    <xsd:documentation>Iles vierges britanniques</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="VN">
+                <xsd:annotation>
+                    <xsd:documentation>Viet Nam</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="VU">
+                <xsd:annotation>
+                    <xsd:documentation>Vanuatu</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="WS">
+                <xsd:annotation>
+                    <xsd:documentation>Samoa</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="XK">
+                <xsd:annotation>
+                    <xsd:documentation>Kosovo</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="XP">
+                <xsd:annotation>
+                    <xsd:documentation>Palestine</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="XX">
+                <xsd:annotation>
+                    <xsd:documentation>pays imprécis</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="YE">
+                <xsd:annotation>
+                    <xsd:documentation>Yémen</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="ZA">
+                <xsd:annotation>
+                    <xsd:documentation>Afrique du Sud</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="ZM">
+                <xsd:annotation>
+                    <xsd:documentation>Zambie</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="ZW">
+                <xsd:annotation>
+                    <xsd:documentation>Zimbabwe</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:complexType name="adresse_expediteur">
+        <xsd:choice>
+            <xsd:element name="AdressePostale" type="adresse_postale" minOccurs="0"/>
+            <xsd:element name="AdresseCaclr" type="adresse_caclr" minOccurs="0"/>
+        </xsd:choice>
+    </xsd:complexType>
+    <xsd:complexType name="adresse_debiteur">
+        <xsd:choice>
+            <xsd:element name="AdressePostale" type="adresse_postale" minOccurs="0"/>
+            <xsd:element name="AdresseCaclr" type="adresse_caclr" minOccurs="0"/>
+        </xsd:choice>
+    </xsd:complexType>
+    <xsd:complexType name="adresse_postale">
+        <xsd:sequence>
+            <xsd:element name="Rue" type="rue" minOccurs="0"/>
+            <xsd:element name="Numero" type="numero_rue" minOccurs="0"/>
+            <xsd:element name="CodePostal" type="code_postal"/>
+            <xsd:element name="Localite" type="localite"/>
+            <xsd:element name="BoitePostale" type="boite_postale" minOccurs="0"/>
+            <xsd:element name="CodePays" type="code_pays"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="adresse_caclr">
+        <xsd:sequence>
+            <xsd:element name="BuildingId" type="xsd:string"/>
+            <xsd:element name="BoitePostale" type="boite_postale" minOccurs="0"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:simpleType name="nom">
+        <xsd:restriction base="xsd:string">
+            <xsd:minLength value="1"/>
+            <xsd:maxLength value="60"/>
+            <xsd:pattern value=".*[^\s].*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="prenoms">
+        <xsd:restriction base="xsd:string">
+            <xsd:minLength value="1"/>
+            <xsd:maxLength value="100"/>
+            <xsd:pattern value=".*[^\s].*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="denomination_societe">
+        <xsd:restriction base="xsd:string">
+            <xsd:minLength value="1"/>
+            <xsd:maxLength value="100"/>
+            <xsd:pattern value=".*[^\s].*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="numero_telephone">
+        <xsd:restriction base="xsd:string">
+            <xsd:minLength value="1"/>
+            <xsd:maxLength value="20"/>
+            <xsd:pattern value=".*[^\s].*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="numero_fax">
+        <xsd:restriction base="xsd:string">
+            <xsd:maxLength value="20"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="adresse_email">
+        <xsd:restriction base="xsd:string">
+            <xsd:maxLength value="254"/>
+            <xsd:pattern value="\w+([-+.'_,;=:'()*!~$?&amp;]\w*)*@\w+([-.]\w+)*\.\w+([-.](\w)+)*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="extrait_id">
+        <xsd:restriction base="xsd:string">
+            <xsd:minLength value="1"/>
+            <xsd:maxLength value="100"/>
+            <xsd:pattern value="[a-zA-Z0-9_\-]*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="debiteur_id">
+        <xsd:restriction base="xsd:string">
+            <xsd:minLength value="1"/>
+            <xsd:maxLength value="100"/>
+            <xsd:pattern value="[a-zA-Z0-9_\-]*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="oui_non">
+        <xsd:restriction base="xsd:boolean"/>
+    </xsd:simpleType>
+    <xsd:simpleType name="periode_annee_revenu">
+        <xsd:restriction base="xsd:date">
+            <xsd:minInclusive value="2025-01-01"/>
+            <xsd:maxInclusive value="2025-12-31"/>
+            <xsd:pattern value=".{10}"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:complexType name="adresse_beneficiaire">
+        <xsd:choice>
+            <xsd:element name="AdressePostale" type="adresse_postale_beneficiaire" minOccurs="0"/>
+            <xsd:element name="AdresseCaclr" type="adresse_caclr_beneficiaire" minOccurs="0"/>
+        </xsd:choice>
+    </xsd:complexType>
+    <xsd:complexType name="adresse_postale_beneficiaire">
+        <xsd:sequence>
+            <xsd:element name="Rue" type="rue"/>
+            <xsd:element name="Numero" type="numero_rue"/>
+            <xsd:element name="CodePostal" type="code_postal"/>
+            <xsd:element name="Localite" type="localite"/>
+            <xsd:element name="CodePays" type="code_pays"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="adresse_caclr_beneficiaire">
+        <xsd:sequence>
+            <xsd:element name="BuildingId" type="xsd:string"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="beneficiaire">
+        <xsd:sequence>
+            <xsd:element name="Matricule">
+                <xsd:simpleType>
+                    <xsd:restriction base="xsd:string">
+                        <xsd:pattern value="((19|20)([0-9]{11}))"/>
+                    </xsd:restriction>
+                </xsd:simpleType>
+            </xsd:element>
+            <xsd:element name="DateDeNaissance">
+                <xsd:simpleType>
+                    <xsd:restriction base="xsd:string">
+                        <xsd:pattern
+                                value="(19|20)\d{2}\-(00|01|02|03|04|05|06|07|08|09|10|11|12){1}\-(0[0-9]{1}|1[0-9]{1}|2[0-9]{1}|30|31){1}"/>
+                    </xsd:restriction>
+                </xsd:simpleType>
+            </xsd:element>
+            <xsd:element name="Nom" type="nom"/>
+            <xsd:element name="Prenoms" type="prenoms"/>
+            <xsd:element name="AdresseBeneficiaire" type="adresse_beneficiaire"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="classe_impot">
+        <xsd:sequence>
+            <xsd:element name="Classe">
+                <xsd:simpleType>
+                    <xsd:restriction base="xsd:string">
+                        <xsd:enumeration value="1"/>
+                        <xsd:enumeration value="1a"/>
+                        <xsd:enumeration value="2"/>
+                        <xsd:enumeration value="NA"/>
+                    </xsd:restriction>
+                </xsd:simpleType>
+            </xsd:element>
+            <xsd:element name="DebutPeriode" type="periode_annee_revenu"/>
+            <xsd:element name="FinPeriode" type="periode_annee_revenu"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:simpleType name="taux">
+        <xsd:restriction base="xsd:decimal">
+            <xsd:fractionDigits value="2"/>
+            <xsd:minInclusive value="0"/>
+            <xsd:maxExclusive value="100"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:complexType name="droit_imposition_salaire">
+        <xsd:sequence>
+            <xsd:element name="ImposableAuLuxembourg">
+                <xsd:simpleType>
+                    <xsd:restriction base="xsd:nonNegativeInteger">
+                        <xsd:enumeration value="1">
+                            <xsd:annotation>
+                                <xsd:documentation>Intégralement</xsd:documentation>
+                            </xsd:annotation>
+                        </xsd:enumeration>
+                        <xsd:enumeration value="2">
+                            <xsd:annotation>
+                                <xsd:documentation>Partiellement</xsd:documentation>
+                            </xsd:annotation>
+                        </xsd:enumeration>
+                        <xsd:enumeration value="3">
+                            <xsd:annotation>
+                                <xsd:documentation>Pas du tout</xsd:documentation>
+                            </xsd:annotation>
+                        </xsd:enumeration>
+                    </xsd:restriction>
+                </xsd:simpleType>
+            </xsd:element>
+            <xsd:element name="NombreDeJoursImposableLux" minOccurs="0">
+                <xsd:simpleType>
+                    <xsd:restriction base="xsd:int">
+                        <xsd:minInclusive value="0"/>
+                        <xsd:maxInclusive value="366"/>
+                    </xsd:restriction>
+                </xsd:simpleType>
+            </xsd:element>
+            <xsd:element name="NombreDeJoursNonImposableLux" minOccurs="0">
+                <xsd:simpleType>
+                    <xsd:restriction base="xsd:int">
+                        <xsd:minInclusive value="0"/>
+                        <xsd:maxInclusive value="366"/>
+                    </xsd:restriction>
+                </xsd:simpleType>
+            </xsd:element>
+            <xsd:element name="RemunerationNetExo" minOccurs="0">
+                <xsd:complexType>
+                    <xsd:sequence>
+                        <xsd:element name="Montant" type="montant"/>
+                    </xsd:sequence>
+                </xsd:complexType>
+            </xsd:element>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="droit_imposition_pension">
+        <xsd:sequence>
+            <xsd:element name="ImposableAuLuxembourg">
+                <xsd:simpleType>
+                    <xsd:restriction base="xsd:nonNegativeInteger">
+                        <xsd:enumeration value="1">
+                            <xsd:annotation>
+                                <xsd:documentation>Intégralement</xsd:documentation>
+                            </xsd:annotation>
+                        </xsd:enumeration>
+                        <xsd:enumeration value="3">
+                            <xsd:annotation>
+                                <xsd:documentation>Pas du tout</xsd:documentation>
+                            </xsd:annotation>
+                        </xsd:enumeration>
+                    </xsd:restriction>
+                </xsd:simpleType>
+            </xsd:element>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:simpleType name="montant">
+        <xsd:restriction base="xsd:decimal">
+            <xsd:minInclusive value="-999999999.99"/>
+            <xsd:maxInclusive value="999999999.99"/>
+            <xsd:fractionDigits value="2"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="libelle">
+        <xsd:restriction base="xsd:string">
+            <xsd:minLength value="1"/>
+            <xsd:maxLength value="50"/>
+            <xsd:pattern value=".*[^\s].*"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <!-- ##################################################### -->
+    <!-- # Rémunération Types # -->
+    <!-- ##################################################### -->
+    <xsd:simpleType name="nature_remuneration_brute_salaire_type">
+        <xsd:restriction base="xsd:string">
+            <xsd:enumeration value="S">
+                <xsd:annotation>
+                    <xsd:documentation>Salaire</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PPAR">
+                <xsd:annotation>
+                    <xsd:documentation>Prime participative (Art. 115, n° 13a. L.I.R.)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AIMP">
+                <xsd:annotation>
+                    <xsd:documentation>Revenus d'impatrié (Art. 115, n° 13b. L.I.R. ou Circ. L.I.R. n° 95/2)
+                    </xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PLOC">
+                <xsd:annotation>
+                    <xsd:documentation>Prime locative (Art. 115, n° 13c. L.I.R.)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PJSA">
+                <xsd:annotation>
+                    <xsd:documentation>Prime jeune salarié (Art. 115, n° 13d. L.I.R.)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="IDPT">
+                <xsd:annotation>
+                    <xsd:documentation>Indemnité de départ (Art. 115, n° 9 a) L.I.R.)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="IDCC">
+                <xsd:annotation>
+                    <xsd:documentation>Indemnité de départ (Art. 115, n° 9 b), c), d) et n° 10 a) et b) L.I.R.)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="IMAL">
+                <xsd:annotation>
+                    <xsd:documentation>Indemnités pécuniaires de maladie avancées par l'employeur</xsd:documentation>
+                    <xsd:documentation>Attention : le salaire brut payé par l’employeur est à indiquer ici (et non pas le remboursement)</xsd:documentation>
+                    <xsd:documentation>Remarque : élément non obligatoire, le montant afférent peut être intégré dans le salaire</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NVSV">
+                <xsd:annotation>
+                    <xsd:documentation>Avantage en nature - voiture de service (Art. 104 L.I.R.)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NCHQ">
+                <xsd:annotation>
+                    <xsd:documentation>Avantage en nature - chèque de repas (Art. 104 L.I.R.)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="NLOY">
+                <xsd:annotation>
+                    <xsd:documentation>Avantage en nature - loyer (Art. 104 L.I.R.)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="N">
+                <xsd:annotation>
+                    <xsd:documentation>Avantage en nature - autres svt. l'Art. 104 L.I.R.</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PPPH">
+                <xsd:annotation>
+                    <xsd:documentation>Economie ou bonification d'intérêts (Art. 115, n° 22. L.I.R.)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="BENV">
+                <xsd:annotation>
+                    <xsd:documentation>Rémunération provenant d'activités bénévoles (Circ. L.I.R. n° 18/4 - 91/2 - 95/3
+                        - 99/2)
+                    </xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="REX1">
+                <xsd:annotation>
+                    <xsd:documentation>Revenu extraordinaire (Art. 132 (1) L.I.R.) – Etalement</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="REX2">
+                <xsd:annotation>
+                    <xsd:documentation>Revenu extraordinaire (Art. 132 (2) L.I.R.) - 50% du taux global
+                    </xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="JETO">
+                <xsd:annotation>
+                    <xsd:documentation>Jetons de présence (Circ. L.I.R. n° 91/1)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SOCC">
+                <xsd:annotation>
+                    <xsd:documentation>Salaire occasionnel</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SAFO">
+                <xsd:annotation>
+                    <xsd:documentation>Salaire agricole et forestier occasionnel (RGD 07/05/91)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="AADM">
+                <xsd:annotation>
+                    <xsd:documentation>Annulation (ADEM)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SALF">
+                <xsd:annotation>
+                    <xsd:documentation>Salaire versé dans le cadre du régime d'imposition forfaitaire de l'article 137(5) L.I.R</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="SAFA">
+                <xsd:annotation>
+                    <xsd:documentation>Salaire versé dans le cadre du régime d'imposition forfaitaire de l'article 137(5)a L.I.R (ex : intérimaire)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="nature_remuneration_brute_pension_type">
+        <xsd:restriction base="xsd:string">
+            <xsd:enumeration value="PVIE">
+                <xsd:annotation>
+                    <xsd:documentation>Pension en espèces</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="PNAT">
+                <xsd:annotation>
+                    <xsd:documentation>Pension en nature</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="REX1">
+                <xsd:annotation>
+                    <xsd:documentation>Revenu extraordinaire (Art. 132 (1) L.I.R.) – Etalement</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="REX2">
+                <xsd:annotation>
+                    <xsd:documentation>Revenu extraordinaire (Art. 132 (2) L.I.R.) - 50% du taux global
+                    </xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="nature_remuneration_autre_type">
+        <xsd:restriction base="xsd:string">
+            <xsd:enumeration value="A">
+                <xsd:annotation>
+                    <xsd:documentation>Autre (à spécifier)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:complexType name="remuneration_brute_salaire">
+        <xsd:sequence>
+            <xsd:element name="Montant" type="montant"/>
+            <xsd:choice>
+                <xsd:element name="Nature" type="nature_remuneration_brute_salaire_type"/>
+                <xsd:sequence>
+                    <xsd:element name="NatureAutre" type="nature_remuneration_autre_type" fixed="A"/>
+                    <xsd:element name="Description" type="xsd:string"/>
+                </xsd:sequence>
+            </xsd:choice>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="remuneration_brute_pension">
+        <xsd:sequence>
+            <xsd:element name="Montant" type="montant"/>
+            <xsd:choice>
+                <xsd:element name="Nature" type="nature_remuneration_brute_pension_type"/>
+                <xsd:sequence>
+                    <xsd:element name="NatureAutre" type="nature_remuneration_autre_type" fixed="A"/>
+                    <xsd:element name="Description" type="xsd:string"/>
+                </xsd:sequence>
+            </xsd:choice>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:simpleType name="exemption_autre_pension_type">
+        <xsd:restriction base="xsd:string">
+            <xsd:enumeration value="A">
+                <xsd:annotation>
+                    <xsd:documentation>Autres revenus exemptés suivant (Art. 115, n° 23 L.I.R.)</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+        </xsd:restriction>
+    </xsd:simpleType>
+
+    <xsd:complexType name="seq_montant">
+        <xsd:sequence>
+            <xsd:element name="Montant" type="montant"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="credit_impot_salaire">
+        <xsd:sequence>
+            <xsd:element name="CIS" type="seq_montant" minOccurs="0"/>
+            <xsd:element name="CIM" type="seq_montant" minOccurs="0"/>
+            <xsd:element name="CICO2" type="seq_montant" minOccurs="0"/>
+            <xsd:element name="CISSM" type="seq_montant" minOccurs="0"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="credit_impot_pension">
+        <xsd:sequence>
+            <xsd:element name="CIP" type="seq_montant" minOccurs="0"/>
+            <xsd:element name="CIM" type="seq_montant" minOccurs="0"/>
+            <xsd:element name="CICO2" type="seq_montant" minOccurs="0"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:simpleType name="regime_salaire">
+        <xsd:restriction base="xsd:string">
+            <xsd:enumeration value="RIFO">
+                <xsd:annotation>
+                    <xsd:documentation>Regime Forfaitaire</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="RINO">
+                <xsd:annotation>
+                    <xsd:documentation>Regime Normal</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="RIIN">
+                <xsd:annotation>
+                    <xsd:documentation>Regime Interimaire</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+            <xsd:enumeration value="RIOC">
+                <xsd:annotation>
+                    <xsd:documentation>Regime Occasionnel</xsd:documentation>
+                </xsd:annotation>
+            </xsd:enumeration>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:complexType name="TauxDeRetenueType">
+        <xsd:sequence>
+            <xsd:element name="Taux" type="taux"/>
+            <xsd:element name="DebutPeriode" type="periode_annee_revenu"/>
+            <xsd:element name="FinPeriode" type="periode_annee_revenu"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="extrait_pension">
+        <xsd:sequence>
+            <xsd:element name="ExtraitID" type="extrait_id"/>
+            <xsd:element name="Beneficiaire" type="beneficiaire"/>
+            <xsd:element name="ClasseDImpot" type="classe_impot" maxOccurs="unbounded"/>
+            <xsd:element name="TauxDeRetenue" type="TauxDeRetenueType" minOccurs="0" maxOccurs="unbounded"/>
+            <xsd:element name="Pension">
+                <xsd:complexType>
+                    <xsd:sequence>
+                        <xsd:element name="Periode">
+                            <xsd:complexType>
+                                <xsd:sequence>
+                                    <xsd:element name="Debut" type="periode_annee_revenu"/>
+                                    <xsd:element name="Fin" type="periode_annee_revenu"/>
+                                </xsd:sequence>
+                            </xsd:complexType>
+                        </xsd:element>
+                        <xsd:element name="DroitDImposition" type="droit_imposition_pension"
+                        />
+                        <xsd:element name="CodesAnnee" minOccurs="0">
+                            <xsd:complexType>
+                                <xsd:sequence>
+                                    <xsd:element name="Janvier" type="xsd:nonNegativeInteger"
+                                    />
+                                    <xsd:element name="Fevrier" type="xsd:nonNegativeInteger"
+                                    />
+                                    <xsd:element name="Mars" type="xsd:nonNegativeInteger"/>
+                                    <xsd:element name="Avril" type="xsd:nonNegativeInteger"
+                                    />
+                                    <xsd:element name="Mai" type="xsd:nonNegativeInteger"/>
+                                    <xsd:element name="Juin" type="xsd:nonNegativeInteger"/>
+                                    <xsd:element name="Juillet" type="xsd:nonNegativeInteger"
+                                    />
+                                    <xsd:element name="Aout" type="xsd:nonNegativeInteger"/>
+                                    <xsd:element name="Septembre" type="xsd:nonNegativeInteger"
+                                    />
+                                    <xsd:element name="Octobre" type="xsd:nonNegativeInteger"
+                                    />
+                                    <xsd:element name="Novembre" type="xsd:nonNegativeInteger"
+                                    />
+                                    <xsd:element name="Decembre" type="xsd:nonNegativeInteger"
+                                    />
+                                </xsd:sequence>
+                            </xsd:complexType>
+                        </xsd:element>
+                        <xsd:element name="RemunerationsBrutes" type="remuneration_brute_pension" maxOccurs="unbounded"/>
+                        <xsd:element name="ImpotRetenuRappelPension" type="seq_montant" minOccurs="0"/>
+                        <xsd:element name="Deductions" minOccurs="0">
+                            <xsd:complexType>
+                                <xsd:sequence>
+                                    <!-- CSTO - Cotisations sociales totales (indigènes et étrangères) -->
+                                    <xsd:element name="CSTO" type="seq_montant" minOccurs="0"/>
+                                    <!-- FO - FO -->
+                                    <xsd:element name="FO" type="seq_montant" minOccurs="0"/>
+                                    <!-- FFO - FFO -->
+                                    <xsd:element name="FFO" type="seq_montant" minOccurs="0"/>
+                                    <!-- DS - DS -->
+                                    <xsd:element name="DS" type="seq_montant" minOccurs="0"/>
+                                    <!-- FDS - FDS -->
+                                    <xsd:element name="FDS" type="seq_montant" minOccurs="0"/>
+                                    <!-- CE - CE -->
+                                    <xsd:element name="CE" type="seq_montant" minOccurs="0"/>
+                                    <!-- AC - Abattement conjoint -->
+                                    <xsd:element name="AC" type="seq_montant" minOccurs="0"/>
+                                </xsd:sequence>
+                            </xsd:complexType>
+                        </xsd:element>
+                        <xsd:element name="Exemptions" minOccurs="0" maxOccurs="unbounded">
+                            <xsd:complexType>
+                                <xsd:sequence>
+                                    <xsd:element name="Montant" type="montant"/>
+                                    <xsd:element name="NatureAutre" type="exemption_autre_pension_type" fixed="A"/>
+                                    <xsd:element name="Description" type="xsd:string"/>
+                                </xsd:sequence>
+                            </xsd:complexType>
+                        </xsd:element>
+                        <xsd:element name="ImpotRetenu" type="seq_montant"/>
+                        <xsd:element name="CreditsDImpot" type="credit_impot_pension" minOccurs="0"/>
+                    </xsd:sequence>
+                </xsd:complexType>
+            </xsd:element>
+        </xsd:sequence>
+    </xsd:complexType>
+
+    <xsd:complexType name="extrait_salaire">
+        <xsd:sequence>
+            <xsd:element name="ExtraitID" type="extrait_id"/>
+            <xsd:element name="SaisiPourDecompte" type="oui_non" minOccurs="0"/>
+            <xsd:element name="Beneficiaire" type="beneficiaire"/>
+            <xsd:element name="ClasseDImpot" type="classe_impot" maxOccurs="unbounded"/>
+            <xsd:element name="Regime" type="regime_salaire"/>
+            <xsd:element name="TauxDeRetenue" type="TauxDeRetenueType" minOccurs="0" maxOccurs="unbounded"/>
+            <xsd:element name="Salaire">
+                <xsd:complexType>
+                    <xsd:sequence>
+                        <xsd:element name="Periode">
+                            <xsd:complexType>
+                                <xsd:sequence>
+                                    <xsd:element name="Debut" type="periode_annee_revenu"/>
+                                    <xsd:element name="Fin" type="periode_annee_revenu"/>
+                                </xsd:sequence>
+                            </xsd:complexType>
+                        </xsd:element>
+                        <xsd:element name="DroitDImposition" type="droit_imposition_salaire"
+                        />
+                        <xsd:element name="IndemnisationCNS" minOccurs="0" maxOccurs="unbounded">
+                            <xsd:complexType>
+                                <xsd:sequence>
+                                    <xsd:element name="DebutPeriode" type="periode_annee_revenu"/>
+                                    <xsd:element name="FinPeriode" type="periode_annee_revenu"/>
+                                </xsd:sequence>
+                            </xsd:complexType>
+                        </xsd:element>
+                        <xsd:element name="RemunerationsBrutes" type="remuneration_brute_salaire"
+                                     maxOccurs="unbounded"/>
+                        <xsd:element name="ImpotRetenuRevExtra" type="seq_montant" minOccurs="0"/>
+                        <xsd:element name="Deductions" minOccurs="0">
+                            <xsd:complexType>
+                                <xsd:sequence>
+                                    <!-- CSTO - Cotisations sociales totales (indigènes et étrangères) -->
+                                    <xsd:element name="CSTO" type="seq_montant" minOccurs="0"/>
+                                    <!-- CSND - Cotisations sociales non déductibles -->
+                                    <xsd:element name="CSND" type="seq_montant" minOccurs="0"/>
+                                    <!-- CPPA - Cotisations sociales non déductibles sur prime participative -->
+                                    <xsd:element name="CPPA" type="seq_montant" minOccurs="0"/>
+                                    <!-- CIMP - Cotisations sociales non déductibles sur revenus d'impatrié -->
+                                    <xsd:element name="CIMP" type="seq_montant" minOccurs="0"/>
+                                    <!-- CLOC - Cotisations sociales non déductibles sur prime locative -->
+                                    <xsd:element name="CLOC" type="seq_montant" minOccurs="0"/>
+                                    <!-- CJSA - Cotisations sociales non déductibles sur prime jeune salarié -->
+                                    <xsd:element name="CJSA" type="seq_montant" minOccurs="0"/>
+                                    <!-- FD - FD -->
+                                    <xsd:element name="FD" type="seq_montant" minOccurs="0"/>
+                                    <!-- FO - FO -->
+                                    <xsd:element name="FO" type="seq_montant" minOccurs="0"/>
+                                    <!-- FFO - FFO -->
+                                    <xsd:element name="FFO" type="seq_montant" minOccurs="0"/>
+                                    <!-- DS - DS -->
+                                    <xsd:element name="DS" type="seq_montant" minOccurs="0"/>
+                                    <!-- FDS - FDS -->
+                                    <xsd:element name="FDS" type="seq_montant" minOccurs="0"/>
+                                    <!-- CE - CE -->
+                                    <xsd:element name="CE" type="seq_montant" minOccurs="0"/>
+                                    <!-- AC - AC -->
+                                    <xsd:element name="AC" type="seq_montant" minOccurs="0"/>
+                                    <!-- LRCP - LRCP (Art. 110, n°3. L.I.R.) -->
+                                    <xsd:element name="LRCP" type="seq_montant" minOccurs="0"/>
+                                    <!-- FMAR - Déduction (régime forfaitaire des marins (RGD modifié du 24 décembre 1990)) -->
+                                    <xsd:element name="FMAR" type="seq_montant" minOccurs="0"/>
+                                    <!-- DBRS - Abattement pour débours -->
+                                    <xsd:element name="DBRS" type="seq_montant" minOccurs="0"/>
+                                </xsd:sequence>
+                            </xsd:complexType>
+                        </xsd:element>
+                        <xsd:element name="Exemptions" minOccurs="0">
+                            <xsd:complexType>
+                                <xsd:sequence>
+                                    <!-- HSUP - Salaires payés pour les heures supplémentaires (Art. 115, n° 11. L.I.R.) -->
+                                    <xsd:element name="HSUP" type="seq_montant" minOccurs="0"/>
+                                    <!-- SSAL - Suppléments de salaires pour les heures supplémentaires (Art. 115, n° 11. L.I.R.) -->
+                                    <xsd:element name="SSAL" type="seq_montant" minOccurs="0"/>
+                                    <!-- SJFE - Suppléments de salaires pour travail de nuit, de dimanche et de jours fériés (Art. 115, n° 11. L.I.R.) -->
+                                    <xsd:element name="SJFE" type="seq_montant" minOccurs="0"/>
+                                    <!-- PPAR - Prime participative exemptée (Art. 115, n° 13a. L.I.R.) -->
+                                    <xsd:element name="PPAR" type="seq_montant" minOccurs="0"/>
+                                    <!-- AIMP - Revenus d'impatrié exemptés (Art. 115, n° 13b. L.I.R. ou Circ. L.I.R. 95/2) -->
+                                    <xsd:element name="AIMP" type="seq_montant" minOccurs="0"/>
+                                    <!-- PLOC - Prime locative exemptée (Art. 115, n° 13c. L.I.R.) -->
+                                    <xsd:element name="PLOC" type="seq_montant" minOccurs="0"/>
+                                    <!-- PJSA - Prime jeune salarié exemptée (Art. 115, n° 13d. L.I.R.) -->
+                                    <xsd:element name="PJSA" type="seq_montant" minOccurs="0"/>
+                                    <!-- IDEP - Indemnité de départ (Art. 115, n° 9 a) L.I.R.) -->
+                                    <xsd:element name="IDEP" type="seq_montant" minOccurs="0"/>
+                                    <!-- IDCC - Indemnité de départ (Art. 115, n° 9 b), c), d) et n° 10 a) et b) L.I.R.) -->
+                                    <xsd:element name="IDCC" type="seq_montant" minOccurs="0"/>
+                                    <!-- PPPH - Economie ou bonification d'intérêts (Art. 115, n° 22. L.I.R.) -->
+                                    <xsd:element name="PPPH" type="seq_montant" minOccurs="0"/>
+                                    <!-- DIPL - Agents diplomatiques (Art. 115 n° 1 L.I.R.) -->
+                                    <xsd:element name="DIPL" type="seq_montant" minOccurs="0"/>
+                                    <!-- AGNT - Indemnités fonctionnaires et agents de l'Etat (Art. 115 n° 2 L.I.R.) -->
+                                    <xsd:element name="AGNT" type="seq_montant" minOccurs="0"/>
+                                    <!-- ISPE - Indemnités spéciales et prestations en nature en raison de frais d'obtention (Art. 115 n° 3 L.I.R.) -->
+                                    <xsd:element name="ISPE" type="seq_montant" minOccurs="0"/>
+                                    <!-- PDMB - Prime de démobilisation (Art. 115 n° 9a. L.I.R.) -->
+                                    <xsd:element name="PDMB" type="seq_montant" minOccurs="0"/>
+                                    <!-- MOAF - Main-d'œuvre agricole ou forestière (Art. 115 n° 12 L.I.R.) -->
+                                    <xsd:element name="MOAF" type="seq_montant" minOccurs="0"/>
+                                    <!-- CJUB - Cadeaux anniversaires (Art. 115 n° 13 L.I.R.) -->
+                                    <xsd:element name="CJUB" type="seq_montant" minOccurs="0"/>
+                                    <!-- IAME - Indemnités pour propositions d'amélioration (Art. 115 n° 20L.I.R.) -->
+                                    <xsd:element name="IAME" type="seq_montant" minOccurs="0"/>
+                                    <!-- RNIL - Revenu non-imposable au Luxembourg (Art. 115, n° 23. L.I.R.) -->
+                                    <xsd:element name="RNIL" type="seq_montant" minOccurs="0"/>
+                                    <xsd:element name="AutresASpecifier" minOccurs="0" maxOccurs="unbounded">
+                                        <xsd:complexType>
+                                            <xsd:sequence>
+                                                <xsd:element name="Montant" type="montant"/>
+                                                <xsd:element name="NatureAutre" type="xsd:string" fixed="A"/>
+                                                <xsd:element name="Description" type="xsd:string"/>
+                                            </xsd:sequence>
+                                        </xsd:complexType>
+                                    </xsd:element>
+                                </xsd:sequence>
+                            </xsd:complexType>
+                        </xsd:element>
+                        <xsd:element name="ImpotRetenu" type="seq_montant"/>
+                        <xsd:element name="CreditsDImpot" type="credit_impot_salaire" minOccurs="0"/>
+                    </xsd:sequence>
+                </xsd:complexType>
+            </xsd:element>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="expediteur">
+        <xsd:sequence>
+            <xsd:element name="PersonneDeContact">
+                <xsd:complexType>
+                    <xsd:sequence>
+                        <xsd:element name="Nom" type="nom"/>
+                        <xsd:element name="Prenom" type="prenoms"/>
+                        <xsd:element name="DenominationSociete" type="denomination_societe" minOccurs="0"
+                        />
+                        <xsd:element name="NumTelephone" type="numero_telephone"/>
+                        <xsd:element name="NumFax" type="numero_fax" minOccurs="0"/>
+                        <xsd:element name="AdresseEmail" type="adresse_email" minOccurs="0"/>
+                        <xsd:element name="AdresseExpediteur" type="adresse_expediteur" maxOccurs="2"/>
+                    </xsd:sequence>
+                </xsd:complexType>
+            </xsd:element>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="pco_debiteur">
+        <xsd:sequence>
+            <xsd:element name="Nom" type="nom"/>
+            <xsd:element name="Prenom" type="prenoms"/>
+            <xsd:element name="NumTelephone" type="numero_telephone"/>
+            <xsd:element name="NumFax" type="numero_fax" minOccurs="0"/>
+            <xsd:element name="AdresseEmail" type="adresse_email" minOccurs="0"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:complexType name="identification_debiteur">
+        <xsd:sequence>
+            <xsd:choice>
+                <xsd:element name="PersonnePhysique">
+                    <xsd:complexType>
+                        <xsd:sequence>
+                            <xsd:element name="Nom" type="nom"/>
+                            <xsd:element name="Prenoms" type="prenoms"/>
+                        </xsd:sequence>
+                    </xsd:complexType>
+                </xsd:element>
+                <xsd:element name="PersonneMorale">
+                    <xsd:complexType>
+                        <xsd:sequence>
+                            <xsd:element name="Denomination" type="denomination_societe"/>
+                            <xsd:element name="NumeroRCSL" minOccurs="0">
+                                <xsd:simpleType>
+                                    <xsd:restriction base="xsd:string">
+                                        <xsd:minLength value="1"/>
+                                        <xsd:maxLength value="20"/>
+                                        <xsd:pattern value=".*[^\s].*"/>
+                                    </xsd:restriction>
+                                </xsd:simpleType>
+                            </xsd:element>
+                        </xsd:sequence>
+                    </xsd:complexType>
+                </xsd:element>
+            </xsd:choice>
+            <xsd:element name="AdresseDebiteur" type="adresse_debiteur" maxOccurs="2"/>
+        </xsd:sequence>
+    </xsd:complexType>
+    <xsd:simpleType name="matricule">
+        <xsd:restriction base="xsd:string">
+            <xsd:pattern value="((00|06|11|12|13|14|16|17|18|19|20)([0-9]{9})([0-9]{2}){0,1})"/>
+            <!-- a matricule débiteur must start with 00 (government entity), 06,11,12,13,14,16,17 (special cases), 18, 19 or 20 (normal cases) and have 9 (PM) or 11 (PP) subsequent numbers -->
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:simpleType name="annee_revenu">
+        <xsd:restriction base="xsd:gYear">
+            <xsd:enumeration value="2025"/>
+        </xsd:restriction>
+    </xsd:simpleType>
+    <xsd:element name="AcdMessage" type="acd_message"/>
+    <xsd:complexType name="acd_message" abstract="true"/>
+    <xsd:complexType name="AcdInitialMessage">
+        <xsd:complexContent>
+            <xsd:extension base="acd_message">
+                <xsd:sequence>
+                    <xsd:element name="Header">
+                        <xsd:complexType>
+                            <xsd:sequence>
+                                <xsd:element name="Technique">
+                                    <xsd:complexType>
+                                        <xsd:sequence>
+                                            <xsd:element name="MessageID" type="message_id"
+                                            />
+                                            <xsd:element name="CodeDemarche" fixed="ACD_DEPOT_ECSP_2025"
+                                                         type="xsd:string"/>
+                                        </xsd:sequence>
+                                    </xsd:complexType>
+                                </xsd:element>
+                                <xsd:element name="Fonctionnel">
+                                    <xsd:complexType>
+                                        <xsd:sequence>
+                                            <xsd:element name="AnneeRevenu" type="annee_revenu"
+                                            />
+                                            <xsd:element name="DebiteurDesRevenus">
+                                                <xsd:complexType>
+                                                    <xsd:sequence>
+                                                        <xsd:element name="DebiteurID" type="debiteur_id"
+                                                        />
+                                                        <xsd:element name="Matricule" type="matricule"
+                                                        />
+                                                        <xsd:element name="Identification"
+                                                                     type="identification_debiteur"
+                                                        />
+                                                        <xsd:element name="PersonneDeContact" type="pco_debiteur"
+                                                                     minOccurs="0"/>
+                                                    </xsd:sequence>
+                                                </xsd:complexType>
+                                            </xsd:element>
+                                            <xsd:element name="Expediteur" type="expediteur"
+                                            />
+                                        </xsd:sequence>
+                                    </xsd:complexType>
+                                </xsd:element>
+                            </xsd:sequence>
+                        </xsd:complexType>
+                    </xsd:element>
+                    <xsd:element name="Body">
+                        <xsd:complexType>
+                            <xsd:sequence>
+                                <xsd:element name="ExtraitsComptes">
+                                    <xsd:complexType>
+                                        <xsd:sequence maxOccurs="unbounded">
+                                            <xsd:element name="ExtraitSalaire" type="extrait_salaire" minOccurs="0"
+                                                         maxOccurs="unbounded"/>
+                                            <xsd:element name="ExtraitPension" type="extrait_pension" minOccurs="0"
+                                                         maxOccurs="unbounded"/>
+                                            <xsd:element name="ExtraitCorrectif" minOccurs="0" maxOccurs="unbounded">
+                                                <xsd:complexType>
+                                                    <xsd:sequence>
+                                                        <xsd:element name="RefExtraitID" type="extrait_id"
+                                                        />
+                                                        <xsd:element name="RefMessageID" type="message_id"
+                                                        />
+                                                        <xsd:choice>
+                                                            <xsd:element name="ExtraitSalaire" type="extrait_salaire"/>
+                                                            <xsd:element name="ExtraitPension" type="extrait_pension"/>
+                                                        </xsd:choice>
+                                                    </xsd:sequence>
+                                                </xsd:complexType>
+                                            </xsd:element>
+                                            <xsd:element name="ExtraitAnnulatif" minOccurs="0" maxOccurs="unbounded">
+                                                <xsd:complexType>
+                                                    <xsd:sequence>
+                                                        <xsd:element name="RefExtraitID" type="extrait_id"
+                                                        />
+                                                        <xsd:element name="RefMessageID" type="message_id"
+                                                        />
+                                                    </xsd:sequence>
+                                                </xsd:complexType>
+                                            </xsd:element>
+                                        </xsd:sequence>
+                                    </xsd:complexType>
+                                </xsd:element>
+                            </xsd:sequence>
+                        </xsd:complexType>
+                    </xsd:element>
+                </xsd:sequence>
+            </xsd:extension>
+        </xsd:complexContent>
+    </xsd:complexType>
+    <xsd:complexType name="AcdCorrectionDebiteurMessage">
+        <xsd:complexContent>
+            <xsd:extension base="acd_message">
+                <xsd:sequence>
+                    <xsd:element name="Header">
+                        <xsd:complexType>
+                            <xsd:sequence>
+                                <xsd:element name="Technique">
+                                    <xsd:complexType>
+                                        <xsd:sequence>
+                                            <xsd:element name="MessageID" type="message_id"
+                                            />
+                                            <xsd:element name="RefMessageID" type="message_id"
+                                                         maxOccurs="unbounded"/>
+                                            <xsd:element name="CodeDemarche" fixed="ACD_DEPOT_ECSP_2025"
+                                                         type="xsd:string"/>
+                                        </xsd:sequence>
+                                    </xsd:complexType>
+                                </xsd:element>
+                                <xsd:element name="Fonctionnel">
+                                    <xsd:complexType>
+                                        <xsd:sequence>
+                                            <xsd:element name="AnneeRevenu" type="annee_revenu"
+                                            />
+                                            <xsd:element name="DebiteurDesRevenus">
+                                                <xsd:complexType>
+                                                    <xsd:sequence>
+                                                        <xsd:element name="DebiteurID" type="debiteur_id"
+                                                        />
+                                                        <xsd:element name="RefDebiteurID" type="debiteur_id"
+                                                        />
+                                                        <xsd:element name="Matricule" type="matricule"
+                                                        />
+                                                        <xsd:element name="Identification"
+                                                                     type="identification_debiteur"
+                                                        />
+                                                        <xsd:element name="PersonneDeContact" type="pco_debiteur"
+                                                                     minOccurs="0"/>
+                                                    </xsd:sequence>
+                                                </xsd:complexType>
+                                            </xsd:element>
+                                            <xsd:element name="Expediteur" type="expediteur"
+                                            />
+                                        </xsd:sequence>
+                                    </xsd:complexType>
+                                </xsd:element>
+                            </xsd:sequence>
+                        </xsd:complexType>
+                    </xsd:element>
+                </xsd:sequence>
+            </xsd:extension>
+        </xsd:complexContent>
+    </xsd:complexType>
+    <xsd:complexType name="AcdAnnulationMessage">
+        <xsd:complexContent>
+            <xsd:extension base="acd_message">
+                <xsd:sequence>
+                    <xsd:element name="Header">
+                        <xsd:complexType>
+                            <xsd:sequence>
+                                <xsd:element name="Technique">
+                                    <xsd:complexType>
+                                        <xsd:sequence>
+                                            <xsd:element name="MessageID" type="message_id"
+                                            />
+                                            <xsd:element name="RefMessageID" type="message_id"
+                                            />
+                                            <xsd:element name="CodeDemarche" fixed="ACD_DEPOT_ECSP_2025"
+                                                         type="xsd:string"/>
+                                        </xsd:sequence>
+                                    </xsd:complexType>
+                                </xsd:element>
+                                <xsd:element name="Fonctionnel">
+                                    <xsd:complexType>
+                                        <xsd:sequence>
+                                            <xsd:element name="AnneeRevenu" type="annee_revenu"
+                                            />
+                                            <xsd:element name="DebiteurDesRevenus">
+                                                <xsd:complexType>
+                                                    <xsd:sequence>
+                                                        <xsd:element name="RefDebiteurID" type="debiteur_id"
+                                                        />
+                                                    </xsd:sequence>
+                                                </xsd:complexType>
+                                            </xsd:element>
+                                            <xsd:element name="Expediteur" type="expediteur"
+                                            />
+                                        </xsd:sequence>
+                                    </xsd:complexType>
+                                </xsd:element>
+                            </xsd:sequence>
+                        </xsd:complexType>
+                    </xsd:element>
+                </xsd:sequence>
+            </xsd:extension>
+        </xsd:complexContent>
+    </xsd:complexType>
+</xsd:schema>

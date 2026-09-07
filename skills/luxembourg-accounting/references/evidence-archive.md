@@ -6,32 +6,66 @@ genuine source document into `/workspace/archive` and work from the archived cop
 
 ## Layout
 
-Use dated folders for transactional evidence and correspondence:
+Use category-first, fiscal-year folders for transactional evidence and correspondence:
 
 ```text
-/workspace/archive/<year>/Q<quarter>/
-  sales_invoices/
-  purchase_invoices/
-  receipts/
-  bank_statements/
-  payment_proofs/
-  vat_tva/
-  payroll_social/
-  direct_tax/
-  contracts/
-  fixed_assets/
-  correspondence/
-  needs_review/
+/workspace/archive/
+  sales_invoices/<fiscal-year>/
+  purchase_invoices/<fiscal-year>/
+  receipts/<fiscal-year>/
+  bank_statements/<fiscal-year>/
+  payment_proofs/<fiscal-year>/
+  vat_tva/<fiscal-year>/
+  payroll_social/<fiscal-year>/<period>/
+  direct_tax/<fiscal-year>/
+  contracts/<fiscal-year>/
+  fixed_assets/<fiscal-year>/
+  annual_accounts/<fiscal-year>/
+  correspondence/<fiscal-year>/
+  needs_review/<fiscal-year>/
 ```
 
-Use `/workspace/archive/<year>/annual/` for final annual accounts, approval documents,
-direct-tax filing evidence, and other artifacts whose primary period is the full fiscal
-year. Store generated workpapers under `/workspace/reports`, not as source evidence.
+Use the exact fiscal-year identifier established from the company's fiscal-year definition
+and the document or accounting period. The path is the authoritative year facet consumed by
+the vault. Quarter, month, tax period, and other useful subdivisions may appear below the
+fiscal-year directory, but never between the category and fiscal year.
 
-Use the document date for the archive year and quarter. Also record a different tax or
-fiscal period when a later authority letter concerns an earlier year.
+If the fiscal year is genuinely unknown, file the document under
+`/workspace/archive/<category>/undated/`. Do not guess from a filename, a receipt sequence,
+an email date, or an unrelated period. Record what is missing and route it through
+`needs_review` or `needs_client_input`; the vault surfaces this path as **Needs dating**.
+Also record a different tax or fiscal period when a later authority letter concerns an
+earlier year.
+
+Store generated workpapers under `/workspace/reports/<category>/<fiscal-year>/`, not as
+source evidence. Use `/workspace/reports/<category>/undated/` under the same unknown-year
+rule.
+
+Payroll requires a period subdivision: use
+`/workspace/archive/payroll_social/<fiscal-year>/<period>/` for source documents and
+`/workspace/reports/payroll_social/<fiscal-year>/<period>/` for generated documents. Use
+`YYYY-MM` for monthly payslips and CCSS monthly declarations and `annual` for the CCSS
+annual statement. If the fiscal year is unknown, keep the required period below
+`payroll_social/undated/`; if the period is also unknown, use `undated` for that segment and
+record both missing facts.
+
+AGM minutes approving a result allocation, dividend vouchers, and dividend-withholding
+declarations belong under
+`/workspace/archive/annual_accounts/<allocated-fiscal-year>/profit_allocation/`. Their year
+facet is the financial year whose result is allocated, even when the meeting or document
+date falls in the following calendar year. Retain that actual date in document metadata;
+do not use it to replace the allocation year. Generated counterparts belong under the
+matching `reports` path.
 
 ## Classification
+
+For a scan containing several letters, check document boundaries and each letter's printed
+page numbering. A successfully processed 19-page PDF establishes only that those 19 supplied
+pages were read; it does not establish that every enclosed letter is complete. Record a
+missing page, annex, or referenced enclosure against the affected document, even when the
+extraction manifest has no warning. Ask for it only when it blocks an in-scope conclusion;
+an incomplete personal document does not block unrelated company bookkeeping. Keep the
+original bundle and the page-to-document/source-checksum linkage for separated copies.
 
 - `sales_invoices`: invoices and credit notes issued by the company.
 - `purchase_invoices`: supplier invoices and credit notes addressed to the company.
@@ -47,6 +81,9 @@ fiscal period when a later authority letter concerns an earlier year.
   municipal-business-tax, net-wealth-tax documents, objections, and responses.
 - `contracts`: signed agreements, leases, mandates, and material terms.
 - `fixed_assets`: acquisition, disposal, financing, and depreciation evidence for assets.
+- `annual_accounts`: annual statements, approval evidence, AGM minutes, allocations of
+  result, dividend vouchers, dividend-withholding declarations, and related year-end
+  documents.
 - `correspondence`: genuine letters that support the company file but do not fit a more
   substantive category.
 - `needs_review`: unreadable, incomplete, conflicting, suspected duplicate, or
@@ -75,14 +112,24 @@ record linked with `supersedes_id`, never an edit to recorded evidence.
 
 ## Filename and metadata
 
+The archive and report trees are published in the client vault. Keep agent-generated
+classification metadata, checksum indexes, extraction/OCR text, and processing logs in
+`/workspace/internal/evidence/` (or the existing private job audit), not beside source
+documents in `archive` or as standalone client reports. Link that private metadata to
+the genuine source path and checksum. A `.metadata.json` sidecar is not a received
+accounting document. This does not exclude genuine client-supplied JSON/XML evidence or
+useful accounting workpapers from their normal locations.
+
 Use a practical stable name:
 
 ```text
 YYYY-MM-DD_counterparty_docType_identifier_amountEUR.ext
 ```
 
-Do not invent a missing field. Use `UNKNOWN` where necessary and place the document in
-`needs_review` when the missing fact affects its identity or treatment.
+Do not invent a missing field. Use `UNKNOWN` where necessary. A genuinely unknown fiscal
+year always uses the `undated` directory even when another date happens to appear in the
+filename. Place the document in `needs_review` when the missing fact affects its identity
+or treatment.
 
 For each material document, retain or record:
 

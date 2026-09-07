@@ -10,7 +10,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 
-MAX_PDF_PAGES = 20
+MAX_PDF_PAGES = 200
+MAX_PREPARED_PAGES_PER_JOB = 200
+VISUAL_BATCH_SIZE = 8
 MAX_EXTRACTED_TEXT_BYTES = 4 * 1024 * 1024
 MAX_OCR_TEXT_BYTES = 2 * 1024 * 1024
 MAX_RENDERED_PAGE_BYTES = 8 * 1024 * 1024
@@ -225,7 +227,7 @@ def _process_pdf(
     if page_count > visual_slots:
         details["status"] = "job_page_limit_exceeded"
         details["warnings"].append(
-            "The complete PDF would exceed the per-job visual-input limit."
+            "The complete PDF would exceed the per-job prepared-page limit."
         )
         return details, [], 0
 
@@ -328,7 +330,7 @@ def _process_image(
     }
     if visual_slots < 1:
         details["status"] = "job_page_limit_exceeded"
-        details["warnings"].append("The per-job visual-input limit was reached.")
+        details["warnings"].append("The per-job prepared-page limit was reached.")
         return details, [], 0
     try:
         width, height = _image_dimensions(source, detected_type)
@@ -403,7 +405,7 @@ def prepare_document_inputs(
                     source,
                     output,
                     rendered_bytes,
-                    MAX_VISUAL_INPUTS_PER_JOB - len(image_paths),
+                    MAX_PREPARED_PAGES_PER_JOB - len(image_paths),
                 )
             elif detected_type in {"image/png", "image/jpeg"}:
                 details, images, used = _process_image(
@@ -412,7 +414,7 @@ def prepare_document_inputs(
                     detected_type,
                     output,
                     rendered_bytes,
-                    MAX_VISUAL_INPUTS_PER_JOB - len(image_paths),
+                    MAX_PREPARED_PAGES_PER_JOB - len(image_paths),
                 )
             else:
                 details = {
@@ -431,11 +433,31 @@ def prepare_document_inputs(
             record["warnings"] = [str(exc)]
         records.append(record)
 
+    # Prepared images stay on disk; only a bounded prefix is injected into the
+    # initial model input. The agent opens remaining batches with its image tool.
+    initial_images = image_paths[:MAX_VISUAL_INPUTS_PER_JOB]
+    initial_set = set(initial_images)
+    for record in records:
+        pages = record["page_images"]
+        record["visual_batches"] = [
+            pages[start : start + VISUAL_BATCH_SIZE]
+            for start in range(0, len(pages), VISUAL_BATCH_SIZE)
+        ]
+        record["initial_image_paths"] = [
+            page for page in pages if Path(page) in initial_set
+        ]
+        record["deferred_image_paths"] = [
+            page for page in pages if Path(page) not in initial_set
+        ]
+        record["visual_review_status"] = "not_reviewed"
+
     manifest_path = job_dir / "document-extraction.json"
     manifest = {
-        "version": 1,
+        "version": 2,
         "limits": {
             "max_pdf_pages": MAX_PDF_PAGES,
+            "max_prepared_pages_per_job": MAX_PREPARED_PAGES_PER_JOB,
+            "visual_batch_size": VISUAL_BATCH_SIZE,
             "max_rendered_page_bytes": MAX_RENDERED_PAGE_BYTES,
             "max_rendered_job_bytes": MAX_RENDERED_JOB_BYTES,
             "max_visual_inputs_per_job": MAX_VISUAL_INPUTS_PER_JOB,
@@ -446,4 +468,4 @@ def prepare_document_inputs(
         "attachments": records,
     }
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    return DocumentInputs(manifest_path, tuple(image_paths))
+    return DocumentInputs(manifest_path, tuple(initial_images))

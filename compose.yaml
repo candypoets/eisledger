@@ -71,6 +71,52 @@ services:
       timeout: 3s
       retries: 6
 
+  # Same application and worker images as production; only configuration differs.
+  orchestrator-test:
+    extends:
+      service: orchestrator
+    environment:
+      EISLEDGER_HOST_DATA_ROOT: ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}
+      EISLEDGER_HOST_CODEX_HOME: ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}/codex
+      EISLEDGER_MAIL_MODE: mock
+      EISLEDGER_MAIL_AUTHENTICATION_MODE: synthetic
+      EISLEDGER_IMAP_HOST: ""
+      EISLEDGER_IMAP_PORT: ""
+      EISLEDGER_IMAP_TLS_MODE: ""
+      EISLEDGER_SMTP_HOST: ""
+      EISLEDGER_SMTP_PORT: ""
+      EISLEDGER_SMTP_TLS_MODE: ""
+      EISLEDGER_MAIL_USERNAME: ""
+      EISLEDGER_MAIL_PASSWORD: ""
+      EISLEDGER_IMAP_MAILBOX: ""
+      EISLEDGER_MAIL_SENDER: books@eisledger-test.invalid
+      EISLEDGER_MAIL_TRUSTED_AUTHSERV_IDS: ""
+      EISLEDGER_MAIL_AUTH_RESULTS_RECEIVER_GUARANTEE: ""
+      EISLEDGER_VAULT_BASE_URL: http://127.0.0.1:${EISLEDGER_TEST_VAULT_PORT:-18084}
+    ports: !override
+      - "127.0.0.1:${EISLEDGER_TEST_PORT:-18083}:8080"
+    volumes: !override
+      - ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - test-vault-public:/vault-public
+      - test-vault-control:/vault-control
+
+  vault-test:
+    extends:
+      service: vault
+    profiles: !reset []
+    environment:
+      EISLEDGER_MAIL_ADDRESS: books@eisledger-test.invalid
+    ports:
+      - "127.0.0.1:${EISLEDGER_TEST_VAULT_PORT:-18084}:8080"
+    labels: !reset {}
+    networks: !override
+      - default
+    volumes: !override
+      - test-vault-public:/vault-public:ro
+      - test-vault-control:/vault-control
+      - ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}/tenants:/tenant-workspaces:ro
+
   agent-image:
     image: eisledger-agent:local
     build:
@@ -153,3 +199,5 @@ networks:
 volumes:
   vault-public:
   vault-control:
+  test-vault-public:
+  test-vault-control:

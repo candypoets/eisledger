@@ -276,6 +276,7 @@ class WorkspaceManager:
         external_message_id: str,
         in_reply_to: str,
         references: tuple[str, ...],
+        html_body: str | None = None,
     ) -> str:
         root = self.workspace(tenant_id)
         message = EmailMessage()
@@ -288,6 +289,8 @@ class WorkspaceManager:
             dict.fromkeys((*references, in_reply_to))
         )
         message.set_content(body)
+        if html_body is not None:
+            message.add_alternative(html_body, subtype="html")
         path = root / "outbox" / f"{outbound_id}.eml"
         self._write_bytes(path, message.as_bytes())
         self._ownership(path)

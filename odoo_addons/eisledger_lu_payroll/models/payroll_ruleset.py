@@ -160,10 +160,6 @@ class LuxembourgPayrollRuleset(models.Model):
                     _("Payroll evidence digests must be lowercase SHA-256 values.")
                 )
 
-    def current_rules_digest(self):
-        self.ensure_one()
-        return self.structure_id.eisledger_rules_digest()
-
     def action_record_version(self):
         for ruleset in self:
             if ruleset.state != "draft":

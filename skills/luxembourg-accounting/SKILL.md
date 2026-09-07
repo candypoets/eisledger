@@ -21,8 +21,29 @@ here.
    - TVA, VAT grids, recapitulative statements, or eCDF: [vat-ecdf.md](references/vat-ecdf.md)
    - Quarterly or annual close: [period-close.md](references/period-close.md)
    - Annual accounts or LBR package: [annual-accounts-lbr.md](references/annual-accounts-lbr.md)
+   - Profit allocation, AGM minutes, or dividends: [profit-allocation-dividends.md](references/profit-allocation-dividends.md)
+   - Payroll treatment and completeness: [payroll.md](references/payroll.md)
    - ACD direct tax or CCSS/payroll evidence: [direct-tax-and-social.md](references/direct-tax-and-social.md)
 4. Record uncertainty as an exception and continue all work supported by available facts.
+
+## Fiscal-year filing contract
+
+File classified evidence under `/workspace/archive/<category>/<fiscal-year>/` and generated
+accounting reports under `/workspace/reports/<category>/<fiscal-year>/`. Use the fiscal-year
+identifier established from the company's fiscal-year definition and the supported document
+or accounting period. The path is the authoritative year facet used by the vault; do not
+expect the vault to infer a year from filenames or document contents.
+
+When the fiscal year is genuinely unknown, use `undated` instead of inventing a year and
+record the missing dating fact through the ordinary `needs_review` or `needs_client_input`
+workflow. Complete unaffected classification and accounting work. The vault presents these
+items in its **Needs dating** group.
+
+Payroll is the required period-granular exception to the generic leaf layout: use
+`archive/payroll_social/<fiscal-year>/<period>/` and
+`reports/payroll_social/<fiscal-year>/<period>/`. Profit-allocation documents use the
+financial year whose result is allocated, not the AGM document's calendar year. The
+specific rules are in the payroll and profit-allocation references.
 
 ## Accounting principles
 

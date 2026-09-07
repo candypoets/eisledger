@@ -26,6 +26,12 @@ Eisledger is a multi-tenant Luxembourg accounting orchestration service. Odoo is
 
 ## Development
 
+- Production and HTTP-test orchestrators must run the same application image and
+  agent image; only configuration and durable state differ. Deploy updates with
+  `sh scripts/deploy.sh` from the repository root, which updates both environments
+  and verifies running image parity. Do not rebuild and redeploy only one side.
+  See `product/TEST_ORCHESTRATOR.md` for endpoints and environment boundaries.
+
 - Keep the orchestration layer provider-neutral: mailbox, agent runtime, and Odoo provisioning are adapters.
 - Tests must use temporary workspaces and must not connect to live Odoo.
 - Live Odoo provisioning requires an explicit configuration mode and a dedicated integration test environment.

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .util import utcnow
+from .contributors import ContributorStoreMixin, SCHEMA as CONTRIBUTOR_SCHEMA
 
 
 SCHEMA = """
@@ -70,11 +71,7 @@ CREATE TABLE IF NOT EXISTS verification_challenges (
     email TEXT NOT NULL UNIQUE,
     original_external_message_id TEXT NOT NULL UNIQUE
         REFERENCES onboarding_inbound_messages(external_message_id),
-    code_hash TEXT NOT NULL,
-    challenge_kind TEXT NOT NULL DEFAULT 'reply_thread',
     status TEXT NOT NULL,
-    failed_attempts INTEGER NOT NULL DEFAULT 0,
-    max_attempts INTEGER NOT NULL,
     resend_count INTEGER NOT NULL DEFAULT 0,
     max_resends INTEGER NOT NULL,
     current_outbound_id TEXT NOT NULL,
@@ -212,172 +209,20 @@ CREATE INDEX IF NOT EXISTS vault_magic_link_route
     ON vault_magic_links(routing_email, issued_at);
 CREATE INDEX IF NOT EXISTS vault_session_lookup
     ON vault_sessions(session_hash, status);
+CREATE INDEX IF NOT EXISTS outbound_delivery_status
+    ON outbound_messages(delivery_status, created_at);
 CREATE INDEX IF NOT EXISTS vault_outbound_delivery
     ON vault_outbound_messages(delivery_status, created_at);
 """
 
 
-class Store:
+class Store(ContributorStoreMixin):
     def __init__(self, path: Path):
         self.path = path
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
             connection.executescript(SCHEMA)
-            self._migrate(connection)
-
-    @staticmethod
-    def _migrate(connection: sqlite3.Connection) -> None:
-        """Apply additive SQLite changes for control databases from older releases."""
-        columns = {
-            row["name"]
-            for row in connection.execute("PRAGMA table_info(outbound_messages)")
-        }
-        additions = {
-            "external_message_id": "TEXT",
-            "delivery_status": "TEXT NOT NULL DEFAULT 'pending'",
-            "delivery_attempts": "INTEGER NOT NULL DEFAULT 0",
-            "last_delivery_error": "TEXT",
-            "delivered_at": "TEXT",
-        }
-        for name, declaration in additions.items():
-            if name not in columns:
-                connection.execute(
-                    f"ALTER TABLE outbound_messages ADD COLUMN {name} {declaration}"
-                )
-        connection.execute(
-            """UPDATE outbound_messages
-               SET external_message_id = '<legacy-' || id || '@eisledger.invalid>'
-               WHERE external_message_id IS NULL OR external_message_id = ''"""
-        )
-        connection.execute(
-            """UPDATE outbound_messages SET delivery_status = 'pending'
-               WHERE delivery_status IS NULL OR delivery_status = ''"""
-        )
-        # Rows with this exact Message-ID were created by the legacy backfill above,
-        # never by the real outbound path. Keep them as historical evidence without
-        # making pre-feature replies eligible for first-time SMTP delivery. Re-running
-        # this also repairs databases touched by the earlier pending backfill.
-        connection.execute(
-            """UPDATE outbound_messages
-               SET delivery_status = 'sent',
-                   delivered_at = COALESCE(delivered_at, created_at)
-               WHERE external_message_id =
-                   '<legacy-' || id || '@eisledger.invalid>'"""
-        )
-        connection.execute(
-            """CREATE UNIQUE INDEX IF NOT EXISTS
-               outbound_external_message_id ON outbound_messages(external_message_id)"""
-        )
-        connection.execute(
-            """CREATE INDEX IF NOT EXISTS outbound_delivery_status
-               ON outbound_messages(delivery_status, created_at)"""
-        )
-        onboarding_columns = {
-            row["name"]
-            for row in connection.execute(
-                "PRAGMA table_info(onboarding_inbound_messages)"
-            )
-        }
-        if "handled_at" not in onboarding_columns:
-            connection.execute(
-                """ALTER TABLE onboarding_inbound_messages
-                   ADD COLUMN handled_at TEXT"""
-            )
-        challenge_columns = {
-            row["name"]
-            for row in connection.execute(
-                "PRAGMA table_info(verification_challenges)"
-            )
-        }
-        if "challenge_kind" not in challenge_columns:
-            # Rows from the short-lived code challenge implementation cannot be
-            # authenticated by reply threading. They must rotate to a fresh
-            # reply-thread challenge before they can verify an address.
-            connection.execute(
-                """ALTER TABLE verification_challenges
-                   ADD COLUMN challenge_kind TEXT NOT NULL DEFAULT 'legacy_code'"""
-            )
-        connection.execute(
-            """UPDATE verification_challenges
-               SET resend_count = 0,
-                   max_resends = CASE WHEN max_resends < 1 THEN 1 ELSE max_resends END
-               WHERE challenge_kind = 'legacy_code'
-                 AND status IN ('pending', 'expired', 'locked')"""
-        )
-        connection.execute(
-            """UPDATE verification_outbound_messages
-               SET delivery_status = 'superseded'
-               WHERE challenge_id IN (
-                   SELECT id FROM verification_challenges
-                   WHERE challenge_kind = 'legacy_code'
-               )
-                 AND delivery_status IN ('pending', 'sending')"""
-        )
-        connection.execute("DROP INDEX IF EXISTS verification_challenge_code_hash")
-        for table in (
-            "sender_authentication_profiles",
-            "inbound_authentication_decisions",
-        ):
-            auth_columns = {
-                row["name"]
-                for row in connection.execute(f"PRAGMA table_info({table})")
-            }
-            if "spf_identity" not in auth_columns:
-                connection.execute(
-                    f"ALTER TABLE {table} ADD COLUMN spf_identity TEXT"
-                )
-        connection.execute(
-            """UPDATE sender_authentication_profiles
-               SET spf_identity = routing_email
-               WHERE spf_identity IS NULL AND spf_domain IS NOT NULL"""
-        )
-        # An interrupted pre-feature verification cannot be resumed because its
-        # reply never carried a durable receiver-authentication decision.
-        connection.execute(
-            """UPDATE verification_challenges
-               SET status = 'authentication_review_required'
-               WHERE (
-                   status = 'verifying'
-                   OR (
-                       status = 'verified'
-                       AND EXISTS (
-                           SELECT 1 FROM onboarding_inbound_messages AS inbound
-                           WHERE inbound.external_message_id =
-                                 verification_challenges.original_external_message_id
-                             AND inbound.released_at IS NULL
-                       )
-                   )
-               )
-                 AND NOT EXISTS (
-                     SELECT 1 FROM inbound_authentication_decisions AS auth
-                     WHERE auth.external_message_id =
-                           verification_challenges.verification_external_message_id
-                       AND auth.decision = 'enrollment_pass'
-                 )"""
-        )
-        # Queued/running jobs accepted before per-message authentication have no
-        # receiver-trusted decision. They must never launch after an upgrade.
-        connection.execute(
-            """UPDATE jobs
-               SET status = 'failed',
-                   error = COALESCE(
-                       error,
-                       'sender authentication unavailable after security upgrade'
-                   ),
-                   finished_at = COALESCE(finished_at, ?)
-               WHERE status IN ('queued', 'running')
-                 AND NOT EXISTS (
-                     SELECT 1 FROM inbound_authentication_decisions AS auth
-                     JOIN messages AS message
-                       ON message.external_message_id = auth.external_message_id
-                     WHERE message.id = jobs.message_id
-                       AND auth.decision IN (
-                           'accepted',
-                           'released_after_authenticated_verification'
-                       )
-                 )""",
-            (utcnow(),),
-        )
+            connection.executescript(CONTRIBUTOR_SCHEMA)
 
     def connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=30)
@@ -643,45 +488,42 @@ class Store:
                 "UPDATE tenants SET status = ? WHERE id = ?", (status, tenant_id)
             )
 
-    def create_message(self, values: dict[str, Any]) -> tuple[dict[str, Any], bool]:
-        with self.connect() as connection:
-            try:
-                cursor = connection.execute(
-                    """INSERT INTO messages
-                    (tenant_id, external_message_id, sender, subject, body, raw_path,
-                     attachments_json, created_at)
-                    VALUES (:tenant_id, :external_message_id, :sender, :subject, :body,
-                            :raw_path, :attachments_json, :created_at)""",
-                    values,
-                )
-                message_id = cursor.lastrowid
-                created = True
-            except sqlite3.IntegrityError:
-                row = connection.execute(
-                    "SELECT * FROM messages WHERE external_message_id = ?",
-                    (values["external_message_id"],),
-                ).fetchone()
-                return dict(row), False
-            row = connection.execute(
-                "SELECT * FROM messages WHERE id = ?", (message_id,)
-            ).fetchone()
-        return dict(row), created
-
     def accept_inbound(
         self,
         message_values: dict[str, Any],
         job_values: dict[str, Any],
         authentication_values: dict[str, Any] | None = None,
+        provenance: dict[str, Any] | None = None,
+        evidence_writer: Any = None,
     ) -> tuple[dict[str, Any], dict[str, Any], bool]:
         """Atomically bind a new Message-ID to its one accounting job."""
         with self.connect() as connection:
-            if authentication_values is not None:
-                self._record_authentication_decision(connection, authentication_values)
+            connection.execute("BEGIN IMMEDIATE")
+            delegation = provenance.get("delegation") if provenance else None
+            if delegation:
+                grant = connection.execute("SELECT * FROM email_contributors WHERE id=? AND tenant_id=? AND email=?",
+                    (delegation["grant_id"], message_values["tenant_id"], message_values["sender"])).fetchone()
+                if (not grant or grant["state"] != "active" or grant["version"] != delegation["grant_version"]
+                    or (grant["profile_json"] and grant["profile_json"] != delegation["profile_json"])):
+                    raise PermissionError("Contributor grant changed before acceptance")
             existing = connection.execute(
                 "SELECT * FROM messages WHERE external_message_id = ?",
                 (message_values["external_message_id"],),
             ).fetchone()
+            # Serialize evidence creation with Message-ID acceptance as well as
+            # grant revocation. Concurrent identical redeliveries must not replace
+            # the raw bytes of the first committed message.
+            if existing is None and evidence_writer is not None:
+                raw_path, attachments = evidence_writer()
+                message_values = {**message_values, "raw_path": raw_path,
+                                  "attachments_json": json.dumps(attachments, sort_keys=True)}
+                if authentication_values is not None:
+                    authentication_values = {**authentication_values, "raw_path": raw_path}
+            if authentication_values is not None:
+                self._record_authentication_decision(connection, authentication_values)
             if existing is not None:
+                if existing["tenant_id"] != message_values["tenant_id"] or existing["sender"] != message_values["sender"]:
+                    raise ValueError("Message-ID is already assigned to another identity")
                 job = connection.execute(
                     "SELECT * FROM jobs WHERE message_id = ? ORDER BY created_at LIMIT 1",
                     (existing["id"],),
@@ -710,6 +552,18 @@ class Store:
             message = connection.execute(
                 "SELECT * FROM messages WHERE id = ?", (cursor.lastrowid,)
             ).fetchone()
+            if provenance:
+                public_delegation = ({k: v for k, v in delegation.items() if k != "profile_json"}
+                                     if delegation else None)
+                connection.execute("""INSERT INTO inbound_mail_provenance
+                    (external_message_id,to_json,cc_json,raw_sha256,delegation_json) VALUES (?,?,?,?,?)""",
+                    (message_values["external_message_id"], json.dumps(provenance["to"]), json.dumps(provenance["cc"]),
+                     provenance["raw_sha256"], json.dumps(public_delegation) if public_delegation else None))
+            if delegation:
+                connection.execute("UPDATE email_contributors SET profile_json=?,last_accepted_mail_at=? WHERE id=?",
+                    (delegation["profile_json"], message_values["created_at"], delegation["grant_id"]))
+            connection.execute("UPDATE mail_intake_fingerprints SET disposition='accepted' WHERE external_message_id=?",
+                               (message_values["external_message_id"],))
             connection.execute(
                 """INSERT INTO jobs
                 (id, tenant_id, message_id, status, created_at)
@@ -737,17 +591,16 @@ class Store:
         result = self._dict(row)
         if result:
             result["attachments"] = json.loads(result.pop("attachments_json"))
+            with self.connect() as connection:
+                provenance = connection.execute("SELECT * FROM inbound_mail_provenance WHERE external_message_id=?",
+                                                (result["external_message_id"],)).fetchone()
+            if provenance:
+                result["to"] = json.loads(provenance["to_json"])
+                result["cc"] = json.loads(provenance["cc_json"])
+                result["raw_sha256"] = provenance["raw_sha256"]
+                result["delegation"] = json.loads(provenance["delegation_json"]) if provenance["delegation_json"] else None
+            result["authentication"] = self.get_authentication_decision(result["external_message_id"])
         return result
-
-    def create_job(self, values: dict[str, Any]) -> dict[str, Any]:
-        with self.connect() as connection:
-            connection.execute(
-                """INSERT INTO jobs
-                (id, tenant_id, message_id, status, created_at)
-                VALUES (:id, :tenant_id, :message_id, :status, :created_at)""",
-                values,
-            )
-        return self.get_job(values["id"])
 
     def job_for_message(self, message_id: int) -> dict[str, Any] | None:
         with self.connect() as connection:
@@ -833,12 +686,11 @@ class Store:
             )
             connection.execute(
                 """INSERT INTO verification_challenges
-                (id, email, original_external_message_id, code_hash,
-                 challenge_kind, status,
-                 failed_attempts, max_attempts, resend_count, max_resends,
+                (id, email, original_external_message_id, status,
+                 resend_count, max_resends,
                  current_outbound_id, created_at, expires_at, last_sent_at)
-                VALUES (:id, :email, :original_external_message_id, '',
-                        'reply_thread', 'pending', 0, 0, 0, :max_resends,
+                VALUES (:id, :email, :original_external_message_id,
+                        'pending', 0, :max_resends,
                         :current_outbound_id, :created_at, :expires_at,
                         :last_sent_at)""",
                 challenge,
@@ -961,8 +813,7 @@ class Store:
             cursor = connection.execute(
                 """UPDATE verification_challenges
                    SET status = 'verifying', verification_external_message_id = ?
-                   WHERE id = ? AND status = 'pending'
-                     AND challenge_kind = 'reply_thread'""",
+                   WHERE id = ? AND status = 'pending'""",
                 (verification_external_message_id, challenge_id),
             )
             if cursor.rowcount == 1:
@@ -1200,14 +1051,11 @@ class Store:
                 return False
             cursor = connection.execute(
                 """UPDATE verification_challenges
-                   SET code_hash = '', challenge_kind = 'reply_thread',
-                       status = 'pending',
-                       failed_attempts = 0, resend_count = resend_count + 1,
+                   SET status = 'pending', resend_count = resend_count + 1,
                        current_outbound_id = :current_outbound_id,
                        expires_at = :expires_at, last_sent_at = :last_sent_at
                    WHERE id = :id AND resend_count < max_resends
-                     AND (status IN ('expired', 'locked')
-                          OR challenge_kind = 'legacy_code')""",
+                     AND status = 'expired'""",
                 {**values, "id": challenge_id},
             )
             if cursor.rowcount != 1:
@@ -1353,14 +1201,6 @@ class Store:
                 (tenant_id,),
             ).fetchone()
         return self._decode_job(self._dict(row))
-
-    def has_vault_magic_link(self, tenant_id: str) -> bool:
-        with self.connect() as connection:
-            row = connection.execute(
-                "SELECT 1 FROM vault_magic_links WHERE tenant_id = ? LIMIT 1",
-                (tenant_id,),
-            ).fetchone()
-        return row is not None
 
     def latest_vault_magic_link_for_email(
         self, routing_email: str

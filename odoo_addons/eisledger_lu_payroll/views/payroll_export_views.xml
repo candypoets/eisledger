@@ -62,13 +62,13 @@
                     <div
                         class="alert alert-warning"
                         role="alert"
-                        invisible="export_type == 'DECSAL'"
+                        invisible="export_type not in ('DECSAL_REVIEW', 'RTS_REVIEW', 'ECSP_PREPARATION')"
                     >
                         <strong>NOT AN AUTHORITY SUBMISSION.</strong>
                         DECSAL preview, RTS CSV and ECSP amount-control workpapers
                         are review artifacts, not authority filings.
-                        A human must review and separately create, validate, sign, and submit
-                        any authority filing through an authorized channel.
+                        Select the applicable document generator for a submission file.
+                        A human reviews and submits through an authorized channel.
                     </div>
                     <div class="oe_title">
                         <label for="name" />
@@ -114,6 +114,15 @@
                         </group>
                     </group>
                     <notebook>
+                        <page string="Document source facts" name="document_facts"
+                              invisible="export_type in ('DECSAL', 'DECSAL_REVIEW', 'RTS_REVIEW', 'ECSP_PREPARATION')">
+                            <p>Choose the applicable generator and supply facts from retained evidence.
+                            Preparation does not submit or sign the document. Missing facts remain exceptions.</p>
+                            <group>
+                                <field name="document_payload_json" readonly="state != 'draft'" />
+                                <field name="document_evidence_json" readonly="state != 'draft'" />
+                            </group>
+                        </page>
                         <page string="Finalized Payslips" name="payslips">
                             <field
                                 name="payslip_ids"

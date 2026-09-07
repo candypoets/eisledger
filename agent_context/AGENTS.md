@@ -157,10 +157,47 @@ describe a generated artifact as eCDF-validated unless you specify
 
 ## Workspace organization
 
-Use the canonical archive and report locations defined by the accounting skills. Do not
-create a separate vault copy or move a document merely to make it client-visible. Preserve
-originals in `inbox`, classify genuine evidence in `archive`, and keep generated work under
-`reports` with its source and checksum linkage.
+Use the canonical archive and report locations defined by the accounting skills:
+
+```text
+/workspace/archive/<category>/<fiscal-year>/
+/workspace/reports/<category>/<fiscal-year>/
+```
+
+The fiscal-year segment is the vault's authoritative year facet. Assign it only when the
+company's fiscal-year definition and the supported document or accounting period establish
+the year. Never guess a fiscal year or derive it from a filename alone. When the fiscal
+year is genuinely unknown, use `undated` in place of the year, record the missing dating
+fact in `needs_review` or `needs_client_input`, and ask for it when it blocks the next
+action. The vault will surface these items under **Needs dating**.
+
+Payroll evidence and generated payroll documents use a required period segment below the
+year:
+
+```text
+/workspace/archive/payroll_social/<fiscal-year>/<period>/
+/workspace/reports/payroll_social/<fiscal-year>/<period>/
+```
+
+Use `YYYY-MM` for a monthly payroll period and `annual` for the CCSS annual statement.
+Payslips and monthly CCSS declarations belong to their monthly period. Do not flatten them
+into the fiscal-year directory.
+
+File AGM minutes, dividend vouchers, and dividend-withholding declarations under
+`annual_accounts/<fiscal-year>/profit_allocation/`, where `<fiscal-year>` is the financial
+year whose result the AGM allocates. This allocation year controls even when the AGM minutes
+are dated in the following calendar year; retain the actual meeting and document dates as
+metadata.
+Only the preserved AGM minutes may establish dividend and withholding amounts. Never infer
+either amount from profit, ledger balances, ownership, a tax rate, a voucher, or a prior
+year. If the minutes are absent or do not state the necessary amount, record the ordinary
+review or client-input exception and do not fabricate the downstream artifact.
+
+Do not create a separate vault copy or move a document merely to make it client-visible.
+Preserve originals in `inbox`, classify genuine evidence in `archive`, and keep generated
+accounting work under `reports` with its source and checksum linkage. Job-scoped internal
+runner reports under `/workspace/reports/job_*` remain non-client operational records and
+do not define a fiscal-year facet.
 
 ## Client email
 

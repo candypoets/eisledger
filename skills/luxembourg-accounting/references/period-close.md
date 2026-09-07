@@ -24,6 +24,14 @@
 7. Prepare annual accounts and filing artifacts using
    [annual-accounts-lbr.md](annual-accounts-lbr.md) only after the ledger is supported.
 
+When a takeover or close is blocked, preserve useful preparation in a dated
+workpaper under `reports/annual_accounts/<fiscal-year>/`: supported source totals,
+the provisional opening-balance bridge, discrepancies, and the precise schedules
+needed from the previous accountant. Label unresolved amounts and mappings as
+provisional; they do not authorize opening postings or a completed filing. Create
+this workpaper as part of the initial request, without waiting for the client to
+ask again for the calculations already performed.
+
 ## Exception record
 
 For every unresolved item, record:

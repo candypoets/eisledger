@@ -53,7 +53,9 @@ class MailboxAdapter(Protocol):
 def mock_mail_bytes(mail: MockMail, sender_address: str) -> bytes:
     message = EmailMessage()
     message["From"] = mail.from_email
-    message["To"] = sender_address
+    message["To"] = ", ".join(mail.to_emails) if mail.to_emails else sender_address
+    if mail.cc_emails:
+        message["Cc"] = ", ".join(mail.cc_emails)
     message["Subject"] = mail.subject
     message["Message-ID"] = mail.message_id
     if mail.in_reply_to:
@@ -151,7 +153,24 @@ def parse_inbound(raw: bytes) -> InboundMail:
         raw=raw,
         in_reply_to=_thread_message_ids(message, "In-Reply-To"),
         references=_thread_message_ids(message, "References"),
+        to_emails=_recipient_addresses(message, "To"),
+        cc_emails=_recipient_addresses(message, "Cc"),
     )
+
+
+def _recipient_addresses(message: Message, field: str) -> tuple[str, ...]:
+    headers = message.get_all(field, [])
+    if len(headers) > 1 or any(getattr(h, "defects", ()) for h in headers):
+        raise MailParseError(f"Malformed {field} recipients")
+    if not headers:
+        return ()
+    addresses = getaddresses([str(h) for h in headers])
+    if not addresses or len(addresses) > 100:
+        raise MailParseError(f"Malformed {field} recipients")
+    try:
+        return tuple(dict.fromkeys(normalize_email(address) for _, address in addresses))
+    except ValueError as exc:
+        raise MailParseError(f"Malformed {field} recipients") from exc
 
 
 def _thread_message_ids(message: Message, header_name: str) -> tuple[str, ...]:

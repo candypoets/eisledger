@@ -2,8 +2,8 @@
 
 The vault gateway API stays JSON. These renderings expose the same payloads on
 separate authenticated ``/vault/app`` routes. Every page is
-view/download only: no scripts, no uploads, no payments, no signing, no
-approvals, and no action language. Anything that changes the books happens by
+read-only for accounting records. Company also exposes owner-only email contributor
+management. There are no scripts, uploads, payments, signing or filing approvals. Anything that changes the books happens by
 email. All interpolated values are HTML-escaped; the CSP forbids scripts, so
 nothing here relies on JavaScript.
 """
@@ -13,7 +13,8 @@ from __future__ import annotations
 import html
 import math
 import re
-from datetime import datetime
+from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from urllib.parse import quote
 
@@ -40,7 +41,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 a { color: inherit; }
-a:focus-visible, button:focus-visible, summary:focus-visible {
+a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
@@ -117,6 +118,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible {
 h1, h2, h3 { font-family: var(--font-display); font-weight: 500; margin: 0; }
 h1 { max-width: 720px; font-size: clamp(44px, 6.5vw, 78px); line-height: 1.05; letter-spacing: -.03em; margin: 9px 0 14px; }
 h2 { font-size: clamp(30px, 4vw, 44px); line-height: 1.12; letter-spacing: -.02em; }
+.year-period { margin: 10px 0 0; max-width: 62ch; color: var(--muted); font: 400 13px/1.5 var(--font-body); text-align: left; }
+.year-period-warning { color: var(--accent); }
 .company { margin: 8px 0 0; font-size: 17px; color: var(--muted); }
 .orientation { margin: 26px 0 0; max-width: 62ch; color: var(--muted); font-size: 14px; }
 .orientation a { color: var(--fg); text-underline-offset: 4px; }
@@ -132,6 +135,40 @@ h2 { font-size: clamp(30px, 4vw, 44px); line-height: 1.12; letter-spacing: -.02e
 .summary-item { padding: 22px 24px 20px 0; }
 .summary-item + .summary-item { border-left: 1px solid var(--border); padding-left: 24px; }
 .summary-number { font: 500 27px/1.2 var(--font-display); }
+
+.financial-summary { margin-top: 76px; }
+.financial-period-form { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+.financial-period-form label { font: 550 11px var(--font-mono); text-transform: uppercase; letter-spacing: .07em; }
+.financial-period-form select, .financial-period-form button { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); padding: 9px 12px; max-width: 100%; }
+.financial-period-form button { cursor: pointer; }
+.metrics-grid { margin-top: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.metric { display: block; padding: 24px 26px 22px 0; min-width: 0; }
+.metric:nth-child(3n+2), .metric:nth-child(3n+3) { border-left: 1px solid var(--border); padding-left: 26px; }
+.metric:nth-child(n+4) { border-top: 1px solid var(--border); }
+.metric-number { font: 500 30px/1 var(--font-display); overflow-wrap: anywhere; }
+.metric-label { margin: 6px 0 0; color: var(--muted); font: 400 14px/1.6 var(--font-body); }
+.metric-source { margin-top: 10px; color: var(--muted); font: 550 10.5px/1.5 var(--font-mono); letter-spacing: .07em; text-transform: uppercase; }
+.metric-partial .metric-source { color: var(--accent); }
+.metric-qualifier { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.metric details { margin-top: 12px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.metric summary { cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.metric details p { margin: 8px 0 0; }
+@media (max-width: 780px) {
+  .financial-summary { margin-top: 52px; }
+  .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric { padding: 20px 12px 18px 0; }
+  .metric:nth-child(3n+2), .metric:nth-child(3n+3) { border-left: 0; padding-left: 0; }
+  .metric:nth-child(even) { border-left: 1px solid var(--border); padding-left: 14px; }
+  .metric:nth-child(n+3) { border-top: 1px solid var(--border); }
+  .metric-number { font-size: 26px; }
+  .metric-label { font-size: 12px; line-height: 1.4; }
+}
+@media (max-width: 390px) {
+  .metrics-grid { grid-template-columns: 1fr; }
+  .metric, .metric:nth-child(even) { padding: 17px 0; border-left: 0; }
+  .metric:nth-child(n+2) { border-top: 1px solid var(--border); }
+}
+
 .summary-label { margin-top: 6px; color: var(--muted); font-size: 13px; }
 .rule-section { border-top: 1px solid var(--fg); padding: clamp(52px, 7vw, 84px) 0; }
 .rule-section h2 { margin-bottom: 12px; }
@@ -218,6 +255,49 @@ th.number, td.number { text-align: right; }
 .slot:first-of-type { border-top: 1px solid var(--border); }
 .slot-name { font-weight: 550; }
 .slot-note { display: block; color: var(--muted); font-size: 13px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.contributors-section { padding: 36px 0 64px; }
+.contributor-heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; }
+.contributors-section h2 { font-size: 34px; }
+.contributors-intro { max-width: 700px; color: var(--muted); }
+.contributor-table { width: 100%; border-collapse: collapse; margin: 30px 0; }
+.contributor-table th { text-align: left; font: 550 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 14px 12px 14px 0; border-bottom: 1px solid var(--fg); }
+.contributor-table td { padding: 20px 12px 20px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+.contributor-table strong { display: block; font-weight: 550; overflow-wrap: anywhere; }
+.contributor-table small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.contributor-table .quiet-button { color: var(--accent); min-height: 44px; font: 550 14px var(--font-body); text-transform: none; letter-spacing: normal; }
+.contributor-meta { margin: 12px 0 0; color: var(--muted); font-size: 13px; max-width: 760px; }
+.contributor-state { font: 550 11px var(--font-mono); text-transform: uppercase; letter-spacing: .04em; }
+.contributor-active { color: var(--success); }
+.contributor-suspended { color: var(--accent); }
+.contributor-form { padding: 24px 0; border-block: 1px solid var(--border); margin-top: 28px; }
+.contributor-form h3 { font-size: 25px; margin-bottom: 20px; }
+.contributor-fields { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; max-width: 800px; }
+.contributor-form label { display: block; margin-bottom: 7px; font-size: 14px; }
+.contributor-form input { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
+.contributor-button, .contributor-cancel { display: inline-block; box-sizing: border-box; min-height: 44px; padding: 10px 16px; border: 1px solid var(--fg); background: var(--fg); color: var(--surface); font: 550 14px/22px var(--font-body); cursor: pointer; text-decoration: none; }
+.contributor-cancel { background: transparent; color: var(--fg); border-color: var(--border); }
+.contributor-actions { display: flex; gap: 12px; margin-top: 20px; }
+.contributor-empty { padding: 32px 0; border-block: 1px solid var(--border); margin: 28px 0; }
+.contributor-empty h3 { font-size: 25px; }
+.contributor-empty p { color: var(--muted); }
+.contributor-example { border-top: 1px solid var(--border); padding-top: 30px; display: grid; grid-template-columns: .85fr 1.15fr; gap: 48px; }
+.contributor-example h3 { font-size: 25px; }
+.contributor-example p { color: var(--muted); max-width: 620px; }
+.contributor-example dl { margin: 18px 0; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 6px 18px; font-size: 14px; }
+.contributor-example dt { color: var(--muted); }
+.contributor-example dd { margin: 0; overflow-wrap: anywhere; }
+.contributor-error { color: var(--accent); margin: 18px 0; }
+@media (max-width: 700px) {
+  .contributor-fields, .contributor-example { grid-template-columns: 1fr; gap: 20px; }
+  .contributor-table thead { display: none; }
+  .contributor-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--border); padding: 16px 0; }
+  .contributor-table td { display: block; border: 0; padding: 5px 0; grid-column: 1; }
+  .contributor-table td:not([data-label])::before { content: none; }
+  .contributor-table td:last-child { grid-column: 2; grid-row: 1/5; }
+  .contributor-table td[data-label]:before { content: attr(data-label) ': '; color: var(--muted); }
+  .contributors-section h2 { font-size: 29px; }
+}
 .facts { margin: 0; border-top: 1px solid var(--fg); }
 .fact {
   display: grid;
@@ -294,6 +374,66 @@ th.number, td.number { text-align: right; }
   text-underline-offset: 4px;
   cursor: pointer;
 }
+.quiet { color: var(--muted); max-width: 62ch; }
+.quiet a { color: var(--fg); text-underline-offset: 4px; }
+.year-context { margin-left: auto; display: flex; gap: 16px; align-items: baseline; padding-left: 24px; border-left: 1px solid var(--border); }
+.year-context a[aria-current="page"] { text-decoration: underline; text-underline-offset: 5px; }
+.year-context .yc-label { font: 550 11px/44px var(--font-mono); text-transform: uppercase; color: var(--muted); }
+@media (max-width: 760px) { .year-context { margin-left: 0; padding-left: 0; border-left: 0; } }
+.year-switch {
+  display: flex;
+  gap: 20px;
+  align-items: baseline;
+  margin-top: 30px;
+}
+.year-switch a {
+  font: 550 11px/1.6 var(--font-mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--muted);
+}
+.year-switch a:hover { color: var(--fg); }
+.year-switch a[aria-current="page"] { color: var(--fg); text-decoration: underline; text-underline-offset: 5px; }
+.person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 20px;
+  align-items: center;
+  min-height: 66px;
+  border-bottom: 1px solid var(--border);
+}
+.person:first-of-type { border-top: 1px solid var(--border); }
+.person-amount { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.payroll-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 24px;
+  align-items: center;
+  min-height: 72px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.payroll-row:first-of-type { border-top: 1px solid var(--border); }
+.payroll-status {
+  font: 550 11px/1.6 var(--font-mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.payroll-amount { text-align: right; }
+.payroll-amount .num { display: block; }
+.doc-links { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+.doc-links a { color: var(--fg); text-underline-offset: 3px; }
+.year-total {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 24px;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--fg);
+}
+.year-total strong { font: 500 22px var(--font-display); }
 @media (max-width: 780px) {
   :root { --page: min(100% - 32px, 680px); }
   .site-header { grid-template-columns: 1fr auto; gap: 10px; min-height: 82px; }
@@ -318,6 +458,11 @@ th.number, td.number { text-align: right; }
   .movement { grid-template-columns: 1fr auto; padding: 14px 0; }
   .movement.head { display: none; }
   .movement .num { grid-column: 2; }
+  .person { grid-template-columns: 1fr; padding: 14px 0; gap: 2px; }
+  .person-amount { text-align: left; }
+  .payroll-row { grid-template-columns: 1fr; gap: 2px; }
+  .payroll-amount { text-align: left; }
+  .year-total { grid-template-columns: 1fr; gap: 6px; }
   .legal-line { display: block; }
   .legal-line > * { display: block; margin-top: 6px; }
 }
@@ -391,9 +536,10 @@ NAV_ITEMS = (
     ("/vault/app/documents", "Documents", "documents"),
     ("/vault/app/grand-livre", "The ledger", "ledger"),
     ("/vault/app/tva", "TVA", "tva"),
+    ("/vault/app/payroll", "Payroll", "payroll"),
     ("/vault/app/year-end", "Year-end", "year_end"),
     ("/vault/app/correspondence", "Correspondence", "correspondence"),
-    ("/vault/app/company", "Company", "company"),
+    ("/vault/app/company", "Settings", "company"),
 )
 
 CATEGORY_ORDER = (
@@ -434,6 +580,7 @@ SECTION_LABELS = {
     "grand_livre": ("The ledger", "/vault/app/grand-livre"),
     "documents": ("Documents", "/vault/app/documents"),
     "tva": ("TVA", "/vault/app/tva"),
+    "payroll": ("Payroll", "/vault/app/payroll"),
     "year_end": ("Year-end", "/vault/app/year-end"),
     "correspondence": ("Correspondence", "/vault/app/correspondence"),
     "needs_review": ("Being checked", "/vault/app/needs-review"),
@@ -711,11 +858,109 @@ def render_error(status_code: int, contact_email: str | None = None) -> str:
     )
 
 
-def _nav(active: str) -> str:
+def resolve_year_context(documents: dict[str, Any] | None, payroll: dict[str, Any] | None,
+                 ledger: dict[str, Any] | None, requested: str | None,
+                 financial_summary: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Use the annual-accounts convention: a financial year is its start year."""
+    periods = _financial_periods(financial_summary or {})
+    values = [item.get("year") for item in (documents or {}).get("documents", [])]
+    values.extend((payroll or {}).get("years", []))
+    values.extend(item["date_from"][:4] for item in periods)
+    for item in (ledger or {}).get("entries", []):
+        day = str(item.get("date") or "")
+        matching = [p for p in periods if p["date_from"] <= day <= p["date_to"]]
+        if matching:
+            values.extend(p["date_from"][:4] for p in matching)
+        else:
+            values.append(day[:4])
+    years = {str(value) for value in values
+             if re.fullmatch(r"[0-9]{4}", str(value)) and 1900 <= int(value) <= 2200}
+    # A valid explicit year remains selected even when no records exist for it.
+    if requested is not None and re.fullmatch(r"[0-9]{4}", requested) and 1900 <= int(requested) <= 2200:
+        years.add(requested)
+        selected = requested
+    else:
+        selected = max(years) if years else None
+    matching = [p for p in periods if p["date_from"][:4] == selected]
+    overlapping = [p for p in periods if p not in matching and any(
+        p["date_from"] <= candidate["date_to"] and p["date_to"] >= candidate["date_from"]
+        for candidate in matching)]
+    matching.extend(overlapping)
+    context = {"years": sorted(years, reverse=True), "selected": selected,
+               "periods": matching, "date_from": None, "date_to": None,
+               "calendar_year": False, "period_status": "unavailable"}
+    if "overlapping_financial_periods" in (financial_summary or {}).get("reasons", []):
+        context["period_status"] = "ambiguous"
+    elif len(matching) == 1:
+        first, last = matching[0]["date_from"], matching[0]["date_to"]
+        context.update(date_from=first, date_to=last, period_status="available",
+                       calendar_year=first == f"{selected}-01-01" and last == f"{selected}-12-31")
+    elif len(matching) > 1:
+        context["period_status"] = "ambiguous"
+    elif selected and not any(p["date_from"][5:] != "01-01" or p["date_to"] != p["date_from"][:4] + "-12-31" for p in periods):
+        # Preserve calendar browsing when no non-calendar convention is published.
+        context.update(date_from=f"{selected}-01-01", date_to=f"{selected}-12-31",
+                       calendar_year=True, period_status="calendar")
+    selected_documents = _year_documents((documents or {}).get("documents", []), context)
+    context["payroll_documents"] = [item for item in selected_documents if item.get("category") == "payroll_social"]
+    context["section_states"] = {
+        "grand_livre": "On file" if _year_entries((ledger or {}).get("entries", []), context) else "Nothing for this year",
+        "payroll": "On file" if context["calendar_year"] and selected in (payroll or {}).get("per_year", {}) else "Nothing for this year",
+    }
+    for key, categories in {"documents": None, "tva": {"tva", "vat_tva"}, "year_end": {"year_end", "annual_accounts"},
+                            "correspondence": {"correspondence"}, "needs_review": {"needs_review"}, "payroll": {"payroll_social"}}.items():
+        items = [item for item in selected_documents if categories is None or item.get("category") in categories]
+        if any(item.get("year") is not None for item in items):
+            context["section_states"][key] = "On file"
+        elif items:
+            context["section_states"][key] = "Unassigned documents only"
+        elif key != "payroll":
+            context["section_states"][key] = "Nothing for this year"
+    return context
+
+
+def _year_documents(documents: list[dict[str, Any]], context: dict[str, Any] | None) -> list[dict[str, Any]]:
+    selected = (context or {}).get("selected")
+    return [item for item in documents if not selected or item.get("year") is None
+            or str(item.get("year")) == selected]
+
+
+def _year_entries(entries: list[dict[str, Any]], context: dict[str, Any] | None) -> list[dict[str, Any]]:
+    if not context or not context.get("selected"):
+        return entries
+    first = context.get("date_from")
+    last = context.get("date_to")
+    if not first or not last:
+        return []
+    return [entry for entry in entries if first <= str(entry.get("date") or "") <= last]
+
+
+def _year_notice(context: dict[str, Any] | None) -> str:
+    """Heading metadata; dates and unresolved period warnings stay explicit."""
+    if not context or not context.get("selected"):
+        return ""
+    selected = context["selected"]
+    if context.get("period_status") == "ambiguous":
+        label = f"Year {selected} · Multiple financial periods are on file. Figures are unavailable until the period is clarified."
+    elif context.get("date_from") and context.get("date_to"):
+        label = f"{_day(context['date_from'])} – {_day(context['date_to'])}"
+        return f'<p class="year-period">{_esc(label)}</p>'
+    else:
+        label = f"Year {selected} · Exact financial period dates are unavailable."
+    return f'<p class="year-period year-period-warning" role="note">{_esc(label)}</p>'
+
+
+def _nav(active: str, year_context: dict[str, Any] | None = None) -> str:
     links = []
     for href, label, key in NAV_ITEMS:
         current = ' aria-current="page"' if key == active else ""
         links.append(f'<a href="{href}"{current}>{label}</a>')
+    if year_context and year_context.get("years"):
+        years = []
+        for year in year_context["years"]:
+            current = ' aria-current="page"' if year == year_context.get("selected") else ""
+            years.append(f'<a href="?year={_esc(year)}"{current}>{_esc(year)}</a>')
+        links.append('<span class="year-context"><span class="yc-label">Year</span>' + "".join(years) + '</span>')
     return (
         '<nav class="primary-nav" aria-label="Vault sections">'
         + "".join(links)
@@ -731,6 +976,8 @@ def _shell(
     company: str | None,
     contact_email: str | None,
     description: str | None = None,
+    year_context: dict[str, Any] | None = None,
+    contributor_management: bool = False,
 ) -> str:
     company_name = str(company or "").strip() or "Eisledger vault"
     subject = f"{company_name} — the vault" if company else None
@@ -741,7 +988,14 @@ def _shell(
         f'<meta name="description" content="{_esc(description)}">' if description else ""
     )
     contact = _contact_phrase(contact_email, subject)
-    return f"""<!doctype html>
+    reassurance = (
+        "Your accounting records are read-only. Here you can manage who may send documents by email. "
+        "Contributors cannot open the vault or receive accounting replies. Your secure session ends, your records do not."
+        if contributor_management else
+        "This is your read-only window. Nothing here can be changed, paid, signed, or submitted. "
+        "Your documents are stored safely; this secure session ends, your records do not."
+    )
+    page = f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -756,7 +1010,7 @@ def _shell(
   <div class="secure-status" role="status">Secure session active</div>
   {email}
 </header>
-{_nav(active)}
+{_nav(active, year_context)}
 <main>
 {body}
 </main>
@@ -765,7 +1019,7 @@ def _shell(
     <div class="reassurance-grid">
       <p class="eyebrow">A safe window</p>
       <div>
-        <blockquote>This is your read-only window. Nothing here can be changed, paid, signed, or submitted. Your documents are stored safely; this secure session ends, your records do not.</blockquote>
+        <blockquote>{_esc(reassurance)}</blockquote>
         <p class="reassurance-contact">Questions are always welcome at {contact}.</p>
       </div>
     </div>
@@ -777,6 +1031,11 @@ def _shell(
 </footer>
 </body>
 </html>"""
+    selected = (year_context or {}).get("selected")
+    if selected:
+        page = re.sub(r'href="(/vault/app(?:/[^"?#]*)?)"',
+                      lambda match: f'href="{match[1]}?year={_esc(selected)}"', page)
+    return page
 
 
 def _doc_rows(documents: list[dict[str, Any]]) -> str:
@@ -805,6 +1064,17 @@ def _doc_rows(documents: list[dict[str, Any]]) -> str:
 
 
 def _doc_groups(documents: list[dict[str, Any]]) -> str:
+    assigned = [item for item in documents if item.get("year") is not None]
+    unassigned = [item for item in documents if item.get("year") is None]
+    return _classified_doc_groups(assigned) + (
+        '<section class="doc-group" aria-label="Documents without an assigned year">'
+        '<div class="group-title"><h3>Without an assigned year</h3></div>'
+        '<p class="group-note">These documents are separate from the selected year.</p>'
+        + _doc_rows(unassigned) + '</section>' if unassigned else ""
+    )
+
+
+def _classified_doc_groups(documents: list[dict[str, Any]]) -> str:
     grouped: dict[str, list[dict[str, Any]]] = {}
     for item in documents:
         category = str(item.get("category") or "other")
@@ -834,6 +1104,16 @@ def _doc_groups(documents: list[dict[str, Any]]) -> str:
 
 
 def _slots(documents: list[dict[str, Any]]) -> str:
+    assigned = [item for item in documents if item.get("year") is not None]
+    unassigned = [item for item in documents if item.get("year") is None]
+    return _document_slots(assigned) + (
+        '<section aria-label="Documents without an assigned year"><h3>Without an assigned year</h3>'
+        '<p class="quiet">These documents are separate from the selected year.</p>'
+        + _document_slots(unassigned) + '</section>' if unassigned else ""
+    )
+
+
+def _document_slots(documents: list[dict[str, Any]]) -> str:
     rows = []
     for item in documents:
         handle = _handle(item.get("handle"))
@@ -867,13 +1147,167 @@ def _summary_item(value: str, label: str) -> str:
     )
 
 
+_FINANCIAL_METRICS = (
+    ("opening_bank_book_balance", "Opening bank book balance", "The ledger"),
+    ("bank_book_balance", "Bank book balance", "The ledger"),
+    ("result_before_tax", "Result before tax", "The ledger"),
+    ("revenue", "Revenue", "The ledger"),
+    ("expenses", "Expenses", "The ledger"),
+    ("payroll_cost", "Payroll cost", "Payroll"),
+    ("closing_bank_book_balance", "Closing bank book balance", "The ledger"),
+    ("employee_count", "Employees with finalized payslips", "Payroll"),
+)
+
+
+def _financial_periods(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    if payload.get("schema_version") != 1:
+        return []
+    periods = payload.get("periods")
+    valid = []
+    for item in periods if isinstance(periods, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            start = date.fromisoformat(item["date_from"])
+            end = date.fromisoformat(item["date_to"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        key = f"{start.isoformat()}_{end.isoformat()}"
+        if start <= end and item.get("key") == key:
+            if item not in valid:
+                valid.append(item)
+    return sorted(valid, key=lambda item: item["date_to"], reverse=True)
+
+
+def _financial_value(metric: dict[str, Any], employee_count: bool, currency: Any) -> str | None:
+    if metric.get("status") not in {"available", "partial"} or not isinstance(metric.get("value"), str):
+        return None
+    try:
+        value = Decimal(metric["value"])
+    except InvalidOperation:
+        return None
+    if not value.is_finite():
+        return None
+    unit = metric.get("unit")
+    if employee_count:
+        if unit != "employees" or value < 0 or value != value.to_integral_value():
+            return None
+        return f"{value:,.0f}"
+    if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency) or unit != currency:
+        return None
+    text = format(value, ",f")
+    return f"€{text}" if currency == "EUR" else f"{text} {currency}"
+
+
+_FINANCIAL_REASONS = {
+    "financial_periods_missing": "The company’s financial period dates are not on file yet.",
+    "company_currency_missing": "The company currency is not available.",
+    "company_scope_missing_or_ambiguous": "The company for these figures has not been established.",
+    "expected_payroll_coverage_not_established": "Recorded payslips are included, but coverage of every expected employee and month has not been established.",
+    "no_finalized_payroll_records": "No finalized payslips are available for this period.",
+    "ledger_coverage_missing": "The dates covered by the ledger have not been established.",
+    "ledger_coverage_incomplete": "The ledger does not cover the full requested period.",
+    "pbt_mapping_missing": "The income-tax account mapping needed for a before-tax result is not available.",
+    "bank_opening_history_missing": "The opening bank history is not available.",
+    "bank_balance_coverage_incomplete": "The bank history does not cover the full requested period.",
+    "opening_and_closing_classification_missing": "Opening and closing transfers have not been fully identified.",
+}
+
+
+def _financial_reasons(value: Any) -> list[str]:
+    return [_FINANCIAL_REASONS.get(reason, _humanize(reason))
+            for reason in value if isinstance(reason, str)] if isinstance(value, list) else []
+
+
+def render_financial_summary(
+    payload: dict[str, Any] | None, *, year_context: dict[str, Any] | None = None,
+) -> str:
+    """Render only the unique financial period belonging to the shared year."""
+    context = year_context if year_context is not None else resolve_year_context(None, None, None, None, payload)
+    year = context.get("selected")
+    heading = '<section class="financial-summary" aria-labelledby="financial-title"><h2 id="financial-title">Your financial year</h2>'
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        message = f"Financial figures are unavailable for {year}." if year else "Financial figures are not available yet."
+        return heading + f'<p class="quiet">{_esc(message)}</p></section>'
+    periods = [item for item in _financial_periods(payload) if item["date_from"][:4] == year]
+    if len(periods) != 1 or context.get("period_status") == "ambiguous":
+        periods = context.get("periods", periods)
+        message = f"Financial figures are unavailable for {year or 'this year'}."
+        if len(periods) > 1 or context.get("period_status") == "ambiguous":
+            message += " Multiple financial periods are on file; the period must be clarified."
+            if periods:
+                message += " " + "; ".join(f"{_day(p['date_from'])} – {_day(p['date_to'])}" for p in periods) + "."
+        reasons = " ".join(_financial_reasons(payload.get("reasons")))
+        return heading + f'<p class="quiet">{_esc(message)}</p>' + (f'<p class="quiet">{_esc(reasons)}</p>' if reasons else "") + "</section>"
+    selected = periods[0]
+    selector = f'<p class="quiet">{_esc(_day(selected["date_from"]))} – {_esc(_day(selected["date_to"]))}</p>'
+    activity_view = selected.get("period_basis") == "calendar_year_activity"
+    if activity_view:
+        selector += '<p class="quiet">Calendar-year activity only. The historical financial-year dates and completeness of the books have not been confirmed.</p>'
+    metrics = selected.get("metrics")
+    metrics = metrics if isinstance(metrics, dict) else {}
+    cards = []
+    for key, label, source in _FINANCIAL_METRICS:
+        if activity_view and key in {"revenue", "expenses"}:
+            label = "Recorded income-account movements" if key == "revenue" else "Recorded expense-account movements"
+        metric = metrics.get(key)
+        metric = metric if isinstance(metric, dict) else {}
+        value = _financial_value(metric, key == "employee_count", payload.get("currency"))
+        status = metric.get("status") if value is not None else "unavailable"
+        status_label = {"available": "", "partial": " · Partial figures", "unavailable": " · Unavailable"}[status]
+        notes = []
+        if status == "partial":
+            notes.append("These figures cover only part of the available records or period.")
+        if status == "unavailable":
+            notes.append("There is not enough supported information to show this figure.")
+        if key == "revenue":
+            notes.append("Includes other and financial income, net of refunds; not only turnover.")
+        if key == "expenses":
+            notes.append("Includes income-tax expense.")
+        if key == "opening_bank_book_balance":
+            notes.append(f"Before operating movements on {_day(selected.get('date_from'))}.")
+        if key == "closing_bank_book_balance" and selected.get("to_date") is True:
+            label = "Closing bank book balance · to date"
+            notes.append("This is the balance at the displayed cutoff, not a projected year-end balance.")
+        if key == "employee_count":
+            notes.append("Unique employees with finalized payslips in this financial period; not FTE or headcount at year-end.")
+        if key == "payroll_cost":
+            notes.append("Cost from finalized payslips in this financial period.")
+        if "bank" in key:
+            notes.append("Balance in the books; not a bank statement balance.")
+        basis = metric.get("basis")
+        if isinstance(basis, str) and basis:
+            notes.append(_humanize(basis))
+        reasons = _financial_reasons(metric.get("reasons"))
+        qualifier = ('<p class="metric-qualifier">' + _esc(" ".join(reasons)) + "</p>") if reasons else ""
+        coverage = metric.get("coverage")
+        if isinstance(coverage, dict):
+            if coverage.get("ledger_from") and coverage.get("ledger_through"):
+                notes.append(f"Ledger coverage: {_day(coverage['ledger_from'])} – {_day(coverage['ledger_through'])}.")
+            for field, title in (("finalized_payslips", "Finalized payslips"), ("usable_payslips", "Usable payslips"), ("draft_payslips", "Draft payslips")):
+                if type(coverage.get(field)) is int:
+                    notes.append(f"{title}: {coverage[field]}.")
+        details = '<details><summary>About this figure</summary>' + ''.join(f'<p>{_esc(note)}</p>' for note in notes) + '</details>' if notes else ''
+        cards.append(f'<article class="metric metric-{status}"><div class="metric-number">{_esc(value) if value is not None else "Unavailable"}</div><h3 class="metric-label">{label}</h3><div class="metric-source">{source}{status_label}</div>{qualifier}{details}</article>')
+    cutoff = _day(selected.get("as_of"))
+    updated = _day(payload.get("generated_at"))
+    note = f"Figures through {cutoff}. " if cutoff else ""
+    if updated:
+        note += f"Records updated {updated}. "
+    return heading + selector + f'<p class="quiet">{_esc(note)}</p><div class="metrics-grid">' + ''.join(cards) + '</div></section>'
+
+
 def render_index(
     payload: dict[str, Any],
     documents: dict[str, Any] | None,
     *,
     company: str | None = None,
     contact_email: str | None = None,
+    year_context: dict[str, Any] | None = None,
+    financial_summary: dict[str, Any] | None = None,
 ) -> str:
+    if year_context is None:
+        year_context = resolve_year_context(documents, None, None, None, financial_summary)
     company_name = str(payload.get("company") or company or "Your Eisledger workspace")
     updated = _day(payload.get("generated_at"))
     status = _humanize(payload.get("accounting_status"))
@@ -893,10 +1327,28 @@ def render_index(
     items = [_summary_item(_esc(status), "Workspace status")]
     document_list: list[dict[str, Any]] = []
     if documents and isinstance(documents.get("documents"), list):
-        document_list = documents["documents"]
+        document_list = _year_documents(documents["documents"], year_context)
         count = len(document_list)
         items.insert(
             0, _summary_item(_esc(f"{count:,}"), f"document{'s' if count != 1 else ''} on file")
+        )
+    payroll = payload.get("payroll")
+    metric = payroll.get("metric") if isinstance(payroll, dict) else None
+    if isinstance(metric, dict) and (year_context or {}).get("selected") not in {None, str(metric.get("year"))}:
+        metric = None
+    if financial_summary is None and (year_context or {}).get("calendar_year", True) and isinstance(metric, dict) and metric.get("employer_cost"):
+        metric_label = f"Payroll cost · {metric.get('year')}"
+        if metric.get("to_date"):
+            metric_label += " to date"
+        employees = metric.get("employees")
+        if isinstance(employees, int) and employees > 0:
+            metric_label += f" · {employees} employee{'s' if employees != 1 else ''}"
+        items.insert(
+            1 if document_list else 0,
+            _summary_item(
+                _esc(_money(metric["employer_cost"], metric.get("currency"))),
+                metric_label,
+            ),
         )
     if updated:
         items.append(_summary_item(_esc(updated), "Records updated"))
@@ -909,7 +1361,7 @@ def render_index(
             state = sections.get(key)
             if state not in {"available", "not_available"}:
                 continue
-            state_label = "On file" if state == "available" else "Nothing yet"
+            state_label = (year_context or {}).get("section_states", {}).get(key, "On file" if state == "available" else "Nothing yet")
             index_links.append(
                 f'<a href="{href}"><span class="section-name">{_esc(label)}</span>'
                 f'<span class="section-state">{state_label}</span></a>'
@@ -934,12 +1386,14 @@ def render_index(
             f"{_FILE_ICONS}{_doc_groups(document_list[:24])}</section>"
         )
 
+    financial_cards = render_financial_summary(financial_summary, year_context=year_context)
     body = f"""
 <section class="shell hero" aria-labelledby="page-title">
   <div class="hero-grid">
     <div>
       <p class="eyebrow">Your books</p>
       <h1 id="page-title">Everything in its place.</h1>
+      {_year_notice(year_context)}
       <p class="company">{_esc(company_name)}</p>
       <p class="orientation">Your documents live in the <a href="/vault/app/documents">vault browser</a>. For a plain-language view of the books, visit <a href="/vault/app/grand-livre">the ledger</a>; prepared filings are in <a href="/vault/app/tva">TVA</a> and <a href="/vault/app/year-end">year-end</a>.</p>
     </div>
@@ -949,6 +1403,7 @@ def render_index(
     </div>
   </div>
   {summary}
+  {financial_cards}
 </section>
 {section_index}
 {groups}
@@ -957,14 +1412,16 @@ def render_index(
   <p class="section-lede">{guidance_html}</p>
 </section>
 """
-    return _shell(
+    page = _shell(
         title=f"The vault — {company_name}",
         active="vault",
         body=body,
+        year_context=year_context,
         company=company_name,
         contact_email=contact_email,
         description=f"A secure, read-only window into the books for {company_name}.",
     )
+    return page
 
 
 def render_documents(
@@ -972,24 +1429,27 @@ def render_documents(
     *,
     company: str | None = None,
     contact_email: str | None = None,
+    year_context: dict[str, Any] | None = None,
 ) -> str:
     documents = payload.get("documents")
-    document_list = documents if isinstance(documents, list) else []
+    document_list = _year_documents(documents if isinstance(documents, list) else [], year_context)
     count = len(document_list)
     if document_list:
         listing = _doc_groups(document_list)
     else:
         listing = _empty(
-            "No documents are on file yet. Client-visible accounting documents "
-            "appear here once they have been processed."
+            "No documents are on file for this year." if (year_context or {}).get("selected") else
+            "No documents are on file yet. Client-visible accounting documents appear here once they have been processed."
         )
     body = f"""
 <section class="shell hero" aria-labelledby="page-title">
-  <p class="eyebrow">Read-only · organised by category</p>
+  <p class="eyebrow">Read-only · organised by category and year</p>
   <h1 id="page-title">Documents</h1>
+      {_year_notice(year_context)}
   <p class="company">{count:,} on file · updated {_esc(_day(payload.get('generated_at')))}</p>
 </section>
 <section class="shell rule-section" aria-label="All documents">
+  <p class="section-lede">Documents without an assigned year are listed separately below.</p>
   {_FILE_ICONS}{listing}
 </section>
 """
@@ -997,6 +1457,7 @@ def render_documents(
         title="Documents",
         active="documents",
         body=body,
+        year_context=year_context,
         company=company,
         contact_email=contact_email,
     )
@@ -1007,9 +1468,12 @@ def render_ledger(
     *,
     company: str | None = None,
     contact_email: str | None = None,
+    year_context: dict[str, Any] | None = None,
 ) -> str:
     entries = payload.get("entries")
     entry_list = entries if isinstance(entries, list) else []
+    selected = (year_context or {}).get("selected")
+    entry_list = _year_entries(entry_list, year_context)
     rows = []
     for entry in entry_list:
         date = _esc(_short_day(entry.get("date")))
@@ -1052,8 +1516,8 @@ def render_ledger(
 </table></div>"""
     else:
         table = _empty(
-            "No posted entries yet. Once bookkeeping begins, the movements of "
-            "your books appear here."
+            "No posted entries are available for this year." if selected else
+            "No posted entries yet. Once bookkeeping begins, the movements of your books appear here."
         )
     count = len(entry_list)
     body = f"""
@@ -1062,6 +1526,7 @@ def render_ledger(
     <div>
       <p class="eyebrow">Read-only · corrections happen by email</p>
       <h1 id="page-title">The ledger</h1>
+      {_year_notice(year_context)}
       <p class="company">{_esc(company or "Eisledger vault")}</p>
     </div>
     <div class="period-block">
@@ -1072,7 +1537,7 @@ def render_ledger(
 </section>
 <section class="shell rule-section" aria-labelledby="entries-title">
   <h2 id="entries-title">Every posted entry</h2>
-  <p class="section-lede">The record of your books, exactly as posted. <a href="/vault/downloads/grand-livre-csv">Download the ledger as CSV</a>. Updated {_esc(_day(payload.get('generated_at')))}.</p>
+  <p class="section-lede">The record of your books, exactly as posted. <a href="/vault/downloads/grand-livre-csv">Download the ledger as CSV (all years)</a>. Updated {_esc(_day(payload.get('generated_at')))}.</p>
   {table}
 </section>
 """
@@ -1080,6 +1545,7 @@ def render_ledger(
         title="The ledger",
         active="ledger",
         body=body,
+        year_context=year_context,
         company=company,
         contact_email=contact_email,
     )
@@ -1090,6 +1556,7 @@ def render_account(
     *,
     company: str | None = None,
     contact_email: str | None = None,
+    year_context: dict[str, Any] | None = None,
 ) -> str:
     account = payload.get("account")
     account = account if isinstance(account, dict) else {}
@@ -1099,6 +1566,8 @@ def render_account(
     account_type = str(account.get("account_type") or account.get("type") or "")
     entries = payload.get("entries")
     entry_list = entries if isinstance(entries, list) else []
+    selected = (year_context or {}).get("selected")
+    entry_list = _year_entries(entry_list, year_context)
     rows = []
     for entry in entry_list:
         currency = str(entry.get("currency") or "").strip()
@@ -1125,7 +1594,7 @@ def render_account(
             + "".join(rows)
         )
     else:
-        movements = _empty("No movements on this account yet.")
+        movements = _empty("No movements are available for this year." if selected else "No movements on this account yet.")
     type_line = (
         f'<p class="company">{_esc(account_type.replace("_", " "))}</p>' if account_type else ""
     )
@@ -1136,6 +1605,7 @@ def render_account(
     <div>
       <p class="eyebrow">Read-only · corrections happen by email</p>
       <h1 id="page-title">{_esc(label)}</h1>
+      {_year_notice(year_context)}
       {type_line}
     </div>
     <div class="period-block">
@@ -1152,9 +1622,387 @@ def render_account(
         title=label,
         active="ledger",
         body=body,
+        year_context=year_context,
         company=company,
         contact_email=contact_email,
     )
+
+
+_YEAR_VALUE = re.compile(r"^\d{4}$")
+
+
+def _payroll_doc_links(documents: list[dict[str, Any]]) -> str:
+    links = []
+    for item in documents:
+        handle = _handle(item.get("handle"))
+        if not handle:
+            continue
+        title = _esc(item.get("title") or "Document")
+        links.append(f'<a href="/vault/downloads/{handle}">{title}</a>')
+    if not links:
+        return ""
+    return f'<span class="doc-links">{" · ".join(links)}</span>'
+
+
+def _payroll_row(
+    name: str,
+    note_parts: list[str],
+    status_label: str,
+    net: Any,
+    currency: str,
+    documents: list[dict[str, Any]],
+) -> str:
+    notes = "".join(
+        f'<span class="slot-note">{_esc(part)}</span>' for part in note_parts if part
+    )
+    links = _payroll_doc_links(documents)
+    net_text = _money(net, currency) if net is not None else "—"
+    net_caption = '<span class="slot-note">net calculated</span>' if net is not None else ""
+    return f"""<article class="payroll-row">
+<div><span class="slot-name">{_esc(name)}</span>{notes}{links}</div>
+<span class="payroll-status">{_esc(status_label)}</span>
+<span class="payroll-amount"><span class="num">{_esc(net_text)}</span>{net_caption}</span>
+</article>"""
+
+
+def _payroll_period_rows(
+    periods: list[dict[str, Any]],
+    *,
+    kind: str,
+    year_key: str,
+    currency: str,
+) -> str:
+    rows = []
+    for period in periods:
+        payslips = period.get("payslips") if isinstance(period.get("payslips"), int) else 0
+        in_preparation = (
+            period.get("in_preparation")
+            if isinstance(period.get("in_preparation"), int)
+            else 0
+        )
+        if kind == "month":
+            month = period.get("month")
+            if not isinstance(month, int) or not 1 <= month <= 12:
+                continue
+            name = f"{_MONTHS_LONG[month - 1]} {year_key}"
+        else:
+            quarter = period.get("quarter")
+            if not isinstance(quarter, int) or not 1 <= quarter <= 4:
+                continue
+            name = f"Q{quarter} {year_key}"
+        if payslips:
+            name += f" · {payslips} payslip{'s' if payslips != 1 else ''}"
+        note_parts = []
+        if period.get("gross") is not None:
+            note_parts.append(f"{_money(period.get('gross'), currency)} gross")
+        if period.get("declaration_prepared"):
+            note_parts.append("Declaration prepared")
+        if period.get("correction"):
+            note_parts.append("Includes a correction")
+        if in_preparation and payslips:
+            note_parts.append(f"{in_preparation} more in preparation")
+        if not period.get("amounts_complete", True):
+            note_parts.append("Amounts being checked")
+        documents = period.get("documents")
+        rows.append(
+            _payroll_row(
+                name,
+                note_parts,
+                "Prepared" if payslips else "In preparation",
+                period.get("net"),
+                currency,
+                documents if isinstance(documents, list) else [],
+            )
+        )
+    return "".join(rows)
+
+
+def render_payroll(
+    payload: dict[str, Any],
+    *,
+    company: str | None = None,
+    contact_email: str | None = None,
+    year: str | None = None,
+    year_context: dict[str, Any] | None = None,
+) -> str:
+    company_name = str(company or "Eisledger vault")
+    currency = str(payload.get("currency") or "")
+    per_year = payload.get("per_year")
+    per_year = per_year if isinstance(per_year, dict) else {}
+    years = [
+        str(item)
+        for item in (payload.get("years") or [])
+        if _YEAR_VALUE.fullmatch(str(item)) and str(item) in per_year
+    ]
+    selected = (year_context or {}).get("selected") or (year if year in years else (years[0] if years else None))
+    current_year = payload.get("current_year")
+    to_date = selected is not None and str(current_year) == selected
+
+    switch = ""
+    if years and not year_context:
+        links = []
+        for key in years:
+            current = ' aria-current="page"' if key == selected else ""
+            links.append(
+                f'<a href="/vault/app/payroll?year={_esc(key)}"{current}>{_esc(key)}</a>'
+            )
+        switch = (
+            '<div class="year-switch"><span class="eyebrow">Year</span>'
+            + "".join(links)
+            + "</div>"
+        )
+
+    body_sections = ""
+    year_documents = []
+    period_label = "Payroll"
+    if year_context and not year_context.get("calendar_year", True):
+        body_sections = _empty("Payroll figures are unavailable for this financial year. The published payroll totals cover calendar years and cannot represent this exact period.")
+    elif not years or selected not in per_year:
+        body_sections = _empty(
+            ("No payroll records are available yet. " if not years else "No payroll records are available for this year. ")
+            + "Payslips and social "
+            "declarations appear here once payroll has been prepared."
+        )
+    else:
+        view = per_year.get(selected) if isinstance(per_year.get(selected), dict) else {}
+        months = view.get("months") if isinstance(view.get("months"), list) else []
+        quarters = view.get("quarters") if isinstance(view.get("quarters"), list) else []
+        roster = view.get("roster") if isinstance(view.get("roster"), list) else []
+        totals = view.get("totals") if isinstance(view.get("totals"), dict) else {}
+        annual_documents = (
+            view.get("annual_documents") if isinstance(view.get("annual_documents"), list) else []
+        )
+        year_documents = (
+            view.get("documents") if isinstance(view.get("documents"), list) else []
+        )
+
+        month_numbers = sorted(
+            item["month"]
+            for item in months
+            if isinstance(item, dict) and isinstance(item.get("month"), int) and 1 <= item["month"] <= 12
+        )
+        if month_numbers:
+            span = (
+                f"{_MONTHS_LONG[month_numbers[0] - 1]}"
+                f"–{_MONTHS_LONG[month_numbers[-1] - 1]} {selected}"
+            )
+            period_label = span
+        else:
+            period_label = f"Financial year {selected}"
+
+        if roster:
+            people = []
+            for person in roster:
+                if not isinstance(person, dict):
+                    continue
+                note_parts = []
+                if person.get("role"):
+                    note_parts.append(str(person["role"]))
+                hours = person.get("monthly_hours")
+                if isinstance(hours, (int, float)) and not isinstance(hours, bool):
+                    note_parts.append(f"{hours:g} hours / month")
+                note = " · ".join(note_parts)
+                amount = ""
+                if person.get("gross_monthly") is not None:
+                    amount = (
+                        f'{_esc(_money(person["gross_monthly"], currency))}'
+                        " gross / month"
+                    )
+                people.append(
+                    f"""<div class="person">
+<div><span class="slot-name">{_esc(person.get('name') or 'Employee')}</span>{
+                        f'<span class="slot-note">{_esc(note)}</span>' if note else ""
+                    }</div>
+<span class="person-amount">{amount}</span>
+</div>"""
+                )
+            if people:
+                body_sections += f"""
+<section class="shell rule-section" aria-labelledby="team-title">
+  <h2 id="team-title">The team this year</h2>
+  {''.join(people)}
+</section>"""
+
+        rows = ""
+        heading = ""
+        if to_date and months:
+            heading = "Monthly payroll"
+            rows = _payroll_period_rows(
+                months, kind="month", year_key=selected, currency=currency
+            )
+        elif quarters:
+            heading = "The year, quarter by quarter"
+            rows = _payroll_period_rows(
+                quarters, kind="quarter", year_key=selected, currency=currency
+            )
+        annual_row = ""
+        if annual_documents:
+            annual_row = _payroll_row(
+                f"CCSS annual statement · {selected}",
+                ["On file"],
+                "",
+                None,
+                currency,
+                annual_documents,
+            )
+        if rows or annual_row:
+            body_sections += f"""
+<section class="shell rule-section" aria-labelledby="periods-title">
+  <h2 id="periods-title">{_esc(heading or "Payroll documents")}</h2>
+  <p class="section-lede">Calculated from finalized payslips. Payment and filing
+  happen after review, outside the vault.</p>
+  {rows}{annual_row}
+</section>"""
+
+        total_parts = []
+        if totals.get("gross") is not None:
+            total_parts.append(f"{_money(totals['gross'], currency)} gross")
+        if totals.get("net") is not None:
+            total_parts.append(f"{_money(totals['net'], currency)} net calculated")
+        if total_parts:
+            span_label = f"{selected} to date" if to_date else f"{selected} total"
+            body_sections += f"""
+<section class="shell rule-section" aria-label="Year totals">
+  <div class="year-total"><span>{_esc(span_label)}</span><strong>{_esc(' · '.join(total_parts))}</strong></div>
+  {
+                f'<p class="quiet">Employer cost, all social contributions included: '
+                f'{_esc(_money(totals["employer_cost"], currency))} for {_esc(span_label)}.</p>'
+                if totals.get("employer_cost") is not None
+                else ""
+            }
+</section>"""
+        elif months:
+            body_sections += """
+<section class="shell rule-section" aria-label="Year totals">
+  <p class="quiet">Year totals are unavailable until every finalized payslip in
+  this year has verified amounts.</p>
+</section>"""
+
+        if not body_sections:
+            body_sections = _empty("No payroll records available for this year.")
+
+    if year_context is not None:
+        year_documents = year_context.get("payroll_documents", [])
+    if year_documents:
+        body_sections += f"""
+<section class="shell rule-section" aria-labelledby="payroll-documents-title">
+  <h2 id="payroll-documents-title">Documents on file</h2>
+  {_slots(year_documents)}
+</section>"""
+
+    body = f"""
+<section class="shell hero" aria-labelledby="page-title">
+  <div class="hero-grid">
+    <div>
+      <p class="eyebrow">Read-only · payment and filing happen after review, outside the vault</p>
+      <h1 id="page-title">Payroll</h1>
+      {_year_notice(year_context)}
+      <p class="company">{_esc(company_name)}</p>
+    </div>
+    <div class="period-block">
+      <p class="eyebrow">Period</p>
+      <p class="period">{_esc(period_label)}</p>
+    </div>
+  </div>
+  {switch}
+</section>
+{body_sections}
+"""
+    return _shell(
+        title="Payroll",
+        active="payroll",
+        body=body,
+        year_context=year_context,
+        company=company_name,
+        contact_email=contact_email,
+    )
+
+
+_CONTRIBUTOR_ERRORS = {
+    "invalid_input": "Enter a valid email address and check the optional label.",
+    "invalid_csrf": "This page could not authorise the change. Reload the Vault and try again.",
+    "invalid_origin": "This page could not authorise the change. Reload the Vault and try again.",
+    "contributor_limit": "You can have up to 20 contributors. Remove one before adding another.",
+    "not_found": "This contributor is no longer available. Reload the list before trying again.",
+}
+
+
+def _contributor_date(value: Any) -> str:
+    if not isinstance(value, str) or not value:
+        return "Not available"
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            return "Not available"
+        parsed = parsed.astimezone(timezone.utc)
+        return f"{parsed.day} {_MONTHS_LONG[parsed.month - 1]} {parsed.year}, {parsed:%H:%M} UTC"
+    except ValueError:
+        return "Not available"
+
+
+def _render_contributors(payload: dict[str, Any] | None) -> str:
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        return ""
+    contributors = payload.get("contributors")
+    if not isinstance(contributors, list):
+        return ""
+    token = payload.get("csrf_token")
+    can_manage = isinstance(token, str) and bool(token)
+    csrf = f'<input type="hidden" name="csrf_token" value="{_esc(token)}">' if can_manage else ""
+    rows = []
+    for item in contributors:
+        if not isinstance(item, dict) or item.get("state") not in {"active", "suspended"}:
+            continue
+        email = str(item.get("email") or "")
+        label = str(item.get("label") or "")
+        state = item["state"]
+        last = _contributor_date(item.get("last_accepted_mail_at"))
+        added = _contributor_date(item.get("added_at"))
+        grant_id = str(item.get("id") or "")
+        remove = ""
+        if can_manage and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", grant_id):
+            remove = (f'<form class="quiet-form" method="post" action="/vault/contributors/{quote(grant_id, safe="")}/remove">'
+                      f'{csrf}<button class="quiet-button" type="submit" aria-label="Remove {_esc(email)}">Remove</button></form>')
+        rows.append(f'<tr><td><strong>{_esc(email)}</strong><small>{_esc(label)}</small></td>'
+                    f'<td><span class="contributor-state contributor-{state}">{state.title()}</span></td>'
+                    f'<td data-label="Added">{_esc(added)}</td>'
+                    f'<td data-label="Last accepted mail">{_esc(last)}</td><td>{remove}</td></tr>')
+    listing = ('<table class="contributor-table" aria-label="Email contributors"><thead><tr>'
+               '<th scope="col">Contributor</th><th scope="col">Status</th><th scope="col">Added</th>'
+               '<th scope="col">Last accepted mail</th><th scope="col"><span class="sr-only">Actions</span></th>'
+               '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table>') if rows else (
+               '<div class="contributor-empty"><h3>No email contributors yet</h3><p>Add a sender, such as your correspondence service, '
+               'to let them copy Eisledger on documents sent to your company.</p></div>')
+    error = payload.get("error")
+    feedback = f'<p class="contributor-error" role="alert">{_esc(_CONTRIBUTOR_ERRORS.get(str(error), "The change could not be completed. Reload this page and try again."))}</p>' if error else ""
+    values = payload.get("form_values")
+    values = values if isinstance(values, dict) else {}
+    form = ""
+    if can_manage and len(rows) < 20:
+        form = f"""<form id="contributor-form" tabindex="-1" class="contributor-form" method="post" action="/vault/contributors/add" aria-label="Add email contributor">
+<h3>Add an email contributor</h3>{csrf}<div class="contributor-fields"><div><label for="contributor-email">Exact email address</label><input id="contributor-email" name="email" type="email" required aria-describedby="contributor-email-help" placeholder="info@theoffice.example" autocomplete="off" autocapitalize="none" spellcheck="false" value="{_esc(values.get('email') or '')}"></div>
+<div><label for="contributor-label">Label (optional)</label><input id="contributor-label" name="label" type="text" maxlength="120" placeholder="The Office · scanned mail" value="{_esc(values.get('label') or '')}"></div></div>
+<p class="contributor-meta" id="contributor-email-help">Use one complete address. This allows mail from that address only, not its whole domain. Up to 20 contributors.</p><div class="contributor-actions"><button class="contributor-button" type="submit">Add contributor</button><a class="contributor-cancel" href="/vault/app/company#contributors-title">Cancel</a></div><p class="contributor-meta">Access starts immediately. No invitation or account is created.</p></form>"""
+    elif can_manage:
+        form = '<p class="quiet">You have reached the limit of 20 contributors. Remove one to add another.</p>'
+    else:
+        form = '<p class="quiet">Contributor management is temporarily unavailable. Reload this page to try again.</p>'
+    owner = str(payload.get("owner_email") or "")
+    owner_note = f'Accounting replies and vault access stay with {_esc(owner)}.' if owner else 'Accounting replies and vault access stay with the owner.'
+    add_link = '<a class="contributor-button" href="#contributor-form">Add contributor</a>' if can_manage and len(rows) < 20 else ''
+    return f"""<section class="shell rule-section contributors-section" aria-labelledby="contributors-title">
+<div class="contributor-heading"><h2 id="contributors-title">Email contributors</h2>{add_link}</div>
+<p class="contributors-intro">Allow a sender to copy Eisledger on emails to your company. They can contribute documents, but cannot open your Vault or receive automatic confidential replies.</p>
+<p class="contributor-meta">Changes take effect here, using your current secure session. Additions and removals are recorded. We email you a notice for your records; no email confirmation is needed.</p>
+<p class="contributor-meta">{owner_note}</p>
+{feedback}{form}{listing}
+<div class="contributor-example"><div><h3>A copy for your books.</h3>
+<dl><dt>From</dt><dd>info@theoffice.example</dd><dt>To</dt><dd>client@eisledger.example</dd><dt>Cc</dt><dd>eisledger@eisledger.example</dd></dl></div><div>
+<p>Your company receives its ordinary scanned correspondence. Eisledger processes its copy in your company’s books and document archive.</p>
+<p>The recipient must match one of your company’s verified client email addresses, and the sender must be allowed for your company. Questions and confidential accounting replies go to your company, not the contributor.</p>
+<p>Suspended contributors cannot contribute new mail. Remove and add them again to reset their sender verification. Removing a contributor stops future intake; work already accepted continues and its records remain.</p></div></div>
+</section>"""
+
 
 
 def render_company(
@@ -1162,6 +2010,8 @@ def render_company(
     *,
     company: str | None = None,
     contact_email: str | None = None,
+    year_context: dict[str, Any] | None = None,
+    contributors: dict[str, Any] | None = None,
 ) -> str:
     profile = payload.get("company")
     profile = profile if isinstance(profile, dict) else {}
@@ -1188,21 +2038,26 @@ def render_company(
     contact = _contact_phrase(contact_email, "Company details")
     if _contact(contact_email):
         contact = f"email {contact}"
+    contributor_section = _render_contributors(contributors)
     body = f"""
 <section class="shell hero" aria-labelledby="page-title">
-  <p class="eyebrow">On record</p>
-  <h1 id="page-title">Company</h1>
+  <p class="eyebrow">Settings</p>
+  <h1 id="page-title">Settings</h1>
+      {_year_notice(year_context)}
   <p class="company">The details Eisledger keeps on file.</p>
 </section>
 <section class="shell rule-section" aria-label="Company details">
   {facts}
   <p class="orientation">If any of these details are wrong or out of date, {contact}.</p>
 </section>
+{contributor_section}
 """
     return _shell(
-        title="Company",
+        title="Settings",
+        contributor_management=bool(contributor_section),
         active="company",
         body=body,
+        year_context=year_context,
         company=company or profile.get("legal_name"),
         contact_email=contact_email,
     )
@@ -1214,6 +2069,7 @@ def render_document_section(
     *,
     company: str | None = None,
     contact_email: str | None = None,
+    year_context: dict[str, Any] | None = None,
 ) -> str:
     config = {
         "tva": {
@@ -1242,13 +2098,14 @@ def render_document_section(
         },
     }[kind]
     documents = payload.get("documents")
-    document_list = documents if isinstance(documents, list) else []
+    document_list = _year_documents(documents if isinstance(documents, list) else [], year_context)
     available = payload.get("status") == "available" and document_list
-    listing = _slots(document_list) if available else _empty(config["empty"])
+    listing = _slots(document_list) if available else _empty("No documents are on file for this year." if (year_context or {}).get("selected") else config["empty"])
     body = f"""
 <section class="shell hero" aria-labelledby="page-title">
   <p class="eyebrow">{_esc(config['eyebrow'])}</p>
   <h1 id="page-title">{_esc(config['title'])}</h1>
+      {_year_notice(year_context)}
   <p class="company">{_esc(company or 'Eisledger vault')}</p>
 </section>
 <section class="shell rule-section" aria-label="{_esc(config['title'])} documents">
@@ -1260,6 +2117,7 @@ def render_document_section(
         title=str(config["title"]),
         active=kind,
         body=body,
+        year_context=year_context,
         company=company,
         contact_email=contact_email,
     )

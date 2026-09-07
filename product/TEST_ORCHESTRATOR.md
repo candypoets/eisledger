@@ -1,0 +1,63 @@
+# HTTP behaviour-test environment on befree
+
+Production and test are services in the same compose.yaml. Test services extend
+the production definitions and inherit the identical image/build, worker image,
+Odoo connection and runtime settings. Only configuration differs; no application
+fork or test-specific accounting engine exists.
+
+| Resource | Production | Test |
+| --- | --- | --- |
+| Orchestrator | 127.0.0.1:18081 | 127.0.0.1:18083 |
+| Mail | IMAP/SMTP | HTTP mock intake and stored outbox |
+| Data | /srv/eisledger | /srv/eisledger-test |
+| Vault | Public live domain | 127.0.0.1:18084 |
+| Vault volumes/socket | Production volumes | Separate test volumes |
+| Agent profile | /srv/eisledger/codex | /srv/eisledger-test/codex |
+
+Test has no mailbox credentials or Traefik routing. Its Odoo provisioning mode
+inherits production (live on befree), creating fresh opaque tenant databases on
+the shared Odoo server. Test tenants are tracked solely in the test control DB;
+do not target an existing company database or clone it. Real Codex runs consume
+the authenticated account's usage. Test identity and scenario evidence are
+selected explicitly; the evidence library is not mounted into agent containers.
+
+## Deployment and parity
+
+From /root/code/eisledger, use `sh scripts/deploy.sh`. This builds each image once,
+updates both environments, waits for health, and fails on unequal running image
+IDs. The agent image setting is inherited, so new jobs use the same worker image.
+Already-running jobs retain their original image until completion.
+
+Do not deploy only one orchestrator after rebuilding: a shared mutable image tag
+does not update an already-running container. Compose cannot prevent a manual
+single-service deployment; the paired deployment command verifies parity.
+
+For initial startup with existing production images:
+`docker compose up -d --no-build --wait orchestrator-test vault-test`.
+Compose 2.24.4+ is required for the configuration override tags.
+
+Initialize the test Codex directory with mode 0700, owned by 10001:10001.
+It needs its own auth.json and config.toml; do not copy production sessions,
+memories or logs. If the reused login expires, use scripts/login_codex.sh with
+EISLEDGER_HOST_CODEX_HOME=/srv/eisledger-test/codex to authenticate this profile.
+
+## HTTP conversation
+
+POST http://127.0.0.1:18083/v1/mock-mail/inbound with a unique message_id, a
+synthetic `from` address, subject, text and optional attachments containing
+filename, content_type and content_base64. Follow-up messages use in_reply_to
+and references. Preserve each response's job.id and tenant_id. Poll
+GET /v1/jobs/{job_id} and read GET /v1/clients/{tenant_id}/outbox for replies.
+The mock receiver supplies synthetic authentication; this tests accounting and
+conversation handling, not real SMTP delivery or receiver authentication.
+
+Use fresh routing addresses for independent runs. Replay an identical message_id
+to check idempotency. Keep the controlled scenario journal outside the tenant.
+Library: /srv/eisledger-test-library/accounting.
+
+To browse locally, forward both ports:
+`ssh -L 18083:127.0.0.1:18083 -L 18084:127.0.0.1:18084 befree`.
+The generated test vault links then open through the forwarded local port.
+
+Simulated-date injection and scheduled scenario events are not implemented by
+this deployment. A historical date mentioned in email is not a controlled clock.

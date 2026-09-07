@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import secrets
 import threading
 from collections import defaultdict
@@ -13,6 +14,7 @@ from .agent_runner import (
     verify_payroll_result_against_odoo,
 )
 from .config import Settings
+from .email_template import render_agent_reply
 from .mail_auth import (
     authentication_decision,
     decision_values,
@@ -27,6 +29,7 @@ from .store import Store
 from .util import new_id, normalize_email, utcnow
 from .vault import VaultService
 from .workspace import WorkspaceManager
+from .contributors import fingerprint
 
 
 def _reply_subject(inbound_subject: str, fallback: str) -> str:
@@ -222,7 +225,29 @@ class EisledgerService:
     ) -> tuple[dict | None, bool]:
         with self._ingest_lock:
             sender = normalize_email(mail.from_email)
+            # Pin content/recipient intent before either delegated routing or
+            # sender auto-enrollment. Never resume a staged different message.
+            accepted_prior = self.store.message_by_external_id(mail.message_id)
             staged = self.store.get_onboarding_inbound(mail.message_id)
+            try:
+                if accepted_prior:
+                    original = parse_inbound(self.workspaces.read_inbound(accepted_prior["tenant_id"], accepted_prior["raw_path"]))
+                    if fingerprint(original) != fingerprint(mail):
+                        raise ValueError("Message-ID is already assigned to another routing identity or conflicting content")
+                elif staged:
+                    original = parse_inbound(self.workspaces.read_control_mail(staged["raw_path"]))
+                    if fingerprint(original) != fingerprint(mail):
+                        raise ValueError("Message-ID conflicts with preserved content")
+                disposition = self.store.bind_mail_fingerprint(mail.message_id, fingerprint(mail))
+            except ValueError as exc:
+                path = self.workspaces.quarantine_inbound(mail.raw, str(exc))
+                self.store.audit("mail.message_id_collision", {"message_id": mail.message_id, "raw_path": path})
+                raise
+            if disposition == "rejected":
+                return None, False
+            delegated = self._receive_contribution(mail, authentication)
+            if delegated is not None:
+                return delegated
             if staged:
                 return self._resume_staged_message(staged)
             tenant = self.store.tenant_for_routing_email(sender)
@@ -267,7 +292,7 @@ class EisledgerService:
                 )
             challenge = self.store.latest_challenge_for_email(sender)
             thread_ids = self._thread_ids(mail)
-            if challenge and challenge["challenge_kind"] == "reply_thread":
+            if challenge:
                 outbound = self.store.get_verification_outbound(
                     challenge["current_outbound_id"]
                 )
@@ -290,6 +315,7 @@ class EisledgerService:
         *,
         released_after_verification: bool = False,
         authentication_reason: str = "authenticated",
+        delegation: dict | None = None,
     ) -> tuple[dict, bool]:
         existing_message = self.store.message_by_external_id(mail.message_id)
         if existing_message:
@@ -298,7 +324,6 @@ class EisledgerService:
             existing_job = self.store.job_for_message(existing_message["id"])
             if existing_job:
                 return existing_job, False
-        raw_path, attachments = self.workspaces.store_inbound(tenant["id"], mail)
         if released_after_verification:
             decision, reason = (
                 "released_after_authenticated_verification",
@@ -313,7 +338,7 @@ class EisledgerService:
             decision,
             reason,
             tenant_id=tenant["id"],
-            raw_path=raw_path,
+            raw_path=None,
             created_at=utcnow(),
         )
         _, job, created = self.store.accept_inbound(
@@ -323,8 +348,8 @@ class EisledgerService:
                 "sender": mail.from_email,
                 "subject": mail.subject,
                 "body": mail.text,
-                "raw_path": raw_path,
-                "attachments_json": json.dumps(attachments, sort_keys=True),
+                "raw_path": None,
+                "attachments_json": "[]",
                 "created_at": utcnow(),
             },
             {
@@ -334,6 +359,9 @@ class EisledgerService:
                 "created_at": utcnow(),
             },
             authentication_values,
+            {"to": mail.to_emails, "cc": mail.cc_emails,
+             "raw_sha256": hashlib.sha256(mail.raw).hexdigest(), "delegation": delegation},
+            evidence_writer=lambda: self.workspaces.store_inbound(tenant["id"], mail),
         )
         if created:
             self.store.audit(
@@ -347,6 +375,73 @@ class EisledgerService:
                 tenant["id"],
             )
         return job, created
+
+    def _receive_contribution(self, mail: InboundMail, authentication: AuthenticationEvidence | None):
+        if not self.settings.mail_sender:
+            # Legacy mock/operator installations have no configured service
+            # address. They cannot authorize delegated intake from headers.
+            if self.store.known_contributor(mail.from_email) or any(
+                self.store.verified_recipient_tenant(e) for e in mail.to_emails + mail.cc_emails
+                if e != mail.from_email
+            ):
+                return self._reject_contribution(mail, authentication, "contributor_service_address_unconfigured")
+            return None
+        mailbox = normalize_email(self.settings.mail_sender or "books@eisledger.invalid")
+        visible = set(mail.to_emails + mail.cc_emails)
+        candidates = visible - {mailbox, mail.from_email}
+        own_tenant = self.store.tenant_for_routing_email(mail.from_email)
+        if not candidates and not (self.store.known_contributor(mail.from_email) and not own_tenant):
+            return None
+        targets = {t["id"]: t for email in visible - {mailbox}
+                   if (t := self.store.verified_recipient_tenant(email)) is not None}
+        target = next(iter(targets.values())) if len(targets) == 1 else None
+        reason = None
+        if mailbox not in visible:
+            reason = "contributor_service_recipient_missing"
+        elif len(targets) > 1:
+            reason = "contributor_ambiguous_recipients"
+        elif not target:
+            reason = "contributor_verified_client_missing"
+        if reason:
+            return self._reject_contribution(mail, authentication, reason, target)
+        if own_tenant and target["id"] == own_tenant["id"]:
+            return None
+        grant = self.store.contributor(target["id"], mail.from_email)
+        if not grant or grant["state"] != "active":
+            return self._reject_contribution(mail, authentication, "contributor_not_active", target)
+        decision, reason = self._authentication_decision(mail.from_email, authentication, enrollment=True)
+        if decision != "enrollment_pass":
+            return self._reject_contribution(mail, authentication, reason, target)
+        values = decision_values(mail.message_id, mail.from_email, authentication, "accepted", reason, created_at=utcnow())
+        profile = {key: values[key] for key in ("normalized_from", "trusted_authserv_id", "dmarc_result",
+                   "dkim_signing_domain", "dkim_identity", "spf_domain", "spf_identity")}
+        profile.update(status="active", authentication_method=reason)
+        profile_json = json.dumps(profile, sort_keys=True)
+        if grant["profile_json"] and grant["profile_json"] != profile_json:
+            self.vault.contributors.suspend(grant, mail.message_id)
+            return self._reject_contribution(mail, authentication, "contributor_profile_changed", target)
+        try:
+            return self._accept_known_mail(mail, target, authentication, authentication_reason=reason,
+                delegation={"grant_id": grant["id"], "grant_version": grant["version"],
+                            "contributor_email": mail.from_email, "target_tenant_id": target["id"],
+                            "matched_recipients": sorted(e for e in candidates
+                                if (t := self.store.verified_recipient_tenant(e)) and t["id"] == target["id"]),
+                            "profile_json": profile_json})
+        except PermissionError:
+            return self._reject_contribution(mail, authentication, "contributor_grant_changed", target)
+
+    def _reject_contribution(self, mail, authentication, reason, tenant=None):
+        path = self.workspaces.quarantine_inbound(mail.raw, reason)
+        self.store.reject_contribution(mail.message_id)
+        try:
+            self.store.record_authentication_decision(decision_values(mail.message_id, mail.from_email,
+                authentication, "rejected", reason, tenant_id=tenant["id"] if tenant else None,
+                raw_path=path, created_at=utcnow()))
+        except ValueError:
+            pass
+        self.store.audit("contributor.mail_rejected", {"message_id": mail.message_id, "reason": reason,
+                         "raw_path": path}, tenant["id"] if tenant else None)
+        return None, False
 
     def _handle_unknown_mail(
         self,
@@ -398,14 +493,10 @@ class EisledgerService:
         )
 
         now = datetime.now(UTC)
-        if challenge["challenge_kind"] == "legacy_code":
-            if self._cooldown_elapsed(challenge, now):
-                self._rotate_challenge(challenge, mail.message_id, now)
-            return None, False
         if challenge["status"] == "pending" and self._is_expired(challenge, now):
             self.store.mark_challenge_expired(challenge["id"])
             challenge = self.store.get_challenge(challenge["id"])
-        if challenge["status"] in {"expired", "locked"}:
+        if challenge["status"] == "expired":
             if self._cooldown_elapsed(challenge, now):
                 self._rotate_challenge(challenge, mail.message_id, now)
         elif challenge["status"] == "pending" and self._cooldown_elapsed(
@@ -592,8 +683,7 @@ class EisledgerService:
             challenge["current_outbound_id"]
         )
         if (
-            challenge["challenge_kind"] != "reply_thread"
-            or outbound is None
+            outbound is None
             or outbound["external_message_id"] not in self._thread_ids(mail)
         ):
             self.store.mark_onboarding_handled(mail.message_id)
@@ -948,6 +1038,14 @@ class EisledgerService:
                         external_message_id,
                         inbound.message_id,
                         reply_references,
+                        html_body=render_agent_reply(
+                            subject=delivered_subject,
+                            body=reply["body"],
+                            company=tenant.get("legal_name") or "Your company",
+                            recipient=tenant["email"],
+                            ledger_url=vault_access[0] if vault_access else None,
+                            expiry_minutes=self.settings.vault_magic_link_minutes,
+                        ),
                     )
                     self.store.create_outbound(
                         {

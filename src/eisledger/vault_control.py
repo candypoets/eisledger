@@ -12,6 +12,7 @@ from typing import Any
 from .vault import VaultService
 
 MAX_REQUEST_BYTES = 16 * 1024
+MAX_RESPONSE_BYTES = 64 * 1024
 
 
 class VaultControlServer:
@@ -81,6 +82,11 @@ class VaultControlServer:
 
 def dispatch(vault: VaultService, request: dict[str, Any]) -> dict[str, Any]:
     operation = request.get("operation")
+    if operation in {"contributors_list", "contributors_add", "contributors_remove"}:
+        return vault.contributors.request(
+            str(request.get("session") or ""), operation.removeprefix("contributors_"),
+            **{key: request.get(key, "") for key in ("email", "label", "id", "csrf_token")},
+        )
     if operation == "inspect":
         return {"ok": True, **vault.inspect_link(str(request.get("token") or ""))}
     if operation == "exchange":
@@ -110,12 +116,12 @@ class VaultControlClient:
             client.connect(str(self.path))
             client.sendall(request.encode() + b"\n")
             raw = b""
-            while not raw.endswith(b"\n") and len(raw) <= MAX_REQUEST_BYTES:
+            while not raw.endswith(b"\n") and len(raw) <= MAX_RESPONSE_BYTES:
                 chunk = client.recv(4096)
                 if not chunk:
                     break
                 raw += chunk
-        if len(raw) > MAX_REQUEST_BYTES:
+        if len(raw) > MAX_RESPONSE_BYTES:
             raise RuntimeError("Vault control response is too large")
         response = json.loads(raw)
         if not isinstance(response, dict):

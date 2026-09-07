@@ -106,6 +106,32 @@ def _validate_resource_manifest(root: Path) -> None:
             )
 
 
+def _validate_runtime_operating_model(root: Path) -> None:
+    runtime = root / "agent_context" / "AGENTS.md"
+    normalized = " ".join(runtime.read_text(encoding="utf-8").split())
+    required = {
+        "primary accounting operator",
+        "administrator-equivalent access",
+        "Payroll is an ordinary accounting workflow",
+        "Do not wait for a pre-certified or independently validated payroll ruleset",
+        "Human review occurs after",
+        "A blocker for one employee does not block supported payroll work for the others",
+        "/workspace/archive/<category>/<fiscal-year>/",
+        "/workspace/reports/<category>/<fiscal-year>/",
+        "use `undated` in place of the year",
+        "The vault will surface these items under **Needs dating**",
+        "/workspace/archive/payroll_social/<fiscal-year>/<period>/",
+        "/workspace/reports/payroll_social/<fiscal-year>/<period>/",
+        "Only the preserved AGM minutes may establish dividend and withholding amounts",
+        "financial year whose result the AGM allocates",
+    }
+    missing = sorted(snippet for snippet in required if snippet not in normalized)
+    if missing:
+        raise ValueError(
+            f"{runtime}: missing tenant-agent operating model requirements: {missing}"
+        )
+
+
 def validate(root: Path) -> None:
     skills_dir = root / "skills"
     skill_dirs = sorted(path for path in skills_dir.iterdir() if path.is_dir())
@@ -115,6 +141,7 @@ def validate(root: Path) -> None:
         _validate_skill(skill_dir)
     _validate_links(root)
     _validate_resource_manifest(root)
+    _validate_runtime_operating_model(root)
 
 
 def main() -> int:

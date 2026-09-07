@@ -35,9 +35,3 @@ class AccountMoveLine(models.Model):
                 grid_values[field_id] += balance if sign == "+" else -balance
 
         return {field_id: float(value) for field_id, value in grid_values.items()}
-
-    @api.model
-    def _get_lu_vat_grid_values(self, date_from, date_to, company_id=None):
-        """Backward-compatible signed-tag view used by older scripts."""
-        values = self._get_lu_vat_tag_values(date_from, date_to, company_id)
-        return {f"+{field_id}": amount for field_id, amount in values.items()}

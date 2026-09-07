@@ -16,6 +16,62 @@ ACD_EMPLOYER_IDENTIFIER = "20240000123"
 
 
 class TestLuxembourgPayrollExport(TransactionCase):
+    def _document_values(self, **changes):
+        payload = {
+            "subscriber_matricule": EMPLOYER_MATRICULE, "seculine_id": SECULINE_ID,
+            "records": [{"action": "1", "employer_matricule": EMPLOYER_MATRICULE,
+                         "employee_matricule": "1990010112345", "period": "202501",
+                         "incapacity_type": "1", "start": "20250106", "end": "20250110", "hours": 40}],
+        }
+        values = {"company_id": self.company.id, "export_type": "DECMAL",
+                  "date_from": "2025-01-01", "date_to": "2025-01-31",
+                  "document_payload_json": json.dumps(payload),
+                  "document_evidence_json": json.dumps([{"reference": "archive/absence.pdf", "sha256": "a" * 64}])}
+        values.update(changes)
+        return values
+
+    def test_independent_document_without_payslip_is_immutable(self):
+        export = self.env["eisledger.lu.payroll.export"].create(self._document_values())
+        export.action_prepare()
+        self.assertEqual(export.state, "prepared")
+        self.assertIn(b"202501;1;20250106;20250110;40", self._attachment_bytes(export))
+        with self.assertRaises(UserError):
+            export.write({"document_payload_json": "{}"})
+        with self.assertRaises(UserError):
+            export.attachment_id.write({"datas": base64.b64encode(b"changed")})
+        action = export.action_new_version()
+        successor = self.env["eisledger.lu.payroll.export"].browse(action["res_id"])
+        self.assertEqual(successor.document_evidence_json, export.document_evidence_json)
+        self.assertEqual(successor.document_payload_json, export.document_payload_json)
+
+    def test_document_package_partial_success_and_idempotency(self):
+        model = self.env["eisledger.lu.payroll.export"]
+        requests = [{"key": "<message>:good", "values": self._document_values()},
+                    {"key": "<message>:missing", "values": self._document_values(document_evidence_json="[]")}]
+        result = model.prepare_document_package(requests)
+        self.assertEqual([row["status"] for row in result], ["prepared", "needs_review"])
+        self.assertEqual(result, model.prepare_document_package(requests))
+        failed = model.browse(result[1]["export_id"])
+        with self.assertRaises(UserError):
+            failed.write({"document_evidence_json": requests[0]["values"]["document_evidence_json"]})
+        with self.assertRaises(UserError):
+            failed.unlink()
+        requests[0]["values"]["date_to"] = "2025-02-28"
+        conflict = model.prepare_document_package(requests)[0]
+        self.assertEqual(conflict["status"], "needs_review")
+        self.assertIn("different input", conflict["exception"])
+
+    def test_document_company_mismatch_retains_exception_without_attachment(self):
+        values = self._document_values()
+        payload = json.loads(values["document_payload_json"])
+        payload["records"][0]["employer_matricule"] = "9999999999999"
+        values["document_payload_json"] = json.dumps(payload)
+        export = self.env["eisledger.lu.payroll.export"].create(values)
+        export.action_prepare()
+        self.assertEqual(export.state, "draft")
+        self.assertFalse(export.attachment_id)
+        self.assertIn("employer", export.exception_details)
+
     def setUp(self):
         super().setUp()
         self.company = self.env.company

@@ -126,11 +126,17 @@
               "payload_sha256"
             ],
             "properties": {
-              "model": {"const": "eisledger.lu.payroll.review.package"},
+              "model": {
+                "type": "string",
+                "const": "eisledger.lu.payroll.review.package"
+              },
               "id": {"type": "integer", "minimum": 1},
               "case_id": {"type": "integer", "minimum": 1},
               "reference": {"type": "string", "minLength": 1},
-              "state": {"const": "ready_for_expert_review"},
+              "state": {
+                "type": "string",
+                "const": "ready_for_expert_review"
+              },
               "payload_sha256": {
                 "type": "string",
                 "pattern": "^[a-f0-9]{64}$"

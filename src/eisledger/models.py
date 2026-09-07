@@ -22,6 +22,8 @@ class InboundMail:
     raw: bytes
     in_reply_to: tuple[str, ...] = ()
     references: tuple[str, ...] = ()
+    to_emails: tuple[str, ...] = ()
+    cc_emails: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,8 @@ class MockMail(BaseModel):
     attachments: list[MockAttachment] = Field(default_factory=list)
     in_reply_to: str | None = None
     references: list[str] = Field(default_factory=list)
+    to_emails: list[str] = Field(default_factory=list, alias="to")
+    cc_emails: list[str] = Field(default_factory=list, alias="cc")
 
 
 class TenantView(BaseModel):

@@ -597,10 +597,6 @@ def test_each_agent_run_refreshes_one_current_export_without_recopying_unchanged
     assert reference["path"] == "reports/tva/tva-2026-q3.pdf"
     assert not (current / "documents").exists()
     first_inode = source.stat().st_ino
-    legacy = subject_root / "versions" / "vprj_aaaaaaaaaaaaaaaaaaaa"
-    legacy.mkdir(parents=True)
-    (legacy / "historical-copy.pdf").write_bytes(b"obsolete projection bytes")
-    (subject_root / "current.json").write_text("{}")
 
     second, _ = service.receive_mail(mail("<vault-current-2@example.com>", tenant["email"]))
     assert service.process_job(second["id"])["status"] == "succeeded"

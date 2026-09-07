@@ -24,6 +24,22 @@ treatment, filing requirement, or evidence classification is not already establi
 5. Execute the supported work, read the result back, and record the Odoo model, record
    reference, action, and evidence path in the audit summary.
 
+## Fiscal-year report paths
+
+Write generated accounting documents and workpapers to
+`/workspace/reports/<category>/<fiscal-year>/`. Use the fiscal year established from the
+assigned company's configuration and the supported accounting period. Never guess the
+year or rely on a filename to establish it. If it is genuinely unknown, write the output
+under `/workspace/reports/<category>/undated/`, record the dating exception, and request
+the missing fact when necessary. The vault derives its year facet from this path only.
+
+For payroll, always add the payroll period below the year:
+`/workspace/reports/payroll_social/<fiscal-year>/<period>/`. Use `YYYY-MM` for monthly
+payslips and declaration outputs and `annual` for the CCSS annual statement. For generated
+AGM, dividend-voucher, and dividend-withholding documents, use
+`/workspace/reports/annual_accounts/<allocated-fiscal-year>/profit_allocation/`; the AGM's
+later signature or meeting date does not change the allocated fiscal-year facet.
+
 ## Tenant-bound command
 
 ```text

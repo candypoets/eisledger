@@ -198,7 +198,7 @@ def test_new_customer_golden_path_from_raw_mail_to_vault_and_repeat_job(
         assert verification_row["delivery_status"] == "sent"
         verification_raw = mailbox.deliveries[0][1]
         verification_mail = parsed_message(verification_raw)
-        assert str(verification_mail["Message-ID"]) == verification_row[
+        assert str(verification_mail["Message-ID"]).strip() == verification_row[
             "external_message_id"
         ]
         assert str(verification_mail["In-Reply-To"]) == first_message_id
@@ -289,6 +289,10 @@ def test_new_customer_golden_path_from_raw_mail_to_vault_and_repeat_job(
         agent_raw = mailbox.deliveries[1][1]
         agent_mail = parsed_message(agent_raw)
         agent_body = plaintext(agent_raw)
+        assert agent_mail.get_content_type() == "multipart/alternative"
+        html_part = agent_mail.get_body(preferencelist=("html",))
+        assert html_part is not None
+        assert "Open your Ledger" in html_part.get_content()
         assert str(agent_mail["Subject"]) == "Re: Supplier invoice for review"
         assert str(agent_mail["In-Reply-To"]) == first_message_id
         assert str(agent_mail["References"]) == first_message_id
@@ -302,6 +306,7 @@ def test_new_customer_golden_path_from_raw_mail_to_vault_and_repeat_job(
         if match is None:
             raise AssertionError("The agent reply did not contain a vault magic link")
         token = match.group(1)
+        assert match.group(0) in html_part.get_content()
         token_bytes = token.encode("ascii")
         outbounds = service.store.list_outbound(tenant["id"])
         assert len(outbounds) == 1
@@ -440,7 +445,7 @@ def test_new_customer_golden_path_from_raw_mail_to_vault_and_repeat_job(
         second_body = plaintext(mailbox.deliveries[2][1])
         assert str(second_reply["Subject"]) == "Re: Supplier invoice for review"
         assert str(second_reply["In-Reply-To"]) == later_message_id
-        assert str(second_reply["References"]) == (
+        assert str(second_reply["References"]).strip() == (
             f"{first_outbound['external_message_id']} {later_message_id}"
         )
         assert second_body.count("View your read-only Eisledger vault:") == 1

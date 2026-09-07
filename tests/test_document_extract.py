@@ -7,6 +7,7 @@ from pathlib import Path
 
 from eisledger.document_extract import (
     MAX_PDF_PAGES,
+    MAX_PREPARED_PAGES_PER_JOB,
     MAX_VISUAL_INPUTS_PER_JOB,
     prepare_document_inputs,
 )
@@ -140,7 +141,7 @@ def test_job_visual_input_limit_fails_closed_for_later_images(tmp_path: Path) ->
         20
     ).to_bytes(4, "big") + b"fixture"
     items = []
-    for index in range(MAX_VISUAL_INPUTS_PER_JOB + 1):
+    for index in range(MAX_PREPARED_PAGES_PER_JOB + 1):
         item = attachment(workspace, png, f"scan-{index:02d}.png")
         item["content_type"] = "image/png"
         items.append(item)
@@ -154,4 +155,61 @@ def test_job_visual_input_limit_fails_closed_for_later_images(tmp_path: Path) ->
     records = json.loads(prepared.manifest_path.read_text())["attachments"]
     assert all(record["status"] == "processed" for record in records[:-1])
     assert records[-1]["status"] == "job_page_limit_exceeded"
-    assert len(tools.commands) == MAX_VISUAL_INPUTS_PER_JOB
+    assert len(tools.commands) == MAX_PREPARED_PAGES_PER_JOB
+
+
+def test_long_pdf_prepares_every_page_but_bounds_initial_input(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    job_dir = tmp_path / "job"
+    job_dir.mkdir()
+    item = attachment(workspace, b"%PDF-1.7\nlong fixture")
+    tools = FakeDocumentTools(pages=55)
+
+    prepared = prepare_document_inputs(job(item), workspace, job_dir, runner=tools)
+
+    record = json.loads(prepared.manifest_path.read_text())["attachments"][0]
+    assert record["status"] == "processed"
+    assert len(record["page_images"]) == 55
+    assert len(record["ocr_text_paths"]) == 55
+    assert len(prepared.image_paths) == MAX_VISUAL_INPUTS_PER_JOB
+    assert len(record["deferred_image_paths"]) == 55 - MAX_VISUAL_INPUTS_PER_JOB
+    assert record["deferred_image_paths"][-1].endswith("page-0055.jpg")
+    assert all(len(batch) <= 8 for batch in record["visual_batches"])
+    assert sum(record["visual_batches"], []) == record["page_images"]
+    assert record["visual_review_status"] == "not_reviewed"
+
+
+def test_tax_package_prepares_later_attachments_after_initial_image_cap(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    job_dir = tmp_path / "job"
+    job_dir.mkdir()
+    items = [attachment(workspace, b"%PDF-1.7\nfixture", f"tax-{i}.pdf") for i in range(3)]
+    prepared = prepare_document_inputs(
+        {"message": {"attachments": items}}, workspace, job_dir,
+        runner=FakeDocumentTools(pages=25),
+    )
+    records = json.loads(prepared.manifest_path.read_text())["attachments"]
+    assert all(record["status"] == "processed" for record in records)
+    assert sum(len(record["page_images"]) for record in records) == 75
+    assert len(prepared.image_paths) == MAX_VISUAL_INPUTS_PER_JOB
+    assert len(records[-1]["deferred_image_paths"]) == 25
+
+
+def test_late_render_failure_never_claims_complete_document(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    job_dir = tmp_path / "job"
+    job_dir.mkdir()
+    item = attachment(workspace, b"%PDF-1.7\nfixture")
+    tools = FakeDocumentTools(pages=40)
+
+    def fail_page(command, *, timeout):
+        if command[0] == "pdftoppm" and command[2] == "39":
+            return subprocess.CompletedProcess(command, 1, stdout="", stderr="failed")
+        return tools(command, timeout=timeout)
+
+    prepared = prepare_document_inputs(job(item), workspace, job_dir, runner=fail_page)
+    record = json.loads(prepared.manifest_path.read_text())["attachments"][0]
+    assert record["status"] == "partial"
+    assert len(record["page_images"]) == 39
+    assert any("Page 39 could not be rendered" in warning for warning in record["warnings"])
+    assert record["deferred_image_paths"][-1].endswith("page-0040.jpg")

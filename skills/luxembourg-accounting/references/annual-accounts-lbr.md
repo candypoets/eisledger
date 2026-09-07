@@ -23,7 +23,10 @@ same presentation or report requirements.
 3. Prepare the applicable balance sheet, profit-and-loss account, account balances, and
    notes or annexes.
 4. Prepare approval documents, management report, allocation of result, and other
-   non-structured documents only when applicable to the company.
+   non-structured documents only when applicable to the company. Apply the
+   [profit-allocation and dividend rules](profit-allocation-dividends.md): file those
+   documents against the financial year being allocated and never infer dividend or
+   withholding amounts.
 5. Reconcile every presented total to the final ledger and retain the mapping workpaper.
 6. In Odoo, create a `lu.annual.accounts` record. Prefer the posted ledger when its
    fail-closed mapping and balance controls pass. If migration or neutralization entries
@@ -33,10 +36,10 @@ same presentation or report requirements.
    profit-and-loss profile. Resolve every non-zero unmapped account and control-total
    difference before treating it as ready.
 8. Generate the three review PDFs for expert/client review under
-   `/workspace/reports/year-end`. Include the fiscal year and artifact type in a descriptive
-   filename and retain the checksum and actual filing-artifact state in the report/audit
-   trail. They are not official interactive eCDF forms and PDF rendering alone does not
-   establish schema or authority validation.
+   `/workspace/reports/annual_accounts/<fiscal-year>/`. Include the fiscal year and artifact
+   type in a descriptive filename and retain the checksum and actual filing-artifact state
+   in the report/audit trail. They are not official interactive eCDF forms and PDF rendering
+   alone does not establish schema or authority validation.
 9. Validate structured data locally using the pinned current eCDF form or XML
    specification and record the schema/form version, checksum, validator output, and
    artifact checksum. This creates only `locally_schema_validated`.

@@ -670,20 +670,6 @@ def _risk_set(component: Mapping[str, Any]) -> frozenset[str]:
         raise ValueError(f"Unsupported social treatment: {treatment}") from exc
 
 
-def _risk_base(
-    raw: Decimal,
-    minimum: Decimal,
-    ceiling: Decimal,
-    *,
-    apply_minimum: bool,
-) -> Decimal:
-    if raw <= ZERO:
-        return ZERO
-    if apply_minimum:
-        raw = max(raw, minimum)
-    return min(raw, ceiling)
-
-
 def _cissm(
     components: list[dict[str, Any]],
     paid_hours: Decimal,

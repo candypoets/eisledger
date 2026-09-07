@@ -23,6 +23,7 @@ JSON_VIEW_ROUTES = (
     "/vault/documents",
     "/vault/grand-livre",
     "/vault/tva",
+    "/vault/payroll",
     "/vault/year-end",
     "/vault/correspondence",
     "/vault/needs-review",
@@ -34,6 +35,7 @@ HTML_ROUTES = (
     "/vault/app/documents",
     "/vault/app/grand-livre",
     "/vault/app/tva",
+    "/vault/app/payroll",
     "/vault/app/year-end",
     "/vault/app/correspondence",
     "/vault/app/needs-review",
@@ -127,6 +129,7 @@ def test_json_routes_keep_their_exact_shape(tmp_path: Path) -> None:
         "last_job_status",
         "generated_at",
         "sections",
+        "payroll",
         "guidance",
     }
     handle = client.get("/vault/grand-livre").json()["accounts"][0]["handle"]
@@ -170,7 +173,7 @@ def test_html_pages_contain_real_projection_values_only(tmp_path: Path) -> None:
     assert "Synthetic fixture" in ledger.text
     assert "12.50" in ledger.text
     account_handle = client.get("/vault/grand-livre").json()["accounts"][0]["handle"]
-    assert f'href="/vault/app/accounts/{account_handle}"' in ledger.text
+    assert f'href="/vault/app/accounts/{account_handle}?year=2026"' in ledger.text
     account = client.get(f"/vault/app/accounts/{account_handle}", headers=BROWSER)
     assert "401000" in account.text
     assert "Suppliers" in account.text
@@ -179,10 +182,10 @@ def test_html_pages_contain_real_projection_values_only(tmp_path: Path) -> None:
     assert "Posted movements" in account.text
 
     year_end = client.get("/vault/app/year-end", headers=BROWSER)
-    assert "No year-end documents are on file yet." in year_end.text
+    assert "No documents are on file for this year." in year_end.text
     review = client.get("/vault/app/needs-review", headers=BROWSER)
     assert "Being checked" in review.text
-    assert "Nothing is being checked right now." in review.text
+    assert "No documents are on file for this year." in review.text
 
 
 def test_html_pages_escape_hostile_values(tmp_path: Path) -> None:
@@ -333,3 +336,44 @@ def test_document_copy_describes_the_allowlisted_current_view_honestly() -> None
         "work_complete",
     ):
         assert implied not in vault_ui.STATUS_LABELS
+
+
+def test_year_navigation_filters_archive_and_preserves_undated_documents(tmp_path: Path) -> None:
+    service = configured_service(tmp_path)
+    tenant = verified_tenant(service, "years@example.com")
+    workspace = service.workspaces.workspace(tenant["id"])
+    for relative in ("tva/2025/prior-return.csv", "tva/2026/current-return.csv", "tva/undated.csv"):
+        path = workspace / "reports" / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("amount\n10\n")
+    job, _ = service.receive_mail(mail("<years@example.com>", tenant["email"]))
+    assert service.process_job(job["id"])["status"] == "succeeded"
+    token, _ = vault_token(service)
+    client = browser_client(service)
+    open_session(client, token)
+
+    for route in ("/vault/app", "/vault/app/documents", "/vault/app/tva"):
+        page = client.get(route + "?year=2025")
+        assert page.status_code == 200
+        assert "prior-return.csv" in page.text
+        assert "current-return.csv" not in page.text
+        assert "undated.csv" in page.text
+        assert 'href="?year=2025" aria-current="page"' in page.text
+        assert 'href="/vault/app/payroll?year=2025"' in page.text
+        assert "<script" not in page.text
+    latest = client.get("/vault/app/documents?year=invalid").text
+    assert "current-return.csv" in latest
+    assert "prior-return.csv" not in latest
+    ledger = client.get("/vault/app/grand-livre?year=2025").text
+    assert "Synthetic fixture" not in ledger
+    assert "CSV (all years)" in ledger
+    assert "No payroll records are available" in client.get("/vault/app/payroll?year=2025").text
+
+
+def test_year_context_uses_only_published_years() -> None:
+    context = vault_ui.resolve_year_context(
+        {"documents": [{"year": 2024}, {"year": 2026}, {"year": "invalid"}, {}]},
+        {"years": [2025]}, {"entries": []}, "2024",
+    )
+    assert context["years"] == ["2026", "2025", "2024"]
+    assert context["selected"] == "2024"
