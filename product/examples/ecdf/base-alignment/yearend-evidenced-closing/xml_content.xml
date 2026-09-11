@@ -1,0 +1,97 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<eCDFDeclarations xmlns="http://www.ctie.etat.lu/2011/ecdf">
+  <FileReference>ABCDEFX20260908T17263613</FileReference>
+  <eCDFFileVersion>2.0</eCDFFileVersion>
+  <Interface>ABCDEF</Interface>
+  <Agent>
+    <MatrNbr>20210000000</MatrNbr>
+    <RCSNbr>NE</RCSNbr>
+    <VATNbr>NE</VATNbr>
+  </Agent>
+  <Declarations>
+    <Declarer>
+      <MatrNbr>20210000000</MatrNbr>
+      <RCSNbr>NE</RCSNbr>
+      <VATNbr>NE</VATNbr>
+      <DeclarationGroup>
+        <Declaration type="CA_PLANCOMPTA" model="1" language="FR">
+          <Year>2024</Year>
+          <Period>1</Period>
+          <FormData>
+            <TextField id="01">01/01/2024</TextField>
+            <TextField id="02">31/12/2024</TextField>
+            <TextField id="03">EUR</TextField>
+            <NumericField id="0102">100,00</NumericField>
+            <NumericField id="0104">100,00</NumericField>
+            <NumericField id="0158">100,00</NumericField>
+            <NumericField id="0160">100,00</NumericField>
+            <NumericField id="0161">100,00</NumericField>
+            <NumericField id="0565">50,00</NumericField>
+            <NumericField id="0581">50,00</NumericField>
+            <NumericField id="0583">50,00</NumericField>
+            <NumericField id="1091">250,00</NumericField>
+            <NumericField id="1111">300,00</NumericField>
+            <NumericField id="1112">200,00</NumericField>
+            <NumericField id="1852">100,00</NumericField>
+            <NumericField id="1862">100,00</NumericField>
+            <NumericField id="2257">0,00</NumericField>
+            <NumericField id="2258">100,00</NumericField>
+            <NumericField id="2414">100,00</NumericField>
+            <NumericField id="2531">250,00</NumericField>
+            <NumericField id="2533">250,00</NumericField>
+            <NumericField id="2780">100,00</NumericField>
+            <NumericField id="2939">0,00</NumericField>
+            <NumericField id="2956">0,00</NumericField>
+            <NumericField id="2957">300,00</NumericField>
+            <NumericField id="2958">300,00</NumericField>
+            <Choice id="2947">1</Choice>
+            <Choice id="2948">1</Choice>
+            <Choice id="2949">1</Choice>
+          </FormData>
+        </Declaration>
+        <Declaration type="CA_BILANABR" model="1" language="FR">
+          <Year>2024</Year>
+          <Period>1</Period>
+          <FormData>
+            <TextField id="01">01/01/2024</TextField>
+            <TextField id="02">31/12/2024</TextField>
+            <TextField id="03">EUR</TextField>
+            <NumericField id="151">300,00</NumericField>
+            <NumericField id="152">200,00</NumericField>
+            <NumericField id="163">50,00</NumericField>
+            <NumericField id="197">250,00</NumericField>
+            <NumericField id="198">200,00</NumericField>
+            <NumericField id="201">300,00</NumericField>
+            <NumericField id="202">200,00</NumericField>
+            <NumericField id="205">50,00</NumericField>
+            <NumericField id="301">300,00</NumericField>
+            <NumericField id="302">200,00</NumericField>
+            <NumericField id="303">100,00</NumericField>
+            <NumericField id="304">100,00</NumericField>
+            <NumericField id="319">100,00</NumericField>
+            <NumericField id="321">100,00</NumericField>
+            <NumericField id="322">100,00</NumericField>
+            <NumericField id="405">300,00</NumericField>
+            <NumericField id="406">200,00</NumericField>
+          </FormData>
+        </Declaration>
+        <Declaration type="CA_COMPPABR" model="1" language="FR">
+          <Year>2024</Year>
+          <Period>1</Period>
+          <FormData>
+            <TextField id="01">01/01/2024</TextField>
+            <TextField id="02">31/12/2024</TextField>
+            <TextField id="03">EUR</TextField>
+            <NumericField id="651">100,00</NumericField>
+            <NumericField id="652">100,00</NumericField>
+            <NumericField id="667">100,00</NumericField>
+            <NumericField id="668">100,00</NumericField>
+            <NumericField id="669">100,00</NumericField>
+            <NumericField id="670">100,00</NumericField>
+          </FormData>
+        </Declaration>
+        <MappingTable mapping="standard"></MappingTable>
+      </DeclarationGroup>
+    </Declarer>
+  </Declarations>
+</eCDFDeclarations>

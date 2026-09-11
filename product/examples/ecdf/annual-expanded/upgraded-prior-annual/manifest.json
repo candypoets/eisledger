@@ -1,0 +1,31 @@
+{
+  "checks": {
+    "explicit_choice_required": true,
+    "old_snapshot_sha256": "2a8f87b5880d094b870ea940561bdf5823801ce5bb31b812376a29346222b200",
+    "old_version_id": 1,
+    "old_xml_sha256": "37787ac61fcb73e327546aa69f108df4629e048637c9c49426882b8c06e476d0"
+  },
+  "database": "eisledger_annual_f077ef0y_upgrade",
+  "files": {
+    "review.pdf": {
+      "bytes": 55997,
+      "sha256": "93493421dfb0024191ed459a34ee7b5a3ac53f0d51ed4bfb0af7fb7de240092e"
+    },
+    "snapshot_json.json": {
+      "bytes": 12348,
+      "sha256": "f4f0f3b48b367e0d98017b33b9018af583eacaa87b66c43f81ab07ae55af3c27"
+    },
+    "validation_report.json": {
+      "bytes": 210,
+      "sha256": "570027b53d3b7ba62c3cdd21b9545c9ff43a6fe9637b2173b6896defa5971909"
+    },
+    "xml_content.xml": {
+      "bytes": 3557,
+      "sha256": "19c28c343894c0163b1cbb66f5e730a0894bf780535bbfb5cb759beb579e3912"
+    }
+  },
+  "source_id": 1,
+  "source_model": "lu.annual.vat.declaration",
+  "synthetic_only": true,
+  "version_id": 28
+}

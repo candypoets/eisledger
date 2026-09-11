@@ -1,0 +1,32 @@
+{
+  "database": "eisledger_monthly_km8vujws_upgrade",
+  "ecdf_filing_version_id": 11,
+  "expected_field_751": "80",
+  "files": {
+    "review.pdf": {
+      "bytes": 32379,
+      "sha256": "d30e7bd2bce166c89cc6c10783b082bde65b46c0873335a4a0942aaef931d57d"
+    },
+    "snapshot_json.json": {
+      "bytes": 2343,
+      "sha256": "7c5d276a84fb2ed360035228d6de60dac7060dc7005965a25fb77c2d75a85db6"
+    },
+    "validation_report.json": {
+      "bytes": 134,
+      "sha256": "39e1bb770de5059a7f7f6116ee8b3cc54ead1dbe8b7af008e627f85ea6082ab0"
+    },
+    "xml_content.xml": {
+      "bytes": 4203,
+      "sha256": "6ce75155f6eb6765e13db4b20b6b7ae593c0be386961a14c42a98894bb181cce"
+    }
+  },
+  "fixture_move_ids": [
+    36,
+    37,
+    38,
+    39
+  ],
+  "source_id": 13,
+  "source_model": "lu.vat.declaration",
+  "synthetic_only": true
+}

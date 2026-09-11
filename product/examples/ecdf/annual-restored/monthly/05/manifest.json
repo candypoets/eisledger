@@ -1,0 +1,26 @@
+{
+  "checks": {},
+  "database": "eisledger_annual_f077ef0y_upgrade",
+  "files": {
+    "review.pdf": {
+      "bytes": 33049,
+      "sha256": "ed35c9158f6c55bbf2106035a76d61d25cd825b3b641e6a97cda9ac384cf5203"
+    },
+    "snapshot_json.json": {
+      "bytes": 2354,
+      "sha256": "667cd1c633742ad748bf2f460c01855e0b08d97eb4913ed1a896e621746f2ea6"
+    },
+    "validation_report.json": {
+      "bytes": 172,
+      "sha256": "b09b2859c4a4a1f1abdfd0aeeaeec47ea7e0356daddee598315d580fcea9e371"
+    },
+    "xml_content.xml": {
+      "bytes": 4194,
+      "sha256": "6a6f031984bfaa1418b3f7ec20a96da62b1342cdb65655e41d4a23b71c0dccb6"
+    }
+  },
+  "source_id": 94,
+  "source_model": "lu.vat.declaration",
+  "synthetic_only": true,
+  "version_id": 144
+}

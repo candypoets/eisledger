@@ -1,0 +1,178 @@
+                                                                                                               Page 1 / 3
+
+
+
+
+COMPTE DE PROFITS ET PERTES ABRÉGÉ 2026
+
+Règles de validation
+
+
+
+ Champ      Type   Règles et contrôles effectués
+                       ■   Champ 01 est obligatoire
+                       ■   Format de date JJ/MM/AAAA
+   01         A        ■   Date 01 <= date 02
+                       ■   L'année dans le champ date 01 doit être égale à l'année de l'exercice
+                       ■   Champ 02 est obligatoire
+                       ■   Format de date JJ/MM/AAAA
+   02         A        ■   Date 01 <= date 02
+                       ■   Date 02 <= date courante
+                       ■   Champ 03 est obligatoire
+   03         A        ■   Le code devise de la déclaration doit correspondre à un code de la norme ISO 4217
+
+  605         N
+                       ■   Champ 605 est obligatoire si un des champs suivants est renseigné : 607, 609, 613
+                       ■   Champ 605 = champs (607 + 609 + 613)
+
+  606         N
+                       ■   Champ 606 est obligatoire si un des champs suivants est renseigné : 608, 610, 614
+                       ■   Champ 606 = champs (608 + 610 + 614)
+  607         N
+  608         N
+
+  609         N
+                       ■   Champ 609 est obligatoire si un des champs suivants est renseigné : 653, 655
+                       ■   Champ 609 = champs (653 + 655)
+
+  610         N
+                       ■   Champ 610 est obligatoire si un des champs suivants est renseigné : 654, 656
+                       ■   Champ 610 = champs (654 + 656)
+  613         N
+  614         N
+  621         N
+  622         N
+
+  627         N
+                       ■   Champ 627 est obligatoire si un des champs suivants est renseigné : 629, 631
+                       ■   Champ 627 = champs (629 + 631)
+
+  628         N
+                       ■   Champ 628 est obligatoire si un des champs suivants est renseigné : 630, 632
+                       ■   Champ 628 = champs (630 + 632)
+  629         N
+  630         N
+  631         N
+  632         N
+  635         N
+  636         N
+  637         N
+  638         N
+  651         N
+  652         N
+  653         N
+  654         N
+  655         N
+  656         N
+                                                                                                                Page 2/3
+
+
+
+
+Champ   Type   Règles et contrôles effectués
+
+ 657     N
+               ■   Champ 657 est obligatoire si un des champs suivants est renseigné : 659, 661
+               ■   Champ 657 = champs (659 + 661)
+
+ 658     N
+               ■   Champ 658 est obligatoire si un des champs suivants est renseigné : 660, 662
+               ■   Champ 658 = champs (660 + 662)
+ 659     N
+ 660     N
+ 661     N
+ 662     N
+ 663     N
+ 664     N
+ 665     N
+ 666     N
+               ■   Champ 667 est obligatoire si un des champs suivants est renseigné : 651, 715, 721, 727, 605, 621, 627,
+ 667     N         635, 657, 663, 665
+               ■   Champ 667 = champs (651 + 715 + 721 + 727 + 605 + 621 + 627 + 635 + 657 + 663 + 665)
+               ■   Champ 668 est obligatoire si un des champs suivants est renseigné : 652, 716, 722, 728, 606, 622, 628,
+ 668     N         636, 658, 664, 666
+               ■   Champ 668 = champs (652 + 716 + 722 + 728 + 606 + 622 + 628 + 636 + 658 + 664 + 666)
+
+ 669     N
+               ■   Champ 669 est obligatoire si un des champs suivants est renseigné : 637, 667
+               ■   Champ 669 = champs (667 + 637)
+
+ 670     N
+               ■   Champ 670 est obligatoire si un des champs suivants est renseigné : 638, 668
+               ■   Champ 670 = champs (668 + 638)
+
+ 715     N
+               ■   Champ 715 est obligatoire si un des champs suivants est renseigné : 717, 719
+               ■   Champ 715 = champs (717 + 719)
+
+ 716     N
+               ■   Champ 716 est obligatoire si un des champs suivants est renseigné : 718, 720
+               ■   Champ 716 = champs (718 + 720)
+ 717     N
+ 718     N
+ 719     N
+ 720     N
+
+ 721     N
+               ■   Champ 721 est obligatoire si un des champs suivants est renseigné : 723, 725
+               ■   Champ 721 = champs (723 + 725)
+
+ 722     N
+               ■   Champ 722 est obligatoire si un des champs suivants est renseigné : 724, 726
+               ■   Champ 722 = champs (724 + 726)
+ 723     N
+ 724     N
+ 725     N
+ 726     N
+
+ 727     N
+               ■   Champ 727 est obligatoire si un des champs suivants est renseigné : 729, 731
+               ■   Champ 727 = champs (729 + 731)
+
+ 728     N
+               ■   Champ 728 est obligatoire si un des champs suivants est renseigné : 730, 732
+               ■   Champ 728 = champs (730 + 732)
+ 729     N
+ 730     N
+ 731     N
+ 732     N
+                                                       Page 3/3
+
+
+
+
+    Champ    Type    Règles et contrôles effectués
+      1605    A      ■   Champ 1605 : Longueur <= 10
+      1607    A      ■   Champ 1607 : Longueur <= 10
+      1609    A      ■   Champ 1609 : Longueur <= 10
+      1613    A      ■   Champ 1613 : Longueur <= 10
+      1621    A      ■   Champ 1621 : Longueur <= 10
+      1627    A      ■   Champ 1627 : Longueur <= 10
+      1629    A      ■   Champ 1629 : Longueur <= 10
+      1631    A      ■   Champ 1631 : Longueur <= 10
+      1635    A      ■   Champ 1635 : Longueur <= 10
+      1637    A      ■   Champ 1637 : Longueur <= 10
+      1651    A      ■   Champ 1651 : Longueur <= 10
+      1653    A      ■   Champ 1653 : Longueur <= 10
+      1655    A      ■   Champ 1655 : Longueur <= 10
+      1657    A      ■   Champ 1657 : Longueur <= 10
+      1659    A      ■   Champ 1659 : Longueur <= 10
+      1661    A      ■   Champ 1661 : Longueur <= 10
+      1663    A      ■   Champ 1663 : Longueur <= 10
+      1665    A      ■   Champ 1665 : Longueur <= 10
+      1667    A      ■   Champ 1667 : Longueur <= 10
+      1669    A      ■   Champ 1669 : Longueur <= 10
+      1715    A      ■   Champ 1715 : Longueur <= 10
+      1717    A      ■   Champ 1717 : Longueur <= 10
+      1719    A      ■   Champ 1719 : Longueur <= 10
+      1721    A      ■   Champ 1721 : Longueur <= 10
+      1723    A      ■   Champ 1723 : Longueur <= 10
+      1725    A      ■   Champ 1725 : Longueur <= 10
+      1727    A      ■   Champ 1727 : Longueur <= 10
+      1729    A      ■   Champ 1729 : Longueur <= 10
+      1731    A      ■   Champ 1731 : Longueur <= 10
+Types :      N : numérique, décimales acceptées
+             I : entier
+             C : choix (booléen)
+             A : alphanumérique
+

@@ -1,0 +1,148 @@
+"""PCN2020 standard mapping, small-entity abbreviated annual XML (2023–2026).
+
+Unclosed trial balances only: account 142 must be zero; result comes from 6/7.
+No custom mapping, IFRS, exemption, or guessed mapping of non-leaf balances.
+"""
+import hashlib
+import json
+import xml.etree.ElementTree as ET
+from datetime import date
+from decimal import Decimal
+from odoo.addons.l10n_lu_ecdf_base.services.ecdf import build_envelope, serialize_xml, format_decimal, ECDF_NAMESPACE
+from odoo.addons.l10n_lu_ecdf_base.services.profiles import RESOURCES, load_profile, calculate_fields, validate_fields, money
+
+
+def pcn_values(year, accounts, column):
+    root = ET.parse(RESOURCES / f'CA_PLANCOMPTA-{year}.fieldlist').getroot()
+    nodes = {}
+    for line in root.findall('line'):
+        code = line.get('num')
+        pairs = {f.get('type'):f.get('id') for f in line.findall('field')}
+        if code and 'debit' in pairs and 'credit' in pairs:
+            nodes[code] = pairs
+    balances = {code:Decimal(0) for code in nodes}
+    for item in accounts:
+        value = money(item.get(column, 0))
+        if not value:
+            continue
+        code = str(item.get('pcn_code') or item['code'])
+        candidates = [n for n in nodes if code == n or (code.startswith(n) and set(code[len(n):]) == {'0'})]
+        if not candidates:
+            raise ValueError(f'Unmapped PCN account {code} ({column}: {value})')
+        node = max(candidates,key=len)
+        if node.startswith('106') or node == '142' or any(n != node and n.startswith(node) for n in nodes):
+            raise ValueError(f'PCN account {code} needs leaf allocation or unclosed trial balance ({column})')
+        balances[node] += value
+    values = {}
+    for node, pair in nodes.items():
+        net = money(sum((v for code,v in balances.items() if code.startswith(node)), Decimal(0)))
+        values[pair['debit']] = max(net,Decimal(0))
+        values[pair['credit']] = max(-net,Decimal(0))
+    values.pop('2955',None)
+    values['2956'] = Decimal(0)
+    profile = load_profile('CA_PLANCOMPTA',year)
+    values, adjustments = calculate_fields(profile,values)
+    # Forbidden field is not emitted, including as an implicit zero.
+    values.pop('2955',None)
+    if values['2957'] != values['2958']:
+        raise ValueError(f'Unbalanced {column} PCN: debit {values["2957"]}, credit {values["2958"]}')
+    return values
+
+
+def statement_values(year, pcn, form):
+    mapping = ET.parse(RESOURCES/f'PCN-mapping-{year}.xml').getroot()
+    target = next(t for t in mapping if t.get('type') == form)
+    raw = {}
+    for row in target.findall('Mapping'):
+        key = row.get('fieldId')
+        net = sum((pcn.get(p.get('debitId'),Decimal(0))-pcn.get(p.get('creditId'),Decimal(0)) for p in row),Decimal(0))
+        raw[key] = money(net if form=='CA_BILANABR' and int(key)<300 else -net)
+    if form == 'CA_BILANABR':
+        raw['321'] = pcn['0161']
+    profile = load_profile(form,year)
+    values, _ = calculate_fields(profile,raw)
+    # Comparatives are populated from their independently calculated PCN, not zeroed here.
+    values = {k:v for k,v in values.items() if int(k)%2 == 1 and profile['fields'].get(k)=='N'}
+    errors = validate_fields(profile, values)
+    if errors:
+        raise ValueError(form+': '+'; '.join(errors))
+    return values
+
+
+def annual_snapshot(*, year, period_start, period_end, accounts, average_staff, small_entity_confirmed, source_evidence, as_of):
+    load_profile('CA_PLANCOMPTA',year)
+    start,end,today = (date.fromisoformat(v) for v in (period_start,period_end,as_of))
+    if start.year != year or start > end or end > today:
+        raise ValueError('Financial-year dates must start in the form year and end on/before as_of')
+    if (end-start).days > 730:
+        raise ValueError('Financial years longer than two years are outside this profile')
+    if small_entity_confirmed is not True:
+        raise ValueError('Evidenced small-entity abbreviated presentation is required')
+    staff = money(average_staff)
+    if staff < 0:
+        raise ValueError('Average staff cannot be negative')
+    if not source_evidence or any(not e.get('reference') or len(e.get('sha256',''))!=64 for e in source_evidence):
+        raise ValueError('Snapshot source references and SHA-256 digests are required')
+    current = pcn_values(year,accounts,'current')
+    previous = pcn_values(year,accounts,'previous')
+    current['2939'] = staff
+    statements = {}
+    for form in ('CA_BILANABR','CA_COMPPABR'):
+        values=statement_values(year,current,form)
+        values.update({str(int(k)+1):v for k,v in statement_values(year,previous,form).items()})
+        statements[form]=values
+    for suffix in ('','previous'):
+        b=statements['CA_BILANABR'];p=statements['CA_COMPPABR'];offset=1 if suffix else 0
+        if b[str(201+offset)] != b[str(405+offset)] or b[str(321+offset)] != p[str(669+offset)]:
+            raise ValueError('Cross-statement balance/result controls failed: '+(suffix or 'current'))
+    payload = dict(year=year,period_start=period_start,period_end=period_end,currency='EUR',
+                   source_evidence=source_evidence,accounts=accounts,
+                   field_labels={form:{field.get('id'):((line.get('num','')+' '+(line.findtext('label/EN') or '')).strip()+' '+field.get('type',''))
+                       for line in ET.parse(RESOURCES/f'{form}-{year}.fieldlist').getroot().findall('line')
+                       for field in line.findall('field')} for form in ('CA_PLANCOMPTA','CA_BILANABR','CA_COMPPABR')},
+                   forms={'CA_PLANCOMPTA':current,**statements},
+                   mapping_sha256=hashlib.sha256((RESOURCES/f'PCN-mapping-{year}.xml').read_bytes()).hexdigest(),
+                   profile_sha256={f:load_profile(f,year)['sha256'] for f in ('CA_PLANCOMPTA','CA_BILANABR','CA_COMPPABR')})
+    return json.loads(json.dumps(payload,default=str))
+
+
+def build_annual_accounts_xml(*, snapshot, file_reference, interface, agent, declarer, language='FR'):
+    if language not in {'FR','DE','EN'}:
+        raise ValueError('Unsupported language')
+    if set(snapshot['forms']) != {'CA_PLANCOMPTA','CA_BILANABR','CA_COMPPABR'}:
+        raise ValueError('Annual package requires exactly PCN, abbreviated balance and P&L')
+    for form,values in snapshot['forms'].items():
+        profile=load_profile(form,snapshot['year'])
+        unknown=set(values)-set(profile['fields'])
+        if unknown:
+            raise ValueError('Unknown annual fields: '+', '.join(sorted(unknown)))
+        errors=validate_fields(profile,values)
+        if errors:
+            raise ValueError(form+': '+'; '.join(errors))
+    b=snapshot['forms']['CA_BILANABR'];p=snapshot['forms']['CA_COMPPABR']
+    for offset in (0,1):
+        if money(b[str(201+offset)])!=money(b[str(405+offset)]) or money(b[str(321+offset)])!=money(p[str(669+offset)]):
+            raise ValueError('Cross-statement controls failed')
+    root,parent=build_envelope(file_reference=file_reference,interface=interface,agent=agent,declarer=declarer)
+    tag=lambda n:f'{{{ECDF_NAMESPACE}}}{n}'
+    group=ET.SubElement(parent,tag('DeclarationGroup'))
+    for form in ('CA_PLANCOMPTA','CA_BILANABR','CA_COMPPABR'):
+        values=snapshot['forms'][form]
+        declaration=ET.SubElement(group,tag('Declaration'),type=form,model='1',language=language)
+        ET.SubElement(declaration,tag('Year')).text=str(snapshot['year'])
+        ET.SubElement(declaration,tag('Period')).text='1'
+        data=ET.SubElement(declaration,tag('FormData'))
+        for key,value in [('01',date.fromisoformat(snapshot['period_start']).strftime('%d/%m/%Y')),('02',date.fromisoformat(snapshot['period_end']).strftime('%d/%m/%Y')),('03','EUR')]:
+            ET.SubElement(data,tag('TextField'),id=key).text=value
+        profile=load_profile(form,snapshot['year'])
+        for key,value in sorted(values.items()):
+            if profile['fields'].get(key) not in {'N','I'} or key in profile['forbidden']:
+                continue
+            # Do not populate optional zero fields: PCN pair exclusivity uses presence.
+            if money(value) or key in profile['required']:
+                ET.SubElement(data,tag('NumericField'),id=key).text=format_decimal(value)
+        if form=='CA_PLANCOMPTA':
+            for key in ('2947','2948','2949'):
+                ET.SubElement(data,tag('Choice'),id=key).text='1'
+    ET.SubElement(group,tag('MappingTable'),mapping='standard')
+    return serialize_xml(root)

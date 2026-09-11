@@ -1,0 +1,32 @@
+{
+  "checks": {
+    "expected_701": "180.0",
+    "expected_702": "30.61",
+    "native_invoice_amount_tax": "17.01",
+    "native_invoice_amount_untaxed": "100.0",
+    "prior_version_preserved": 195
+  },
+  "company_id": 49,
+  "files": {
+    "review.pdf": {
+      "bytes": 33425,
+      "sha256": "5d4f410c54f76fa6648d80d33bfb17fa0f9444af6b61b93d9a5a68570ba4a06e"
+    },
+    "snapshot_json.json": {
+      "bytes": 4869,
+      "sha256": "cfb6eefe3059ef0df8fef3c0dc9e09e62c5ed8359d9e0dd71f7324db6b1b6504"
+    },
+    "validation_report.json": {
+      "bytes": 172,
+      "sha256": "b09b2859c4a4a1f1abdfd0aeeaeec47ea7e0356daddee598315d580fcea9e371"
+    },
+    "xml_content.xml": {
+      "bytes": 4423,
+      "sha256": "719300c33dbb21a9e2933e2252fc3e49ad1265434898ed215d5af2a5de963cb3"
+    }
+  },
+  "source_id": 121,
+  "source_model": "lu.vat.declaration",
+  "synthetic_only": true,
+  "version_id": 197
+}

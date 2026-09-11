@@ -1,0 +1,1780 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Tableau de passage standard (downloaded on 08/09/2026)-->
+<MappingTable mapping="standard">
+    <TargetForm type="CA_BILANABR">
+        <Mapping fieldId="319">
+            <PcnAccount debitId="2411" creditId="2412"/>
+            <PcnAccount debitId="2413" creditId="2414"/>
+        </Mapping>
+        <Mapping fieldId="309">
+            <PcnAccount debitId="0143" creditId="0144"/>
+            <PcnAccount debitId="0145" creditId="0146"/>
+            <PcnAccount debitId="0147" creditId="0148"/>
+            <PcnAccount debitId="2407" creditId="2408"/>
+            <PcnAccount debitId="0151" creditId="0152"/>
+            <PcnAccount debitId="0133" creditId="0134"/>
+            <PcnAccount debitId="0177" creditId="0178"/>
+            <PcnAccount debitId="0179" creditId="0180"/>
+            <PcnAccount debitId="2409" creditId="2410"/>
+        </Mapping>
+        <Mapping fieldId="307">
+            <PcnAccount debitId="0135" creditId="0136"/>
+            <PcnAccount debitId="0137" creditId="0138"/>
+            <PcnAccount debitId="0139" creditId="0140"/>
+        </Mapping>
+        <Mapping fieldId="153">
+            <PcnAccount debitId="0485" creditId="0486"/>
+            <PcnAccount debitId="2483" creditId="2484"/>
+            <PcnAccount debitId="0507" creditId="0508"/>
+            <PcnAccount debitId="0519" creditId="0520"/>
+            <PcnAccount debitId="0521" creditId="0522"/>
+            <PcnAccount debitId="0523" creditId="0524"/>
+            <PcnAccount debitId="0525" creditId="0526"/>
+            <PcnAccount debitId="2961" creditId="2962"/>
+            <PcnAccount debitId="0529" creditId="0530"/>
+            <PcnAccount debitId="0531" creditId="0532"/>
+            <PcnAccount debitId="0533" creditId="0534"/>
+            <PcnAccount debitId="0541" creditId="0542"/>
+            <PcnAccount debitId="2489" creditId="2490"/>
+            <PcnAccount debitId="2491" creditId="2492"/>
+            <PcnAccount debitId="2493" creditId="2494"/>
+            <PcnAccount debitId="2495" creditId="2496"/>
+            <PcnAccount debitId="0555" creditId="0556"/>
+        </Mapping>
+        <Mapping fieldId="197">
+            <PcnAccount debitId="2533" creditId="2534"/>
+            <PcnAccount debitId="1105" creditId="1106"/>
+            <PcnAccount debitId="2537" creditId="2538"/>
+            <PcnAccount debitId="1109" creditId="1110"/>
+        </Mapping>
+        <Mapping fieldId="205">
+            <PcnAccount debitId="0583" creditId="0584"/>
+            <PcnAccount debitId="0593" creditId="0594"/>
+            <PcnAccount debitId="0837" creditId="0838"/>
+            <PcnAccount debitId="0615" creditId="0616"/>
+            <PcnAccount debitId="0617" creditId="0618"/>
+            <PcnAccount debitId="0623" creditId="0624"/>
+            <PcnAccount debitId="0625" creditId="0626"/>
+            <PcnAccount debitId="0645" creditId="0646"/>
+            <PcnAccount debitId="0647" creditId="0648"/>
+            <PcnAccount debitId="0653" creditId="0654"/>
+            <PcnAccount debitId="0655" creditId="0656"/>
+            <PcnAccount debitId="0735" creditId="0736"/>
+            <PcnAccount debitId="0741" creditId="0742"/>
+            <PcnAccount debitId="0751" creditId="0752"/>
+            <PcnAccount debitId="0753" creditId="0754"/>
+            <PcnAccount debitId="0755" creditId="0756"/>
+            <PcnAccount debitId="2517" creditId="2518"/>
+            <PcnAccount debitId="0801" creditId="0802"/>
+            <PcnAccount debitId="0803" creditId="0804"/>
+        </Mapping>
+        <Mapping fieldId="403">
+            <PcnAccount debitId="1057" creditId="1058"/>
+            <PcnAccount debitId="1059" creditId="1060"/>
+            <PcnAccount debitId="1063" creditId="1064"/>
+            <PcnAccount debitId="1067" creditId="1068"/>
+        </Mapping>
+        <Mapping fieldId="107">
+            <PcnAccount debitId="2431" creditId="2432"/>
+            <PcnAccount debitId="0301" creditId="0302"/>
+            <PcnAccount debitId="0303" creditId="0304"/>
+            <PcnAccount debitId="0305" creditId="0306"/>
+        </Mapping>
+        <Mapping fieldId="305">
+            <PcnAccount debitId="0121" creditId="0122"/>
+            <PcnAccount debitId="0123" creditId="0124"/>
+            <PcnAccount debitId="0125" creditId="0126"/>
+            <PcnAccount debitId="0127" creditId="0128"/>
+            <PcnAccount debitId="0129" creditId="0130"/>
+        </Mapping>
+        <Mapping fieldId="203">
+            <PcnAccount debitId="0569" creditId="0570"/>
+            <PcnAccount debitId="0571" creditId="0572"/>
+            <PcnAccount debitId="0573" creditId="0574"/>
+            <PcnAccount debitId="0575" creditId="0576"/>
+            <PcnAccount debitId="0579" creditId="0580"/>
+            <PcnAccount debitId="0821" creditId="0822"/>
+            <PcnAccount debitId="0601" creditId="0602"/>
+            <PcnAccount debitId="0603" creditId="0604"/>
+            <PcnAccount debitId="0609" creditId="0610"/>
+            <PcnAccount debitId="0611" creditId="0612"/>
+            <PcnAccount debitId="0631" creditId="0632"/>
+            <PcnAccount debitId="0633" creditId="0634"/>
+            <PcnAccount debitId="0639" creditId="0640"/>
+            <PcnAccount debitId="0641" creditId="0642"/>
+            <PcnAccount debitId="0663" creditId="0664"/>
+            <PcnAccount debitId="0665" creditId="0666"/>
+            <PcnAccount debitId="0667" creditId="0668"/>
+            <PcnAccount debitId="0677" creditId="0678"/>
+            <PcnAccount debitId="0679" creditId="0680"/>
+            <PcnAccount debitId="0681" creditId="0682"/>
+            <PcnAccount debitId="2497" creditId="2498"/>
+            <PcnAccount debitId="2499" creditId="2500"/>
+            <PcnAccount debitId="2501" creditId="2502"/>
+            <PcnAccount debitId="2503" creditId="2504"/>
+            <PcnAccount debitId="2505" creditId="2506"/>
+            <PcnAccount debitId="2507" creditId="2508"/>
+            <PcnAccount debitId="2509" creditId="2510"/>
+            <PcnAccount debitId="0685" creditId="0686"/>
+            <PcnAccount debitId="0691" creditId="0692"/>
+            <PcnAccount debitId="0693" creditId="0694"/>
+            <PcnAccount debitId="0695" creditId="0696"/>
+            <PcnAccount debitId="0697" creditId="0698"/>
+            <PcnAccount debitId="0701" creditId="0702"/>
+            <PcnAccount debitId="0703" creditId="0704"/>
+            <PcnAccount debitId="0709" creditId="0710"/>
+            <PcnAccount debitId="0711" creditId="0712"/>
+            <PcnAccount debitId="2511" creditId="2512"/>
+            <PcnAccount debitId="2513" creditId="2514"/>
+            <PcnAccount debitId="0719" creditId="0720"/>
+            <PcnAccount debitId="0725" creditId="0726"/>
+            <PcnAccount debitId="0727" creditId="0728"/>
+            <PcnAccount debitId="2515" creditId="2516"/>
+            <PcnAccount debitId="0729" creditId="0730"/>
+            <PcnAccount debitId="0731" creditId="0732"/>
+        </Mapping>
+        <Mapping fieldId="105">
+            <PcnAccount debitId="0107" creditId="0108"/>
+        </Mapping>
+        <Mapping fieldId="303">
+            <PcnAccount debitId="0103" creditId="0104"/>
+            <PcnAccount debitId="0109" creditId="0110"/>
+            <PcnAccount debitId="0115" creditId="0116"/>
+            <PcnAccount debitId="2263" creditId="2264"/>
+            <PcnAccount debitId="2265" creditId="2266"/>
+            <PcnAccount debitId="2267" creditId="2268"/>
+            <PcnAccount debitId="2271" creditId="2272"/>
+            <PcnAccount debitId="2273" creditId="2274"/>
+            <PcnAccount debitId="2275" creditId="2276"/>
+            <PcnAccount debitId="2277" creditId="2278"/>
+            <PcnAccount debitId="2279" creditId="2280"/>
+            <PcnAccount debitId="2281" creditId="2282"/>
+            <PcnAccount debitId="2285" creditId="2286"/>
+            <PcnAccount debitId="2287" creditId="2288"/>
+            <PcnAccount debitId="2289" creditId="2290"/>
+            <PcnAccount debitId="2291" creditId="2292"/>
+            <PcnAccount debitId="2293" creditId="2294"/>
+            <PcnAccount debitId="2297" creditId="2298"/>
+            <PcnAccount debitId="2299" creditId="2300"/>
+            <PcnAccount debitId="2301" creditId="2302"/>
+            <PcnAccount debitId="2303" creditId="2304"/>
+            <PcnAccount debitId="2305" creditId="2306"/>
+            <PcnAccount debitId="2307" creditId="2308"/>
+            <PcnAccount debitId="2309" creditId="2310"/>
+            <PcnAccount debitId="2313" creditId="2314"/>
+            <PcnAccount debitId="2315" creditId="2316"/>
+            <PcnAccount debitId="2317" creditId="2318"/>
+            <PcnAccount debitId="2319" creditId="2320"/>
+            <PcnAccount debitId="2321" creditId="2322"/>
+            <PcnAccount debitId="2325" creditId="2326"/>
+            <PcnAccount debitId="2329" creditId="2330"/>
+            <PcnAccount debitId="2331" creditId="2332"/>
+            <PcnAccount debitId="2335" creditId="2336"/>
+            <PcnAccount debitId="2337" creditId="2338"/>
+            <PcnAccount debitId="2339" creditId="2340"/>
+            <PcnAccount debitId="2341" creditId="2342"/>
+            <PcnAccount debitId="2343" creditId="2344"/>
+            <PcnAccount debitId="2345" creditId="2346"/>
+            <PcnAccount debitId="2349" creditId="2350"/>
+            <PcnAccount debitId="2351" creditId="2352"/>
+            <PcnAccount debitId="2353" creditId="2354"/>
+            <PcnAccount debitId="2357" creditId="2358"/>
+            <PcnAccount debitId="2359" creditId="2360"/>
+            <PcnAccount debitId="2361" creditId="2362"/>
+            <PcnAccount debitId="2363" creditId="2364"/>
+            <PcnAccount debitId="2365" creditId="2366"/>
+            <PcnAccount debitId="2367" creditId="2368"/>
+            <PcnAccount debitId="2369" creditId="2370"/>
+            <PcnAccount debitId="2371" creditId="2372"/>
+            <PcnAccount debitId="2375" creditId="2376"/>
+            <PcnAccount debitId="2379" creditId="2380"/>
+            <PcnAccount debitId="2381" creditId="2382"/>
+            <PcnAccount debitId="2383" creditId="2384"/>
+        </Mapping>
+        <Mapping fieldId="325">
+            <PcnAccount debitId="2419" creditId="2420"/>
+            <PcnAccount debitId="2423" creditId="2424"/>
+            <PcnAccount debitId="2425" creditId="2426"/>
+            <PcnAccount debitId="2427" creditId="2428"/>
+            <PcnAccount debitId="0167" creditId="0168"/>
+            <PcnAccount debitId="0169" creditId="0170"/>
+            <PcnAccount debitId="0171" creditId="0172"/>
+            <PcnAccount debitId="0173" creditId="0174"/>
+        </Mapping>
+        <Mapping fieldId="135">
+            <PcnAccount debitId="0437" creditId="0438"/>
+            <PcnAccount debitId="0439" creditId="0440"/>
+            <PcnAccount debitId="0441" creditId="0442"/>
+            <PcnAccount debitId="0443" creditId="0444"/>
+            <PcnAccount debitId="2477" creditId="2478"/>
+            <PcnAccount debitId="2479" creditId="2480"/>
+            <PcnAccount debitId="0451" creditId="0452"/>
+            <PcnAccount debitId="0455" creditId="0456"/>
+            <PcnAccount debitId="0457" creditId="0458"/>
+            <PcnAccount debitId="2481" creditId="2482"/>
+            <PcnAccount debitId="0459" creditId="0460"/>
+            <PcnAccount debitId="0463" creditId="0464"/>
+            <PcnAccount debitId="0473" creditId="0474"/>
+            <PcnAccount debitId="0479" creditId="0480"/>
+        </Mapping>
+        <Mapping fieldId="103">
+            <PcnAccount debitId="0105" creditId="0106"/>
+        </Mapping>
+        <Mapping fieldId="125">
+            <PcnAccount debitId="0373" creditId="0374"/>
+            <PcnAccount debitId="2437" creditId="2438"/>
+            <PcnAccount debitId="2439" creditId="2440"/>
+            <PcnAccount debitId="2441" creditId="2442"/>
+            <PcnAccount debitId="2443" creditId="2444"/>
+            <PcnAccount debitId="2445" creditId="2446"/>
+            <PcnAccount debitId="2449" creditId="2450"/>
+            <PcnAccount debitId="2451" creditId="2452"/>
+            <PcnAccount debitId="2453" creditId="2454"/>
+            <PcnAccount debitId="2455" creditId="2456"/>
+            <PcnAccount debitId="2457" creditId="2458"/>
+            <PcnAccount debitId="2461" creditId="2462"/>
+            <PcnAccount debitId="2463" creditId="2464"/>
+            <PcnAccount debitId="2467" creditId="2468"/>
+            <PcnAccount debitId="2469" creditId="2470"/>
+            <PcnAccount debitId="0399" creditId="0400"/>
+            <PcnAccount debitId="0401" creditId="0402"/>
+            <PcnAccount debitId="0405" creditId="0406"/>
+            <PcnAccount debitId="0407" creditId="0408"/>
+            <PcnAccount debitId="0409" creditId="0410"/>
+            <PcnAccount debitId="0411" creditId="0412"/>
+            <PcnAccount debitId="0413" creditId="0414"/>
+            <PcnAccount debitId="0415" creditId="0416"/>
+            <PcnAccount debitId="0417" creditId="0418"/>
+            <PcnAccount debitId="0419" creditId="0420"/>
+            <PcnAccount debitId="2471" creditId="2472"/>
+            <PcnAccount debitId="2473" creditId="2474"/>
+            <PcnAccount debitId="0431" creditId="0432"/>
+            <PcnAccount debitId="0433" creditId="0434"/>
+        </Mapping>
+        <Mapping fieldId="323">
+            <PcnAccount debitId="0163" creditId="0164"/>
+        </Mapping>
+        <Mapping fieldId="455">
+            <PcnAccount debitId="0229" creditId="0230"/>
+            <PcnAccount debitId="0243" creditId="0244"/>
+            <PcnAccount debitId="0257" creditId="0258"/>
+            <PcnAccount debitId="0591" creditId="0592"/>
+            <PcnAccount debitId="2967" creditId="2968"/>
+            <PcnAccount debitId="2969" creditId="2970"/>
+            <PcnAccount debitId="0833" creditId="0834"/>
+            <PcnAccount debitId="0851" creditId="0852"/>
+            <PcnAccount debitId="0871" creditId="0872"/>
+            <PcnAccount debitId="0873" creditId="0874"/>
+            <PcnAccount debitId="0879" creditId="0880"/>
+            <PcnAccount debitId="0897" creditId="0898"/>
+            <PcnAccount debitId="0899" creditId="0900"/>
+            <PcnAccount debitId="0905" creditId="0906"/>
+            <PcnAccount debitId="1023" creditId="1024"/>
+            <PcnAccount debitId="1031" creditId="1032"/>
+            <PcnAccount debitId="1037" creditId="1038"/>
+            <PcnAccount debitId="1039" creditId="1040"/>
+            <PcnAccount debitId="0283" creditId="0284"/>
+            <PcnAccount debitId="0267" creditId="0268"/>
+            <PcnAccount debitId="0285" creditId="0286"/>
+            <PcnAccount debitId="0287" creditId="0288"/>
+            <PcnAccount debitId="2527" creditId="2528"/>
+            <PcnAccount debitId="1051" creditId="1052"/>
+        </Mapping>
+        <Mapping fieldId="111">
+            <PcnAccount debitId="2433" creditId="2434"/>
+            <PcnAccount debitId="0315" creditId="0316"/>
+            <PcnAccount debitId="0317" creditId="0318"/>
+            <PcnAccount debitId="0319" creditId="0320"/>
+            <PcnAccount debitId="0321" creditId="0322"/>
+            <PcnAccount debitId="0325" creditId="0326"/>
+            <PcnAccount debitId="0327" creditId="0328"/>
+            <PcnAccount debitId="0329" creditId="0330"/>
+            <PcnAccount debitId="0333" creditId="0334"/>
+            <PcnAccount debitId="0335" creditId="0336"/>
+            <PcnAccount debitId="0337" creditId="0338"/>
+            <PcnAccount debitId="0339" creditId="0340"/>
+            <PcnAccount debitId="0343" creditId="0344"/>
+            <PcnAccount debitId="0347" creditId="0348"/>
+            <PcnAccount debitId="0349" creditId="0350"/>
+            <PcnAccount debitId="0351" creditId="0352"/>
+        </Mapping>
+        <Mapping fieldId="199">
+            <PcnAccount debitId="1055" creditId="1056"/>
+            <PcnAccount debitId="1061" creditId="1062"/>
+            <PcnAccount debitId="1065" creditId="1066"/>
+        </Mapping>
+        <Mapping fieldId="331">
+            <PcnAccount debitId="0183" creditId="0184"/>
+            <PcnAccount debitId="0185" creditId="0186"/>
+            <PcnAccount debitId="0195" creditId="0196"/>
+            <PcnAccount debitId="0199" creditId="0200"/>
+            <PcnAccount debitId="0201" creditId="0202"/>
+        </Mapping>
+        <Mapping fieldId="189">
+            <PcnAccount debitId="1071" creditId="1072"/>
+            <PcnAccount debitId="1073" creditId="1074"/>
+            <PcnAccount debitId="1075" creditId="1076"/>
+            <PcnAccount debitId="1079" creditId="1080"/>
+            <PcnAccount debitId="1081" creditId="1082"/>
+            <PcnAccount debitId="1083" creditId="1084"/>
+            <PcnAccount debitId="1085" creditId="1086"/>
+            <PcnAccount debitId="1087" creditId="1088"/>
+            <PcnAccount debitId="1089" creditId="1090"/>
+        </Mapping>
+        <Mapping fieldId="453">
+            <PcnAccount debitId="0223" creditId="0224"/>
+            <PcnAccount debitId="0237" creditId="0238"/>
+            <PcnAccount debitId="0251" creditId="0252"/>
+            <PcnAccount debitId="0577" creditId="0578"/>
+            <PcnAccount debitId="2963" creditId="2964"/>
+            <PcnAccount debitId="2965" creditId="2966"/>
+            <PcnAccount debitId="0817" creditId="0818"/>
+            <PcnAccount debitId="0819" creditId="0820"/>
+            <PcnAccount debitId="0849" creditId="0850"/>
+            <PcnAccount debitId="0859" creditId="0860"/>
+            <PcnAccount debitId="0861" creditId="0862"/>
+            <PcnAccount debitId="0867" creditId="0868"/>
+            <PcnAccount debitId="0885" creditId="0886"/>
+            <PcnAccount debitId="0887" creditId="0888"/>
+            <PcnAccount debitId="0893" creditId="0894"/>
+            <PcnAccount debitId="0911" creditId="0912"/>
+            <PcnAccount debitId="0921" creditId="0922"/>
+            <PcnAccount debitId="0923" creditId="0924"/>
+            <PcnAccount debitId="0927" creditId="0928"/>
+            <PcnAccount debitId="0929" creditId="0930"/>
+            <PcnAccount debitId="0933" creditId="0934"/>
+            <PcnAccount debitId="0935" creditId="0936"/>
+            <PcnAccount debitId="0937" creditId="0938"/>
+            <PcnAccount debitId="0939" creditId="0940"/>
+            <PcnAccount debitId="0941" creditId="0942"/>
+            <PcnAccount debitId="0943" creditId="0944"/>
+            <PcnAccount debitId="0945" creditId="0946"/>
+            <PcnAccount debitId="0957" creditId="0958"/>
+            <PcnAccount debitId="0959" creditId="0960"/>
+            <PcnAccount debitId="0961" creditId="0962"/>
+            <PcnAccount debitId="0963" creditId="0964"/>
+            <PcnAccount debitId="0967" creditId="0968"/>
+            <PcnAccount debitId="0969" creditId="0970"/>
+            <PcnAccount debitId="0975" creditId="0976"/>
+            <PcnAccount debitId="2519" creditId="2520"/>
+            <PcnAccount debitId="2521" creditId="2522"/>
+            <PcnAccount debitId="2523" creditId="2524"/>
+            <PcnAccount debitId="0981" creditId="0982"/>
+            <PcnAccount debitId="0983" creditId="0984"/>
+            <PcnAccount debitId="0985" creditId="0986"/>
+            <PcnAccount debitId="0991" creditId="0992"/>
+            <PcnAccount debitId="0999" creditId="1000"/>
+            <PcnAccount debitId="1005" creditId="1006"/>
+            <PcnAccount debitId="1007" creditId="1008"/>
+            <PcnAccount debitId="1017" creditId="1018"/>
+            <PcnAccount debitId="0273" creditId="0274"/>
+            <PcnAccount debitId="0265" creditId="0266"/>
+            <PcnAccount debitId="0275" creditId="0276"/>
+            <PcnAccount debitId="0277" creditId="0278"/>
+            <PcnAccount debitId="2525" creditId="2526"/>
+            <PcnAccount debitId="1019" creditId="1020"/>
+            <PcnAccount debitId="2535" creditId="2536"/>
+            <PcnAccount debitId="2539" creditId="2540"/>
+        </Mapping>
+    </TargetForm>
+    <TargetForm type="CA_COMPPABR">
+        <Mapping fieldId="719">
+            <PcnAccount debitId="2093" creditId="2094"/>
+            <PcnAccount debitId="2869" creditId="2870"/>
+            <PcnAccount debitId="2871" creditId="2872"/>
+            <PcnAccount debitId="2127" creditId="2128"/>
+            <PcnAccount debitId="2137" creditId="2138"/>
+        </Mapping>
+        <Mapping fieldId="607">
+            <PcnAccount debitId="1451" creditId="1452"/>
+            <PcnAccount debitId="1455" creditId="1456"/>
+            <PcnAccount debitId="1457" creditId="1458"/>
+            <PcnAccount debitId="1459" creditId="1460"/>
+            <PcnAccount debitId="1461" creditId="1462"/>
+            <PcnAccount debitId="1465" creditId="1466"/>
+            <PcnAccount debitId="1467" creditId="1468"/>
+            <PcnAccount debitId="1469" creditId="1470"/>
+            <PcnAccount debitId="1471" creditId="1472"/>
+            <PcnAccount debitId="2625" creditId="2626"/>
+            <PcnAccount debitId="1475" creditId="1476"/>
+            <PcnAccount debitId="1485" creditId="1486"/>
+            <PcnAccount debitId="1487" creditId="1488"/>
+            <PcnAccount debitId="1489" creditId="1490"/>
+        </Mapping>
+        <Mapping fieldId="717">
+            <PcnAccount debitId="2089" creditId="2090"/>
+            <PcnAccount debitId="2857" creditId="2858"/>
+            <PcnAccount debitId="2859" creditId="2860"/>
+            <PcnAccount debitId="2125" creditId="2126"/>
+            <PcnAccount debitId="2135" creditId="2136"/>
+        </Mapping>
+        <Mapping fieldId="629">
+            <PcnAccount debitId="2679" creditId="2680"/>
+            <PcnAccount debitId="2681" creditId="2682"/>
+            <PcnAccount debitId="2695" creditId="2696"/>
+            <PcnAccount debitId="2697" creditId="2698"/>
+            <PcnAccount debitId="2701" creditId="2702"/>
+            <PcnAccount debitId="2703" creditId="2704"/>
+            <PcnAccount debitId="2737" creditId="2738"/>
+            <PcnAccount debitId="1703" creditId="1704"/>
+            <PcnAccount debitId="2743" creditId="2744"/>
+            <PcnAccount debitId="2747" creditId="2748"/>
+            <PcnAccount debitId="2751" creditId="2752"/>
+            <PcnAccount debitId="2755" creditId="2756"/>
+            <PcnAccount debitId="2759" creditId="2760"/>
+            <PcnAccount debitId="2763" creditId="2764"/>
+            <PcnAccount debitId="2767" creditId="2768"/>
+            <PcnAccount debitId="2771" creditId="2772"/>
+            <PcnAccount debitId="2775" creditId="2776"/>
+        </Mapping>
+        <Mapping fieldId="729">
+            <PcnAccount debitId="2899" creditId="2900"/>
+            <PcnAccount debitId="2907" creditId="2908"/>
+            <PcnAccount debitId="2911" creditId="2912"/>
+            <PcnAccount debitId="2915" creditId="2916"/>
+            <PcnAccount debitId="2919" creditId="2920"/>
+            <PcnAccount debitId="2923" creditId="2924"/>
+            <PcnAccount debitId="2927" creditId="2928"/>
+            <PcnAccount debitId="2931" creditId="2932"/>
+            <PcnAccount debitId="2935" creditId="2936"/>
+        </Mapping>
+        <Mapping fieldId="659">
+            <PcnAccount debitId="2635" creditId="2636"/>
+            <PcnAccount debitId="1535" creditId="1536"/>
+            <PcnAccount debitId="1537" creditId="1538"/>
+            <PcnAccount debitId="1539" creditId="1540"/>
+            <PcnAccount debitId="2637" creditId="2638"/>
+            <PcnAccount debitId="1545" creditId="1546"/>
+            <PcnAccount debitId="1547" creditId="1548"/>
+            <PcnAccount debitId="1549" creditId="1550"/>
+            <PcnAccount debitId="1555" creditId="1556"/>
+            <PcnAccount debitId="1557" creditId="1558"/>
+            <PcnAccount debitId="1559" creditId="1560"/>
+            <PcnAccount debitId="2639" creditId="2640"/>
+            <PcnAccount debitId="2641" creditId="2642"/>
+            <PcnAccount debitId="1561" creditId="1562"/>
+            <PcnAccount debitId="1563" creditId="1564"/>
+            <PcnAccount debitId="1565" creditId="1566"/>
+            <PcnAccount debitId="1965" creditId="1966"/>
+            <PcnAccount debitId="1967" creditId="1968"/>
+            <PcnAccount debitId="1971" creditId="1972"/>
+            <PcnAccount debitId="1977" creditId="1978"/>
+            <PcnAccount debitId="1979" creditId="1980"/>
+            <PcnAccount debitId="1981" creditId="1982"/>
+            <PcnAccount debitId="2815" creditId="2816"/>
+            <PcnAccount debitId="2817" creditId="2818"/>
+            <PcnAccount debitId="1985" creditId="1986"/>
+            <PcnAccount debitId="1987" creditId="1988"/>
+            <PcnAccount debitId="1989" creditId="1990"/>
+        </Mapping>
+        <Mapping fieldId="725">
+            <PcnAccount debitId="2095" creditId="2096"/>
+            <PcnAccount debitId="2097" creditId="2098"/>
+            <PcnAccount debitId="2099" creditId="2100"/>
+            <PcnAccount debitId="2875" creditId="2876"/>
+            <PcnAccount debitId="2877" creditId="2878"/>
+            <PcnAccount debitId="2881" creditId="2882"/>
+            <PcnAccount debitId="2883" creditId="2884"/>
+            <PcnAccount debitId="2887" creditId="2888"/>
+            <PcnAccount debitId="2889" creditId="2890"/>
+            <PcnAccount debitId="2129" creditId="2130"/>
+            <PcnAccount debitId="2131" creditId="2132"/>
+            <PcnAccount debitId="2139" creditId="2140"/>
+            <PcnAccount debitId="2141" creditId="2142"/>
+        </Mapping>
+        <Mapping fieldId="637">
+            <PcnAccount debitId="1839" creditId="1840"/>
+            <PcnAccount debitId="1841" creditId="1842"/>
+            <PcnAccount debitId="1843" creditId="1844"/>
+            <PcnAccount debitId="1845" creditId="1846"/>
+            <PcnAccount debitId="1847" creditId="1848"/>
+            <PcnAccount debitId="2247" creditId="2248"/>
+            <PcnAccount debitId="2249" creditId="2250"/>
+            <PcnAccount debitId="2251" creditId="2252"/>
+            <PcnAccount debitId="2253" creditId="2254"/>
+        </Mapping>
+        <Mapping fieldId="613">
+            <PcnAccount debitId="1511" creditId="1512"/>
+            <PcnAccount debitId="1513" creditId="1514"/>
+            <PcnAccount debitId="1515" creditId="1516"/>
+            <PcnAccount debitId="1517" creditId="1518"/>
+            <PcnAccount debitId="1519" creditId="1520"/>
+            <PcnAccount debitId="2633" creditId="2634"/>
+        </Mapping>
+        <Mapping fieldId="723">
+            <PcnAccount debitId="2091" creditId="2092"/>
+            <PcnAccount debitId="2863" creditId="2864"/>
+            <PcnAccount debitId="2865" creditId="2866"/>
+        </Mapping>
+        <Mapping fieldId="635">
+            <PcnAccount debitId="1805" creditId="1806"/>
+            <PcnAccount debitId="1807" creditId="1808"/>
+            <PcnAccount debitId="1811" creditId="1812"/>
+            <PcnAccount debitId="1813" creditId="1814"/>
+            <PcnAccount debitId="1817" creditId="1818"/>
+            <PcnAccount debitId="1821" creditId="1822"/>
+            <PcnAccount debitId="1823" creditId="1824"/>
+            <PcnAccount debitId="1825" creditId="1826"/>
+            <PcnAccount debitId="1827" creditId="1828"/>
+            <PcnAccount debitId="1829" creditId="1830"/>
+            <PcnAccount debitId="2233" creditId="2234"/>
+            <PcnAccount debitId="2235" creditId="2236"/>
+            <PcnAccount debitId="2237" creditId="2238"/>
+            <PcnAccount debitId="2239" creditId="2240"/>
+        </Mapping>
+        <Mapping fieldId="621">
+            <PcnAccount debitId="1591" creditId="1592"/>
+            <PcnAccount debitId="1593" creditId="1594"/>
+            <PcnAccount debitId="1595" creditId="1596"/>
+            <PcnAccount debitId="1597" creditId="1598"/>
+            <PcnAccount debitId="1601" creditId="1602"/>
+            <PcnAccount debitId="1603" creditId="1604"/>
+            <PcnAccount debitId="2645" creditId="2646"/>
+            <PcnAccount debitId="1607" creditId="1608"/>
+            <PcnAccount debitId="1609" creditId="1610"/>
+            <PcnAccount debitId="2649" creditId="2650"/>
+            <PcnAccount debitId="2655" creditId="2656"/>
+            <PcnAccount debitId="2657" creditId="2658"/>
+            <PcnAccount debitId="1763" creditId="1764"/>
+            <PcnAccount debitId="2661" creditId="2662"/>
+            <PcnAccount debitId="1613" creditId="1614"/>
+            <PcnAccount debitId="2663" creditId="2664"/>
+            <PcnAccount debitId="2665" creditId="2666"/>
+            <PcnAccount debitId="1617" creditId="1618"/>
+            <PcnAccount debitId="1621" creditId="1622"/>
+            <PcnAccount debitId="1623" creditId="1624"/>
+            <PcnAccount debitId="1625" creditId="1626"/>
+            <PcnAccount debitId="1633" creditId="1634"/>
+            <PcnAccount debitId="1637" creditId="1638"/>
+            <PcnAccount debitId="2667" creditId="2668"/>
+            <PcnAccount debitId="1647" creditId="1648"/>
+            <PcnAccount debitId="1649" creditId="1650"/>
+            <PcnAccount debitId="1651" creditId="1652"/>
+            <PcnAccount debitId="1655" creditId="1656"/>
+            <PcnAccount debitId="1791" creditId="1792"/>
+            <PcnAccount debitId="2671" creditId="2672"/>
+            <PcnAccount debitId="1653" creditId="1654"/>
+            <PcnAccount debitId="1659" creditId="1660"/>
+        </Mapping>
+        <Mapping fieldId="731">
+            <PcnAccount debitId="2901" creditId="2902"/>
+            <PcnAccount debitId="2903" creditId="2904"/>
+            <PcnAccount debitId="2905" creditId="2906"/>
+            <PcnAccount debitId="2909" creditId="2910"/>
+            <PcnAccount debitId="2153" creditId="2154"/>
+            <PcnAccount debitId="2913" creditId="2914"/>
+            <PcnAccount debitId="2917" creditId="2918"/>
+            <PcnAccount debitId="2921" creditId="2922"/>
+            <PcnAccount debitId="2925" creditId="2926"/>
+            <PcnAccount debitId="2929" creditId="2930"/>
+            <PcnAccount debitId="2933" creditId="2934"/>
+            <PcnAccount debitId="2937" creditId="2938"/>
+        </Mapping>
+        <Mapping fieldId="665">
+            <PcnAccount debitId="1667" creditId="1668"/>
+            <PcnAccount debitId="1669" creditId="1670"/>
+            <PcnAccount debitId="1671" creditId="1672"/>
+            <PcnAccount debitId="1673" creditId="1674"/>
+            <PcnAccount debitId="1675" creditId="1676"/>
+            <PcnAccount debitId="1677" creditId="1678"/>
+            <PcnAccount debitId="1681" creditId="1682"/>
+            <PcnAccount debitId="1687" creditId="1688"/>
+            <PcnAccount debitId="1691" creditId="1692"/>
+            <PcnAccount debitId="1689" creditId="1690"/>
+            <PcnAccount debitId="1693" creditId="1694"/>
+            <PcnAccount debitId="2731" creditId="2732"/>
+            <PcnAccount debitId="2071" creditId="2072"/>
+            <PcnAccount debitId="2073" creditId="2074"/>
+            <PcnAccount debitId="2075" creditId="2076"/>
+            <PcnAccount debitId="2077" creditId="2078"/>
+            <PcnAccount debitId="2079" creditId="2080"/>
+            <PcnAccount debitId="2081" creditId="2082"/>
+            <PcnAccount debitId="2085" creditId="2086"/>
+            <PcnAccount debitId="2111" creditId="2112"/>
+            <PcnAccount debitId="2115" creditId="2116"/>
+            <PcnAccount debitId="2113" creditId="2114"/>
+            <PcnAccount debitId="2117" creditId="2118"/>
+            <PcnAccount debitId="2893" creditId="2894"/>
+        </Mapping>
+        <Mapping fieldId="655">
+            <PcnAccount debitId="2629" creditId="2630"/>
+        </Mapping>
+        <Mapping fieldId="663">
+            <PcnAccount debitId="1739" creditId="1740"/>
+            <PcnAccount debitId="2165" creditId="2166"/>
+        </Mapping>
+        <Mapping fieldId="653">
+            <PcnAccount debitId="2627" creditId="2628"/>
+        </Mapping>
+        <Mapping fieldId="631">
+            <PcnAccount debitId="2683" creditId="2684"/>
+            <PcnAccount debitId="2685" creditId="2686"/>
+            <PcnAccount debitId="2687" creditId="2688"/>
+            <PcnAccount debitId="2689" creditId="2690"/>
+            <PcnAccount debitId="2707" creditId="2708"/>
+            <PcnAccount debitId="2709" creditId="2710"/>
+            <PcnAccount debitId="2713" creditId="2714"/>
+            <PcnAccount debitId="2715" creditId="2716"/>
+            <PcnAccount debitId="2719" creditId="2720"/>
+            <PcnAccount debitId="2721" creditId="2722"/>
+            <PcnAccount debitId="2725" creditId="2726"/>
+            <PcnAccount debitId="2727" creditId="2728"/>
+            <PcnAccount debitId="2739" creditId="2740"/>
+            <PcnAccount debitId="2741" creditId="2742"/>
+            <PcnAccount debitId="1707" creditId="1708"/>
+            <PcnAccount debitId="1705" creditId="1706"/>
+            <PcnAccount debitId="1709" creditId="1710"/>
+            <PcnAccount debitId="2745" creditId="2746"/>
+            <PcnAccount debitId="1721" creditId="1722"/>
+            <PcnAccount debitId="1723" creditId="1724"/>
+            <PcnAccount debitId="2749" creditId="2750"/>
+            <PcnAccount debitId="1727" creditId="1728"/>
+            <PcnAccount debitId="2753" creditId="2754"/>
+            <PcnAccount debitId="2757" creditId="2758"/>
+            <PcnAccount debitId="2761" creditId="2762"/>
+            <PcnAccount debitId="2765" creditId="2766"/>
+            <PcnAccount debitId="2769" creditId="2770"/>
+            <PcnAccount debitId="2773" creditId="2774"/>
+            <PcnAccount debitId="2777" creditId="2778"/>
+        </Mapping>
+        <Mapping fieldId="661">
+            <PcnAccount debitId="1569" creditId="1570"/>
+            <PcnAccount debitId="1571" creditId="1572"/>
+            <PcnAccount debitId="1573" creditId="1574"/>
+            <PcnAccount debitId="1575" creditId="1576"/>
+            <PcnAccount debitId="1577" creditId="1578"/>
+            <PcnAccount debitId="1581" creditId="1582"/>
+            <PcnAccount debitId="1583" creditId="1584"/>
+            <PcnAccount debitId="1585" creditId="1586"/>
+            <PcnAccount debitId="2643" creditId="2644"/>
+            <PcnAccount debitId="1993" creditId="1994"/>
+            <PcnAccount debitId="1995" creditId="1996"/>
+            <PcnAccount debitId="1997" creditId="1998"/>
+            <PcnAccount debitId="1999" creditId="2000"/>
+            <PcnAccount debitId="2001" creditId="2002"/>
+            <PcnAccount debitId="2005" creditId="2006"/>
+            <PcnAccount debitId="2007" creditId="2008"/>
+            <PcnAccount debitId="2009" creditId="2010"/>
+            <PcnAccount debitId="2819" creditId="2820"/>
+        </Mapping>
+        <Mapping fieldId="651">
+            <PcnAccount debitId="1861" creditId="1862"/>
+            <PcnAccount debitId="1863" creditId="1864"/>
+            <PcnAccount debitId="1865" creditId="1866"/>
+            <PcnAccount debitId="2781" creditId="2782"/>
+            <PcnAccount debitId="2787" creditId="2788"/>
+            <PcnAccount debitId="2789" creditId="2790"/>
+            <PcnAccount debitId="2791" creditId="2792"/>
+            <PcnAccount debitId="2793" creditId="2794"/>
+            <PcnAccount debitId="2797" creditId="2798"/>
+            <PcnAccount debitId="2799" creditId="2800"/>
+            <PcnAccount debitId="1883" creditId="1884"/>
+            <PcnAccount debitId="1885" creditId="1886"/>
+            <PcnAccount debitId="1875" creditId="1876"/>
+            <PcnAccount debitId="2801" creditId="2802"/>
+            <PcnAccount debitId="1887" creditId="1888"/>
+            <PcnAccount debitId="1879" creditId="1880"/>
+            <PcnAccount debitId="1869" creditId="1870"/>
+            <PcnAccount debitId="2803" creditId="2804"/>
+            <PcnAccount debitId="2805" creditId="2806"/>
+            <PcnAccount debitId="1877" creditId="1878"/>
+            <PcnAccount debitId="2807" creditId="2808"/>
+            <PcnAccount debitId="1903" creditId="1904"/>
+            <PcnAccount debitId="2809" creditId="2810"/>
+            <PcnAccount debitId="2811" creditId="2812"/>
+            <PcnAccount debitId="1901" creditId="1902"/>
+            <PcnAccount debitId="1905" creditId="1906"/>
+            <PcnAccount debitId="2813" creditId="2814"/>
+            <PcnAccount debitId="1911" creditId="1912"/>
+            <PcnAccount debitId="1913" creditId="1914"/>
+            <PcnAccount debitId="1915" creditId="1916"/>
+            <PcnAccount debitId="1917" creditId="1918"/>
+            <PcnAccount debitId="1921" creditId="1922"/>
+            <PcnAccount debitId="1923" creditId="1924"/>
+            <PcnAccount debitId="1925" creditId="1926"/>
+            <PcnAccount debitId="1935" creditId="1936"/>
+            <PcnAccount debitId="1939" creditId="1940"/>
+            <PcnAccount debitId="1941" creditId="1942"/>
+            <PcnAccount debitId="1943" creditId="1944"/>
+            <PcnAccount debitId="1945" creditId="1946"/>
+            <PcnAccount debitId="1949" creditId="1950"/>
+            <PcnAccount debitId="1951" creditId="1952"/>
+            <PcnAccount debitId="1955" creditId="1956"/>
+            <PcnAccount debitId="1957" creditId="1958"/>
+            <PcnAccount debitId="1959" creditId="1960"/>
+            <PcnAccount debitId="2015" creditId="2016"/>
+            <PcnAccount debitId="2017" creditId="2018"/>
+            <PcnAccount debitId="2019" creditId="2020"/>
+            <PcnAccount debitId="2021" creditId="2022"/>
+            <PcnAccount debitId="2025" creditId="2026"/>
+            <PcnAccount debitId="2027" creditId="2028"/>
+            <PcnAccount debitId="2823" creditId="2824"/>
+            <PcnAccount debitId="2825" creditId="2826"/>
+            <PcnAccount debitId="2031" creditId="2032"/>
+            <PcnAccount debitId="2831" creditId="2832"/>
+            <PcnAccount debitId="2833" creditId="2834"/>
+            <PcnAccount debitId="2837" creditId="2838"/>
+            <PcnAccount debitId="2839" creditId="2840"/>
+            <PcnAccount debitId="2035" creditId="2036"/>
+            <PcnAccount debitId="2037" creditId="2038"/>
+            <PcnAccount debitId="2039" creditId="2040"/>
+            <PcnAccount debitId="2041" creditId="2042"/>
+            <PcnAccount debitId="2047" creditId="2048"/>
+            <PcnAccount debitId="2841" creditId="2842"/>
+            <PcnAccount debitId="2055" creditId="2056"/>
+            <PcnAccount debitId="2057" creditId="2058"/>
+            <PcnAccount debitId="2059" creditId="2060"/>
+            <PcnAccount debitId="2051" creditId="2052"/>
+            <PcnAccount debitId="2845" creditId="2846"/>
+            <PcnAccount debitId="2849" creditId="2850"/>
+            <PcnAccount debitId="2063" creditId="2064"/>
+            <PcnAccount debitId="1115" creditId="1116"/>
+            <PcnAccount debitId="1123" creditId="1124"/>
+            <PcnAccount debitId="1125" creditId="1126"/>
+            <PcnAccount debitId="1127" creditId="1128"/>
+            <PcnAccount debitId="2543" creditId="2544"/>
+            <PcnAccount debitId="1183" creditId="1184"/>
+            <PcnAccount debitId="2545" creditId="2546"/>
+            <PcnAccount debitId="2547" creditId="2548"/>
+            <PcnAccount debitId="2549" creditId="2550"/>
+            <PcnAccount debitId="1135" creditId="1136"/>
+            <PcnAccount debitId="1137" creditId="1138"/>
+            <PcnAccount debitId="1139" creditId="1140"/>
+            <PcnAccount debitId="1141" creditId="1142"/>
+            <PcnAccount debitId="1143" creditId="1144"/>
+            <PcnAccount debitId="1159" creditId="1160"/>
+            <PcnAccount debitId="1155" creditId="1156"/>
+            <PcnAccount debitId="1157" creditId="1158"/>
+            <PcnAccount debitId="1163" creditId="1164"/>
+            <PcnAccount debitId="2551" creditId="2552"/>
+            <PcnAccount debitId="1169" creditId="1170"/>
+            <PcnAccount debitId="2553" creditId="2554"/>
+            <PcnAccount debitId="2555" creditId="2556"/>
+            <PcnAccount debitId="2557" creditId="2558"/>
+            <PcnAccount debitId="1203" creditId="1204"/>
+            <PcnAccount debitId="1205" creditId="1206"/>
+            <PcnAccount debitId="1207" creditId="1208"/>
+            <PcnAccount debitId="2559" creditId="2560"/>
+            <PcnAccount debitId="1209" creditId="1210"/>
+            <PcnAccount debitId="2561" creditId="2562"/>
+            <PcnAccount debitId="1211" creditId="1212"/>
+            <PcnAccount debitId="1215" creditId="1216"/>
+            <PcnAccount debitId="2563" creditId="2564"/>
+            <PcnAccount debitId="1221" creditId="1222"/>
+            <PcnAccount debitId="2565" creditId="2566"/>
+            <PcnAccount debitId="1227" creditId="1228"/>
+            <PcnAccount debitId="1229" creditId="1230"/>
+            <PcnAccount debitId="2569" creditId="2570"/>
+            <PcnAccount debitId="2571" creditId="2572"/>
+            <PcnAccount debitId="1247" creditId="1248"/>
+            <PcnAccount debitId="2575" creditId="2576"/>
+            <PcnAccount debitId="1249" creditId="1250"/>
+            <PcnAccount debitId="2577" creditId="2578"/>
+            <PcnAccount debitId="1263" creditId="1264"/>
+            <PcnAccount debitId="2581" creditId="2582"/>
+            <PcnAccount debitId="1269" creditId="1270"/>
+            <PcnAccount debitId="2585" creditId="2586"/>
+            <PcnAccount debitId="1277" creditId="1278"/>
+            <PcnAccount debitId="2587" creditId="2588"/>
+            <PcnAccount debitId="1285" creditId="1286"/>
+            <PcnAccount debitId="1293" creditId="1294"/>
+            <PcnAccount debitId="2589" creditId="2590"/>
+            <PcnAccount debitId="2591" creditId="2592"/>
+            <PcnAccount debitId="1303" creditId="1304"/>
+            <PcnAccount debitId="1307" creditId="1308"/>
+            <PcnAccount debitId="2593" creditId="2594"/>
+            <PcnAccount debitId="2597" creditId="2598"/>
+            <PcnAccount debitId="2599" creditId="2600"/>
+            <PcnAccount debitId="1321" creditId="1322"/>
+            <PcnAccount debitId="2601" creditId="2602"/>
+            <PcnAccount debitId="1327" creditId="1328"/>
+            <PcnAccount debitId="1333" creditId="1334"/>
+            <PcnAccount debitId="1335" creditId="1336"/>
+            <PcnAccount debitId="2603" creditId="2604"/>
+            <PcnAccount debitId="1341" creditId="1342"/>
+            <PcnAccount debitId="1343" creditId="1344"/>
+            <PcnAccount debitId="1351" creditId="1352"/>
+            <PcnAccount debitId="1353" creditId="1354"/>
+            <PcnAccount debitId="1355" creditId="1356"/>
+            <PcnAccount debitId="1357" creditId="1358"/>
+            <PcnAccount debitId="1363" creditId="1364"/>
+            <PcnAccount debitId="1365" creditId="1366"/>
+            <PcnAccount debitId="1367" creditId="1368"/>
+            <PcnAccount debitId="1369" creditId="1370"/>
+            <PcnAccount debitId="1371" creditId="1372"/>
+            <PcnAccount debitId="1373" creditId="1374"/>
+            <PcnAccount debitId="1375" creditId="1376"/>
+            <PcnAccount debitId="1377" creditId="1378"/>
+            <PcnAccount debitId="1383" creditId="1384"/>
+            <PcnAccount debitId="1385" creditId="1386"/>
+            <PcnAccount debitId="1387" creditId="1388"/>
+            <PcnAccount debitId="1389" creditId="1390"/>
+            <PcnAccount debitId="1391" creditId="1392"/>
+            <PcnAccount debitId="1395" creditId="1396"/>
+            <PcnAccount debitId="1397" creditId="1398"/>
+            <PcnAccount debitId="1403" creditId="1404"/>
+            <PcnAccount debitId="1405" creditId="1406"/>
+            <PcnAccount debitId="1411" creditId="1412"/>
+            <PcnAccount debitId="2605" creditId="2606"/>
+            <PcnAccount debitId="1417" creditId="1418"/>
+            <PcnAccount debitId="1419" creditId="1420"/>
+            <PcnAccount debitId="1423" creditId="1424"/>
+            <PcnAccount debitId="1429" creditId="1430"/>
+            <PcnAccount debitId="2953" creditId="2954"/>
+            <PcnAccount debitId="2609" creditId="2610"/>
+            <PcnAccount debitId="2611" creditId="2612"/>
+            <PcnAccount debitId="1185" creditId="1186"/>
+            <PcnAccount debitId="2613" creditId="2614"/>
+            <PcnAccount debitId="2615" creditId="2616"/>
+            <PcnAccount debitId="1189" creditId="1190"/>
+            <PcnAccount debitId="2617" creditId="2618"/>
+            <PcnAccount debitId="2619" creditId="2620"/>
+            <PcnAccount debitId="2621" creditId="2622"/>
+            <PcnAccount debitId="2623" creditId="2624"/>
+            <PcnAccount debitId="1437" creditId="1438"/>
+            <PcnAccount debitId="1439" creditId="1440"/>
+            <PcnAccount debitId="1441" creditId="1442"/>
+            <PcnAccount debitId="1443" creditId="1444"/>
+        </Mapping>
+    </TargetForm>
+    <TargetForm type="CA_BILAN">
+        <Mapping fieldId="307">
+            <PcnAccount debitId="0135" creditId="0136"/>
+            <PcnAccount debitId="0137" creditId="0138"/>
+            <PcnAccount debitId="0139" creditId="0140"/>
+        </Mapping>
+        <Mapping fieldId="197">
+            <PcnAccount debitId="2533" creditId="2534"/>
+            <PcnAccount debitId="1105" creditId="1106"/>
+            <PcnAccount debitId="2537" creditId="2538"/>
+            <PcnAccount debitId="1109" creditId="1110"/>
+        </Mapping>
+        <Mapping fieldId="395">
+            <PcnAccount debitId="0981" creditId="0982"/>
+            <PcnAccount debitId="0983" creditId="0984"/>
+            <PcnAccount debitId="0985" creditId="0986"/>
+        </Mapping>
+        <Mapping fieldId="195">
+            <PcnAccount debitId="1079" creditId="1080"/>
+            <PcnAccount debitId="1081" creditId="1082"/>
+            <PcnAccount debitId="1083" creditId="1084"/>
+            <PcnAccount debitId="1085" creditId="1086"/>
+            <PcnAccount debitId="1087" creditId="1088"/>
+            <PcnAccount debitId="1089" creditId="1090"/>
+            <PcnAccount debitId="1073" creditId="1074"/>
+        </Mapping>
+        <Mapping fieldId="393">
+            <PcnAccount debitId="0911" creditId="0912"/>
+            <PcnAccount debitId="0921" creditId="0922"/>
+            <PcnAccount debitId="0923" creditId="0924"/>
+            <PcnAccount debitId="0927" creditId="0928"/>
+            <PcnAccount debitId="0929" creditId="0930"/>
+            <PcnAccount debitId="0933" creditId="0934"/>
+            <PcnAccount debitId="0935" creditId="0936"/>
+            <PcnAccount debitId="0937" creditId="0938"/>
+            <PcnAccount debitId="0939" creditId="0940"/>
+            <PcnAccount debitId="0941" creditId="0942"/>
+            <PcnAccount debitId="0943" creditId="0944"/>
+            <PcnAccount debitId="0945" creditId="0946"/>
+            <PcnAccount debitId="0957" creditId="0958"/>
+            <PcnAccount debitId="0959" creditId="0960"/>
+            <PcnAccount debitId="0961" creditId="0962"/>
+            <PcnAccount debitId="0963" creditId="0964"/>
+            <PcnAccount debitId="0967" creditId="0968"/>
+            <PcnAccount debitId="0969" creditId="0970"/>
+            <PcnAccount debitId="0975" creditId="0976"/>
+            <PcnAccount debitId="2519" creditId="2520"/>
+            <PcnAccount debitId="2521" creditId="2522"/>
+            <PcnAccount debitId="2523" creditId="2524"/>
+        </Mapping>
+        <Mapping fieldId="191">
+            <PcnAccount debitId="1071" creditId="1072"/>
+        </Mapping>
+        <Mapping fieldId="117">
+            <PcnAccount debitId="0315" creditId="0316"/>
+            <PcnAccount debitId="0317" creditId="0318"/>
+            <PcnAccount debitId="0319" creditId="0320"/>
+            <PcnAccount debitId="0321" creditId="0322"/>
+            <PcnAccount debitId="0325" creditId="0326"/>
+            <PcnAccount debitId="0327" creditId="0328"/>
+            <PcnAccount debitId="0329" creditId="0330"/>
+        </Mapping>
+        <Mapping fieldId="315">
+            <PcnAccount debitId="0147" creditId="0148"/>
+        </Mapping>
+        <Mapping fieldId="359">
+            <PcnAccount debitId="0257" creditId="0258"/>
+        </Mapping>
+        <Mapping fieldId="159">
+            <PcnAccount debitId="0529" creditId="0530"/>
+            <PcnAccount debitId="0531" creditId="0532"/>
+            <PcnAccount debitId="0533" creditId="0534"/>
+            <PcnAccount debitId="0541" creditId="0542"/>
+            <PcnAccount debitId="2489" creditId="2490"/>
+            <PcnAccount debitId="2491" creditId="2492"/>
+            <PcnAccount debitId="2493" creditId="2494"/>
+            <PcnAccount debitId="2495" creditId="2496"/>
+        </Mapping>
+        <Mapping fieldId="313">
+            <PcnAccount debitId="0145" creditId="0146"/>
+        </Mapping>
+        <Mapping fieldId="357">
+            <PcnAccount debitId="0251" creditId="0252"/>
+            <PcnAccount debitId="2535" creditId="2536"/>
+            <PcnAccount debitId="2539" creditId="2540"/>
+        </Mapping>
+        <Mapping fieldId="113">
+            <PcnAccount debitId="2433" creditId="2434"/>
+        </Mapping>
+        <Mapping fieldId="157">
+            <PcnAccount debitId="0519" creditId="0520"/>
+            <PcnAccount debitId="0521" creditId="0522"/>
+            <PcnAccount debitId="0523" creditId="0524"/>
+            <PcnAccount debitId="0525" creditId="0526"/>
+            <PcnAccount debitId="2961" creditId="2962"/>
+        </Mapping>
+        <Mapping fieldId="311">
+            <PcnAccount debitId="0143" creditId="0144"/>
+        </Mapping>
+        <Mapping fieldId="399">
+            <PcnAccount debitId="0991" creditId="0992"/>
+            <PcnAccount debitId="0999" creditId="1000"/>
+            <PcnAccount debitId="1005" creditId="1006"/>
+            <PcnAccount debitId="1007" creditId="1008"/>
+            <PcnAccount debitId="1017" creditId="1018"/>
+            <PcnAccount debitId="0273" creditId="0274"/>
+            <PcnAccount debitId="0265" creditId="0266"/>
+            <PcnAccount debitId="0275" creditId="0276"/>
+            <PcnAccount debitId="0277" creditId="0278"/>
+            <PcnAccount debitId="2525" creditId="2526"/>
+            <PcnAccount debitId="1019" creditId="1020"/>
+        </Mapping>
+        <Mapping fieldId="433">
+            <PcnAccount debitId="0151" creditId="0152"/>
+            <PcnAccount debitId="0133" creditId="0134"/>
+            <PcnAccount debitId="0177" creditId="0178"/>
+            <PcnAccount debitId="0179" creditId="0180"/>
+            <PcnAccount debitId="2409" creditId="2410"/>
+        </Mapping>
+        <Mapping fieldId="155">
+            <PcnAccount debitId="0485" creditId="0486"/>
+            <PcnAccount debitId="2483" creditId="2484"/>
+            <PcnAccount debitId="0507" creditId="0508"/>
+        </Mapping>
+        <Mapping fieldId="199">
+            <PcnAccount debitId="1055" creditId="1056"/>
+            <PcnAccount debitId="1061" creditId="1062"/>
+            <PcnAccount debitId="1065" creditId="1066"/>
+        </Mapping>
+        <Mapping fieldId="431">
+            <PcnAccount debitId="2407" creditId="2408"/>
+        </Mapping>
+        <Mapping fieldId="319">
+            <PcnAccount debitId="2411" creditId="2412"/>
+            <PcnAccount debitId="2413" creditId="2414"/>
+        </Mapping>
+        <Mapping fieldId="119">
+            <PcnAccount debitId="0333" creditId="0334"/>
+            <PcnAccount debitId="0335" creditId="0336"/>
+            <PcnAccount debitId="0337" creditId="0338"/>
+            <PcnAccount debitId="0339" creditId="0340"/>
+            <PcnAccount debitId="0343" creditId="0344"/>
+            <PcnAccount debitId="0347" creditId="0348"/>
+        </Mapping>
+        <Mapping fieldId="121">
+            <PcnAccount debitId="0349" creditId="0350"/>
+        </Mapping>
+        <Mapping fieldId="363">
+            <PcnAccount debitId="2963" creditId="2964"/>
+            <PcnAccount debitId="2965" creditId="2966"/>
+        </Mapping>
+        <Mapping fieldId="161">
+            <PcnAccount debitId="0555" creditId="0556"/>
+        </Mapping>
+        <Mapping fieldId="447">
+            <PcnAccount debitId="0237" creditId="0238"/>
+        </Mapping>
+        <Mapping fieldId="403">
+            <PcnAccount debitId="1057" creditId="1058"/>
+            <PcnAccount debitId="1059" creditId="1060"/>
+            <PcnAccount debitId="1063" creditId="1064"/>
+            <PcnAccount debitId="1067" creditId="1068"/>
+        </Mapping>
+        <Mapping fieldId="129">
+            <PcnAccount debitId="0399" creditId="0400"/>
+            <PcnAccount debitId="0401" creditId="0402"/>
+        </Mapping>
+        <Mapping fieldId="401">
+            <PcnAccount debitId="1023" creditId="1024"/>
+            <PcnAccount debitId="1031" creditId="1032"/>
+            <PcnAccount debitId="1037" creditId="1038"/>
+            <PcnAccount debitId="1039" creditId="1040"/>
+            <PcnAccount debitId="0283" creditId="0284"/>
+            <PcnAccount debitId="0267" creditId="0268"/>
+            <PcnAccount debitId="0285" creditId="0286"/>
+            <PcnAccount debitId="0287" creditId="0288"/>
+            <PcnAccount debitId="2527" creditId="2528"/>
+            <PcnAccount debitId="1051" creditId="1052"/>
+        </Mapping>
+        <Mapping fieldId="127">
+            <PcnAccount debitId="0373" creditId="0374"/>
+            <PcnAccount debitId="2437" creditId="2438"/>
+            <PcnAccount debitId="2439" creditId="2440"/>
+            <PcnAccount debitId="2441" creditId="2442"/>
+            <PcnAccount debitId="2443" creditId="2444"/>
+            <PcnAccount debitId="2445" creditId="2446"/>
+            <PcnAccount debitId="2449" creditId="2450"/>
+            <PcnAccount debitId="2451" creditId="2452"/>
+            <PcnAccount debitId="2453" creditId="2454"/>
+            <PcnAccount debitId="2455" creditId="2456"/>
+            <PcnAccount debitId="2457" creditId="2458"/>
+            <PcnAccount debitId="2461" creditId="2462"/>
+            <PcnAccount debitId="2463" creditId="2464"/>
+            <PcnAccount debitId="2467" creditId="2468"/>
+            <PcnAccount debitId="2469" creditId="2470"/>
+        </Mapping>
+        <Mapping fieldId="325">
+            <PcnAccount debitId="2419" creditId="2420"/>
+            <PcnAccount debitId="2423" creditId="2424"/>
+            <PcnAccount debitId="2425" creditId="2426"/>
+            <PcnAccount debitId="2427" creditId="2428"/>
+            <PcnAccount debitId="0167" creditId="0168"/>
+            <PcnAccount debitId="0169" creditId="0170"/>
+            <PcnAccount debitId="0171" creditId="0172"/>
+            <PcnAccount debitId="0173" creditId="0174"/>
+        </Mapping>
+        <Mapping fieldId="369">
+            <PcnAccount debitId="0577" creditId="0578"/>
+            <PcnAccount debitId="0817" creditId="0818"/>
+            <PcnAccount debitId="0819" creditId="0820"/>
+        </Mapping>
+        <Mapping fieldId="443">
+            <PcnAccount debitId="0229" creditId="0230"/>
+        </Mapping>
+        <Mapping fieldId="169">
+            <PcnAccount debitId="0583" creditId="0584"/>
+            <PcnAccount debitId="0593" creditId="0594"/>
+            <PcnAccount debitId="0837" creditId="0838"/>
+        </Mapping>
+        <Mapping fieldId="323">
+            <PcnAccount debitId="0163" creditId="0164"/>
+        </Mapping>
+        <Mapping fieldId="441">
+            <PcnAccount debitId="0223" creditId="0224"/>
+        </Mapping>
+        <Mapping fieldId="123">
+            <PcnAccount debitId="0351" creditId="0352"/>
+        </Mapping>
+        <Mapping fieldId="167">
+            <PcnAccount debitId="0569" creditId="0570"/>
+            <PcnAccount debitId="0571" creditId="0572"/>
+            <PcnAccount debitId="0573" creditId="0574"/>
+            <PcnAccount debitId="0575" creditId="0576"/>
+            <PcnAccount debitId="0579" creditId="0580"/>
+            <PcnAccount debitId="0821" creditId="0822"/>
+        </Mapping>
+        <Mapping fieldId="365">
+            <PcnAccount debitId="2967" creditId="2968"/>
+            <PcnAccount debitId="2969" creditId="2970"/>
+        </Mapping>
+        <Mapping fieldId="209">
+            <PcnAccount debitId="1075" creditId="1076"/>
+        </Mapping>
+        <Mapping fieldId="449">
+            <PcnAccount debitId="0243" creditId="0244"/>
+        </Mapping>
+        <Mapping fieldId="131">
+            <PcnAccount debitId="0405" creditId="0406"/>
+            <PcnAccount debitId="0407" creditId="0408"/>
+            <PcnAccount debitId="0409" creditId="0410"/>
+            <PcnAccount debitId="0411" creditId="0412"/>
+            <PcnAccount debitId="0413" creditId="0414"/>
+            <PcnAccount debitId="0415" creditId="0416"/>
+            <PcnAccount debitId="0417" creditId="0418"/>
+            <PcnAccount debitId="0419" creditId="0420"/>
+        </Mapping>
+        <Mapping fieldId="175">
+            <PcnAccount debitId="0615" creditId="0616"/>
+            <PcnAccount debitId="0617" creditId="0618"/>
+            <PcnAccount debitId="0623" creditId="0624"/>
+            <PcnAccount debitId="0625" creditId="0626"/>
+        </Mapping>
+        <Mapping fieldId="173">
+            <PcnAccount debitId="0601" creditId="0602"/>
+            <PcnAccount debitId="0603" creditId="0604"/>
+            <PcnAccount debitId="0609" creditId="0610"/>
+            <PcnAccount debitId="0611" creditId="0612"/>
+        </Mapping>
+        <Mapping fieldId="371">
+            <PcnAccount debitId="0591" creditId="0592"/>
+            <PcnAccount debitId="0833" creditId="0834"/>
+        </Mapping>
+        <Mapping fieldId="139">
+            <PcnAccount debitId="0439" creditId="0440"/>
+        </Mapping>
+        <Mapping fieldId="337">
+            <PcnAccount debitId="0199" creditId="0200"/>
+            <PcnAccount debitId="0201" creditId="0202"/>
+        </Mapping>
+        <Mapping fieldId="137">
+            <PcnAccount debitId="0437" creditId="0438"/>
+        </Mapping>
+        <Mapping fieldId="335">
+            <PcnAccount debitId="0185" creditId="0186"/>
+            <PcnAccount debitId="0195" creditId="0196"/>
+        </Mapping>
+        <Mapping fieldId="179">
+            <PcnAccount debitId="0631" creditId="0632"/>
+            <PcnAccount debitId="0633" creditId="0634"/>
+            <PcnAccount debitId="0639" creditId="0640"/>
+            <PcnAccount debitId="0641" creditId="0642"/>
+        </Mapping>
+        <Mapping fieldId="333">
+            <PcnAccount debitId="0183" creditId="0184"/>
+        </Mapping>
+        <Mapping fieldId="377">
+            <PcnAccount debitId="0851" creditId="0852"/>
+        </Mapping>
+        <Mapping fieldId="133">
+            <PcnAccount debitId="2471" creditId="2472"/>
+            <PcnAccount debitId="2473" creditId="2474"/>
+            <PcnAccount debitId="0431" creditId="0432"/>
+            <PcnAccount debitId="0433" creditId="0434"/>
+        </Mapping>
+        <Mapping fieldId="375">
+            <PcnAccount debitId="0849" creditId="0850"/>
+        </Mapping>
+        <Mapping fieldId="143">
+            <PcnAccount debitId="0443" creditId="0444"/>
+        </Mapping>
+        <Mapping fieldId="187">
+            <PcnAccount debitId="0735" creditId="0736"/>
+            <PcnAccount debitId="0741" creditId="0742"/>
+            <PcnAccount debitId="0751" creditId="0752"/>
+            <PcnAccount debitId="0753" creditId="0754"/>
+            <PcnAccount debitId="0755" creditId="0756"/>
+            <PcnAccount debitId="2517" creditId="2518"/>
+            <PcnAccount debitId="0801" creditId="0802"/>
+            <PcnAccount debitId="0803" creditId="0804"/>
+        </Mapping>
+        <Mapping fieldId="141">
+            <PcnAccount debitId="0441" creditId="0442"/>
+        </Mapping>
+        <Mapping fieldId="185">
+            <PcnAccount debitId="0663" creditId="0664"/>
+            <PcnAccount debitId="0665" creditId="0666"/>
+            <PcnAccount debitId="0667" creditId="0668"/>
+            <PcnAccount debitId="0677" creditId="0678"/>
+            <PcnAccount debitId="0679" creditId="0680"/>
+            <PcnAccount debitId="0681" creditId="0682"/>
+            <PcnAccount debitId="2497" creditId="2498"/>
+            <PcnAccount debitId="2499" creditId="2500"/>
+            <PcnAccount debitId="2501" creditId="2502"/>
+            <PcnAccount debitId="2503" creditId="2504"/>
+            <PcnAccount debitId="2505" creditId="2506"/>
+            <PcnAccount debitId="2507" creditId="2508"/>
+            <PcnAccount debitId="2509" creditId="2510"/>
+            <PcnAccount debitId="0685" creditId="0686"/>
+            <PcnAccount debitId="0691" creditId="0692"/>
+            <PcnAccount debitId="0693" creditId="0694"/>
+            <PcnAccount debitId="0695" creditId="0696"/>
+            <PcnAccount debitId="0697" creditId="0698"/>
+            <PcnAccount debitId="0701" creditId="0702"/>
+            <PcnAccount debitId="0703" creditId="0704"/>
+            <PcnAccount debitId="0709" creditId="0710"/>
+            <PcnAccount debitId="0711" creditId="0712"/>
+            <PcnAccount debitId="2511" creditId="2512"/>
+            <PcnAccount debitId="2513" creditId="2514"/>
+            <PcnAccount debitId="0719" creditId="0720"/>
+            <PcnAccount debitId="0725" creditId="0726"/>
+            <PcnAccount debitId="0727" creditId="0728"/>
+            <PcnAccount debitId="2515" creditId="2516"/>
+            <PcnAccount debitId="0729" creditId="0730"/>
+            <PcnAccount debitId="0731" creditId="0732"/>
+        </Mapping>
+        <Mapping fieldId="383">
+            <PcnAccount debitId="0871" creditId="0872"/>
+            <PcnAccount debitId="0873" creditId="0874"/>
+            <PcnAccount debitId="0879" creditId="0880"/>
+        </Mapping>
+        <Mapping fieldId="381">
+            <PcnAccount debitId="0859" creditId="0860"/>
+            <PcnAccount debitId="0861" creditId="0862"/>
+            <PcnAccount debitId="0867" creditId="0868"/>
+        </Mapping>
+        <Mapping fieldId="181">
+            <PcnAccount debitId="0645" creditId="0646"/>
+            <PcnAccount debitId="0647" creditId="0648"/>
+            <PcnAccount debitId="0653" creditId="0654"/>
+            <PcnAccount debitId="0655" creditId="0656"/>
+        </Mapping>
+        <Mapping fieldId="107">
+            <PcnAccount debitId="2431" creditId="2432"/>
+            <PcnAccount debitId="0301" creditId="0302"/>
+            <PcnAccount debitId="0303" creditId="0304"/>
+            <PcnAccount debitId="0305" creditId="0306"/>
+        </Mapping>
+        <Mapping fieldId="305">
+            <PcnAccount debitId="0121" creditId="0122"/>
+            <PcnAccount debitId="0123" creditId="0124"/>
+            <PcnAccount debitId="0125" creditId="0126"/>
+            <PcnAccount debitId="0127" creditId="0128"/>
+            <PcnAccount debitId="0129" creditId="0130"/>
+        </Mapping>
+        <Mapping fieldId="105">
+            <PcnAccount debitId="0107" creditId="0108"/>
+        </Mapping>
+        <Mapping fieldId="303">
+            <PcnAccount debitId="0103" creditId="0104"/>
+            <PcnAccount debitId="0109" creditId="0110"/>
+            <PcnAccount debitId="0115" creditId="0116"/>
+            <PcnAccount debitId="2263" creditId="2264"/>
+            <PcnAccount debitId="2265" creditId="2266"/>
+            <PcnAccount debitId="2267" creditId="2268"/>
+            <PcnAccount debitId="2271" creditId="2272"/>
+            <PcnAccount debitId="2273" creditId="2274"/>
+            <PcnAccount debitId="2275" creditId="2276"/>
+            <PcnAccount debitId="2277" creditId="2278"/>
+            <PcnAccount debitId="2279" creditId="2280"/>
+            <PcnAccount debitId="2281" creditId="2282"/>
+            <PcnAccount debitId="2285" creditId="2286"/>
+            <PcnAccount debitId="2287" creditId="2288"/>
+            <PcnAccount debitId="2289" creditId="2290"/>
+            <PcnAccount debitId="2291" creditId="2292"/>
+            <PcnAccount debitId="2293" creditId="2294"/>
+            <PcnAccount debitId="2297" creditId="2298"/>
+            <PcnAccount debitId="2299" creditId="2300"/>
+            <PcnAccount debitId="2301" creditId="2302"/>
+            <PcnAccount debitId="2303" creditId="2304"/>
+            <PcnAccount debitId="2305" creditId="2306"/>
+            <PcnAccount debitId="2307" creditId="2308"/>
+            <PcnAccount debitId="2309" creditId="2310"/>
+            <PcnAccount debitId="2313" creditId="2314"/>
+            <PcnAccount debitId="2315" creditId="2316"/>
+            <PcnAccount debitId="2317" creditId="2318"/>
+            <PcnAccount debitId="2319" creditId="2320"/>
+            <PcnAccount debitId="2321" creditId="2322"/>
+            <PcnAccount debitId="2325" creditId="2326"/>
+            <PcnAccount debitId="2329" creditId="2330"/>
+            <PcnAccount debitId="2331" creditId="2332"/>
+            <PcnAccount debitId="2335" creditId="2336"/>
+            <PcnAccount debitId="2337" creditId="2338"/>
+            <PcnAccount debitId="2339" creditId="2340"/>
+            <PcnAccount debitId="2341" creditId="2342"/>
+            <PcnAccount debitId="2343" creditId="2344"/>
+            <PcnAccount debitId="2345" creditId="2346"/>
+            <PcnAccount debitId="2349" creditId="2350"/>
+            <PcnAccount debitId="2351" creditId="2352"/>
+            <PcnAccount debitId="2353" creditId="2354"/>
+            <PcnAccount debitId="2357" creditId="2358"/>
+            <PcnAccount debitId="2359" creditId="2360"/>
+            <PcnAccount debitId="2361" creditId="2362"/>
+            <PcnAccount debitId="2363" creditId="2364"/>
+            <PcnAccount debitId="2365" creditId="2366"/>
+            <PcnAccount debitId="2367" creditId="2368"/>
+            <PcnAccount debitId="2369" creditId="2370"/>
+            <PcnAccount debitId="2371" creditId="2372"/>
+            <PcnAccount debitId="2375" creditId="2376"/>
+            <PcnAccount debitId="2379" creditId="2380"/>
+            <PcnAccount debitId="2381" creditId="2382"/>
+            <PcnAccount debitId="2383" creditId="2384"/>
+        </Mapping>
+        <Mapping fieldId="103">
+            <PcnAccount debitId="0105" creditId="0106"/>
+        </Mapping>
+        <Mapping fieldId="147">
+            <PcnAccount debitId="0463" creditId="0464"/>
+            <PcnAccount debitId="0473" creditId="0474"/>
+            <PcnAccount debitId="0479" creditId="0480"/>
+        </Mapping>
+        <Mapping fieldId="389">
+            <PcnAccount debitId="0897" creditId="0898"/>
+            <PcnAccount debitId="0899" creditId="0900"/>
+            <PcnAccount debitId="0905" creditId="0906"/>
+        </Mapping>
+        <Mapping fieldId="145">
+            <PcnAccount debitId="2477" creditId="2478"/>
+            <PcnAccount debitId="2479" creditId="2480"/>
+            <PcnAccount debitId="0451" creditId="0452"/>
+            <PcnAccount debitId="0455" creditId="0456"/>
+            <PcnAccount debitId="0457" creditId="0458"/>
+            <PcnAccount debitId="2481" creditId="2482"/>
+            <PcnAccount debitId="0459" creditId="0460"/>
+        </Mapping>
+        <Mapping fieldId="387">
+            <PcnAccount debitId="0885" creditId="0886"/>
+            <PcnAccount debitId="0887" creditId="0888"/>
+            <PcnAccount debitId="0893" creditId="0894"/>
+        </Mapping>
+    </TargetForm>
+    <TargetForm type="CA_COMPP">
+        <Mapping fieldId="607">
+            <PcnAccount debitId="1451" creditId="1452"/>
+            <PcnAccount debitId="1455" creditId="1456"/>
+            <PcnAccount debitId="1457" creditId="1458"/>
+            <PcnAccount debitId="1459" creditId="1460"/>
+            <PcnAccount debitId="1461" creditId="1462"/>
+            <PcnAccount debitId="1465" creditId="1466"/>
+            <PcnAccount debitId="1467" creditId="1468"/>
+            <PcnAccount debitId="1469" creditId="1470"/>
+            <PcnAccount debitId="1471" creditId="1472"/>
+            <PcnAccount debitId="2625" creditId="2626"/>
+            <PcnAccount debitId="1475" creditId="1476"/>
+            <PcnAccount debitId="1485" creditId="1486"/>
+            <PcnAccount debitId="1487" creditId="1488"/>
+            <PcnAccount debitId="1489" creditId="1490"/>
+        </Mapping>
+        <Mapping fieldId="629">
+            <PcnAccount debitId="2679" creditId="2680"/>
+            <PcnAccount debitId="2681" creditId="2682"/>
+            <PcnAccount debitId="2695" creditId="2696"/>
+            <PcnAccount debitId="2697" creditId="2698"/>
+            <PcnAccount debitId="2701" creditId="2702"/>
+            <PcnAccount debitId="2703" creditId="2704"/>
+            <PcnAccount debitId="2737" creditId="2738"/>
+            <PcnAccount debitId="1703" creditId="1704"/>
+            <PcnAccount debitId="2743" creditId="2744"/>
+            <PcnAccount debitId="2747" creditId="2748"/>
+            <PcnAccount debitId="2751" creditId="2752"/>
+            <PcnAccount debitId="2755" creditId="2756"/>
+            <PcnAccount debitId="2759" creditId="2760"/>
+            <PcnAccount debitId="2763" creditId="2764"/>
+            <PcnAccount debitId="2767" creditId="2768"/>
+            <PcnAccount debitId="2771" creditId="2772"/>
+            <PcnAccount debitId="2775" creditId="2776"/>
+        </Mapping>
+        <Mapping fieldId="729">
+            <PcnAccount debitId="2899" creditId="2900"/>
+            <PcnAccount debitId="2907" creditId="2908"/>
+            <PcnAccount debitId="2911" creditId="2912"/>
+            <PcnAccount debitId="2915" creditId="2916"/>
+            <PcnAccount debitId="2919" creditId="2920"/>
+            <PcnAccount debitId="2923" creditId="2924"/>
+            <PcnAccount debitId="2927" creditId="2928"/>
+            <PcnAccount debitId="2931" creditId="2932"/>
+            <PcnAccount debitId="2935" creditId="2936"/>
+        </Mapping>
+        <Mapping fieldId="705">
+            <PcnAccount debitId="1935" creditId="1936"/>
+            <PcnAccount debitId="1939" creditId="1940"/>
+            <PcnAccount debitId="1941" creditId="1942"/>
+            <PcnAccount debitId="1943" creditId="1944"/>
+            <PcnAccount debitId="1945" creditId="1946"/>
+            <PcnAccount debitId="1949" creditId="1950"/>
+            <PcnAccount debitId="1951" creditId="1952"/>
+            <PcnAccount debitId="1955" creditId="1956"/>
+            <PcnAccount debitId="1957" creditId="1958"/>
+            <PcnAccount debitId="1959" creditId="1960"/>
+        </Mapping>
+        <Mapping fieldId="603">
+            <PcnAccount debitId="2569" creditId="2570"/>
+            <PcnAccount debitId="2571" creditId="2572"/>
+            <PcnAccount debitId="1247" creditId="1248"/>
+            <PcnAccount debitId="2575" creditId="2576"/>
+            <PcnAccount debitId="1249" creditId="1250"/>
+            <PcnAccount debitId="2577" creditId="2578"/>
+            <PcnAccount debitId="1263" creditId="1264"/>
+            <PcnAccount debitId="2581" creditId="2582"/>
+            <PcnAccount debitId="1269" creditId="1270"/>
+            <PcnAccount debitId="2585" creditId="2586"/>
+            <PcnAccount debitId="1277" creditId="1278"/>
+            <PcnAccount debitId="2587" creditId="2588"/>
+            <PcnAccount debitId="1285" creditId="1286"/>
+            <PcnAccount debitId="1293" creditId="1294"/>
+            <PcnAccount debitId="2589" creditId="2590"/>
+            <PcnAccount debitId="2591" creditId="2592"/>
+            <PcnAccount debitId="1303" creditId="1304"/>
+            <PcnAccount debitId="1307" creditId="1308"/>
+            <PcnAccount debitId="2593" creditId="2594"/>
+            <PcnAccount debitId="2597" creditId="2598"/>
+            <PcnAccount debitId="2599" creditId="2600"/>
+            <PcnAccount debitId="1321" creditId="1322"/>
+            <PcnAccount debitId="2601" creditId="2602"/>
+            <PcnAccount debitId="1327" creditId="1328"/>
+            <PcnAccount debitId="1333" creditId="1334"/>
+            <PcnAccount debitId="1335" creditId="1336"/>
+            <PcnAccount debitId="2603" creditId="2604"/>
+            <PcnAccount debitId="1341" creditId="1342"/>
+            <PcnAccount debitId="1343" creditId="1344"/>
+            <PcnAccount debitId="1351" creditId="1352"/>
+            <PcnAccount debitId="1353" creditId="1354"/>
+            <PcnAccount debitId="1355" creditId="1356"/>
+            <PcnAccount debitId="1357" creditId="1358"/>
+            <PcnAccount debitId="1363" creditId="1364"/>
+            <PcnAccount debitId="1365" creditId="1366"/>
+            <PcnAccount debitId="1367" creditId="1368"/>
+            <PcnAccount debitId="1369" creditId="1370"/>
+            <PcnAccount debitId="1371" creditId="1372"/>
+            <PcnAccount debitId="1373" creditId="1374"/>
+            <PcnAccount debitId="1375" creditId="1376"/>
+            <PcnAccount debitId="1377" creditId="1378"/>
+            <PcnAccount debitId="1383" creditId="1384"/>
+            <PcnAccount debitId="1385" creditId="1386"/>
+            <PcnAccount debitId="1387" creditId="1388"/>
+            <PcnAccount debitId="1389" creditId="1390"/>
+            <PcnAccount debitId="1391" creditId="1392"/>
+            <PcnAccount debitId="1395" creditId="1396"/>
+            <PcnAccount debitId="1397" creditId="1398"/>
+            <PcnAccount debitId="1403" creditId="1404"/>
+            <PcnAccount debitId="1405" creditId="1406"/>
+            <PcnAccount debitId="1411" creditId="1412"/>
+            <PcnAccount debitId="2605" creditId="2606"/>
+            <PcnAccount debitId="1417" creditId="1418"/>
+            <PcnAccount debitId="1419" creditId="1420"/>
+            <PcnAccount debitId="1423" creditId="1424"/>
+            <PcnAccount debitId="1429" creditId="1430"/>
+            <PcnAccount debitId="2953" creditId="2954"/>
+            <PcnAccount debitId="2609" creditId="2610"/>
+            <PcnAccount debitId="2611" creditId="2612"/>
+            <PcnAccount debitId="1185" creditId="1186"/>
+            <PcnAccount debitId="2613" creditId="2614"/>
+            <PcnAccount debitId="2615" creditId="2616"/>
+            <PcnAccount debitId="1189" creditId="1190"/>
+            <PcnAccount debitId="2617" creditId="2618"/>
+            <PcnAccount debitId="2619" creditId="2620"/>
+            <PcnAccount debitId="2621" creditId="2622"/>
+            <PcnAccount debitId="2623" creditId="2624"/>
+            <PcnAccount debitId="1437" creditId="1438"/>
+            <PcnAccount debitId="1439" creditId="1440"/>
+            <PcnAccount debitId="1441" creditId="1442"/>
+            <PcnAccount debitId="1443" creditId="1444"/>
+        </Mapping>
+        <Mapping fieldId="703">
+            <PcnAccount debitId="1911" creditId="1912"/>
+            <PcnAccount debitId="1913" creditId="1914"/>
+            <PcnAccount debitId="1915" creditId="1916"/>
+            <PcnAccount debitId="1917" creditId="1918"/>
+            <PcnAccount debitId="1921" creditId="1922"/>
+            <PcnAccount debitId="1923" creditId="1924"/>
+            <PcnAccount debitId="1925" creditId="1926"/>
+        </Mapping>
+        <Mapping fieldId="725">
+            <PcnAccount debitId="2095" creditId="2096"/>
+            <PcnAccount debitId="2097" creditId="2098"/>
+            <PcnAccount debitId="2099" creditId="2100"/>
+            <PcnAccount debitId="2875" creditId="2876"/>
+            <PcnAccount debitId="2877" creditId="2878"/>
+            <PcnAccount debitId="2881" creditId="2882"/>
+            <PcnAccount debitId="2883" creditId="2884"/>
+            <PcnAccount debitId="2887" creditId="2888"/>
+            <PcnAccount debitId="2889" creditId="2890"/>
+            <PcnAccount debitId="2129" creditId="2130"/>
+            <PcnAccount debitId="2131" creditId="2132"/>
+            <PcnAccount debitId="2139" creditId="2140"/>
+            <PcnAccount debitId="2141" creditId="2142"/>
+        </Mapping>
+        <Mapping fieldId="613">
+            <PcnAccount debitId="1511" creditId="1512"/>
+            <PcnAccount debitId="1513" creditId="1514"/>
+            <PcnAccount debitId="1515" creditId="1516"/>
+            <PcnAccount debitId="1517" creditId="1518"/>
+            <PcnAccount debitId="1519" creditId="1520"/>
+            <PcnAccount debitId="2633" creditId="2634"/>
+        </Mapping>
+        <Mapping fieldId="635">
+            <PcnAccount debitId="1805" creditId="1806"/>
+            <PcnAccount debitId="1807" creditId="1808"/>
+            <PcnAccount debitId="1811" creditId="1812"/>
+            <PcnAccount debitId="1813" creditId="1814"/>
+            <PcnAccount debitId="1817" creditId="1818"/>
+            <PcnAccount debitId="1821" creditId="1822"/>
+            <PcnAccount debitId="1823" creditId="1824"/>
+            <PcnAccount debitId="1825" creditId="1826"/>
+            <PcnAccount debitId="1827" creditId="1828"/>
+            <PcnAccount debitId="1829" creditId="1830"/>
+            <PcnAccount debitId="2233" creditId="2234"/>
+            <PcnAccount debitId="2235" creditId="2236"/>
+            <PcnAccount debitId="2237" creditId="2238"/>
+            <PcnAccount debitId="2239" creditId="2240"/>
+        </Mapping>
+        <Mapping fieldId="731">
+            <PcnAccount debitId="2901" creditId="2902"/>
+            <PcnAccount debitId="2903" creditId="2904"/>
+            <PcnAccount debitId="2905" creditId="2906"/>
+            <PcnAccount debitId="2909" creditId="2910"/>
+            <PcnAccount debitId="2153" creditId="2154"/>
+            <PcnAccount debitId="2913" creditId="2914"/>
+            <PcnAccount debitId="2917" creditId="2918"/>
+            <PcnAccount debitId="2921" creditId="2922"/>
+            <PcnAccount debitId="2925" creditId="2926"/>
+            <PcnAccount debitId="2929" creditId="2930"/>
+            <PcnAccount debitId="2933" creditId="2934"/>
+            <PcnAccount debitId="2937" creditId="2938"/>
+        </Mapping>
+        <Mapping fieldId="655">
+            <PcnAccount debitId="2629" creditId="2630"/>
+        </Mapping>
+        <Mapping fieldId="653">
+            <PcnAccount debitId="2627" creditId="2628"/>
+        </Mapping>
+        <Mapping fieldId="631">
+            <PcnAccount debitId="2683" creditId="2684"/>
+            <PcnAccount debitId="2685" creditId="2686"/>
+            <PcnAccount debitId="2687" creditId="2688"/>
+            <PcnAccount debitId="2689" creditId="2690"/>
+            <PcnAccount debitId="2707" creditId="2708"/>
+            <PcnAccount debitId="2709" creditId="2710"/>
+            <PcnAccount debitId="2713" creditId="2714"/>
+            <PcnAccount debitId="2715" creditId="2716"/>
+            <PcnAccount debitId="2719" creditId="2720"/>
+            <PcnAccount debitId="2721" creditId="2722"/>
+            <PcnAccount debitId="2725" creditId="2726"/>
+            <PcnAccount debitId="2727" creditId="2728"/>
+            <PcnAccount debitId="2739" creditId="2740"/>
+            <PcnAccount debitId="2741" creditId="2742"/>
+            <PcnAccount debitId="1707" creditId="1708"/>
+            <PcnAccount debitId="1705" creditId="1706"/>
+            <PcnAccount debitId="1709" creditId="1710"/>
+            <PcnAccount debitId="2745" creditId="2746"/>
+            <PcnAccount debitId="1721" creditId="1722"/>
+            <PcnAccount debitId="1723" creditId="1724"/>
+            <PcnAccount debitId="2749" creditId="2750"/>
+            <PcnAccount debitId="1727" creditId="1728"/>
+            <PcnAccount debitId="2753" creditId="2754"/>
+            <PcnAccount debitId="2757" creditId="2758"/>
+            <PcnAccount debitId="2761" creditId="2762"/>
+            <PcnAccount debitId="2765" creditId="2766"/>
+            <PcnAccount debitId="2769" creditId="2770"/>
+            <PcnAccount debitId="2773" creditId="2774"/>
+            <PcnAccount debitId="2777" creditId="2778"/>
+        </Mapping>
+        <Mapping fieldId="719">
+            <PcnAccount debitId="2093" creditId="2094"/>
+            <PcnAccount debitId="2869" creditId="2870"/>
+            <PcnAccount debitId="2871" creditId="2872"/>
+            <PcnAccount debitId="2127" creditId="2128"/>
+            <PcnAccount debitId="2137" creditId="2138"/>
+        </Mapping>
+        <Mapping fieldId="717">
+            <PcnAccount debitId="2089" creditId="2090"/>
+            <PcnAccount debitId="2857" creditId="2858"/>
+            <PcnAccount debitId="2859" creditId="2860"/>
+            <PcnAccount debitId="2125" creditId="2126"/>
+            <PcnAccount debitId="2135" creditId="2136"/>
+        </Mapping>
+        <Mapping fieldId="713">
+            <PcnAccount debitId="2015" creditId="2016"/>
+            <PcnAccount debitId="2017" creditId="2018"/>
+            <PcnAccount debitId="2019" creditId="2020"/>
+            <PcnAccount debitId="2021" creditId="2022"/>
+            <PcnAccount debitId="2025" creditId="2026"/>
+            <PcnAccount debitId="2027" creditId="2028"/>
+            <PcnAccount debitId="2823" creditId="2824"/>
+            <PcnAccount debitId="2825" creditId="2826"/>
+            <PcnAccount debitId="2031" creditId="2032"/>
+            <PcnAccount debitId="2831" creditId="2832"/>
+            <PcnAccount debitId="2833" creditId="2834"/>
+            <PcnAccount debitId="2837" creditId="2838"/>
+            <PcnAccount debitId="2839" creditId="2840"/>
+            <PcnAccount debitId="2035" creditId="2036"/>
+            <PcnAccount debitId="2037" creditId="2038"/>
+            <PcnAccount debitId="2039" creditId="2040"/>
+            <PcnAccount debitId="2041" creditId="2042"/>
+            <PcnAccount debitId="2047" creditId="2048"/>
+            <PcnAccount debitId="2841" creditId="2842"/>
+            <PcnAccount debitId="2055" creditId="2056"/>
+            <PcnAccount debitId="2057" creditId="2058"/>
+            <PcnAccount debitId="2059" creditId="2060"/>
+            <PcnAccount debitId="2051" creditId="2052"/>
+            <PcnAccount debitId="2845" creditId="2846"/>
+            <PcnAccount debitId="2849" creditId="2850"/>
+            <PcnAccount debitId="2063" creditId="2064"/>
+        </Mapping>
+        <Mapping fieldId="659">
+            <PcnAccount debitId="2635" creditId="2636"/>
+            <PcnAccount debitId="1535" creditId="1536"/>
+            <PcnAccount debitId="1537" creditId="1538"/>
+            <PcnAccount debitId="1539" creditId="1540"/>
+            <PcnAccount debitId="2637" creditId="2638"/>
+            <PcnAccount debitId="1545" creditId="1546"/>
+            <PcnAccount debitId="1547" creditId="1548"/>
+            <PcnAccount debitId="1549" creditId="1550"/>
+            <PcnAccount debitId="1555" creditId="1556"/>
+            <PcnAccount debitId="1557" creditId="1558"/>
+            <PcnAccount debitId="1559" creditId="1560"/>
+            <PcnAccount debitId="2639" creditId="2640"/>
+            <PcnAccount debitId="2641" creditId="2642"/>
+            <PcnAccount debitId="1561" creditId="1562"/>
+            <PcnAccount debitId="1563" creditId="1564"/>
+            <PcnAccount debitId="1565" creditId="1566"/>
+            <PcnAccount debitId="1965" creditId="1966"/>
+            <PcnAccount debitId="1967" creditId="1968"/>
+            <PcnAccount debitId="1971" creditId="1972"/>
+            <PcnAccount debitId="1977" creditId="1978"/>
+            <PcnAccount debitId="1979" creditId="1980"/>
+            <PcnAccount debitId="1981" creditId="1982"/>
+            <PcnAccount debitId="2815" creditId="2816"/>
+            <PcnAccount debitId="2817" creditId="2818"/>
+            <PcnAccount debitId="1985" creditId="1986"/>
+            <PcnAccount debitId="1987" creditId="1988"/>
+            <PcnAccount debitId="1989" creditId="1990"/>
+        </Mapping>
+        <Mapping fieldId="637">
+            <PcnAccount debitId="1839" creditId="1840"/>
+            <PcnAccount debitId="1841" creditId="1842"/>
+            <PcnAccount debitId="1843" creditId="1844"/>
+            <PcnAccount debitId="1845" creditId="1846"/>
+            <PcnAccount debitId="1847" creditId="1848"/>
+            <PcnAccount debitId="2247" creditId="2248"/>
+            <PcnAccount debitId="2249" creditId="2250"/>
+            <PcnAccount debitId="2251" creditId="2252"/>
+            <PcnAccount debitId="2253" creditId="2254"/>
+        </Mapping>
+        <Mapping fieldId="601">
+            <PcnAccount debitId="1115" creditId="1116"/>
+            <PcnAccount debitId="1123" creditId="1124"/>
+            <PcnAccount debitId="1125" creditId="1126"/>
+            <PcnAccount debitId="1127" creditId="1128"/>
+            <PcnAccount debitId="2543" creditId="2544"/>
+            <PcnAccount debitId="1183" creditId="1184"/>
+            <PcnAccount debitId="2545" creditId="2546"/>
+            <PcnAccount debitId="2547" creditId="2548"/>
+            <PcnAccount debitId="2549" creditId="2550"/>
+            <PcnAccount debitId="1135" creditId="1136"/>
+            <PcnAccount debitId="1137" creditId="1138"/>
+            <PcnAccount debitId="1139" creditId="1140"/>
+            <PcnAccount debitId="1141" creditId="1142"/>
+            <PcnAccount debitId="1143" creditId="1144"/>
+            <PcnAccount debitId="1159" creditId="1160"/>
+            <PcnAccount debitId="1155" creditId="1156"/>
+            <PcnAccount debitId="1157" creditId="1158"/>
+            <PcnAccount debitId="1163" creditId="1164"/>
+            <PcnAccount debitId="2551" creditId="2552"/>
+            <PcnAccount debitId="1169" creditId="1170"/>
+            <PcnAccount debitId="2553" creditId="2554"/>
+            <PcnAccount debitId="2555" creditId="2556"/>
+            <PcnAccount debitId="2557" creditId="2558"/>
+            <PcnAccount debitId="1203" creditId="1204"/>
+            <PcnAccount debitId="1205" creditId="1206"/>
+            <PcnAccount debitId="1207" creditId="1208"/>
+            <PcnAccount debitId="2559" creditId="2560"/>
+            <PcnAccount debitId="1209" creditId="1210"/>
+            <PcnAccount debitId="2561" creditId="2562"/>
+            <PcnAccount debitId="1211" creditId="1212"/>
+            <PcnAccount debitId="1215" creditId="1216"/>
+            <PcnAccount debitId="2563" creditId="2564"/>
+            <PcnAccount debitId="1221" creditId="1222"/>
+            <PcnAccount debitId="2565" creditId="2566"/>
+            <PcnAccount debitId="1227" creditId="1228"/>
+            <PcnAccount debitId="1229" creditId="1230"/>
+        </Mapping>
+        <Mapping fieldId="701">
+            <PcnAccount debitId="1861" creditId="1862"/>
+            <PcnAccount debitId="1863" creditId="1864"/>
+            <PcnAccount debitId="1865" creditId="1866"/>
+            <PcnAccount debitId="2781" creditId="2782"/>
+            <PcnAccount debitId="2787" creditId="2788"/>
+            <PcnAccount debitId="2789" creditId="2790"/>
+            <PcnAccount debitId="2791" creditId="2792"/>
+            <PcnAccount debitId="2793" creditId="2794"/>
+            <PcnAccount debitId="2797" creditId="2798"/>
+            <PcnAccount debitId="2799" creditId="2800"/>
+            <PcnAccount debitId="1883" creditId="1884"/>
+            <PcnAccount debitId="1885" creditId="1886"/>
+            <PcnAccount debitId="1875" creditId="1876"/>
+            <PcnAccount debitId="2801" creditId="2802"/>
+            <PcnAccount debitId="1887" creditId="1888"/>
+            <PcnAccount debitId="1879" creditId="1880"/>
+            <PcnAccount debitId="1869" creditId="1870"/>
+            <PcnAccount debitId="2803" creditId="2804"/>
+            <PcnAccount debitId="2805" creditId="2806"/>
+            <PcnAccount debitId="1877" creditId="1878"/>
+            <PcnAccount debitId="2807" creditId="2808"/>
+            <PcnAccount debitId="1903" creditId="1904"/>
+            <PcnAccount debitId="2809" creditId="2810"/>
+            <PcnAccount debitId="2811" creditId="2812"/>
+            <PcnAccount debitId="1901" creditId="1902"/>
+            <PcnAccount debitId="1905" creditId="1906"/>
+            <PcnAccount debitId="2813" creditId="2814"/>
+        </Mapping>
+        <Mapping fieldId="723">
+            <PcnAccount debitId="2091" creditId="2092"/>
+            <PcnAccount debitId="2863" creditId="2864"/>
+            <PcnAccount debitId="2865" creditId="2866"/>
+        </Mapping>
+        <Mapping fieldId="621">
+            <PcnAccount debitId="1591" creditId="1592"/>
+            <PcnAccount debitId="1593" creditId="1594"/>
+            <PcnAccount debitId="1595" creditId="1596"/>
+            <PcnAccount debitId="1597" creditId="1598"/>
+            <PcnAccount debitId="1601" creditId="1602"/>
+            <PcnAccount debitId="1603" creditId="1604"/>
+            <PcnAccount debitId="2645" creditId="2646"/>
+            <PcnAccount debitId="1607" creditId="1608"/>
+            <PcnAccount debitId="1609" creditId="1610"/>
+            <PcnAccount debitId="2649" creditId="2650"/>
+            <PcnAccount debitId="2655" creditId="2656"/>
+            <PcnAccount debitId="2657" creditId="2658"/>
+            <PcnAccount debitId="1763" creditId="1764"/>
+            <PcnAccount debitId="2661" creditId="2662"/>
+            <PcnAccount debitId="1613" creditId="1614"/>
+            <PcnAccount debitId="2663" creditId="2664"/>
+            <PcnAccount debitId="2665" creditId="2666"/>
+            <PcnAccount debitId="1617" creditId="1618"/>
+            <PcnAccount debitId="1621" creditId="1622"/>
+            <PcnAccount debitId="1623" creditId="1624"/>
+            <PcnAccount debitId="1625" creditId="1626"/>
+            <PcnAccount debitId="1633" creditId="1634"/>
+            <PcnAccount debitId="1637" creditId="1638"/>
+            <PcnAccount debitId="2667" creditId="2668"/>
+            <PcnAccount debitId="1647" creditId="1648"/>
+            <PcnAccount debitId="1649" creditId="1650"/>
+            <PcnAccount debitId="1651" creditId="1652"/>
+            <PcnAccount debitId="1655" creditId="1656"/>
+            <PcnAccount debitId="1791" creditId="1792"/>
+            <PcnAccount debitId="2671" creditId="2672"/>
+            <PcnAccount debitId="1653" creditId="1654"/>
+            <PcnAccount debitId="1659" creditId="1660"/>
+        </Mapping>
+        <Mapping fieldId="665">
+            <PcnAccount debitId="1667" creditId="1668"/>
+            <PcnAccount debitId="1669" creditId="1670"/>
+            <PcnAccount debitId="1671" creditId="1672"/>
+            <PcnAccount debitId="1673" creditId="1674"/>
+            <PcnAccount debitId="1675" creditId="1676"/>
+            <PcnAccount debitId="1677" creditId="1678"/>
+            <PcnAccount debitId="1681" creditId="1682"/>
+            <PcnAccount debitId="1687" creditId="1688"/>
+            <PcnAccount debitId="1691" creditId="1692"/>
+            <PcnAccount debitId="1689" creditId="1690"/>
+            <PcnAccount debitId="1693" creditId="1694"/>
+            <PcnAccount debitId="2731" creditId="2732"/>
+            <PcnAccount debitId="2071" creditId="2072"/>
+            <PcnAccount debitId="2073" creditId="2074"/>
+            <PcnAccount debitId="2075" creditId="2076"/>
+            <PcnAccount debitId="2077" creditId="2078"/>
+            <PcnAccount debitId="2079" creditId="2080"/>
+            <PcnAccount debitId="2081" creditId="2082"/>
+            <PcnAccount debitId="2085" creditId="2086"/>
+            <PcnAccount debitId="2111" creditId="2112"/>
+            <PcnAccount debitId="2115" creditId="2116"/>
+            <PcnAccount debitId="2113" creditId="2114"/>
+            <PcnAccount debitId="2117" creditId="2118"/>
+            <PcnAccount debitId="2893" creditId="2894"/>
+        </Mapping>
+        <Mapping fieldId="663">
+            <PcnAccount debitId="1739" creditId="1740"/>
+            <PcnAccount debitId="2165" creditId="2166"/>
+        </Mapping>
+        <Mapping fieldId="661">
+            <PcnAccount debitId="1569" creditId="1570"/>
+            <PcnAccount debitId="1571" creditId="1572"/>
+            <PcnAccount debitId="1573" creditId="1574"/>
+            <PcnAccount debitId="1575" creditId="1576"/>
+            <PcnAccount debitId="1577" creditId="1578"/>
+            <PcnAccount debitId="1581" creditId="1582"/>
+            <PcnAccount debitId="1583" creditId="1584"/>
+            <PcnAccount debitId="1585" creditId="1586"/>
+            <PcnAccount debitId="2643" creditId="2644"/>
+            <PcnAccount debitId="1993" creditId="1994"/>
+            <PcnAccount debitId="1995" creditId="1996"/>
+            <PcnAccount debitId="1997" creditId="1998"/>
+            <PcnAccount debitId="1999" creditId="2000"/>
+            <PcnAccount debitId="2001" creditId="2002"/>
+            <PcnAccount debitId="2005" creditId="2006"/>
+            <PcnAccount debitId="2007" creditId="2008"/>
+            <PcnAccount debitId="2009" creditId="2010"/>
+            <PcnAccount debitId="2819" creditId="2820"/>
+        </Mapping>
+    </TargetForm>
+</MappingTable>

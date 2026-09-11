@@ -1,0 +1,46 @@
+[
+  {
+    "year": 2023,
+    "frequency": "monthly",
+    "version_id": 12,
+    "pdf_rows": 161,
+    "xml_fields": 69,
+    "output": "12.8",
+    "deductible": "8.0",
+    "payable": "4.80",
+    "mismatches": 0
+  },
+  {
+    "year": 2023,
+    "frequency": "quarterly",
+    "version_id": 13,
+    "pdf_rows": 161,
+    "xml_fields": 69,
+    "output": "12.8",
+    "deductible": "8.0",
+    "payable": "4.80",
+    "mismatches": 0
+  },
+  {
+    "year": 2024,
+    "frequency": "monthly",
+    "version_id": 14,
+    "pdf_rows": 163,
+    "xml_fields": 69,
+    "output": "13.6",
+    "deductible": "8.5",
+    "payable": "5.10",
+    "mismatches": 0
+  },
+  {
+    "year": 2024,
+    "frequency": "quarterly",
+    "version_id": 15,
+    "pdf_rows": 163,
+    "xml_fields": 69,
+    "output": "13.6",
+    "deductible": "8.5",
+    "payable": "5.10",
+    "mismatches": 0
+  }
+]

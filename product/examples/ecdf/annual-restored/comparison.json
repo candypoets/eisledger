@@ -1,0 +1,157 @@
+{
+  "packages": [
+    {
+      "package": "annual-ledger-office",
+      "version_id": 152,
+      "pdf_rows_checked": 444,
+      "xml_numeric_fields": 54,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/01",
+      "version_id": 141,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 65,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/02",
+      "version_id": 139,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 69,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/03",
+      "version_id": 142,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 65,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/04",
+      "version_id": 143,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 69,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/05",
+      "version_id": 144,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 65,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/06",
+      "version_id": 145,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 65,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/07",
+      "version_id": 146,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 65,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/08",
+      "version_id": 147,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 65,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/09",
+      "version_id": 148,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 65,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/10",
+      "version_id": 149,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 65,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/11",
+      "version_id": 150,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 65,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "monthly/12",
+      "version_id": 151,
+      "pdf_rows_checked": 163,
+      "xml_numeric_fields": 65,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "simplified-decas",
+      "version_id": 154,
+      "pdf_rows_checked": 128,
+      "xml_numeric_fields": 128,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    },
+    {
+      "package": "standard-annex",
+      "version_id": 153,
+      "pdf_rows_checked": 447,
+      "xml_numeric_fields": 48,
+      "hashes_verified": true,
+      "official_original_v2_xsd": "passed",
+      "mismatches": 0,
+      "authority_accepted": false
+    }
+  ],
+  "total_packages": 15,
+  "total_pdf_rows": 2975,
+  "total_xml_numeric_fields": 1018
+}

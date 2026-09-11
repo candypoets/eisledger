@@ -1,0 +1,162 @@
+[
+  {
+    "package": "annual-ledger-office-complete",
+    "xml_numeric_fields": 54,
+    "pdf_snapshot_rows": 444,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/01",
+    "xml_numeric_fields": 65,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/02",
+    "xml_numeric_fields": 69,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/03",
+    "xml_numeric_fields": 65,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/04",
+    "xml_numeric_fields": 69,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/05",
+    "xml_numeric_fields": 65,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/06",
+    "xml_numeric_fields": 65,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/07",
+    "xml_numeric_fields": 65,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/08",
+    "xml_numeric_fields": 65,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/09",
+    "xml_numeric_fields": 65,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/10",
+    "xml_numeric_fields": 65,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/11",
+    "xml_numeric_fields": 65,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "monthly/12",
+    "xml_numeric_fields": 65,
+    "pdf_snapshot_rows": 163,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "simplified-decas",
+    "xml_numeric_fields": 128,
+    "pdf_snapshot_rows": 128,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "standard-annex",
+    "xml_numeric_fields": 46,
+    "pdf_snapshot_rows": 447,
+    "expense_rows": 1,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  },
+  {
+    "package": "upgraded-prior-annual",
+    "xml_numeric_fields": 52,
+    "pdf_snapshot_rows": 444,
+    "expense_rows": 0,
+    "official_public_v2_xsd": "passed",
+    "hashes_verified": true,
+    "mismatches": 0,
+    "authority_accepted": false
+  }
+]

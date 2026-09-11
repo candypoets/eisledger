@@ -1,0 +1,357 @@
+I. CALCUL DU CHIFFRE D'AFFAIRES IMPOSABLE
+A. Chiffre d'affaires global;012
+1. Régime d'imposition (cochez la case qui convient)
+Ventes;204;Recettes;205
+2. Total des Ventes / Recettes (opérations taxées, exonérées et effectuées à l'étranger, par branche de commerce)
+a) Ventes et marge bénéficiaire
+1) Ventes de produits fabriqués dans l'entreprise;001
+2) Ventes de marchandises revendues en l'état;002
+3) Marge bénéficiaire nette (régime particulier: art. 56ter-1 et 56ter-2);003
+b) Prestations de services;004
+c) Cessions de biens d'investissements corporels ou incorporels qui constituent des opérations accessoires;005
+d) Prestations de services de télécommunication, de radiodiffusion et de télévision ainsi que prestations fournies par voie électronique à des personnes non assujetties dans d'autres États membres et dont la valeur totale annuelle de 10.000 EUR n'est pas dépassée (lieu déterminé par art. 17, par. 2, point 7bis°, al. 3) ;471
+e) 206;007
+3. Autres opérations assimilées
+a) Prélèvement de biens pour l'usage privé ou celui du personnel (art.13/a);008
+b) Affectation à l'entreprise de biens produits dans l'entreprise (art.13/b);009
+c) Utilisation de biens de l'entreprise à des fins étrangères à l'entreprise (art.16/a);010
+d) Prestations de services effectuées à des fins étrangères à l'entreprise (art.16/b);011
+B. Exonérations et montants déductibles;021
+1. Livraisons intracommunautaires
+a) de biens (art.43/1/d et f) à des personnes identifiées à la TVA dans un autre Etat membre (3);013
+b) de moyens de transport neufs (art.43/1/e) effectuées à des personnes non identifiées à la TVA établies ou domiciliées dans un autre Etat membre;202
+2. Exportations (art.43/1/a et b);014
+3. Autres exonérations (art.43 et 60bis);015
+4. Autres exonérations (art.44 et 56quater);016
+5. Tabacs fabriqués dont la TVA a été perçue à la source respectivement à la sortie de l'entrepôt fiscal conjointement avec les accises;017
+6. Opérations réalisées (imposables) à l'étranger
+a) Livraisons subséquentes à des acquisitions intracommunautaires dans le cadre d'opérations triangulaires, lorsque le destinataire identifié à la TVA dans l'Etat membre de destination des biens y est le redevable de la taxe (3);018
+b) Livraisons de biens (autres que moyens de transport neufs, huiles minérales, alcools et tabacs manufacturés), expédiés ou transportés par le déclarant ou pour son compte, effectuées à des personnes non identifiées à la TVA, établies ou domiciliées dans un autre Etat membre (ventes à distance) et y imposables;203
+c) Prestations de services effectuées à des identifiés à la TVA dans un autre Etat membre, non exonérées dans l'Etat membre du preneur redevable (3);423
+d) Prestations de services effectuées à des identifiés à la TVA dans un autre Etat membre, exonérées dans l'Etat membre du preneur;424
+e) Opérations réalisées dans le cadre du régime particulier de l'article 56sexies;226
+f) Autres opérations réalisées (imposables) à l'étranger;019
+7. Opérations à l'intérieur du pays pour lesquelles le preneur est le redevable;419
+C. Chiffre d'affaires imposable (012-021);022
+II. CALCUL DE LA TAXE DUE (taxe en aval)
+A. Ventilation du chiffre d'affaires imposable;037;046
+au taux de;17%;701;702
+;16%;901;902
+;14%;703;704
+;13%;903;904
+;8%;705;706
+;7%;905;906
+;3%;031;040
+;403;033;042
+;418;416;417
+;453;451;452
+B. Acquisitions intracommunautaires de biens (4);051;056
+au taux de;17%;711;712
+;16%;911;912
+;14%;713;714
+;13%;913;914
+;8%;715;716
+;7%;915;916
+;3%;049;054
+;exonérées;194;
+de tabacs fabriqués dont la TVA est perçue à la sortie de l'entrepôt fiscal conjointement avec les accises;719
+C. Acquisitions effectuées dans le cadre d'opérations triangulaires lorsque l'acquisition a été effectuée pour les besoins d'une livraison subséquente à un acquéreur identifié à la TVA dans l'Etat membre de destination des biens et qui y est le redevable de la taxe (art. 18ter/2, alinéa 2) ;152
+D. Importations de biens;065;407
+1. à des fins de l'entreprise
+au taux de;17%;721;722
+;16%;921;922
+;14%;723;724
+;13%;923;924
+;8%;725;726
+;7%;925;926
+;3%;059;068
+;exonérées;195;
+de tabacs fabriqués dont la TVA est perçue à la sortie de l'entrepôt fiscal conjointement avec les accises;729
+2. à des fins étrangères à l'entreprise
+au taux de;17%;731;732
+;16%;931;932
+;14%;733;734
+;13%;933;934
+;8%;735;736
+;7%;935;936
+;3%;063;073
+;exonérées;196;
+E. Prestations de services à déclarer par le preneur redevable de la taxe;409;410
+1. effectuées au déclarant par des assujettis établis ou ayant leur domicile dans un autre Etat membre de la Communauté
+a) non exonérées à l'intérieur du pays;436;462
+au taux de;17%;741;742
+;16%;941;942
+;14%;743;744
+;13%;943;944
+;8%;745;746
+;7%;945;946
+;3%;431;432
+b) exonérées à l'intérieur du pays;435
+2. effectuées au déclarant par des assujettis établis ou ayant leur domicile en dehors de la Communauté;463;464
+au taux de;17%;751;752
+;16%;951;952
+;14%;753;754
+;13%;953;954
+;8%;755;756
+;7%;955;956
+;3%;441;442
+;exonérées;445;
+3. effectuées au déclarant par des assujettis établis à l'intérieur du pays;765;766
+au taux de;17%;761;762
+;16%;961;962
+F. Livraisons de biens à déclarer par l'acquéreur redevable de la taxe;767;768
+;;au taux de;17%;769;770
+;;;8%;763;764
+;;;7%;963;964
+G. Régime particulier suspensif: régularisation (art. 60bis, par.5 et 8) ;227
+H. Total de la taxe en aval (046+056+407+410+768+227) (à reporter au point IV.A.);076
+III. CALCUL DE LA TAXE DEDUCTIBLE (taxe en amont)
+A. Total de la taxe en amont;093
+1. Total taxe en amont sur entrées de marchandises;080
+a) Taxe facturée par d'autres assujettis pour des biens et des services fournis;077
+b) Taxe déclarée ou payée sur des acquisitions intracommunautaires de biens, à l'exclusion des acquisitions intracommunautaires de tabacs fabriqués;078
+c) Taxe déclarée ou payée sur des biens importés, à l'exclusion des importations de tabacs fabriqués et des importations pour des besoins privés;079
+d) Taxe déclarée comme débiteur (cf points II.E et F);404
+2. Total taxe en amont sur acquisitions d'immobilisations;084
+a) Taxe facturée par d'autres assujettis pour des biens et des services fournis;081
+b) Taxe déclarée ou payée sur des acquisitions intracommunautaires de biens, à l'exclusion des acquisitions intracommunautaires de tabacs fabriqués;082
+c) Taxe déclarée ou payée sur des biens importés, à l'exclusion des importations de tabacs fabriqués et des importations pour des besoins privés;083
+d) Taxe déclarée comme débiteur (cf points II.E et F);405
+3. Total taxe en amont sur frais généraux;088
+a) Taxe facturée par d'autres assujettis pour des biens et des services fournis;085
+b) Taxe déclarée ou payée sur des acquisitions intracommunautaires de biens, à l'exclusion des acquisitions intracommunautaires de tabacs fabriqués;086
+c) Taxe déclarée ou payée sur des biens importés, à l'exclusion des importations de tabacs fabriqués et des importations pour des besoins privés;087
+d) Taxe déclarée comme débiteur (cf points II.E et F);406
+4. Autres;179
+a) Taxe déclarée pour l'affectation de biens à l'entreprise, telle que visée à l'article 13/b (cf.point I.A.3.b) ;090
+b) Taxe acquittée comme caution solidaire dans les conditions visées à l'article 48;092
+c) Taxe régularisée - régime particulier suspensif (art.60bis/9, alinéa 2);228
+B. Total de la taxe en amont non déductible;097
+1. Taxe non déductible en rapport avec des opérations exonérées en vertu des articles 44 et 56quater;094
+2. Taxe non déductible en application du prorata visé à l'article 50;095
+3. Taxe non déductible en application des articles 56ter-1/7 et 56ter-2/7 (en cas d'option pour le régime d'imposition de la marge bénéficiaire);096
+C. Régularisation des déductions (une diminution de la taxe en amont déductible est à marquer d'un signe négatif) ;101
+1. Régularisation des déductions
+a) par application des dispositions de l'article 53;098
+b) par application des dispositions du règlement grand-ducal du 7 mars 1980 - droit d'option en matière immobilière;099
+2. Autres:
+229;100
+D. Total de la taxe en amont déductible (093 - 097 + 101) (à reporter au point IV.B);102
+IV. CALCUL DE L'EXCEDENT
+A. Total de la taxe en aval (report du point II.H.);103
+B. Total de la taxe en amont déductible (report du point III.D.);104
+C. Excédent (un éventuel excédent de taxe en amont est à marquer d'un signe négatif) (103-104) ;105
+V. INDICATIONS SUPPLEMENTAIRES
+A. Déclarant
+1. N° téléphone où le déclarant peut être contacté en cas de besoin:
+237
+B. Personnes occupées
+1. Nombre de personnes occupées (moyenne de l'année);110
+- avec salaire ou traitement;108
+- sans salaire (membres de famille);109
+C. Livres et documents
+1. Assujettis établis au Grand-Duché du Luxembourg: lieu de stockage des livres et documents dont la tenue, la rédaction ou la délivrance sont prescrites par la loi modifiée du 12 février 1979 concernant la taxe sur la valeur ajoutée ou les dispositions prises en exécution de celle-ci, lorsque ce lieu de stockage est situé en dehors du territoire luxembourgeois (art. 65) :
+238
+Annexe à la déclaration de la TVA
+A. Total frais généraux;192;193
+1.;Salaires bruts (6);;239;;240;;114;;
+;dont salaires productifs;;241;;242;;243;;
+2.;Traitements bruts (6);;244;;245;;246;;
+3.;Salaires occasionnels;;247;;248;;249;;
+4.;Cotisations sociales légalement obligatoires (part patronale) (7);;250;;251;;252;;
+5.;Assurance-accident;;253;;254;;255;;
+6.;Commissions;;256;;257;;258;;259
+7.;Frais de voyage et de représentation du personnel;;260;;261;;262;;263
+8.;264;;265;;266;;267;;268
+9.;Indemnité pour comptabilité (8);;269;;270;;271;;272
+10.;273;;274;;275;;276;;277
+11.;278;;279;;280;;281;;282
+12.;Frais de voyage et de représentation du patron;;283;;284;;183;;184
+13.;Electricité;;285;;286;;287;;288
+14.;Gaz;;289;;290;;291;;292
+15.;Eau;;293;;294;;295;;296
+16.;Chauffage;;297;;298;;299;;300
+17.;Téléphone;;301;;302;;303;;304
+18.;a) Location de bâtiments avec application de la TVA (8);;305;;306;;185;;186
+;b) Location de bâtiments sans application de la TVA;;307;;308;;309;;
+;c) Location de machines et installations d'exploitation;;310;;311;;312;;313
+19.;Assurance incendie;;;;314;;315;;
+20.;Impôt foncier;;;;316;;317;;
+21.;318;;319;;320
+22.;321;;322;;323
+23.;Impôt commercial;;324;;
+24.;Taxe de cabaretage et autres taxes;;325;;
+25.;Intérêts payés pour dettes à long terme;;326;;
+26.;Intérêts payés pour dettes à court terme;;327;;
+27.;Autres frais financiers;;328;;329
+28.;Assurances marchandises et installations commerciales;;330;;
+29.;Assurance responsabilité civile et professionnelle;;331;;
+30.;Frais de bureau;;332;;333
+31.;Nettoyage et entretien magasin / atelier;;334;;335
+32.;Cotisation d'ordre professionnel;;336;;
+33.;Journaux et périodiques professionnels;;337;;338
+34.;a) Dépenses pour travaux exécutés par des tiers en sous-traitance;;115;;187
+;b) Dépenses pour autres travaux exécutés par des tiers;;188;;189
+35.;Frais de port et de transport;;343;;344
+36.;Vêtements professionnels;;345;;346
+37.;Annonces et publicité;;347;;348
+38.;Emballages;;349;;350
+39.;Réparations et entretien d'installations et machines;;351;;352
+40.;Autres réparations;;353;;354
+41.;Nouvelles acquisitions (outillage et autres objets d'installation) pouvant être amorties intégralement à charge de l'exercice d'acquisition ou de constitution en vertu de l'article 34 de la L.I.R.;;355;;356
+42.;357;;358;;359
+43.;Total Annexe aux Frais généraux (report des frais généraux) (9);;361;;362
+44.;Frais de voiture;;190;;191
+B. Détermination du total de la base d'imposition (10) de l'utilisation privée de biens affectés à l'entreprise (Art.16/a) (à reporter au point I.A.3.c) de la déclaration) ;389
+1. Véhicules automoteurs
+a) Valeurs
+1) Valeur comptable au début de l'exercice;363
+2) Acquisitions au cours de l'exercice;364
+3) Ventes au cours de l'exercice;365
+4) Amortissement au cours de l'exercice (11) (à reporter sous b)5));366
+5) Valeur comptable à la fin de l'exercice;367
+b) Total des frais pendant l'exercice;381;382
+1) Carburants (essence, diesel) et lubrifiants;368;369
+LPG;372;373
+2) Réparations et entretien;374;375
+3) Pneus, etc.;376;377
+4) Leasing / location;378;379
+5) Amortissement (11) (report de a)4));380
+c) Nombre de km parcourus pendant l'exercice
+km parcourus;383
+dont part privée km;384
+Part privée des km parcourus (en %);385
+Part privée du total des frais des véhicules automoteurs (HTVA) (385x381);386
+2. Autres biens:
+387;388
+C. Opérations réalisées dans le cadre du régime particulier de l'article 56sexies;166
+1. Prestations effectuées en tant qu'identifié au Luxembourg par le déclarant lui-même;106
+2. Prestations à imposer et déclarer en tant qu'identifié au Luxembourg, mais effectuées par des établissements stables situées dans d'autres Etats membres;107
+D. Total des entrées de marchandises pour les besoins de l'entreprise (montants hors TVA) (12) ne tombant pas dans le champ d'application des articles 56ter-1 et 56ter-2;154
+dont destinées à la revente en état;155
+1. Achats de marchandises (au Grand-Duché de Luxembourg ou à l'étranger avec introduction subséquente des marchandises au Grand-Duché de Luxembourg) qui donnent lieu à un fait générateur de taxe dans le chef du fournisseur ou de l'assujetti-acquéreur;148
+a) Achats à l'intérieur du pays (13);131
+1) Achats autres que des tabacs fabriqués;129
+au taux de;17%;771
+;16%;971
+;14%;772
+;13%;972
+;(14) 12%;774
+;8%;773
+;7%;973
+;3%;124
+;394;128
+;exonéré(e)s;197
+2) Tabacs fabriqués;130
+b) Acquisitions intracommunautaires;139
+1) Acquisitions autres que des tabacs fabriqués;137
+au taux de;17%;776
+;16%;976
+;14%;777
+;13%;977
+;8%;778
+;7%;978
+;3%;134
+;153;136
+;exonéré(e)s;198
+2) Tabacs fabriqués (15);138
+c) Importations (16);147
+1) Importations autres que des tabacs fabriqués;145
+au taux de;17%;781
+;16%;981
+;14%;782
+;13%;982
+;8%;783
+;7%;983
+;3%;142
+;149;144
+;exonéré(e)s;199
+2) Tabacs fabriqués (15);146
+2. Achats de marchandises (au Grand-Duché de Luxembourg ou à l'étranger avec introduction subséquente des marchandises au Grand-Duché de Luxembourg) qui ne donnent lieu à un fait générateur de taxe ni dans le chef du fournisseur ni dans celui de l'assujetti-acquéreur;150
+3. Achats à l'étranger de marchandises qui ne sont pas introduites au Grand-Duché de Luxembourg;151
+E. Stocks / Divers (montants hors TVA)
+1. Total des marchandises et tabacs;168;181
+a) Marchandises en stock ne tombant pas dans le champ d'application des articles 56ter-1 et 56ter-2 et à l'exclusion des tabacs fabriqués, qui sont à indiquer au point b);163;176
+au taux de;17%;791;792
+;16%;991;992
+;14%;793;794
+;13%;993;994
+;(14) 12%;797;798
+;8%;795;796
+;7%;995;996
+;3%;158;171
+;396;162;175
+;exonérées;200;201
+dont du total sous 1.a)
+;1);marchandises destinées à la revente en l'état;164;177
+;2);produits fabriqués dans l'entreprise;165;178
+b) Tabacs fabriqués en stock;167;180
+2. Travaux en cours (TVA non comprise);116;117
+3. Créances sur clients (TVA non comprise);118;119
+4. Avances par clients (TVA non comprise);120;121
+F. Noms et adresses à spécifier - points 9. et 18.a) sous A)
+1. Comptable (A-9.)
+a);Nom;397
+b);Adresse;398
+;;399
+2. Bailleur (A-18.a))
+a);Nom;400
+b);Adresse;401
+;;402
+G. Comptes annuels
+1. Dépôt effectué au Registre de Commerce et des Sociétés (RCS) (cochez la case qui convient)
+oui;998;non;999
+Annexe aux frais généraux
+DETAIL DES FRAIS LIGNE 43;
+QUOTE-PART COMMERCIALE;
+411;
+des frais sans TVA;
+412;
+de la TVA facturée;
+(5);
+413;
+1.;
+2.;
+3.;
+4.;
+5.;
+6.;
+7.;
+8.;
+9.;
+10.;
+11.;
+12.;
+13.;
+14.;
+15.;
+16.;
+17.;
+18.;
+19.;
+20.;
+21.;
+22.;
+23.;
+24.;
+25.;
+26.;
+27.;
+28.;
+29.;
+30.;
+31.;
+32.;
+33.;
+34.;
+35.;
+36.;
+37.;
+38.;
+39.;
+40.;
+41.;
+42.;
+414;
+Total à reporter à la ligne 43;
+415;

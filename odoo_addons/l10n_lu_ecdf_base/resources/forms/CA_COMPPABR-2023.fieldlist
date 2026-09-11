@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<form name="CA_COMPPABR">
+ <line num="1." level="2">
+  <field id="651" type="current"/>
+  <field id="652" type="previous"/>
+  <field id="1651" type="reference"/>
+  <label>
+   <FR>à 5. Résultat brut</FR>
+   <EN>to 5. Gross profit or loss</EN>
+   <DE>bis 5. Rohergebnis</DE>
+  </label>
+ </line>
+ <line num="6." level="2">
+  <field id="605" type="current"/>
+  <field id="606" type="previous"/>
+  <field id="1605" type="reference"/>
+  <label>
+   <FR>Frais de personnel</FR>
+   <EN>Staff costs</EN>
+   <DE>Personalaufwand</DE>
+  </label>
+ </line>
+ <line num="a)" level="3">
+  <field id="607" type="current"/>
+  <field id="608" type="previous"/>
+  <field id="1607" type="reference"/>
+  <label>
+   <FR>Salaires et traitements</FR>
+   <EN>Wages and salaries</EN>
+   <DE>Löhne und Gehälter</DE>
+  </label>
+ </line>
+ <line num="b)" level="3">
+  <field id="609" type="current"/>
+  <field id="610" type="previous"/>
+  <field id="1609" type="reference"/>
+  <label>
+   <FR>Charges sociales</FR>
+   <EN>Social security costs</EN>
+   <DE>Soziale Aufwendungen</DE>
+  </label>
+ </line>
+ <line num="i)" level="5">
+  <field id="653" type="current"/>
+  <field id="654" type="previous"/>
+  <field id="1653" type="reference"/>
+  <label>
+   <FR>couvrant les pensions</FR>
+   <EN>relating to pensions</EN>
+   <DE>Altersversorgung</DE>
+  </label>
+ </line>
+ <line num="ii)" level="5">
+  <field id="655" type="current"/>
+  <field id="656" type="previous"/>
+  <field id="1655" type="reference"/>
+  <label>
+   <FR>autres charges sociales</FR>
+   <EN>other social security costs</EN>
+   <DE>Sonstige soziale Aufwendungen</DE>
+  </label>
+ </line>
+ <line num="c)" level="3">
+  <field id="613" type="current"/>
+  <field id="614" type="previous"/>
+  <field id="1613" type="reference"/>
+  <label>
+   <FR>Autres frais de personnel</FR>
+   <EN>Other staff costs</EN>
+   <DE>Sonstiger Personalaufwand</DE>
+  </label>
+ </line>
+ <line num="7." level="2">
+  <field id="657" type="current"/>
+  <field id="658" type="previous"/>
+  <field id="1657" type="reference"/>
+  <label>
+   <FR>Corrections de valeur</FR>
+   <EN>Value adjustments</EN>
+   <DE>Wertberichtigungen</DE>
+  </label>
+ </line>
+ <line num="a)" level="3">
+  <field id="659" type="current"/>
+  <field id="660" type="previous"/>
+  <field id="1659" type="reference"/>
+  <label>
+   <FR>sur frais d'établissement et sur  immobilisations corporelles  et incorporelles</FR>
+   <EN>in respect of formation expenses  and of tangible and intangible  fixed assets</EN>
+   <DE>zu Aufwendungen für die Errichtung  und Erweiterung des Unternehmens  und zu Sachanlagen und  immateriellen Anlagewerten</DE>
+  </label>
+ </line>
+ <line num="b)" level="3">
+  <field id="661" type="current"/>
+  <field id="662" type="previous"/>
+  <field id="1661" type="reference"/>
+  <label>
+   <FR>sur éléments de l'actif circulant</FR>
+   <EN>in respect of current assets</EN>
+   <DE>von Gegenständen des  Umlaufvermögens</DE>
+  </label>
+ </line>
+ <line num="8." level="2">
+  <field id="621" type="current"/>
+  <field id="622" type="previous"/>
+  <field id="1621" type="reference"/>
+  <label>
+   <FR>Autres charges d'exploitation</FR>
+   <EN>Other operating expenses</EN>
+   <DE>Sonstige betriebliche Aufwendungen</DE>
+  </label>
+ </line>
+ <line num="9." level="2">
+  <field id="715" type="current"/>
+  <field id="716" type="previous"/>
+  <field id="1715" type="reference"/>
+  <label>
+   <FR>Produits provenant de participations</FR>
+   <EN>Income from participating interests</EN>
+   <DE>Erträge aus Beteiligungen</DE>
+  </label>
+ </line>
+ <line num="a)" level="3">
+  <field id="717" type="current"/>
+  <field id="718" type="previous"/>
+  <field id="1717" type="reference"/>
+  <label>
+   <FR>provenant d'entreprises liées</FR>
+   <EN>derived from affiliated undertakings</EN>
+   <DE>aus verbundenen Unternehmen</DE>
+  </label>
+ </line>
+ <line num="b)" level="3">
+  <field id="719" type="current"/>
+  <field id="720" type="previous"/>
+  <field id="1719" type="reference"/>
+  <label>
+   <FR>provenant d'autres participations</FR>
+   <EN>other income from participating  interests</EN>
+   <DE>sonstige Beteiligungserträge</DE>
+  </label>
+ </line>
+ <line num="10." level="2">
+  <field id="721" type="current"/>
+  <field id="722" type="previous"/>
+  <field id="1721" type="reference"/>
+  <label>
+   <FR>Produits provenant d'autres valeurs  mobilières, d'autres titres et de  créances de l'actif immobilisé</FR>
+   <EN>Income from other investments and  loans forming part of the fixed assets</EN>
+   <DE>Erträge aus sonstigen Wertpapieren  und Forderungen des  Anlagevermögens</DE>
+  </label>
+ </line>
+ <line num="a)" level="3">
+  <field id="723" type="current"/>
+  <field id="724" type="previous"/>
+  <field id="1723" type="reference"/>
+  <label>
+   <FR>provenant d'entreprises liées</FR>
+   <EN>derived from affiliated undertakings</EN>
+   <DE>aus verbundenen Unternehmen</DE>
+  </label>
+ </line>
+ <line num="b)" level="3">
+  <field id="725" type="current"/>
+  <field id="726" type="previous"/>
+  <field id="1725" type="reference"/>
+  <label>
+   <FR>autres produits ne figurant pas  sous a)</FR>
+   <EN>other income not included under a)</EN>
+   <DE>sonstige Erträge die nicht  unter a) enthalten sind</DE>
+  </label>
+ </line>
+ <line num="11." level="2">
+  <field id="727" type="current"/>
+  <field id="728" type="previous"/>
+  <field id="1727" type="reference"/>
+  <label>
+   <FR>Autres intérêts et autres produits  financiers</FR>
+   <EN>Other interest receivable and similar  income</EN>
+   <DE>Sonstige Zinsen und ähnliche Erträge</DE>
+  </label>
+ </line>
+ <line num="a)" level="3">
+  <field id="729" type="current"/>
+  <field id="730" type="previous"/>
+  <field id="1729" type="reference"/>
+  <label>
+   <FR>provenant d'entreprises liées</FR>
+   <EN>derived from affiliated undertakings</EN>
+   <DE>aus verbundenen Unternehmen</DE>
+  </label>
+ </line>
+ <line num="b)" level="3">
+  <field id="731" type="current"/>
+  <field id="732" type="previous"/>
+  <field id="1731" type="reference"/>
+  <label>
+   <FR>autres intérêts et produits financiers</FR>
+   <EN>other interest and similar income</EN>
+   <DE>sonstige Zinsen und ähnliche  Erträge</DE>
+  </label>
+ </line>
+ <line num="12." level="2">
+  <field id="663" type="current"/>
+  <field id="664" type="previous"/>
+  <field id="1663" type="reference"/>
+  <label>
+   <FR>Quote-part dans le résultat des  entreprises mises en équivalence</FR>
+   <EN>Share of profit or loss of  undertakings accounted for under the  equity method</EN>
+   <DE>Teil der Ergebnisse nach der  Equity Methode</DE>
+  </label>
+ </line>
+ <line num="13." level="2">
+  <field id="665" type="current"/>
+  <field id="666" type="previous"/>
+  <field id="1665" type="reference"/>
+  <label>
+   <FR>Corrections de valeur sur  immobilisations financières et sur  valeurs mobilières faisant partie  de l'actif circulant</FR>
+   <EN>Value adjustments in respect of  financial assets and of investments  held as current assets</EN>
+   <DE>Wertberichtigungen zu  Finanzanlagen und zu Wertpapieren  des Umlaufvermögens</DE>
+  </label>
+ </line>
+ <line num="14." level="2">
+  <field id="627" type="current"/>
+  <field id="628" type="previous"/>
+  <field id="1627" type="reference"/>
+  <label>
+   <FR>Intérêts et autres charges financières</FR>
+   <EN>Interest payable and similar expenses</EN>
+   <DE>Zinsen und ähnliche Aufwendungen</DE>
+  </label>
+ </line>
+ <line num="a)" level="3">
+  <field id="629" type="current"/>
+  <field id="630" type="previous"/>
+  <field id="1629" type="reference"/>
+  <label>
+   <FR>concernant des entreprises liées</FR>
+   <EN>concerning affiliated undertakings</EN>
+   <DE>an verbundene Unternehmen</DE>
+  </label>
+ </line>
+ <line num="b)" level="3">
+  <field id="631" type="current"/>
+  <field id="632" type="previous"/>
+  <field id="1631" type="reference"/>
+  <label>
+   <FR>autres intérêts et charges  financières</FR>
+   <EN>other interest and similar expenses</EN>
+   <DE>sonstige Zinsen und ähnliche  Aufwendungen</DE>
+  </label>
+ </line>
+ <line num="15." level="2">
+  <field id="635" type="current"/>
+  <field id="636" type="previous"/>
+  <field id="1635" type="reference"/>
+  <label>
+   <FR>Impôts sur le résultat</FR>
+   <EN>Tax on profit or loss</EN>
+   <DE>Steuern auf das Ergebnis</DE>
+  </label>
+ </line>
+ <line num="16." level="2">
+  <field id="667" type="current"/>
+  <field id="668" type="previous"/>
+  <field id="1667" type="reference"/>
+  <label>
+   <FR>Résultat après impôts sur le résultat</FR>
+   <EN>Profit or loss after taxation</EN>
+   <DE>Ergebnis nach Steuern</DE>
+  </label>
+ </line>
+ <line num="17." level="2">
+  <field id="637" type="current"/>
+  <field id="638" type="previous"/>
+  <field id="1637" type="reference"/>
+  <label>
+   <FR>Autres impôts ne figurant pas sous  les postes 1. à 16.</FR>
+   <EN>Other taxes not shown under items  1 to 16</EN>
+   <DE>Sonstige Steuern, soweit nicht unter  den Posten 1-16 enthalten</DE>
+  </label>
+ </line>
+ <line num="18." level="2">
+  <field id="669" type="current"/>
+  <field id="670" type="previous"/>
+  <field id="1669" type="reference"/>
+  <label>
+   <FR>Résultat de l'exercice</FR>
+   <EN>Profit or loss for the financial year</EN>
+   <DE>Ergebnis des Geschäftsjahres</DE>
+  </label>
+ </line>
+</form>

@@ -1,0 +1,46 @@
+[
+  {
+    "name": "quarterly-2023",
+    "xml_sha256": "7aeceee6829f8f2d6c4689f3bdb29fac82a87745cabb8cc98928da7ed977142e",
+    "snapshot_file_sha256": "6c932889f257cbc971bdf6b306c1d597ec939e770bf46c23b1c6ae0667222e59",
+    "synthetic": true,
+    "state": "generated",
+    "implemented_public_controls": "passed",
+    "current_developer_xsd": "unavailable",
+    "authority_accepted": false,
+    "pdf": "render this same snapshot through ecdf.filing.version in isolated Odoo"
+  },
+  {
+    "name": "monthly-2024-02",
+    "xml_sha256": "e806d262408a5cb0c2da0c9b44033d0a3c66a6116edaf2238a070692404fc9e2",
+    "snapshot_file_sha256": "083bd222214c67462c87a8b2cbfb107724eca98a2faa6894523113683c09b405",
+    "synthetic": true,
+    "state": "generated",
+    "implemented_public_controls": "passed",
+    "current_developer_xsd": "unavailable",
+    "authority_accepted": false,
+    "pdf": "render this same snapshot through ecdf.filing.version in isolated Odoo"
+  },
+  {
+    "name": "annual-tva-2024",
+    "xml_sha256": "b31301636627ece4923aba8eb92edf1127e6475079cac4fedd543eae7b879c9b",
+    "snapshot_file_sha256": "a4cbf1c4652d6922d408ed7b50c7a9af8a7f40e30ab315ad13d54af8490cdd24",
+    "synthetic": true,
+    "state": "generated",
+    "implemented_public_controls": "passed",
+    "current_developer_xsd": "unavailable",
+    "authority_accepted": false,
+    "pdf": "render this same snapshot through ecdf.filing.version in isolated Odoo"
+  },
+  {
+    "name": "annual-accounts-2024",
+    "xml_sha256": "53fa719de1633213609587c94bc91b1aab2dea3d8cfbd2af0fb475ccf77f9c36",
+    "snapshot_file_sha256": "36a4dfda0f0236aa651c3c18ef10e2d034230fbb439ab142a6c7302ed58bc9cc",
+    "synthetic": true,
+    "state": "generated",
+    "implemented_public_controls": "passed",
+    "current_developer_xsd": "unavailable",
+    "authority_accepted": false,
+    "pdf": "render this same snapshot through ecdf.filing.version in isolated Odoo"
+  }
+]

@@ -1,0 +1,175 @@
+                                                                                                                    Page 1 / 4
+
+
+
+
+BILAN ABRÉGÉ 2025
+
+Règles de validation
+
+
+
+ Champ      Type   Règles et contrôles effectués
+                       ■   Champ 01 est obligatoire
+                       ■   Format de date JJ/MM/AAAA
+   01         A        ■   Date 01 <= date 02
+                       ■   L'année dans le champ date 01 doit être égale à l'année de l'exercice
+                       ■   Champ 02 est obligatoire
+                       ■   Format de date JJ/MM/AAAA
+   02         A        ■   Date 01 <= date 02
+                       ■   Date 02 <= date courante
+                       ■   Champ 03 est obligatoire
+   03         A        ■   Le code devise de la déclaration doit correspondre à un code de la norme ISO 4217
+                       ■   Champ 101 : 0,00 <= valeur
+  101         N        ■   Champ 101 est obligatoire si un des champs suivants est renseigné : 103, 105
+                       ■   Champ 101 = champs (103 + 105)
+                       ■   Champ 102 : 0,00 <= valeur
+  102         N        ■   Champ 102 est obligatoire si un des champs suivants est renseigné : 104, 106
+                       ■   Champ 102 = champs (104 + 106)
+  103         N        ■   Champ 103 : 0,00 <= valeur
+  104         N        ■   Champ 104 : 0,00 <= valeur
+  105         N        ■   Champ 105 : 0,00 <= valeur
+  106         N        ■   Champ 106 : 0,00 <= valeur
+  107         N        ■   Champ 107 : 0,00 <= valeur
+  108         N        ■   Champ 108 : 0,00 <= valeur
+                       ■   Champ 109 : 0,00 <= valeur
+  109         N        ■   Champ 109 est obligatoire si un des champs suivants est renseigné : 111, 125, 135
+                       ■   Champ 109 = champs (111 + 125 + 135)
+                       ■   Champ 110 : 0,00 <= valeur
+  110         N        ■   Champ 110 est obligatoire si un des champs suivants est renseigné : 112, 126, 136
+                       ■   Champ 110 = champs (112 + 126 + 136)
+  111         N        ■   Champ 111 : 0,00 <= valeur
+  112         N        ■   Champ 112 : 0,00 <= valeur
+  125         N        ■   Champ 125 : 0,00 <= valeur
+  126         N        ■   Champ 126 : 0,00 <= valeur
+  135         N        ■   Champ 135 : 0,00 <= valeur
+  136         N        ■   Champ 136 : 0,00 <= valeur
+                       ■   Champ 151 : 0,00 <= valeur
+  151         N        ■   Champ 151 est obligatoire si un des champs suivants est renseigné : 153, 163, 189, 197
+                       ■   Champ 151 = champs (153 + 163 + 189 + 197)
+                       ■   Champ 152 : 0,00 <= valeur
+  152         N        ■   Champ 152 est obligatoire si un des champs suivants est renseigné : 154, 164, 190, 198
+                       ■   Champ 152 = champs (154 + 164 + 190 + 198)
+  153         N        ■   Champ 153 : 0,00 <= valeur
+  154         N        ■   Champ 154 : 0,00 <= valeur
+                       ■   Champ 163 : 0,00 <= valeur
+  163         N        ■   Champ 163 est obligatoire si un des champs suivants est renseigné : 203, 205
+                       ■   Champ 163 = champs (203 + 205)
+                                                                                                                Page 2/4
+
+
+
+
+Champ   Type   Règles et contrôles effectués
+               ■   Champ 164 : 0,00 <= valeur
+ 164     N     ■   Champ 164 est obligatoire si un des champs suivants est renseigné : 204, 206
+               ■   Champ 164 = champs (204 + 206)
+ 189     N     ■   Champ 189 : 0,00 <= valeur
+ 190     N     ■   Champ 190 : 0,00 <= valeur
+ 197     N     ■   Champ 197 : 0,00 <= valeur
+ 198     N     ■   Champ 198 : 0,00 <= valeur
+ 199     N     ■   Champ 199 : 0,00 <= valeur
+ 200     N     ■   Champ 200 : 0,00 <= valeur
+               ■   Champ 201 : 0,00 <= valeur
+               ■   Champ 201 est obligatoire
+ 201     N     ■   Champ 201 = champs (101 + 107 + 109 + 151 + 199)
+               ■   Champ 201 = champ 405
+               ■   Champ 202 : 0,00 <= valeur
+               ■   Champ 202 est obligatoire
+ 202     N     ■   Champ 202 = champs (102 + 108 + 110 + 152 + 200)
+               ■   Champ 202 = champ 406
+ 203     N     ■   Champ 203 : 0,00 <= valeur
+ 204     N     ■   Champ 204 : 0,00 <= valeur
+ 205     N     ■   Champ 205 : 0,00 <= valeur
+ 206     N     ■   Champ 206 : 0,00 <= valeur
+               ■   Champ 301 est obligatoire si un des champs suivants est renseigné : 303, 305, 307, 309, 319, 321, 323,
+ 301     N         325
+               ■   Champ 301 = champs (303 + 305 + 307 + 309 + 319 + 321 + 323 + 325)
+               ■   Champ 302 est obligatoire si un des champs suivants est renseigné : 304, 306, 308, 310, 320, 322, 324,
+ 302     N         326
+               ■   Champ 302 = champs (304 + 306 + 308 + 310 + 320 + 322 + 324 + 326)
+ 303     N
+ 304     N
+ 305     N
+ 306     N
+ 307     N
+ 308     N
+ 309     N
+ 310     N
+ 319     N
+ 320     N
+ 321     N
+ 322     N
+ 323     N
+ 324     N
+ 325     N
+ 326     N
+ 331     N     ■   Champ 331 : 0,00 <= valeur
+ 332     N     ■   Champ 332 : 0,00 <= valeur
+ 403     N     ■   Champ 403 : 0,00 <= valeur
+ 404     N     ■   Champ 404 : 0,00 <= valeur
+                                                                                                  Page 3/4
+
+
+
+
+Champ   Type   Règles et contrôles effectués
+               ■   Champ 405 : 0,00 <= valeur
+               ■   Champ 405 est obligatoire
+ 405     N     ■   Champ 405 = champs (301 + 331 + 403 + 435)
+               ■   Champ 405 = champ 201
+               ■   Champ 406 : 0,00 <= valeur
+               ■   Champ 406 est obligatoire
+ 406     N     ■   Champ 406 = champs (302 + 332 + 404 + 436)
+               ■   Champ 406 = champ 202
+               ■   Champ 435 : 0,00 <= valeur
+ 435     N     ■   Champ 435 est obligatoire si un des champs suivants est renseigné : 453, 455
+               ■   Champ 435 = champs (453 + 455)
+               ■   Champ 436 : 0,00 <= valeur
+ 436     N     ■   Champ 436 est obligatoire si un des champs suivants est renseigné : 454, 456
+               ■   Champ 436 = champs (454 + 456)
+ 453     N     ■   Champ 453 : 0,00 <= valeur
+ 454     N     ■   Champ 454 : 0,00 <= valeur
+ 455     N     ■   Champ 455 : 0,00 <= valeur
+ 456     N     ■   Champ 456 : 0,00 <= valeur
+1101     A     ■   Champ 1101 : Longueur <= 10
+1103     A     ■   Champ 1103 : Longueur <= 10
+1105     A     ■   Champ 1105 : Longueur <= 10
+1107     A     ■   Champ 1107 : Longueur <= 10
+1109     A     ■   Champ 1109 : Longueur <= 10
+1111     A     ■   Champ 1111 : Longueur <= 10
+1125     A     ■   Champ 1125 : Longueur <= 10
+1135     A     ■   Champ 1135 : Longueur <= 10
+1151     A     ■   Champ 1151 : Longueur <= 10
+1153     A     ■   Champ 1153 : Longueur <= 10
+1163     A     ■   Champ 1163 : Longueur <= 10
+1189     A     ■   Champ 1189 : Longueur <= 10
+1197     A     ■   Champ 1197 : Longueur <= 10
+1199     A     ■   Champ 1199 : Longueur <= 10
+1203     A     ■   Champ 1203 : Longueur <= 10
+1205     A     ■   Champ 1205 : Longueur <= 10
+1301     A     ■   Champ 1301 : Longueur <= 10
+1303     A     ■   Champ 1303 : Longueur <= 10
+1305     A     ■   Champ 1305 : Longueur <= 10
+1307     A     ■   Champ 1307 : Longueur <= 10
+1309     A     ■   Champ 1309 : Longueur <= 10
+1319     A     ■   Champ 1319 : Longueur <= 10
+1321     A     ■   Champ 1321 : Longueur <= 10
+1323     A     ■   Champ 1323 : Longueur <= 10
+1325     A     ■   Champ 1325 : Longueur <= 10
+1331     A     ■   Champ 1331 : Longueur <= 10
+1403     A     ■   Champ 1403 : Longueur <= 10
+1435     A     ■   Champ 1435 : Longueur <= 10
+                                                       Page 4/4
+
+
+
+
+    Champ    Type    Règles et contrôles effectués
+      1453    A      ■   Champ 1453 : Longueur <= 10
+      1455    A      ■   Champ 1455 : Longueur <= 10
+Types :      N : numérique, décimales acceptées
+             I : entier
+             C : choix (booléen)
+             A : alphanumérique
+

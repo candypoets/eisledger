@@ -1,0 +1,19 @@
+{
+  "synthetic_only": true,
+  "authority_accepted": false,
+  "deployed": false,
+  "tva_version": "17.0.8.0.0",
+  "frozen_archive": "/tmp/eisledger-restoration-9QJRtpVd/fixed-addons.tar.gz",
+  "frozen_archive_sha256": "9a08c7d6cc18d70c2cb08458805973f237c4d898d6bd4dc47df4a706798076c5",
+  "validation_image": "sha256:8d69942564b1efaed8085738b644480f4909aae4ff4e093371d919dc1ad076a7",
+  "fresh_tests_passed": 92,
+  "upgrade_tests_passed": 92,
+  "prior_annual_records_preserved": 4,
+  "prior_annual_versions_preserved": 7,
+  "fresh_log_sha256": "b450b5d9217bb5d7a6aa57d37a7e67f357ae7247dec4ac3aae1fb573b7c5cd05",
+  "upgrade_log_sha256": "fbe72459adda2177ee5ffa34a95b5f22d547fe9a643bd1f434b91243515e55cd",
+  "preservation_log_sha256": "58793e244b19f9764d4fd793ee5486673a63e311ed12a704c0581ff524c4acdc",
+  "xmlschema_version": "4.2.0",
+  "elementpath_version": "5.1.4",
+  "http_stopped": true
+}

@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import json
 import re
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
@@ -11,14 +12,19 @@ from odoo.addons.l10n_lu_ecdf.services.tva_form import (
     TVA_ALL_NUMERIC_FIELDS,
     TVA_NUMERIC_FIELDS,
     build_tva_xml,
+    calendar_month_number,
     normalize_tva_fields,
     validate_tva_xml,
+    require_periodic_tax_amounts,
+    regime_choices,
+    evaluate_report_definitions,
 )
-from odoo.addons.l10n_lu_ecdf_base.services.ecdf import build_file_reference, validate_xsd
+from odoo.addons.l10n_lu_ecdf_base.services.ecdf import build_file_reference, validate_xsd, validate_official_v2
 
+
+from odoo.addons.l10n_lu_ecdf_base.services.profiles import load_profile, calculate_fields
 
 CENT = Decimal("0.01")
-FORMULA_TERM = re.compile(r"([+-]?)\s*LUTAX_(\d{3})\.balance")
 
 
 class LuVatDeclaration(models.Model):
@@ -27,9 +33,11 @@ class LuVatDeclaration(models.Model):
     _order = "period_start desc, id desc"
 
     name = fields.Char(string="Reference", required=True, copy=False, default=lambda self: _("New"))
+    filing_frequency = fields.Selection([('quarterly', 'Quarterly'), ('monthly', 'Monthly')], required=True)
+    accounting_regime = fields.Selection([('accrual', 'Sales/accrual'), ('cash', 'Receipts/native cash recognition')], required=True, default='accrual')
     period_start = fields.Date(string="Period Start", required=True)
     period_end = fields.Date(string="Period End", required=True)
-    period_number = fields.Integer(string="Quarter", compute="_compute_period_number", store=True)
+    period_number = fields.Integer(string="Period Number", compute="_compute_period_number", store=True)
     language = fields.Selection(
         [("FR", "French"), ("DE", "German"), ("EN", "English")],
         required=True,
@@ -65,7 +73,7 @@ class LuVatDeclaration(models.Model):
     xml_sha256 = fields.Char(string="XML SHA-256", readonly=True, copy=False)
     schema_profile = fields.Char(
         string="Local Validation Profile",
-        default="TVA_DECT-model-1/2024-2026-regression-v1",
+        default="not-prepared",
         readonly=True,
     )
     generated_at = fields.Datetime(string="Generated At", readonly=True, copy=False)
@@ -83,14 +91,47 @@ class LuVatDeclaration(models.Model):
         readonly=True,
     )
 
+    filing_version_id = fields.Many2one('ecdf.filing.version', readonly=True, copy=False)
+    calculation_trace_json = fields.Text(readonly=True, copy=False)
+
+    def _invalidate_artifacts(self):
+        # Keep historical immutable versions; detach only the current output.
+        super(LuVatDeclaration, self).write({key: False for key in (
+            'xml_content','xml_file','xml_filename','xml_sha256','generated_at',
+            'validated_at','validation_errors','pdf_file','pdf_filename','pdf_sha256',
+            'pdf_generated_at','filing_version_id','calculation_trace_json',
+        )})
+        super(LuVatDeclaration, self).write({'state':'draft'})
+
+    def write(self, values):
+        if set(values) & {'filing_frequency','accounting_regime','period_start','period_end','company_id','language','agent_matricule','agent_rcs','agent_vat'}:
+            self._invalidate_artifacts()
+            values={**values,'file_reference':False}
+        return super().write(values)
+
     agent_matricule = fields.Char(string="Agent Matricule")
     agent_rcs = fields.Char(string="Agent RCS Number")
     agent_vat = fields.Char(string="Agent VAT Number")
 
-    @api.depends("period_start", "period_end")
+    @api.onchange("company_id")
+    def _onchange_company_filing_frequency(self):
+        if self.company_id:
+            self.filing_frequency = self.company_id._lu_vat_declaration_regime(periodic=True)
+
+    @api.depends("period_start", "period_end", "filing_frequency")
     def _compute_period_number(self):
         for declaration in self:
-            declaration.period_number = declaration._quarter_number() or 0
+            if declaration.filing_frequency == 'monthly':
+                try:
+                    declaration.period_number = calendar_month_number(declaration.period_start, declaration.period_end)
+                except ValueError:
+                    declaration.period_number = 0
+            else:
+                declaration.period_number = declaration._quarter_number() or 0
+
+    def _form_type(self):
+        self.ensure_one()
+        return 'TVA_DECM' if self.filing_frequency == 'monthly' else 'TVA_DECT'
 
     def _quarter_number(self):
         self.ensure_one()
@@ -112,19 +153,32 @@ class LuVatDeclaration(models.Model):
             return False
         return boundaries.get(key)
 
-    @api.constrains("period_start", "period_end")
+    @api.constrains("period_start", "period_end", "filing_frequency")
     def _check_calendar_quarter(self):
         for declaration in self:
-            if declaration.period_start and declaration.period_end and not declaration._quarter_number():
+            if declaration.filing_frequency == 'monthly':
+                try:
+                    calendar_month_number(declaration.period_start, declaration.period_end)
+                except ValueError as exc:
+                    raise ValidationError(str(exc)) from exc
+            elif declaration.period_start and declaration.period_end and not declaration._quarter_number():
                 raise ValidationError(_("TVA_DECT model 1 requires exact calendar-quarter dates."))
 
     @api.model_create_multi
     def create(self, vals_list):
-        records = super().create(vals_list)
+        prepared = []
+        for values in vals_list:
+            values = dict(values)
+            if "filing_frequency" not in values:
+                company = self.env["res.company"].browse(
+                    values.get("company_id") or self.env.company.id)
+                values["filing_frequency"] = company._lu_vat_declaration_regime(periodic=True)
+            prepared.append(values)
+        records = super().create(prepared)
         for record in records:
             values = {}
             if record.name == _("New"):
-                values["name"] = "TVA %s Q%s" % (record.period_start.year, record.period_number)
+                values["name"] = "TVA %s %s%s" % (record.period_start.year, "M" if record.filing_frequency == "monthly" else "Q", record.period_number)
             company = record.company_id
             if not record.agent_matricule:
                 values["agent_matricule"] = company.l10n_lu_ecdf_matricule
@@ -152,66 +206,87 @@ class LuVatDeclaration(models.Model):
             field_id = (line.code or "").removeprefix("LUTAX_")
             if not re.fullmatch(r"\d{3}", field_id):
                 continue
+            if field_id in definitions:
+                raise UserError('Duplicate Luxembourg report definition: ' + field_id)
             descriptions[field_id] = line.name
-            expression = line.expression_ids.filtered(lambda item: item.label == "balance")[:1]
-            if expression:
-                definitions[field_id] = (expression.engine, expression.formula)
+            expression = line.expression_ids.filtered(lambda item: item.label == "balance")
+            if len(expression) != 1:
+                raise UserError('Exactly one balance expression required for Luxembourg report field ' + field_id)
+            if expression.date_scope != 'strict_range':
+                raise UserError('Unsupported Luxembourg report date scope for field ' + field_id)
+            definitions[field_id] = (expression.engine, expression.formula, expression.subformula)
         return definitions, descriptions
 
     def _evaluate_report_fields(self, direct_values, manual_values):
         definitions, descriptions = self._report_definitions()
-        cache = {field_id: self._round(value) for field_id, value in direct_values.items()}
-        cache.update({field_id: self._round(value) for field_id, value in manual_values.items()})
-        active = set()
-
-        def evaluate(field_id):
-            if field_id in manual_values:
-                return cache[field_id]
-            definition = definitions.get(field_id)
-            if not definition:
-                return cache.get(field_id, Decimal("0.00"))
-            engine, formula = definition
-            if engine == "tax_tags":
-                return cache.get(formula, Decimal("0.00"))
-            if engine == "external":
-                return cache.get(field_id, Decimal("0.00"))
-            if engine != "aggregation":
-                return cache.get(field_id, Decimal("0.00"))
-            if field_id in active:
-                raise UserError(_("Circular Luxembourg tax-report formula at field %s") % field_id)
-            active.add(field_id)
-            value = Decimal("0.00")
-            for sign, referenced in FORMULA_TERM.findall(formula or ""):
-                component = evaluate(referenced)
-                value += -component if sign == "-" else component
-            active.remove(field_id)
-            cache[field_id] = self._round(value)
-            return cache[field_id]
-
-        for field_id in definitions:
-            evaluate(field_id)
-        return cache, descriptions
+        try:
+            return evaluate_report_definitions(definitions, direct_values, manual_values), descriptions
+        except ValueError as exc:
+            raise UserError(str(exc)) from exc
 
     def action_compute(self):
         self.ensure_one()
+        if self.company_id != self.env.company or self.currency_id.name != 'EUR':
+            raise UserError('Select the declaration company; periodic TVA supports EUR ledger amounts only.')
+        # Recomputed figures invalidate every artifact and validation result.
+        # Retain manual overrides through the same reset path used by the UI.
+        self.action_reset()
         manual_lines = self.ecdf_field_values.filtered(lambda line: line.source == "manual")
         manual_values = {line.field_id: line.amount for line in manual_lines}
         self.ecdf_field_values.filtered(lambda line: line.source != "manual").unlink()
 
+        period_lines = self.env['account.move.line'].search([
+            ('company_id', '=', self.company_id.id), ('parent_state', '=', 'posted'),
+            ('date', '>=', self.period_start), ('date', '<=', self.period_end)])
+        def cash_sale(line):
+            taxes = line.tax_ids | line.tax_line_id
+            if line.move_id.tax_cash_basis_rec_id:
+                origin = line.move_id.tax_cash_basis_origin_move_id
+                taxes |= origin.line_ids.tax_ids | origin.line_ids.tax_line_id
+            return any(tax.type_tax_use == 'sale' and tax.tax_exigibility == 'on_payment'
+                       for tax in taxes)
+        sales_cash_inputs = period_lines.filtered(cash_sale)
+        # 204/205 is the SALES/RECEIPTS regime. A purchase-side on-payment
+        # tax changes deduction recognition, not the company's sales regime.
+        if sales_cash_inputs and self.accounting_regime != 'cash':
+            raise UserError('Native sales cash-basis inputs detected; explicitly select cash accounting_regime before export.')
+        if self.accounting_regime == 'cash' and not self.company_id.tax_exigibility:
+            raise UserError('Configure native Odoo cash-basis accounting before selecting the cash regime.')
+        eligible = self.env['account.move.line'].search(
+            [('id', 'in', period_lines.ids)] + self.env['account.move.line']._get_tax_exigible_domain())
+
         direct_values = self.env["account.move.line"]._get_lu_vat_tag_values(
             self.period_start, self.period_end, self.company_id.id
         )
+        profile = load_profile(self._form_type(), self.period_start.year)
         unsupported = sorted(
             field_id
             for field_id, amount in direct_values.items()
-            if self._round(amount) and field_id not in TVA_NUMERIC_FIELDS
+            if self._round(amount) and field_id not in profile["fields"]
         )
         report_values, descriptions = self._evaluate_report_fields(direct_values, manual_values)
         report_values.update({field_id: self._round(value) for field_id, value in manual_values.items()})
-        normalized = normalize_tva_fields(report_values)
+        # Official year-specific form totals replace Odoo aggregation formulas.
+        # Keep source tags/manual facts; report aggregate fields are checked below.
+        raw_values = {**direct_values, **manual_values}
+        # Standard l10n_lu derives other sales (472) from taxable/exempt turnover
+        # less separately tagged private use and special telecom sales. Ordinary
+        # invoice taxes carry rate-grid tags, not an additional +472 tag. Retain
+        # that localization-derived input; otherwise official 012/022 become zero
+        # while 037 is nonzero. Explicit tagged/manual 472 always takes precedence.
+        # Only official form totals are calculated; preserve supplied tax leaves.
+        report_inputs = {}
+        if "472" not in raw_values and "472" in report_values:
+            raw_values["472"] = report_values["472"]
+            report_inputs["472"] = str(report_values["472"])
+        try:
+            require_periodic_tax_amounts(profile, raw_values)
+            normalized, adjustments = calculate_fields(profile, raw_values, aliases=(("103", "076"), ("104", "102")), rates=False)
+        except ValueError as exc:
+            raise UserError(str(exc)) from exc
 
         rows = []
-        for field_id in TVA_ALL_NUMERIC_FIELDS:
+        for field_id in sorted(k for k,v in profile["fields"].items() if v in {"N","I"}):
             if field_id in manual_values:
                 continue
             rows.append(
@@ -230,6 +305,8 @@ class LuVatDeclaration(models.Model):
             if unsupported
             else False
         )
+        self.schema_profile = "%s/%s/model-1/public-rules+legacy-envelope" % (self._form_type(), self.period_start.year)
+        self.calculation_trace_json = json.dumps({'type':self._form_type(),'year':self.period_start.year,'period':self.period_number,'accounting_regime':self.accounting_regime,'choices':regime_choices(self.accounting_regime),'company_id':self.company_id.id,'recognition_provider':'odoo.account.move.line._get_tax_exigible_domain','tax_report_eligible_ids':eligible.ids,'tax_recalculated':False,'raw_fields':raw_values,'odoo_report_derived_fields':report_inputs,'fields':{k:str(v) for k,v in normalized.items()},'rounding_adjustments':adjustments,'profile_sha256':profile['sha256']},sort_keys=True,default=str)
         if self.state != "draft":
             self.state = "draft"
         return True
@@ -288,10 +365,9 @@ class LuVatDeclaration(models.Model):
             period=self.period_number,
             fields=values,
             language=self.language,
+            form_type=self._form_type(),
+            accounting_regime=self.accounting_regime,
         )
-        for line in self.ecdf_field_values:
-            if line.field_id in normalized and line.source == "computed":
-                line.amount = float(normalized[line.field_id])
         payload = xml_content.encode("UTF-8")
         self.write(
             {
@@ -305,17 +381,22 @@ class LuVatDeclaration(models.Model):
                 "state": "generated",
             }
         )
+        snapshot=json.loads(self.calculation_trace_json)
+        snapshot['fields']={k:str(v) for k,v in normalized.items()}
+        snapshot['forms']={self._form_type():{**snapshot['fields'],**snapshot['choices']}}
+        self.filing_version_id=self.env['ecdf.filing.version'].prepare_version(self.name,self._name,self.id,snapshot,xml_content,{'state':'generated','implemented_public_controls':'passed','schema_scope':'public v2 XSD available; action_validate_xml checks schema','authority_acceptance':False})
         return True
 
     def action_validate_xml(self):
         self.ensure_one()
         if not self.xml_content:
             raise UserError(_("Generate the TVA XML before validating it."))
-        errors = validate_tva_xml(self.xml_content, self.file_reference)
+        errors = validate_tva_xml(self.xml_content, self.file_reference, form_type=self._form_type(), accounting_regime=self.accounting_regime)
         with tools.file_open(
             "l10n_lu_ecdf_base/resources/ecdf-envelope-v1.1.xsd", "rb"
         ) as schema_file:
             errors.extend(validate_xsd(self.xml_content, schema_file.read()))
+        errors.extend(validate_official_v2(self.xml_content))
         if self.generation_exceptions:
             errors.append(self.generation_exceptions)
         self.write(
@@ -337,21 +418,15 @@ class LuVatDeclaration(models.Model):
             if not self.xml_content:
                 self.action_generate_xml()
             self.action_validate_xml()
-        report = self.env.ref("l10n_lu_ecdf.action_report_tva_review")
-        payload, _content_type = report._render_qweb_pdf(report.report_name, res_ids=self.ids)
-        filename = "TVA-%s-Q%s-review.pdf" % (self.period_start.year, self.period_number)
-        self.write(
-            {
-                "pdf_file": base64.b64encode(payload),
-                "pdf_filename": filename,
-                "pdf_sha256": hashlib.sha256(payload).hexdigest(),
-                "pdf_generated_at": fields.Datetime.now(),
-            }
-        )
+        if not self.filing_version_id:
+            self.action_generate_xml()
+        self.filing_version_id.action_generate_pdf()
+        self.write({'pdf_file':self.filing_version_id.pdf_file,'pdf_sha256':self.filing_version_id.pdf_sha256,'pdf_filename':"TVA-%s-%s%s-review.pdf" % (self.period_start.year,"M" if self.filing_frequency == "monthly" else "Q",self.period_number),'pdf_generated_at':fields.Datetime.now()})
         return True
 
     def action_reset(self):
         self.ensure_one()
+        self._invalidate_artifacts()
         self.write(
             {
                 "state": "draft",
@@ -392,6 +467,24 @@ class LuVatDeclarationLine(models.Model):
     currency_id = fields.Many2one(
         "res.currency", string="Currency", related="declaration_id.company_id.currency_id", store=True
     )
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records=super().create(vals_list)
+        records.mapped('declaration_id')._invalidate_artifacts()
+        return records
+
+    def write(self, values):
+        parents=self.mapped('declaration_id')
+        result=super().write(values)
+        (parents | self.mapped('declaration_id'))._invalidate_artifacts()
+        return result
+
+    def unlink(self):
+        parents=self.mapped('declaration_id')
+        result=super().unlink()
+        parents._invalidate_artifacts()
+        return result
 
     _sql_constraints = [
         (

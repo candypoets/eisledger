@@ -50,6 +50,13 @@ def build_envelope(
     if not interface or len(interface) > 20:
         raise ValueError("invalid eCDF interface identifier")
 
+    for role, identifiers in (("agent", agent), ("declarer", declarer)):
+        if not re.fullmatch(r"\d{11}|\d{13}", identifiers.get("MatrNbr", "")):
+            raise ValueError(role + " matricule must have 11 or 13 digits")
+        if not re.fullmatch(r"NE|[A-Z][0-9]{1,7}", identifiers.get("RCSNbr", "")):
+            raise ValueError(role + " RCS identifier invalid")
+        if not re.fullmatch(r"NE|[0-9]{8}", identifiers.get("VATNbr", "")):
+            raise ValueError(role + " VAT identifier invalid")
     root = ET.Element(_tag("eCDFDeclarations"))
     _identifier(root, "FileReference", file_reference)
     _identifier(root, "eCDFFileVersion", ECDF_FILE_VERSION)
@@ -115,3 +122,28 @@ def validate_xsd(xml_content: str, xsd_content: bytes) -> list[str]:
     if schema.validate(document):
         return []
     return [f"XSD: {entry.message}" for entry in schema.error_log]
+
+
+def validate_official_v2(xml_content):
+    """Validate the unchanged official schema with Unicode-correct XSD engine.
+
+    libxml2 2.14.6 rejects ordinary text for the official [\\P{Cc}]+ pattern.
+    Keep source bytes intact; xmlschema applies their intended XSD 1.0 semantics.
+    """
+    import io
+    import xmlschema
+    try:
+        resource=xmlschema.XMLResource(io.StringIO(xml_content),defuse='always',allow='none')
+        return [f'{error.path}: {error.reason}' for error in _official_v2_schema().iter_errors(resource)]
+    except (xmlschema.XMLSchemaException, ValueError) as exc:
+        return [str(exc)]
+
+
+from functools import lru_cache
+
+@lru_cache(maxsize=1)
+def _official_v2_schema():
+    import xmlschema
+    from pathlib import Path
+    path=Path(__file__).resolve().parents[1]/'resources/forms/ecdf-v2.xsd'
+    return xmlschema.XMLSchema(path,defuse='always',allow='local')

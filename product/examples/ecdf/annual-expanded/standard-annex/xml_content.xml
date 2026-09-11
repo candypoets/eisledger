@@ -1,0 +1,80 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<eCDFDeclarations xmlns="http://www.ctie.etat.lu/2011/ecdf">
+  <FileReference>ABCDEFX20260908T14192406</FileReference>
+  <eCDFFileVersion>2.0</eCDFFileVersion>
+  <Interface>ABCDEF</Interface>
+  <Agent>
+    <MatrNbr>20210000000</MatrNbr>
+    <RCSNbr>NE</RCSNbr>
+    <VATNbr>NE</VATNbr>
+  </Agent>
+  <Declarations>
+    <Declarer>
+      <MatrNbr>20210000000</MatrNbr>
+      <RCSNbr>NE</RCSNbr>
+      <VATNbr>NE</VATNbr>
+      <Declaration type="TVA_DECA" model="1" language="FR">
+        <Year>2024</Year>
+        <Period>1</Period>
+        <FormData>
+          <NumericField id="010">0,00</NumericField>
+          <NumericField id="012">0,00</NumericField>
+          <NumericField id="013">0,00</NumericField>
+          <NumericField id="014">0,00</NumericField>
+          <NumericField id="018">0,00</NumericField>
+          <NumericField id="021">0,00</NumericField>
+          <NumericField id="022">0,00</NumericField>
+          <NumericField id="037">0,00</NumericField>
+          <NumericField id="046">0,00</NumericField>
+          <NumericField id="051">0,00</NumericField>
+          <NumericField id="056">0,00</NumericField>
+          <NumericField id="065">0,00</NumericField>
+          <NumericField id="076">0,00</NumericField>
+          <NumericField id="102">0,00</NumericField>
+          <NumericField id="103">0,00</NumericField>
+          <NumericField id="104">0,00</NumericField>
+          <NumericField id="105">0,00</NumericField>
+          <NumericField id="152">0,00</NumericField>
+          <NumericField id="192">30,00</NumericField>
+          <NumericField id="193">5,10</NumericField>
+          <NumericField id="233">1</NumericField>
+          <NumericField id="234">1</NumericField>
+          <NumericField id="235">31</NumericField>
+          <NumericField id="236">12</NumericField>
+          <NumericField id="285">10,00</NumericField>
+          <NumericField id="286">1,70</NumericField>
+          <NumericField id="361">30,00</NumericField>
+          <NumericField id="362">5,10</NumericField>
+          <NumericField id="389">0,00</NumericField>
+          <NumericField id="407">0,00</NumericField>
+          <NumericField id="409">0,00</NumericField>
+          <NumericField id="410">0,00</NumericField>
+          <NumericField id="414">30,00</NumericField>
+          <NumericField id="415">5,10</NumericField>
+          <NumericField id="419">0,00</NumericField>
+          <NumericField id="423">0,00</NumericField>
+          <NumericField id="431">0,00</NumericField>
+          <NumericField id="432">0,00</NumericField>
+          <NumericField id="436">0,00</NumericField>
+          <NumericField id="462">0,00</NumericField>
+          <NumericField id="463">0,00</NumericField>
+          <NumericField id="464">0,00</NumericField>
+          <NumericField id="765">0,00</NumericField>
+          <NumericField id="766">0,00</NumericField>
+          <NumericField id="767">0,00</NumericField>
+          <NumericField id="768">0,00</NumericField>
+          <Choice id="204">1</Choice>
+          <Choice id="205">0</Choice>
+          <Choice id="999">1</Choice>
+          <Table>
+            <Line num="1">
+              <TextField id="411">Synthetic supplementary costs</TextField>
+              <NumericField id="412">30,00</NumericField>
+              <NumericField id="413">5,10</NumericField>
+            </Line>
+          </Table>
+        </FormData>
+      </Declaration>
+    </Declarer>
+  </Declarations>
+</eCDFDeclarations>

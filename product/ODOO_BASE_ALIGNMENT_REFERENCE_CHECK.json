@@ -1,0 +1,11 @@
+{
+  "accepted_reference_sha256": "a4db6d8c9ae8161dd7cada9a22a37b5add157f556e85727caab6a75eaa3c3e59",
+  "acceptance_evidence": "user-confirmed; authority receipt not independently checked",
+  "numeric_fields_compared": 58,
+  "mismatch_field_ids": [],
+  "extra_field_ids": [],
+  "choices_match": true,
+  "transport_fields_changed": [],
+  "new_output_authority_accepted": false,
+  "annual_comparisons": []
+}

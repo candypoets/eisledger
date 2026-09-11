@@ -3,3 +3,4 @@ access_lu_vat_declaration_manager,lu.vat.declaration manager,model_lu_vat_declar
 access_lu_vat_declaration_user,lu.vat.declaration user,model_lu_vat_declaration,account.group_account_user,1,0,0,0
 access_lu_vat_declaration_line_manager,lu.vat.declaration.line manager,model_lu_vat_declaration_line,account.group_account_manager,1,1,1,1
 access_lu_vat_declaration_line_user,lu.vat.declaration.line user,model_lu_vat_declaration_line,account.group_account_user,1,0,0,0
+access_lu_annual_vat_manager,lu annual vat manager,model_lu_annual_vat_declaration,account.group_account_manager,1,1,1,1

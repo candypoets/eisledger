@@ -1,0 +1,117 @@
+I. CALCUL DU CHIFFRE D'AFFAIRES IMPOSABLE
+Régime de déclaration (cochez la case qui convient)
+ventes;204;recettes;205
+Régime particulier (cochez les cases qui conviennent)
+OSS;491;IOSS;492;Régime de franchise transfrontalier;493
+A. Chiffre d'affaires global;012
+1. Total des Ventes / Recettes;454
+a) Ventes à distance intracommunautaires de biens et prestations de services de télécommunication, de radiodiffusion et de télévision ainsi que prestations fournies par voie électronique à des personnes non assujetties dans d'autres États membres et dont la valeur totale annuelle de 10.000 EUR n'est pas dépassée (lieu déterminé par l’article 19quater/1) ;471
+b) Autres ventes / recettes;472
+2. Prélèvements privés de biens et affectation de biens (art.13);455
+3. Utilisation privée de biens et prélèvements privés de services (art.16);456
+B. Exonérations et montants déductibles;021
+1. Livraisons intracommunautaires de biens à des personnes identifiées à la TVA dans un autre Etat membre (art.43/1/d,e et f) (3);457
+2. Livraisons à l’exportation (art.43/1/a et b);014
+3. Autres exonérations (art.43 et 60bis);015
+4. Autres exonérations (art.44 et 56quater);016
+5. Tabacs fabriqués dont la TVA a été perçue à la source respectivement à la sortie de l'entrepôt fiscal conjointement avec les accises;017
+6. Opérations réalisées dans le cadre du régime de franchise national de l'article 57bis (7);481
+7. Opérations réalisées dans le cadre du régime de franchise transfrontalier de l’article 57quater;482
+8. Opérations réalisées dans le cadre de l’un des régimes particuliers visés aux articles 56quinquies, 56sexies et 56septies (guichet unique « OSS » et « IOSS »);226
+9. Opérations réalisées (imposables) à l'étranger:
+a) Livraisons subséquentes à des acquisitions intracommunautaires dans le cadre d'opérations triangulaires, lorsque le destinataire identifié à la TVA dans l'Etat membre de destination des biens y est le redevable de la taxe (4);018
+b) Prestations de services à des identifiés à la TVA dans un autre Etat membre
+1) non exonérées dans l'Etat membre du preneur redevable (art.17/1/b) (5);423
+2) exonérées dans l'Etat membre du preneur (art.17/1/b);424
+c) Autres opérations réalisées (imposables) à l'étranger;019
+10. Opérations à l'intérieur du pays pour lesquelles le preneur est le redevable;419
+C. Chiffre d'affaires imposable (012-021);022
+II. CALCUL DE LA TAXE DUE (taxe en aval)
+A. Ventilation du chiffre d'affaires imposable;037;046
+au taux de;17%;701;702
+;16%;901;902
+;14%;703;704
+;13%;903;904
+;8%;705;706
+;7%;905;906
+;3%;031;040
+;403;033;042
+;418;416;417
+;453;451;452
+B. Acquisitions intracommunautaires de biens (6);051;056
+au taux de;17%;711;712
+;16%;911;912
+;14%;713;714
+;13%;913;914
+;8%;715;716
+;7%;915;916
+;3%;049;054
+;exonérées;194;
+de tabacs fabriqués dont la TVA est perçue à la sortie de l'entrepôt fiscal conjointement avec les accises;719
+C. Acquisitions effectuées dans le cadre d'opérations triangulaires lorsque l'acquisition a été effectuée pour les besoins d'une livraison subséquente à un acquéreur identifié à la TVA dans l'Etat membre de destination des biens et qui y est le redevable de la taxe (art. 18ter/2, al.2);152
+D. Importations de biens;065;407
+1. à des fins de l'entreprise
+au taux de;17%;721;722
+;16%;921;922
+;14%;723;724
+;13%;923;924
+;8%;725;726
+;7%;925;926
+;3%;059;068
+;exonérées;195;
+de tabacs fabriqués dont la TVA est perçue à la sortie de l'entrepôt fiscal conjointement avec les accises;729
+2. à des fins étrangères à l'entreprise
+au taux de;17%;731;732
+;16%;931;932
+;14%;733;734
+;13%;933;934
+;8%;735;736
+;7%;935;936
+;3%;063;073
+;exonérées;196;
+E. Prestations de services à déclarer par le preneur redevable de la taxe;409;410
+1. effectuées au déclarant par des assujettis établis ou ayant leur domicile dans un autre Etat membre de la Communauté
+a) non exonérées à l'intérieur du pays;436;462
+au taux de;17%;741;742
+;16%;941;942
+;14%;743;744
+;13%;943;944
+;8%;745;746
+;7%;945;946
+;3%;431;432
+b) exonérées à l'intérieur du pays;435
+2. effectuées au déclarant par des assujettis établis ou ayant leur domicile en dehors de la Communauté;463;464
+au taux de;17%;751;752
+;16%;951;952
+;14%;753;754
+;13%;953;954
+;8%;755;756
+;7%;955;956
+;3%;441;442
+;exonérées;445;
+3. effectuées au déclarant par des assujettis établis à l'intérieur du pays;765;766
+au taux de;17%;761;762
+;16%;961;962
+F. Livraisons de biens à déclarer par l'acquéreur redevable de la taxe;767;768
+au taux de;17%;769;770
+;8%;763;764
+;7%;963;964
+G. Régime particulier suspensif: régularisation (art.60bis, par.5 et 8);227
+H. Total de la taxe en aval (046+056+407+410+768+227) (à reporter au point IV.A);076
+III. CALCUL DE LA TAXE DEDUCTIBLE (taxe en amont)
+A. Total de la taxe en amont;093
+1. Achats de biens et de services à l'intérieur du pays (art.48/1/a);458
+2. Acquisitions intracommunautaires de biens (art.48/1/b);459
+3. Importations de biens (taxe déclarée ou payée) (art.48/1/c);460
+4. Affectations de biens (art.48/1/d);090
+5. Taxe déclarée comme débiteur (voir points II.E et F);461
+6. Taxe acquittée comme caution solidaire;092
+7. Taxe régularisée - régime particulier suspensif (art.60bis/9, al. 2);228
+B. Total de la taxe en amont non déductible;097
+1. en rapport avec des opérations exonérées en vertu des art. 44, 56quater, 57bis, 57ter et 57quater;094
+2. en application du prorata visé à l'article 50;095
+C. Total de la taxe en amont déductible (093-097) (à reporter au point IV.B);102
+IV. CALCUL DE L'EXCEDENT
+A. Total de la taxe en aval (report du point II.H.);103
+B. Total de la taxe en amont déductible (report du point III.C.);104
+C. Excédent (un éventuel excédent de taxe en amont est à marquer d'un signe négatif) (103-104);105

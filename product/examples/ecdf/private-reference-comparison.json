@@ -1,0 +1,70 @@
+{
+  "accepted_reference_sha256": "a4db6d8c9ae8161dd7cada9a22a37b5add157f556e85727caab6a75eaa3c3e59",
+  "acceptance_evidence": "user-confirmed; authority receipt not independently checked",
+  "numeric_fields_compared": 58,
+  "mismatch_field_ids": [],
+  "extra_field_ids": [],
+  "choices_match": true,
+  "transport_fields_changed": [],
+  "new_output_authority_accepted": false,
+  "annual_comparisons": [
+    {
+      "year": 2024,
+      "form": "CA_BILANABR",
+      "source_pdf_sha256": "c8cac316488ce9531bf78fb808329c1c8e9e7b724dd4708ef07c4861c303d6f1",
+      "pcn_pdf_sha256": "7771a422abd0d5583c107014dae75a74929bbcd1448770dc2e5bf4c7f49e2312",
+      "fields_compared": 32,
+      "mismatch_field_ids": [],
+      "comparatives_checked": false,
+      "receipt_status": "reference filename says DEPOSITED; receipt authentication outside this check"
+    },
+    {
+      "year": 2024,
+      "form": "CA_COMPPABR",
+      "source_pdf_sha256": "3121b7716b0db33795e242b8ae61153d6770fdf92e1fad9d84c5fd46b0d50385",
+      "pcn_pdf_sha256": "7771a422abd0d5583c107014dae75a74929bbcd1448770dc2e5bf4c7f49e2312",
+      "fields_compared": 29,
+      "mismatch_field_ids": [],
+      "comparatives_checked": false,
+      "receipt_status": "reference filename says DEPOSITED; receipt authentication outside this check"
+    },
+    {
+      "year": 2025,
+      "form": "CA_BILANABR",
+      "source_pdf_sha256": "63d753cd79a324a1f438ee43e345ec9877a6028cd280f6598807dfb4cab01993",
+      "pcn_pdf_sha256": "02b4df9f800abde8de53ca948a48e41e39f73020719c0ae1a450cb67d4e351c2",
+      "fields_compared": 64,
+      "mismatch_field_ids": [],
+      "comparatives_checked": true,
+      "receipt_status": "reference filename says DEPOSITED; receipt authentication outside this check"
+    },
+    {
+      "year": 2025,
+      "form": "CA_COMPPABR",
+      "source_pdf_sha256": "7c32cd4ec1b7e2ba7ba81d23ba94e386172f502f1c5e2da6ab8776c3ce509b66",
+      "pcn_pdf_sha256": "02b4df9f800abde8de53ca948a48e41e39f73020719c0ae1a450cb67d4e351c2",
+      "fields_compared": 58,
+      "mismatch_field_ids": [],
+      "comparatives_checked": true,
+      "receipt_status": "reference filename says DEPOSITED; receipt authentication outside this check"
+    }
+  ],
+  "annual_tva_comparisons": [
+    {
+      "year": 2024,
+      "source_pdf_sha256": "d78922092284e961b6e83bba38fe9f4275d912931225145541046edee409fe8c",
+      "numeric_fields_compared": 402,
+      "nonzero_fields": 15,
+      "mismatch_field_ids": [],
+      "scope": "annual core arithmetic; omitted annex fields are zero in these references; no XML acceptance inferred"
+    },
+    {
+      "year": 2025,
+      "source_pdf_sha256": "c1418ede6f4ab4aeb7607dfbb44815f655bcbcabd8eb28547ebe660a5101f861",
+      "numeric_fields_compared": 401,
+      "nonzero_fields": 15,
+      "mismatch_field_ids": [],
+      "scope": "annual core arithmetic; omitted annex fields are zero in these references; no XML acceptance inferred"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "checks": {
+    "annex_192": "50.00",
+    "deduction_085": "8.50",
+    "monthly_count": 12,
+    "office_consumables_net": "50.00",
+    "payable_105": "175.10"
+  },
+  "database": "eisledger_annual_f077ef0y_upgrade",
+  "files": {
+    "review.pdf": {
+      "bytes": 55750,
+      "sha256": "618643bc530096ed78a3aaede0b1ea7fab40ab7e1ce0ef1e98cf01666f386179"
+    },
+    "snapshot_json.json": {
+      "bytes": 19790,
+      "sha256": "ea8d4891901ea52d23f545ba2ee4050e450112fb90cf9fdcd6f8f71a16a2864f"
+    },
+    "validation_report.json": {
+      "bytes": 210,
+      "sha256": "570027b53d3b7ba62c3cdd21b9545c9ff43a6fe9637b2173b6896defa5971909"
+    },
+    "xml_content.xml": {
+      "bytes": 3675,
+      "sha256": "183a983e195e1bb6996f1e8aa10e16f361d51512150578bfee02f5683f9fd2d8"
+    }
+  },
+  "source_id": 5,
+  "source_model": "lu.annual.vat.declaration",
+  "synthetic_only": true,
+  "version_id": 46
+}

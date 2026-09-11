@@ -1,0 +1,95 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<eCDFDeclarations xmlns="http://www.ctie.etat.lu/2011/ecdf">
+  <FileReference>ABCDEFX20260908T13564515</FileReference>
+  <eCDFFileVersion>2.0</eCDFFileVersion>
+  <Interface>ABCDEF</Interface>
+  <Agent>
+    <MatrNbr>20210000000</MatrNbr>
+    <RCSNbr>NE</RCSNbr>
+    <VATNbr>NE</VATNbr>
+  </Agent>
+  <Declarations>
+    <Declarer>
+      <MatrNbr>20210000000</MatrNbr>
+      <RCSNbr>NE</RCSNbr>
+      <VATNbr>NE</VATNbr>
+      <Declaration language="FR" type="TVA_DECM" model="1">
+        <Year>2024</Year>
+        <Period>2</Period>
+        <FormData>
+          <NumericField id="012">80,00</NumericField>
+          <NumericField id="021">0,00</NumericField>
+          <NumericField id="457">0,00</NumericField>
+          <NumericField id="014">0,00</NumericField>
+          <NumericField id="018">0,00</NumericField>
+          <NumericField id="423">0,00</NumericField>
+          <NumericField id="419">0,00</NumericField>
+          <NumericField id="022">80,00</NumericField>
+          <NumericField id="037">80,00</NumericField>
+          <NumericField id="033">0,00</NumericField>
+          <NumericField id="046">13,60</NumericField>
+          <NumericField id="051">0,00</NumericField>
+          <NumericField id="056">0,00</NumericField>
+          <NumericField id="152">0,00</NumericField>
+          <NumericField id="065">0,00</NumericField>
+          <NumericField id="407">0,00</NumericField>
+          <NumericField id="409">0,00</NumericField>
+          <NumericField id="436">0,00</NumericField>
+          <NumericField id="463">0,00</NumericField>
+          <NumericField id="765">0,00</NumericField>
+          <NumericField id="410">0,00</NumericField>
+          <NumericField id="462">0,00</NumericField>
+          <NumericField id="464">0,00</NumericField>
+          <NumericField id="766">0,00</NumericField>
+          <NumericField id="741">0,00</NumericField>
+          <NumericField id="742">0,00</NumericField>
+          <NumericField id="751">0,00</NumericField>
+          <NumericField id="752">0,00</NumericField>
+          <NumericField id="951">0,00</NumericField>
+          <NumericField id="952">0,00</NumericField>
+          <NumericField id="753">0,00</NumericField>
+          <NumericField id="754">0,00</NumericField>
+          <NumericField id="953">0,00</NumericField>
+          <NumericField id="954">0,00</NumericField>
+          <NumericField id="755">0,00</NumericField>
+          <NumericField id="756">0,00</NumericField>
+          <NumericField id="955">0,00</NumericField>
+          <NumericField id="956">0,00</NumericField>
+          <NumericField id="441">0,00</NumericField>
+          <NumericField id="442">0,00</NumericField>
+          <NumericField id="445">0,00</NumericField>
+          <NumericField id="767">0,00</NumericField>
+          <NumericField id="768">0,00</NumericField>
+          <NumericField id="076">13,60</NumericField>
+          <NumericField id="458">8,50</NumericField>
+          <NumericField id="459">0,00</NumericField>
+          <NumericField id="460">0,00</NumericField>
+          <NumericField id="090">0,00</NumericField>
+          <NumericField id="461">0,00</NumericField>
+          <NumericField id="092">0,00</NumericField>
+          <NumericField id="228">0,00</NumericField>
+          <NumericField id="093">8,50</NumericField>
+          <NumericField id="097">0,00</NumericField>
+          <NumericField id="102">8,50</NumericField>
+          <NumericField id="103">13,60</NumericField>
+          <NumericField id="104">8,50</NumericField>
+          <NumericField id="105">5,10</NumericField>
+          <Choice id="204">1</Choice>
+          <Choice id="205">0</Choice>
+          <NumericField id="403">0</NumericField>
+          <NumericField id="418">0</NumericField>
+          <NumericField id="453">0</NumericField>
+          <NumericField id="042">0,00</NumericField>
+          <NumericField id="416">0,00</NumericField>
+          <NumericField id="417">0,00</NumericField>
+          <NumericField id="451">0,00</NumericField>
+          <NumericField id="452">0,00</NumericField>
+          <NumericField id="454">80,00</NumericField>
+          <NumericField id="472">80,00</NumericField>
+          <NumericField id="701">80,00</NumericField>
+          <NumericField id="702">13,60</NumericField>
+        </FormData>
+      </Declaration>
+    </Declarer>
+  </Declarations>
+</eCDFDeclarations>

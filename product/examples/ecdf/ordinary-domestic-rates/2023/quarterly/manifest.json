@@ -1,0 +1,94 @@
+{
+  "company_id": 7,
+  "database": "eisledger_invoice_ycoxsohn_upgrade",
+  "deductibility": "Synthetic supplier goods wholly used for taxable business; explicitly fully deductible",
+  "expected_fields": {
+    "012": "80",
+    "022": "80",
+    "037": "80",
+    "076": "12.80",
+    "103": "12.80",
+    "104": "8.00",
+    "105": "4.80",
+    "454": "80",
+    "458": "8.00",
+    "472": "80",
+    "901": "80",
+    "902": "12.80"
+  },
+  "files": {
+    "computed_fields.json": {
+      "bytes": 2264,
+      "sha256": "503852c74dd8af12c2feb65d92466121937ce6f342573e3f7c2988df20c8d9ec"
+    },
+    "ledger.json": {
+      "bytes": 5305,
+      "sha256": "2beb7dbb9ef38695f744153caadaf0b634a39b0defd090ce57d014df381b1276"
+    },
+    "review.pdf": {
+      "bytes": 32008,
+      "sha256": "5c65143fd096a4a66dd95f6310f1c1dc5f3b83128679750a90e19f4b8f5e3680"
+    },
+    "snapshot_json.json": {
+      "bytes": 2372,
+      "sha256": "d7d97daf3c0144cae35945d559c0e58ec5e771e35d9ce1a3c10b8a88070d7144"
+    },
+    "validation_report.json": {
+      "bytes": 134,
+      "sha256": "39e1bb770de5059a7f7f6116ee8b3cc54ead1dbe8b7af008e627f85ea6082ab0"
+    },
+    "xml_content.xml": {
+      "bytes": 4416,
+      "sha256": "177fe5cb8cfb4ee62a9526b3c1f39fbff6897931b924d78b3ffbe094a81245e8"
+    }
+  },
+  "frequency": "quarterly",
+  "ledger_tax_totals": {
+    "deductible": "8.0",
+    "output": "12.8"
+  },
+  "period_end": "2023-03-31",
+  "period_number": 1,
+  "period_start": "2023-01-01",
+  "source_id": 14,
+  "synthetic_only": true,
+  "tax_point": "2023-02 domestic goods delivery and invoice; same-month partial return",
+  "tax_records": {
+    "purchase": {
+      "id": 625,
+      "initially_active": false,
+      "invoice_tags": [
+        "+458"
+      ],
+      "name": "16% G",
+      "rate": "16.0",
+      "refund_tags": [
+        "-458"
+      ],
+      "selection": "explicit existing localization tax; historical tax activated if archived",
+      "xmlid": "account.7_lu_2015_tax_AB-PA-16"
+    },
+    "sale": {
+      "id": 775,
+      "initially_active": false,
+      "invoice_tags": [
+        "+901",
+        "+902"
+      ],
+      "name": "16% G",
+      "rate": "16.0",
+      "refund_tags": [
+        "-901",
+        "-902"
+      ],
+      "selection": "explicit existing localization tax; historical tax activated if archived",
+      "xmlid": "account.7_lu_2015_tax_VB-PA-16"
+    }
+  },
+  "version_id": 13,
+  "wrong_rate_fields": [
+    "701",
+    "702"
+  ],
+  "year": 2023
+}

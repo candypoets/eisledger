@@ -1,0 +1,1 @@
+<odoo><record id="filing_version_company_rule" model="ir.rule"><field name="name">Filing version company</field><field name="model_id" ref="model_ecdf_filing_version"/><field name="domain_force">[('company_id', 'in', company_ids)]</field></record></odoo>

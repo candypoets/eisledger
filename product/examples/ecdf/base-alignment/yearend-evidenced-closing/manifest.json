@@ -1,0 +1,40 @@
+{
+  "checks": {
+    "cache_reused": true,
+    "current_pnl_from_odoo": "100.00",
+    "current_receivable_203": "0.00",
+    "no_exporter_ledger_writes": true,
+    "noncurrent_receivable_205": "50.00"
+  },
+  "company_id": 50,
+  "files": {
+    "balance.pdf": {
+      "bytes": 30943,
+      "sha256": "72c8f41671666f31d91cf5ff88f2cc0a6f3d6c90ee6b77b85f54b485089078d8"
+    },
+    "pcn.pdf": {
+      "bytes": 275074,
+      "sha256": "d1d5a5cb60527383ede38d010a5ca365c2f78aeca7a0257fcfd6d5021d3b480c"
+    },
+    "pnl.pdf": {
+      "bytes": 31029,
+      "sha256": "38a38987568eaa314c084bcd00a6964a3c5244b206f48bd1236d88605f967523"
+    },
+    "snapshot_json.json": {
+      "bytes": 162590,
+      "sha256": "43981ea937ad65df95446fc3eb4f5ed8b6dee365ecd79d0ec9257b5b09a03e3b"
+    },
+    "validation_report.json": {
+      "bytes": 190,
+      "sha256": "94f138782b103a3a91fccd2732fd4b4048053f18842e037bb5902c53e4cafa6d"
+    },
+    "xml_content.xml": {
+      "bytes": 4405,
+      "sha256": "faba98c83e4dc9aa8a4a47b9c072bec715d42855440d0fa7d977575d94902ca5"
+    }
+  },
+  "source_id": 13,
+  "source_model": "lu.annual.accounts",
+  "synthetic_only": true,
+  "version_id": 200
+}

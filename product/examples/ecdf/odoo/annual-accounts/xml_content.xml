@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<eCDFDeclarations xmlns="http://www.ctie.etat.lu/2011/ecdf">
+  <FileReference>ABCDEFX20260908T13244702</FileReference>
+  <eCDFFileVersion>2.0</eCDFFileVersion>
+  <Interface>ABCDEF</Interface>
+  <Agent>
+    <MatrNbr>20210000000</MatrNbr>
+    <RCSNbr>NE</RCSNbr>
+    <VATNbr>NE</VATNbr>
+  </Agent>
+  <Declarations>
+    <Declarer>
+      <MatrNbr>20210000000</MatrNbr>
+      <RCSNbr>NE</RCSNbr>
+      <VATNbr>NE</VATNbr>
+      <DeclarationGroup>
+        <Declaration type="CA_PLANCOMPTA" model="1" language="FR">
+          <Year>2024</Year>
+          <Period>1</Period>
+          <FormData>
+            <TextField id="01">01/01/2024</TextField>
+            <TextField id="02">31/12/2024</TextField>
+            <TextField id="03">EUR</TextField>
+            <NumericField id="0102">100,00</NumericField>
+            <NumericField id="0104">100,00</NumericField>
+            <NumericField id="0161">0,00</NumericField>
+            <NumericField id="1091">100,00</NumericField>
+            <NumericField id="1111">100,00</NumericField>
+            <NumericField id="1112">100,00</NumericField>
+            <NumericField id="2257">0,00</NumericField>
+            <NumericField id="2258">0,00</NumericField>
+            <NumericField id="2531">100,00</NumericField>
+            <NumericField id="2533">100,00</NumericField>
+            <NumericField id="2939">0,00</NumericField>
+            <NumericField id="2956">0,00</NumericField>
+            <NumericField id="2957">100,00</NumericField>
+            <NumericField id="2958">100,00</NumericField>
+            <Choice id="2947">1</Choice>
+            <Choice id="2948">1</Choice>
+            <Choice id="2949">1</Choice>
+          </FormData>
+        </Declaration>
+        <Declaration type="CA_BILANABR" model="1" language="FR">
+          <Year>2024</Year>
+          <Period>1</Period>
+          <FormData>
+            <TextField id="01">01/01/2024</TextField>
+            <TextField id="02">31/12/2024</TextField>
+            <TextField id="03">EUR</TextField>
+            <NumericField id="151">100,00</NumericField>
+            <NumericField id="152">50,00</NumericField>
+            <NumericField id="197">100,00</NumericField>
+            <NumericField id="198">50,00</NumericField>
+            <NumericField id="201">100,00</NumericField>
+            <NumericField id="202">50,00</NumericField>
+            <NumericField id="301">100,00</NumericField>
+            <NumericField id="302">50,00</NumericField>
+            <NumericField id="303">100,00</NumericField>
+            <NumericField id="304">50,00</NumericField>
+            <NumericField id="405">100,00</NumericField>
+            <NumericField id="406">50,00</NumericField>
+          </FormData>
+        </Declaration>
+        <Declaration type="CA_COMPPABR" model="1" language="FR">
+          <Year>2024</Year>
+          <Period>1</Period>
+          <FormData>
+            <TextField id="01">01/01/2024</TextField>
+            <TextField id="02">31/12/2024</TextField>
+            <TextField id="03">EUR</TextField>
+          </FormData>
+        </Declaration>
+        <MappingTable mapping="standard"></MappingTable>
+      </DeclarationGroup>
+    </Declarer>
+  </Declarations>
+</eCDFDeclarations>

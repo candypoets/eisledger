@@ -1,0 +1,327 @@
+                                                                                                                Page 1 / 4
+
+
+
+
+DECLARATION ANNUELLE SIMPLIFIEE 2025 (TVA)
+
+Règles de validation
+
+
+
+ Champ      Type   Règles et contrôles effectués
+
+  012         N
+                       ■   Champ 012 = champs (481 + 482)
+                       ■   Champ 012 est obligatoire
+
+  049         N        ■   Champ 049 est obligatoire si un des champs suivants est renseigné : 054
+
+  051         N
+                       ■   Champ 051 = champs (711 + 911 + 713 + 913 + 715 + 915 + 049 + 194)
+                       ■   Champ 051 est obligatoire
+
+  054         N        ■   Champ 054 est obligatoire si un des champs suivants est renseigné : 049
+
+  056         N
+                       ■   Champ 056 = champs (712 + 912 + 714 + 914 + 716 + 916 + 054)
+                       ■   Champ 056 est obligatoire
+
+  059         N        ■   Champ 059 est obligatoire si un des champs suivants est renseigné : 068
+
+  063         N        ■   Champ 063 est obligatoire si un des champs suivants est renseigné : 073
+                       ■   Champ 065 = champs (721 + 921 + 723 + 923 + 725 + 925 + 059 + 195 + 731 + 931 + 733 + 933 + 735
+  065         N            + 935 + 063 + 196)
+                       ■   Champ 065 est obligatoire
+
+  068         N        ■   Champ 068 est obligatoire si un des champs suivants est renseigné : 059
+
+  073         N        ■   Champ 073 est obligatoire si un des champs suivants est renseigné : 063
+
+  076         N
+                       ■   Champ 076 = champs (802 + 056 + 407 + 410 + 768)
+                       ■   Champ 076 est obligatoire
+  194         N
+  195         N
+  196         N
+                       ■   Champ 233 : Jour du mois valable
+  233         I        ■   Date 233/234 <= date 235/236
+                       ■   Champ 233 est obligatoire
+                       ■   Champ 234 : Mois de l'année valable
+  234         I        ■   Date 233/234 <= date 235/236
+                       ■   Champ 234 est obligatoire
+                       ■   Champ 235 : Jour du mois valable
+  235         I
+                       ■   Date 233/234 <= date 235/236
+                       ■   Date 235/236 <= date courante
+                       ■   Champ 235 est obligatoire
+                       ■   Champ 236 : Mois de l'année valable
+  236         I
+                       ■   Date 233/234 <= date 235/236
+                       ■   Date 235/236 <= date courante
+                       ■   Champ 236 est obligatoire
+                       ■   Champ 407 = champs (722 + 922 + 724 + 924 + 726 + 926 + 068 + 732 + 932 + 734 + 934 + 736 + 936
+  407         N            + 073)
+                       ■   Champ 407 est obligatoire
+
+  409         N
+                       ■   Champ 409 = champs (436 + 435 + 463 + 765)
+                       ■   Champ 409 est obligatoire
+
+  410         N
+                       ■   Champ 410 = champs (462 + 464 + 766)
+                       ■   Champ 410 est obligatoire
+
+  423         N        ■   Champ 423 est obligatoire
+  424         N
+                                                                                             Page 2/4
+
+
+
+
+Champ   Type   Règles et contrôles effectués
+
+ 431     N     ■   Champ 431 est obligatoire si un des champs suivants est renseigné : 432
+
+ 432     N     ■   Champ 432 est obligatoire si un des champs suivants est renseigné : 431
+ 435     N
+
+ 436     N
+               ■   Champ 436 = champs (741 + 941 + 743 + 943 + 745 + 945 + 431)
+               ■   Champ 436 est obligatoire
+
+ 441     N     ■   Champ 441 est obligatoire si un des champs suivants est renseigné : 442
+
+ 442     N     ■   Champ 442 est obligatoire si un des champs suivants est renseigné : 441
+ 445     N
+
+ 450     N
+               ■   Champ 450 = champs (423 + 424)
+               ■   Champ 450 est obligatoire
+
+ 462     N
+               ■   Champ 462 = champs (742 + 942 + 744 + 944 + 746 + 946 + 432)
+               ■   Champ 462 est obligatoire
+
+ 463     N
+               ■   Champ 463 = champs (751 + 951 + 753 + 953 + 755 + 955 + 441 + 445)
+               ■   Champ 463 est obligatoire
+
+ 464     N
+               ■   Champ 464 = champs (752 + 952 + 754 + 954 + 756 + 956 + 442)
+               ■   Champ 464 est obligatoire
+ 481     N
+ 482     N
+
+ 711     N     ■   Champ 711 est obligatoire si un des champs suivants est renseigné : 712
+
+ 712     N     ■   Champ 712 est obligatoire si un des champs suivants est renseigné : 711
+
+ 713     N     ■   Champ 713 est obligatoire si un des champs suivants est renseigné : 714
+
+ 714     N     ■   Champ 714 est obligatoire si un des champs suivants est renseigné : 713
+
+ 715     N     ■   Champ 715 est obligatoire si un des champs suivants est renseigné : 716
+
+ 716     N     ■   Champ 716 est obligatoire si un des champs suivants est renseigné : 715
+
+ 721     N     ■   Champ 721 est obligatoire si un des champs suivants est renseigné : 722
+
+ 722     N     ■   Champ 722 est obligatoire si un des champs suivants est renseigné : 721
+
+ 723     N     ■   Champ 723 est obligatoire si un des champs suivants est renseigné : 724
+
+ 724     N     ■   Champ 724 est obligatoire si un des champs suivants est renseigné : 723
+
+ 725     N     ■   Champ 725 est obligatoire si un des champs suivants est renseigné : 726
+
+ 726     N     ■   Champ 726 est obligatoire si un des champs suivants est renseigné : 725
+
+ 731     N     ■   Champ 731 est obligatoire si un des champs suivants est renseigné : 732
+
+ 732     N     ■   Champ 732 est obligatoire si un des champs suivants est renseigné : 731
+
+ 733     N     ■   Champ 733 est obligatoire si un des champs suivants est renseigné : 734
+
+ 734     N     ■   Champ 734 est obligatoire si un des champs suivants est renseigné : 733
+
+ 735     N     ■   Champ 735 est obligatoire si un des champs suivants est renseigné : 736
+
+ 736     N     ■   Champ 736 est obligatoire si un des champs suivants est renseigné : 735
+
+ 741     N     ■   Champ 741 est obligatoire si un des champs suivants est renseigné : 742
+
+ 742     N     ■   Champ 742 est obligatoire si un des champs suivants est renseigné : 741
+
+ 743     N     ■   Champ 743 est obligatoire si un des champs suivants est renseigné : 744
+
+ 744     N     ■   Champ 744 est obligatoire si un des champs suivants est renseigné : 743
+                                                                                             Page 3/4
+
+
+
+
+Champ   Type   Règles et contrôles effectués
+
+ 745     N     ■   Champ 745 est obligatoire si un des champs suivants est renseigné : 746
+
+ 746     N     ■   Champ 746 est obligatoire si un des champs suivants est renseigné : 745
+
+ 751     N     ■   Champ 751 est obligatoire si un des champs suivants est renseigné : 752
+
+ 752     N     ■   Champ 752 est obligatoire si un des champs suivants est renseigné : 751
+
+ 753     N     ■   Champ 753 est obligatoire si un des champs suivants est renseigné : 754
+
+ 754     N     ■   Champ 754 est obligatoire si un des champs suivants est renseigné : 753
+
+ 755     N     ■   Champ 755 est obligatoire si un des champs suivants est renseigné : 756
+
+ 756     N     ■   Champ 756 est obligatoire si un des champs suivants est renseigné : 755
+
+ 761     N     ■   Champ 761 est obligatoire si un des champs suivants est renseigné : 762
+
+ 762     N     ■   Champ 762 est obligatoire si un des champs suivants est renseigné : 761
+
+ 763     N     ■   Champ 763 est obligatoire si un des champs suivants est renseigné : 764
+
+ 764     N     ■   Champ 764 est obligatoire si un des champs suivants est renseigné : 763
+
+ 765     N
+               ■   Champ 765 = champs (761 + 961)
+               ■   Champ 765 est obligatoire
+
+ 766     N
+               ■   Champ 766 = champs (762 + 962)
+               ■   Champ 766 est obligatoire
+
+ 767     N
+               ■   Champ 767 = champs (769 + 763 + 963)
+               ■   Champ 767 est obligatoire
+
+ 768     N
+               ■   Champ 768 = champs (770 + 764 + 964)
+               ■   Champ 768 est obligatoire
+
+ 769     N     ■   Champ 769 est obligatoire si un des champs suivants est renseigné : 770
+
+ 770     N     ■   Champ 770 est obligatoire si un des champs suivants est renseigné : 769
+
+ 801     N
+               ■   Champ 801 = champs (805 + 825 + 807 + 827 + 819 + 839 + 817 + 837)
+               ■   Champ 801 est obligatoire
+
+ 802     N
+               ■   Champ 802 = champs (806 + 826 + 808 + 828 + 820 + 840 + 818 + 838)
+               ■   Champ 802 est obligatoire
+
+ 805     N     ■   Champ 805 est obligatoire si un des champs suivants est renseigné : 806
+
+ 806     N     ■   Champ 806 est obligatoire si un des champs suivants est renseigné : 805
+
+ 807     N     ■   Champ 807 est obligatoire si un des champs suivants est renseigné : 808
+
+ 808     N     ■   Champ 808 est obligatoire si un des champs suivants est renseigné : 807
+
+ 817     N     ■   Champ 817 est obligatoire si un des champs suivants est renseigné : 818
+
+ 818     N     ■   Champ 818 est obligatoire si un des champs suivants est renseigné : 817
+
+ 819     N     ■   Champ 819 est obligatoire si un des champs suivants est renseigné : 820
+
+ 820     N     ■   Champ 820 est obligatoire si un des champs suivants est renseigné : 819
+
+ 825     N     ■   Champ 825 est obligatoire si un des champs suivants est renseigné : 826
+
+ 826     N     ■   Champ 826 est obligatoire si un des champs suivants est renseigné : 825
+
+ 827     N     ■   Champ 827 est obligatoire si un des champs suivants est renseigné : 828
+
+ 828     N     ■   Champ 828 est obligatoire si un des champs suivants est renseigné : 827
+
+ 837     N     ■   Champ 837 est obligatoire si un des champs suivants est renseigné : 838
+
+ 838     N     ■   Champ 838 est obligatoire si un des champs suivants est renseigné : 837
+                                                                                                  Page 4/4
+
+
+
+
+    Champ   Type    Règles et contrôles effectués
+
+      839    N      ■   Champ 839 est obligatoire si un des champs suivants est renseigné : 840
+
+      840    N      ■   Champ 840 est obligatoire si un des champs suivants est renseigné : 839
+
+      911    N      ■   Champ 911 est obligatoire si un des champs suivants est renseigné : 912
+
+      912    N      ■   Champ 912 est obligatoire si un des champs suivants est renseigné : 911
+
+      913    N      ■   Champ 913 est obligatoire si un des champs suivants est renseigné : 914
+
+      914    N      ■   Champ 914 est obligatoire si un des champs suivants est renseigné : 913
+
+      915    N      ■   Champ 915 est obligatoire si un des champs suivants est renseigné : 916
+
+      916    N      ■   Champ 916 est obligatoire si un des champs suivants est renseigné : 915
+
+      921    N      ■   Champ 921 est obligatoire si un des champs suivants est renseigné : 922
+
+      922    N      ■   Champ 922 est obligatoire si un des champs suivants est renseigné : 921
+
+      923    N      ■   Champ 923 est obligatoire si un des champs suivants est renseigné : 924
+
+      924    N      ■   Champ 924 est obligatoire si un des champs suivants est renseigné : 923
+
+      925    N      ■   Champ 925 est obligatoire si un des champs suivants est renseigné : 926
+
+      926    N      ■   Champ 926 est obligatoire si un des champs suivants est renseigné : 925
+
+      931    N      ■   Champ 931 est obligatoire si un des champs suivants est renseigné : 932
+
+      932    N      ■   Champ 932 est obligatoire si un des champs suivants est renseigné : 931
+
+      933    N      ■   Champ 933 est obligatoire si un des champs suivants est renseigné : 934
+
+      934    N      ■   Champ 934 est obligatoire si un des champs suivants est renseigné : 933
+
+      935    N      ■   Champ 935 est obligatoire si un des champs suivants est renseigné : 936
+
+      936    N      ■   Champ 936 est obligatoire si un des champs suivants est renseigné : 935
+
+      941    N      ■   Champ 941 est obligatoire si un des champs suivants est renseigné : 942
+
+      942    N      ■   Champ 942 est obligatoire si un des champs suivants est renseigné : 941
+
+      943    N      ■   Champ 943 est obligatoire si un des champs suivants est renseigné : 944
+
+      944    N      ■   Champ 944 est obligatoire si un des champs suivants est renseigné : 943
+
+      945    N      ■   Champ 945 est obligatoire si un des champs suivants est renseigné : 946
+
+      946    N      ■   Champ 946 est obligatoire si un des champs suivants est renseigné : 945
+
+      951    N      ■   Champ 951 est obligatoire si un des champs suivants est renseigné : 952
+
+      952    N      ■   Champ 952 est obligatoire si un des champs suivants est renseigné : 951
+
+      953    N      ■   Champ 953 est obligatoire si un des champs suivants est renseigné : 954
+
+      954    N      ■   Champ 954 est obligatoire si un des champs suivants est renseigné : 953
+
+      955    N      ■   Champ 955 est obligatoire si un des champs suivants est renseigné : 956
+
+      956    N      ■   Champ 956 est obligatoire si un des champs suivants est renseigné : 955
+
+      961    N      ■   Champ 961 est obligatoire si un des champs suivants est renseigné : 962
+
+      962    N      ■   Champ 962 est obligatoire si un des champs suivants est renseigné : 961
+
+      963    N      ■   Champ 963 est obligatoire si un des champs suivants est renseigné : 964
+
+      964    N      ■   Champ 964 est obligatoire si un des champs suivants est renseigné : 963
+Types :     N : numérique, décimales acceptées
+            I : entier
+            C : choix (booléen)
+            A : alphanumérique
+

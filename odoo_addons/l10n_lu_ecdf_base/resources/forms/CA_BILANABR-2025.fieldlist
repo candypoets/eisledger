@@ -1,0 +1,335 @@
+<?xml version="1.0" encoding="ISO-8859-1"?>
+<form name="CA_BILANABR">
+ <line level="1">
+  <label>
+   <FR>ACTIF</FR>
+   <EN>ASSETS</EN>
+   <DE>AKTIVA</DE>
+  </label>
+ </line>
+ <line num="A." level="2">
+  <field id="101" type="current"/>
+  <field id="102" type="previous"/>
+  <field id="1101" type="reference"/>
+  <label>
+   <FR>Capital souscrit non versé</FR>
+   <EN>Subscribed capital unpaid</EN>
+   <DE>Ausstehende Einlagen auf  das gezeichnete Kapital</DE>
+  </label>
+ </line>
+ <line num="I." level="3">
+  <field id="103" type="current"/>
+  <field id="104" type="previous"/>
+  <field id="1103" type="reference"/>
+  <label>
+   <FR>Capital souscrit non appelé</FR>
+   <EN>Subscribed capital not called</EN>
+   <DE>Nicht eingefordertes  gezeichnetes Kapital </DE>
+  </label>
+ </line>
+ <line num="II." level="3">
+  <field id="105" type="current"/>
+  <field id="106" type="previous"/>
+  <field id="1105" type="reference"/>
+  <label>
+   <FR>Capital souscrit appelé et  non versé</FR>
+   <EN>Subscribed capital called but  unpaid</EN>
+   <DE>Eingefordertes, nicht eingezahltes  gezeichnetes Kapital </DE>
+  </label>
+ </line>
+ <line num="B." level="2">
+  <field id="107" type="current"/>
+  <field id="108" type="previous"/>
+  <field id="1107" type="reference"/>
+  <label>
+   <FR>Frais d'établissement</FR>
+   <EN>Formation expenses</EN>
+   <DE>Aufwendungen für die Errichtung  und Erweiterung des  Unternehmens</DE>
+  </label>
+ </line>
+ <line num="C." level="2">
+  <field id="109" type="current"/>
+  <field id="110" type="previous"/>
+  <field id="1109" type="reference"/>
+  <label>
+   <FR>Actif immobilisé</FR>
+   <EN>Fixed assets</EN>
+   <DE>Anlagevermögen</DE>
+  </label>
+ </line>
+ <line num="I." level="3">
+  <field id="111" type="current"/>
+  <field id="112" type="previous"/>
+  <field id="1111" type="reference"/>
+  <label>
+   <FR>Immobilisations incorporelles</FR>
+   <EN>Intangible assets</EN>
+   <DE>Immaterielle Anlagewerte</DE>
+  </label>
+ </line>
+ <line num="II." level="3">
+  <field id="125" type="current"/>
+  <field id="126" type="previous"/>
+  <field id="1125" type="reference"/>
+  <label>
+   <FR>Immobilisations corporelles</FR>
+   <EN>Tangible assets</EN>
+   <DE>Sachanlagen</DE>
+  </label>
+ </line>
+ <line num="III." level="3">
+  <field id="135" type="current"/>
+  <field id="136" type="previous"/>
+  <field id="1135" type="reference"/>
+  <label>
+   <FR>Immobilisations financières</FR>
+   <EN>Financial assets</EN>
+   <DE>Finanzanlagen</DE>
+  </label>
+ </line>
+ <line num="D." level="2">
+  <field id="151" type="current"/>
+  <field id="152" type="previous"/>
+  <field id="1151" type="reference"/>
+  <label>
+   <FR>Actif circulant</FR>
+   <EN>Current assets</EN>
+   <DE>Umlaufvermögen</DE>
+  </label>
+ </line>
+ <line num="I." level="3">
+  <field id="153" type="current"/>
+  <field id="154" type="previous"/>
+  <field id="1153" type="reference"/>
+  <label>
+   <FR>Stocks</FR>
+   <EN>Stocks</EN>
+   <DE>Vorräte</DE>
+  </label>
+ </line>
+ <line num="II." level="3">
+  <field id="163" type="current"/>
+  <field id="164" type="previous"/>
+  <field id="1163" type="reference"/>
+  <label>
+   <FR>Créances</FR>
+   <EN>Debtors</EN>
+   <DE>Forderungen</DE>
+  </label>
+ </line>
+ <line num="a)" level="5">
+  <field id="203" type="current"/>
+  <field id="204" type="previous"/>
+  <field id="1203" type="reference"/>
+  <label>
+   <FR>dont la durée résiduelle est  inférieure ou égale à un an</FR>
+   <EN>becoming due and payable  within one year</EN>
+   <DE>mit einer Restlaufzeit bis zu  einem Jahr</DE>
+  </label>
+ </line>
+ <line num="b)" level="5">
+  <field id="205" type="current"/>
+  <field id="206" type="previous"/>
+  <field id="1205" type="reference"/>
+  <label>
+   <FR>dont la durée résiduelle est  supérieure à un an</FR>
+   <EN>becoming due and payable  after more than one year</EN>
+   <DE>mit einer Restlaufzeit von  mehr als einem Jahr</DE>
+  </label>
+ </line>
+ <line num="III." level="3">
+  <field id="189" type="current"/>
+  <field id="190" type="previous"/>
+  <field id="1189" type="reference"/>
+  <label>
+   <FR>Valeurs mobilières</FR>
+   <EN>Investments</EN>
+   <DE>Wertpapiere</DE>
+  </label>
+ </line>
+ <line num="IV." level="3">
+  <field id="197" type="current"/>
+  <field id="198" type="previous"/>
+  <field id="1197" type="reference"/>
+  <label>
+   <FR>Avoirs en banques, avoirs en  compte de chèques postaux,  chèques et encaisse</FR>
+   <EN>Cash at bank and in hand </EN>
+   <DE>Guthaben bei Kreditinstituten,  Postscheckguthaben, Schecks  und Kassenbestand</DE>
+  </label>
+ </line>
+ <line num="E." level="2">
+  <field id="199" type="current"/>
+  <field id="200" type="previous"/>
+  <field id="1199" type="reference"/>
+  <label>
+   <FR>Comptes de régularisation</FR>
+   <EN>Prepayments</EN>
+   <DE>Rechnungsabgrenzungsposten</DE>
+  </label>
+ </line>
+ <line>
+  <field id="201" type="current"/>
+  <field id="202" type="previous"/>
+  <label>
+   <FR>TOTAL DU BILAN (ACTIF)</FR>
+   <EN>TOTAL (ASSETS)</EN>
+   <DE>SUMME (AKTIVA)</DE>
+  </label>
+ </line>
+ <line level="1">
+  <label>
+   <FR>CAPITAUX PROPRES ET PASSIF</FR>
+   <EN>CAPITAL, RESERVES AND LIABILITIES</EN>
+   <DE>PASSIVA</DE>
+  </label>
+ </line>
+ <line num="A." level="2">
+  <field id="301" type="current"/>
+  <field id="302" type="previous"/>
+  <field id="1301" type="reference"/>
+  <label>
+   <FR>Capitaux propres</FR>
+   <EN>Capital and reserves</EN>
+   <DE>Eigenkapital</DE>
+  </label>
+ </line>
+ <line num="I." level="3">
+  <field id="303" type="current"/>
+  <field id="304" type="previous"/>
+  <field id="1303" type="reference"/>
+  <label>
+   <FR>Capital souscrit</FR>
+   <EN>Subscribed capital</EN>
+   <DE>Gezeichnetes Kapital</DE>
+  </label>
+ </line>
+ <line num="II." level="3">
+  <field id="305" type="current"/>
+  <field id="306" type="previous"/>
+  <field id="1305" type="reference"/>
+  <label>
+   <FR>Primes d'émission</FR>
+   <EN>Share premium account</EN>
+   <DE>Agio</DE>
+  </label>
+ </line>
+ <line num="III." level="3">
+  <field id="307" type="current"/>
+  <field id="308" type="previous"/>
+  <field id="1307" type="reference"/>
+  <label>
+   <FR>Réserve de réévaluation</FR>
+   <EN>Revaluation reserve</EN>
+   <DE>Neubewertungsrücklagen</DE>
+  </label>
+ </line>
+ <line num="IV." level="3">
+  <field id="309" type="current"/>
+  <field id="310" type="previous"/>
+  <field id="1309" type="reference"/>
+  <label>
+   <FR>Réserves</FR>
+   <EN>Reserves</EN>
+   <DE>Rücklagen</DE>
+  </label>
+ </line>
+ <line num="V." level="3">
+  <field id="319" type="current"/>
+  <field id="320" type="previous"/>
+  <field id="1319" type="reference"/>
+  <label>
+   <FR>Résultats reportés</FR>
+   <EN>Profit or loss brought forward</EN>
+   <DE>Ergebnisvortrag</DE>
+  </label>
+ </line>
+ <line num="VI." level="3">
+  <field id="321" type="current"/>
+  <field id="322" type="previous"/>
+  <field id="1321" type="reference"/>
+  <label>
+   <FR>Résultat de l'exercice</FR>
+   <EN>Profit or loss for the financial year </EN>
+   <DE>Ergebnis des Geschäftsjahres</DE>
+  </label>
+ </line>
+ <line num="VII." level="3">
+  <field id="323" type="current"/>
+  <field id="324" type="previous"/>
+  <field id="1323" type="reference"/>
+  <label>
+   <FR>Acomptes sur dividendes</FR>
+   <EN>Interim dividends</EN>
+   <DE>Vorabdividenden</DE>
+  </label>
+ </line>
+ <line num="VIII." level="3">
+  <field id="325" type="current"/>
+  <field id="326" type="previous"/>
+  <field id="1325" type="reference"/>
+  <label>
+   <FR>Subventions d'investissement  en capital</FR>
+   <EN>Capital investment subsidies</EN>
+   <DE>Investitionszulagen</DE>
+  </label>
+ </line>
+ <line num="B." level="2">
+  <field id="331" type="current"/>
+  <field id="332" type="previous"/>
+  <field id="1331" type="reference"/>
+  <label>
+   <FR>Provisions</FR>
+   <EN>Provisions</EN>
+   <DE>Rückstellungen</DE>
+  </label>
+ </line>
+ <line num="C." level="2">
+  <field id="435" type="current"/>
+  <field id="436" type="previous"/>
+  <field id="1435" type="reference"/>
+  <label>
+   <FR>Dettes</FR>
+   <EN>Creditors</EN>
+   <DE>Verbindlichkeiten</DE>
+  </label>
+ </line>
+ <line num="a)" level="5">
+  <field id="453" type="current"/>
+  <field id="454" type="previous"/>
+  <field id="1453" type="reference"/>
+  <label>
+   <FR>dont la durée résiduelle est  inférieure ou égale à un an</FR>
+   <EN>becoming due and payable  within one year</EN>
+   <DE>mit einer Restlaufzeit bis zu  einem Jahr </DE>
+  </label>
+ </line>
+ <line num="b)" level="5">
+  <field id="455" type="current"/>
+  <field id="456" type="previous"/>
+  <field id="1455" type="reference"/>
+  <label>
+   <FR>dont la durée résiduelle est  supérieure à un an</FR>
+   <EN>becoming due and payable  after more than one year</EN>
+   <DE>mit einer Restlaufzeit von  mehr als einem Jahr</DE>
+  </label>
+ </line>
+ <line num="D." level="2">
+  <field id="403" type="current"/>
+  <field id="404" type="previous"/>
+  <field id="1403" type="reference"/>
+  <label>
+   <FR>Comptes de régularisation</FR>
+   <EN>Deferred income</EN>
+   <DE>Rechnungsabgrenzungsposten</DE>
+  </label>
+ </line>
+ <line>
+  <field id="405" type="current"/>
+  <field id="406" type="previous"/>
+  <label>
+   <FR>TOTAL DU BILAN (CAPITAUX PROPRES ET PASSIF)</FR>
+   <EN>TOTAL (CAPITAL, RESERVES AND LIABILITIES)</EN>
+   <DE>SUMME (PASSIVA)</DE>
+  </label>
+ </line>
+</form>

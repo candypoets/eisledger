@@ -1,0 +1,255 @@
+[
+  {
+    "date": "2023-02-10",
+    "id": 34,
+    "invoice_date": "2023-02-10",
+    "lines": [
+      {
+        "account_code": "702100",
+        "account_id": 2863,
+        "balance": "-100.0",
+        "id": 139,
+        "tax_id": false,
+        "tax_ids": [
+          775
+        ],
+        "tax_tag_invert": true,
+        "tax_tags": [
+          "+901"
+        ]
+      },
+      {
+        "account_code": "461411",
+        "account_id": 2547,
+        "balance": "-16.0",
+        "id": 140,
+        "tax_id": 775,
+        "tax_ids": [],
+        "tax_tag_invert": true,
+        "tax_tags": [
+          "+902"
+        ]
+      },
+      {
+        "account_code": "401100",
+        "account_id": 2450,
+        "balance": "116.0",
+        "id": 141,
+        "tax_id": false,
+        "tax_ids": [],
+        "tax_tag_invert": false,
+        "tax_tags": []
+      }
+    ],
+    "move_type": "out_invoice",
+    "name": "INV/2023/00001",
+    "reversed_entry_id": false,
+    "role": "sale",
+    "state": "posted",
+    "tax": "16.0",
+    "total": "116.0",
+    "untaxed": "100.0"
+  },
+  {
+    "date": "2023-02-20",
+    "id": 35,
+    "invoice_date": "2023-02-20",
+    "lines": [
+      {
+        "account_code": "702100",
+        "account_id": 2863,
+        "balance": "20.0",
+        "id": 142,
+        "tax_id": false,
+        "tax_ids": [
+          775
+        ],
+        "tax_tag_invert": false,
+        "tax_tags": [
+          "-901"
+        ]
+      },
+      {
+        "account_code": "461411",
+        "account_id": 2547,
+        "balance": "3.2",
+        "id": 143,
+        "tax_id": 775,
+        "tax_ids": [],
+        "tax_tag_invert": false,
+        "tax_tags": [
+          "-902"
+        ]
+      },
+      {
+        "account_code": "401100",
+        "account_id": 2450,
+        "balance": "-23.2",
+        "id": 144,
+        "tax_id": false,
+        "tax_ids": [],
+        "tax_tag_invert": false,
+        "tax_tags": []
+      }
+    ],
+    "move_type": "out_refund",
+    "name": "RINV/2023/00001",
+    "reversed_entry_id": 34,
+    "role": "credit",
+    "state": "posted",
+    "tax": "3.2",
+    "total": "23.2",
+    "untaxed": "20.0"
+  },
+  {
+    "date": "2023-02-12",
+    "id": 36,
+    "invoice_date": "2023-02-12",
+    "lines": [
+      {
+        "account_code": "601000",
+        "account_id": 2603,
+        "balance": "50.0",
+        "id": 145,
+        "tax_id": false,
+        "tax_ids": [
+          625
+        ],
+        "tax_tag_invert": false,
+        "tax_tags": []
+      },
+      {
+        "account_code": "421611",
+        "account_id": 2490,
+        "balance": "8.0",
+        "id": 146,
+        "tax_id": 625,
+        "tax_ids": [],
+        "tax_tag_invert": false,
+        "tax_tags": [
+          "+458"
+        ]
+      },
+      {
+        "account_code": "441110",
+        "account_id": 2516,
+        "balance": "-58.0",
+        "id": 147,
+        "tax_id": false,
+        "tax_ids": [],
+        "tax_tag_invert": false,
+        "tax_tags": []
+      }
+    ],
+    "move_type": "in_invoice",
+    "name": "BILL/2023/02/0001",
+    "reversed_entry_id": false,
+    "role": "bill",
+    "state": "posted",
+    "tax": "8.0",
+    "total": "58.0",
+    "untaxed": "50.0"
+  },
+  {
+    "date": "2023-02-15",
+    "id": 37,
+    "invoice_date": "2023-02-15",
+    "lines": [
+      {
+        "account_code": "702100",
+        "account_id": 2863,
+        "balance": "-1000.0",
+        "id": 148,
+        "tax_id": false,
+        "tax_ids": [
+          775
+        ],
+        "tax_tag_invert": true,
+        "tax_tags": [
+          "+901"
+        ]
+      },
+      {
+        "account_code": "461411",
+        "account_id": 2547,
+        "balance": "-160.0",
+        "id": 149,
+        "tax_id": 775,
+        "tax_ids": [],
+        "tax_tag_invert": true,
+        "tax_tags": [
+          "+902"
+        ]
+      },
+      {
+        "account_code": "401100",
+        "account_id": 2450,
+        "balance": "1160.0",
+        "id": 150,
+        "tax_id": false,
+        "tax_ids": [],
+        "tax_tag_invert": false,
+        "tax_tags": []
+      }
+    ],
+    "move_type": "out_invoice",
+    "name": "/",
+    "reversed_entry_id": false,
+    "role": "draft",
+    "state": "draft",
+    "tax": "160.0",
+    "total": "1160.0",
+    "untaxed": "1000.0"
+  },
+  {
+    "date": "2023-04-15",
+    "id": 38,
+    "invoice_date": "2023-04-15",
+    "lines": [
+      {
+        "account_code": "702100",
+        "account_id": 2863,
+        "balance": "-1000.0",
+        "id": 151,
+        "tax_id": false,
+        "tax_ids": [
+          775
+        ],
+        "tax_tag_invert": true,
+        "tax_tags": [
+          "+901"
+        ]
+      },
+      {
+        "account_code": "461411",
+        "account_id": 2547,
+        "balance": "-160.0",
+        "id": 152,
+        "tax_id": 775,
+        "tax_ids": [],
+        "tax_tag_invert": true,
+        "tax_tags": [
+          "+902"
+        ]
+      },
+      {
+        "account_code": "401100",
+        "account_id": 2450,
+        "balance": "1160.0",
+        "id": 153,
+        "tax_id": false,
+        "tax_ids": [],
+        "tax_tag_invert": false,
+        "tax_tags": []
+      }
+    ],
+    "move_type": "out_invoice",
+    "name": "INV/2023/00002",
+    "reversed_entry_id": false,
+    "role": "outside",
+    "state": "posted",
+    "tax": "160.0",
+    "total": "1160.0",
+    "untaxed": "1000.0"
+  }
+]

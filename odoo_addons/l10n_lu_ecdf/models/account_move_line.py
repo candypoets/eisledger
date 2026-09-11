@@ -5,6 +5,7 @@ from collections import defaultdict
 from decimal import Decimal
 
 from odoo import api, models
+from odoo.exceptions import UserError
 
 
 class AccountMoveLine(models.Model):
@@ -19,19 +20,23 @@ class AccountMoveLine(models.Model):
             ('parent_state', '=', 'posted'),
             ('tax_tag_ids', '!=', False),
         ]
-        if company_id:
-            domain.append(('company_id', '=', company_id))
+        domain.append(('company_id', '=', company_id or self.env.company.id))
+        domain += self._get_tax_exigible_domain()
 
         grid_values = defaultdict(lambda: Decimal("0"))
         move_lines = self.search(domain)
 
         for line in move_lines:
             balance = Decimal(str(line.balance))
-            for tag in line.tax_tag_ids:
+            if line.tax_tag_invert:
+                balance = -balance
+            for tag in line.with_context(lang='en_US').tax_tag_ids:
                 match = re.fullmatch(r"([+-])(\d{3})", (tag.name or "").strip())
                 if not match:
+                    if balance and tag.country_id.code == 'LU':
+                        raise UserError('Unmapped nonzero Luxembourg tax tag on journal item %s (tag %s)' % (line.id, tag.id))
                     continue
                 sign, field_id = match.groups()
                 grid_values[field_id] += balance if sign == "+" else -balance
 
-        return {field_id: float(value) for field_id, value in grid_values.items()}
+        return dict(grid_values)

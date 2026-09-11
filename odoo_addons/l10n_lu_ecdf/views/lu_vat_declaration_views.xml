@@ -8,6 +8,7 @@
         <field name="arch" type="xml">
             <tree string="Luxembourg VAT Declarations">
                 <field name="name"/>
+                <field name="filing_frequency"/>
                 <field name="period_start"/>
                 <field name="period_end"/>
                 <field name="state"/>
@@ -34,7 +35,9 @@
                     <group>
                         <group>
                             <field name="name"/>
-                            <field name="period_start"/>
+                            <field name="filing_frequency"/>
+                            <field name="accounting_regime"/>
+                <field name="period_start"/>
                             <field name="period_end"/>
                             <field name="period_number" readonly="1"/>
                             <field name="language"/>
@@ -102,6 +105,7 @@
         <field name="arch" type="xml">
             <search string="Luxembourg VAT Declarations">
                 <field name="name"/>
+                <field name="filing_frequency"/>
                 <field name="period_start"/>
                 <field name="period_end"/>
                 <filter name="draft" string="Draft" domain="[('state','=','draft')]"/>

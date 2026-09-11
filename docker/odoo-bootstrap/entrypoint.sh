@@ -96,7 +96,7 @@ if [ "$mode" = "ensure" ]; then
   # --init installs modules added after the tenant was first provisioned but
   # deliberately does not upgrade an already-installed module.  Apply managed
   # Eisledger schema/data revisions explicitly on every controlled resume.
-  odoo_run "eisledger_company_seed,eisledger_authority_evidence,eisledger_lu_payroll,eisledger_agent_access" "update"
+  odoo_run "eisledger_company_seed,l10n_lu_ecdf_base,l10n_lu_ecdf,l10n_lu_ecdf_annual_accounts,eisledger_authority_evidence,eisledger_lu_payroll,eisledger_agent_access" "update"
 fi
 odoo_shell "from odoo.addons.eisledger_agent_access.hooks import configure_agent_user; configure_agent_user(env); env.cr.commit()"
 echo "tenant Odoo database initialized"

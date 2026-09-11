@@ -8,6 +8,8 @@
                 <field name="name"/>
                 <field name="period_start"/>
                 <field name="period_end"/>
+                            <field name="previous_period_start"/>
+                            <field name="previous_period_end"/>
                 <field name="state"/>
                 <field name="company_id" groups="base.group_multi_company"/>
             </tree>
@@ -27,6 +29,7 @@
                     <button name="action_reset" type="object" string="Reset" invisible="state == 'draft'"/>
                 </header>
                 <sheet>
+                    <field name="company_id" invisible="1"/>
                     <div class="alert alert-warning" role="alert" invisible="submission_capability != 'review_only'">
                         These are deterministic review PDFs. They are not official interactive eCDF forms and must not be presented as platform-submittable files.
                     </div>
@@ -38,8 +41,19 @@
                             <field name="name"/>
                             <field name="period_start"/>
                             <field name="period_end"/>
+                            <field name="previous_period_start"/>
+                            <field name="previous_period_end"/>
                             <field name="company_id" groups="base.group_multi_company"/>
                             <field name="source_mode"/>
+                            <field name="small_entity_confirmed"/>
+                            <field name="average_staff"/>
+                            <field name="average_staff_confirmed"/>
+                            <field name="closing_move_ids" widget="many2many_tags" domain="[('company_id','=',company_id),('state','=','posted')]"/>
+                            <field name="earnings_evidence_json"/>
+                            <field name="pcn_account_mapping_json"/>
+                            <field name="xml_source_evidence_json"/>
+                            <field name="filing_version_id"/>
+
                         </group>
                         <group>
                             <field name="profile"/>

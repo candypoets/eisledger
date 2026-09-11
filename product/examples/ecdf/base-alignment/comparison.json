@@ -1,0 +1,52 @@
+{
+  "packages": [
+    {
+      "package": "periodic-monthly",
+      "version_id": 196,
+      "xml_numeric_and_choice_fields": 71,
+      "pdf_rows": 165,
+      "hashes_verified": true,
+      "original_v2_xsd": "passed",
+      "mismatches": 0
+    },
+    {
+      "package": "periodic-quarterly",
+      "version_id": 197,
+      "xml_numeric_and_choice_fields": 71,
+      "pdf_rows": 165,
+      "hashes_verified": true,
+      "original_v2_xsd": "passed",
+      "mismatches": 0
+    },
+    {
+      "package": "yearend-evidenced-closing",
+      "version_id": 200,
+      "xml_numeric_and_choice_fields": 49,
+      "pdf_rows": 2122,
+      "hashes_verified": true,
+      "original_v2_xsd": "passed",
+      "mismatches": 0
+    },
+    {
+      "package": "yearend-prior-allocated",
+      "version_id": 199,
+      "xml_numeric_and_choice_fields": 49,
+      "pdf_rows": 2122,
+      "hashes_verified": true,
+      "original_v2_xsd": "passed",
+      "mismatches": 0
+    },
+    {
+      "package": "yearend-unallocated",
+      "version_id": 198,
+      "xml_numeric_and_choice_fields": 49,
+      "pdf_rows": 2122,
+      "hashes_verified": true,
+      "original_v2_xsd": "passed",
+      "mismatches": 0
+    }
+  ],
+  "total_xml_fields": 289,
+  "total_pdf_rows": 6696,
+  "authority_acceptance": false
+}

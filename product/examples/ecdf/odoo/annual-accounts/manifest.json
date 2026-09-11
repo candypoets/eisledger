@@ -1,0 +1,27 @@
+{
+  "database": "eisledger_filing_20260908_cffzbtmm_upgrade4",
+  "ecdf_filing_version_id": 6,
+  "files": {
+    "review.pdf": {
+      "bytes": 198458,
+      "sha256": "af283bd1b8f47acbd9212552e5943274d7c46e95256f64f09a8322cc180dedc0"
+    },
+    "snapshot_json.json": {
+      "bytes": 31557,
+      "sha256": "54de6676675490ff704c9fcee846e7e975eb446656e6c3f5ef1e9d3f43143f42"
+    },
+    "validation_report.json": {
+      "bytes": 190,
+      "sha256": "94f138782b103a3a91fccd2732fd4b4048053f18842e037bb5902c53e4cafa6d"
+    },
+    "xml_content.xml": {
+      "bytes": 3251,
+      "sha256": "ac2f12daf55c25c0c1af5a15ba4d7e3d63934b7e3fd44ed02b67d0714bce2a9b"
+    }
+  },
+  "hash_algorithm": "sha256",
+  "snapshot_directory": "latest4/odoo_addons",
+  "source_id": 2,
+  "source_model": "lu.annual.accounts",
+  "synthetic_only": true
+}

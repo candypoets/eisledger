@@ -7,6 +7,21 @@ from odoo.exceptions import ValidationError
 class ResCompany(models.Model):
     _inherit = "res.company"
 
+    l10n_lu_vat_filing_regime = fields.Selection(
+        [("unknown", "Needs confirmation"), ("annual_only", "Annual only"),
+         ("quarterly", "Quarterly with annual return"),
+         ("monthly", "Monthly with annual return")],
+        string="VAT filing regime", required=True, default="unknown",
+        help="Current evidenced regime. Prior declarations retain their own regime.",
+    )
+
+    def _lu_vat_declaration_regime(self, periodic=False):
+        self.ensure_one()
+        regime = self.l10n_lu_vat_filing_regime
+        if regime == "unknown" or (periodic and regime == "annual_only"):
+            return False
+        return regime
+
     l10n_lu_ecdf_matricule = fields.Char(
         string="eCDF Matricule",
         help="Luxembourg national identification number used in eCDF files.",

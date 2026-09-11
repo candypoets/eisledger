@@ -1,0 +1,567 @@
+[
+  {
+    "file": "TVA_DECT-2023.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/TVA_DECT/2023M1V002/TVA_DECT_LINK_00_DOC_FR_2023M1V002.fieldlist",
+    "sha256": "72f016e60c6f01e0e20269c6e52a7d522caf6a99b0b4d63009e362ee8c02ac57",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECT",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECT-2023-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/TVA_DECT/2023M1V002/TVA_DECT_RULESDOC_FR_2023M1V002.pdf",
+    "sha256": "63a63b2dbdecce3da89d9b39174d5c94effeb0e1bb0f882b2d532786c90a68ad",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECT",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECT-2024.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/TVA_DECT/2024M1V002/TVA_DECT_LINK_00_DOC_FR_2024M1V002.fieldlist",
+    "sha256": "65ab9da03388d1cff5ed09da71404c6f9c0eae18307df8add618d668d2f10a60",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECT",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECT-2024-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/TVA_DECT/2024M1V002/TVA_DECT_RULESDOC_FR_2024M1V002.pdf",
+    "sha256": "b4e574db8572e7431501dfd70aa99536705c305bbacc2e751f25e84c54de8a1e",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECT",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECT-2025.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/TVA_DECT/2025M1V002/TVA_DECT_LINK_00_DOC_FR_2025M1V002.fieldlist",
+    "sha256": "87aaef43936da562aa0b1ac36164dad3c45b5f0630d048e9c96f3eb9d96b808d",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECT",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECT-2025-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/TVA_DECT/2025M1V002/TVA_DECT_RULESDOC_FR_2025M1V002.pdf",
+    "sha256": "5ef8345306ce256026bbc99ba22e0dc0f2a98f07e7aebcb8f77fb1efa56664fc",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECT",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECT-2026.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/TVA_DECT/2026M1V002/TVA_DECT_LINK_00_DOC_FR_2026M1V002.fieldlist",
+    "sha256": "87aaef43936da562aa0b1ac36164dad3c45b5f0630d048e9c96f3eb9d96b808d",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECT",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECT-2026-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/TVA_DECT/2026M1V002/TVA_DECT_RULESDOC_FR_2026M1V002.pdf",
+    "sha256": "60e57bb0fe75bbe090cbd22f2f2a7ef7fa5ee5dfacb9691fbe772db0884604f0",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECT",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECA-2023.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/TVA_DECA/2023M1V002/TVA_DECA_LINK_00_DOC_FR_2023M1V002.fieldlist",
+    "sha256": "9d68bfd6815a87763d26e17677305cb8147e307fc53aa02d4fc234eae9b27bcd",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECA",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECA-2023-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/TVA_DECA/2023M1V002/TVA_DECA_RULESDOC_FR_2023M1V002.pdf",
+    "sha256": "1edc77685ba55073db815d6dbc6c4d139262adc95f81b741911ed78cede32b5f",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECA",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECA-2024.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/TVA_DECA/2024M1V002/TVA_DECA_LINK_00_DOC_FR_2024M1V002.fieldlist",
+    "sha256": "d8ac4587bff8a3510c6102c2ff282cb8b94dc8f86f854537456a9d7c775aa01e",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECA",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECA-2024-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/TVA_DECA/2024M1V002/TVA_DECA_RULESDOC_FR_2024M1V002.pdf",
+    "sha256": "26def1cd8ca10749d18dfb2af22177d130874eee4554c194860a1ed8960a74fd",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECA",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECA-2025.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/TVA_DECA/2025M1V002/TVA_DECA_LINK_00_DOC_FR_2025M1V002.fieldlist",
+    "sha256": "c93036247450e528671b3dfa4af18ea1960f3eb412f13c4f49248285cc5dc5f5",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECA",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECA-2025-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/TVA_DECA/2025M1V002/TVA_DECA_RULESDOC_FR_2025M1V002.pdf",
+    "sha256": "778c73e5fd042b59807aa8aaa2a6ab66dd2c81968324b242f6eb345250ac87d5",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECA",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECA-2026.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/TVA_DECA/2026M1V003/TVA_DECA_LINK_00_DOC_FR_2026M1V003.fieldlist",
+    "sha256": "c93036247450e528671b3dfa4af18ea1960f3eb412f13c4f49248285cc5dc5f5",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECA",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECA-2026-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/TVA_DECA/2026M1V003/TVA_DECA_RULESDOC_FR_2026M1V003.pdf",
+    "sha256": "4cf24e7826cd994ed658c664f88b24ba25d2b9eea982c43374bc6b106770e255",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECA",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "CA_PLANCOMPTA-2023.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/CA_PLANCOMPTA/2023M1V001/CA_PLANCOMPTA_LINK_00_DOC_FR_2023M1V001.fieldlist",
+    "sha256": "7a48805530f514751b30ab3f45ff2e972fc0b06b4b94fbc22c8888903c58df11",
+    "retrieved": "2026-09-08",
+    "type": "CA_PLANCOMPTA",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "CA_PLANCOMPTA-2023-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/CA_PLANCOMPTA/2023M1V001/CA_PLANCOMPTA_RULESDOC_FR_2023M1V001.pdf",
+    "sha256": "680db50eaf688047a5545104df6b25c80abd480f2bfd9398691d3f8902701743",
+    "retrieved": "2026-09-08",
+    "type": "CA_PLANCOMPTA",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "CA_PLANCOMPTA-2024.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/CA_PLANCOMPTA/2024M1V001/CA_PLANCOMPTA_LINK_00_DOC_FR_2024M1V001.fieldlist",
+    "sha256": "7a48805530f514751b30ab3f45ff2e972fc0b06b4b94fbc22c8888903c58df11",
+    "retrieved": "2026-09-08",
+    "type": "CA_PLANCOMPTA",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "CA_PLANCOMPTA-2024-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/CA_PLANCOMPTA/2024M1V001/CA_PLANCOMPTA_RULESDOC_FR_2024M1V001.pdf",
+    "sha256": "90daa98b936554f14090ea3d5d05eb5117a6a809a0951cd281100a081716435c",
+    "retrieved": "2026-09-08",
+    "type": "CA_PLANCOMPTA",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "CA_PLANCOMPTA-2025.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/CA_PLANCOMPTA/2025M1V003/CA_PLANCOMPTA_LINK_00_DOC_FR_2025M1V003.fieldlist",
+    "sha256": "946dde39e0b8ec0460f2e2628d037225e292c837a4f379288024f5737af0fa27",
+    "retrieved": "2026-09-08",
+    "type": "CA_PLANCOMPTA",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "CA_PLANCOMPTA-2025-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/CA_PLANCOMPTA/2025M1V003/CA_PLANCOMPTA_RULESDOC_FR_2025M1V003.pdf",
+    "sha256": "5eebe50ecd770d441902c183470e7192d2a9b6b1515b3793f58dc88b7bd1de0d",
+    "retrieved": "2026-09-08",
+    "type": "CA_PLANCOMPTA",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "CA_PLANCOMPTA-2026.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/CA_PLANCOMPTA/2026M1V001/CA_PLANCOMPTA_LINK_00_DOC_FR_2026M1V001.fieldlist",
+    "sha256": "946dde39e0b8ec0460f2e2628d037225e292c837a4f379288024f5737af0fa27",
+    "retrieved": "2026-09-08",
+    "type": "CA_PLANCOMPTA",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "CA_PLANCOMPTA-2026-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/CA_PLANCOMPTA/2026M1V001/CA_PLANCOMPTA_RULESDOC_FR_2026M1V001.pdf",
+    "sha256": "d6074482262a93b9e15a93f1db2246edea71c08350147f0f147ec18366e59b03",
+    "retrieved": "2026-09-08",
+    "type": "CA_PLANCOMPTA",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "CA_BILANABR-2023.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/CA_BILANABR/2023M1V001/CA_BILANABR_LINK_10_DOC_FR_2023M1V001.fieldlist",
+    "sha256": "37db91630d3c6c8c7df7147279847e6ebf87f20a0379b64ebb1716dabb0c380d",
+    "retrieved": "2026-09-08",
+    "type": "CA_BILANABR",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "CA_BILANABR-2023-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/CA_BILANABR/2023M1V001/CA_BILANABR_RULESDOC_FR_2023M1V001.pdf",
+    "sha256": "a66013898251c0e56b0eee75685d418cc05aca0ea8dc9a08a0417d0268832e71",
+    "retrieved": "2026-09-08",
+    "type": "CA_BILANABR",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "CA_BILANABR-2024.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/CA_BILANABR/2024M1V001/CA_BILANABR_LINK_10_DOC_FR_2024M1V001.fieldlist",
+    "sha256": "37db91630d3c6c8c7df7147279847e6ebf87f20a0379b64ebb1716dabb0c380d",
+    "retrieved": "2026-09-08",
+    "type": "CA_BILANABR",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "CA_BILANABR-2024-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/CA_BILANABR/2024M1V001/CA_BILANABR_RULESDOC_FR_2024M1V001.pdf",
+    "sha256": "eb58933a11b0b89610eadca113f3fa17d50172d6430468a4f0f2538254c56c5f",
+    "retrieved": "2026-09-08",
+    "type": "CA_BILANABR",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "CA_BILANABR-2025.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/CA_BILANABR/2025M1V001/CA_BILANABR_LINK_10_DOC_FR_2025M1V001.fieldlist",
+    "sha256": "37db91630d3c6c8c7df7147279847e6ebf87f20a0379b64ebb1716dabb0c380d",
+    "retrieved": "2026-09-08",
+    "type": "CA_BILANABR",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "CA_BILANABR-2025-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/CA_BILANABR/2025M1V001/CA_BILANABR_RULESDOC_FR_2025M1V001.pdf",
+    "sha256": "34e93dd1c89ac06cbbc58a470b23679d944e2a78e415cef3380de4dfc07502c9",
+    "retrieved": "2026-09-08",
+    "type": "CA_BILANABR",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "CA_BILANABR-2026.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/CA_BILANABR/2026M1V001/CA_BILANABR_LINK_10_DOC_FR_2026M1V001.fieldlist",
+    "sha256": "37db91630d3c6c8c7df7147279847e6ebf87f20a0379b64ebb1716dabb0c380d",
+    "retrieved": "2026-09-08",
+    "type": "CA_BILANABR",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "CA_BILANABR-2026-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/CA_BILANABR/2026M1V001/CA_BILANABR_RULESDOC_FR_2026M1V001.pdf",
+    "sha256": "646d4aca50fa99307d85b68ffcedd1a2ed951cdf3c5e65508dc1538fdf6c9ae4",
+    "retrieved": "2026-09-08",
+    "type": "CA_BILANABR",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "CA_COMPPABR-2023.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/CA_COMPPABR/2023M1V001/CA_COMPPABR_LINK_10_DOC_FR_2023M1V001.fieldlist",
+    "sha256": "23f9d027a7f40872e75e5cb9c432fe803f646f790721fd9a52b39d0c6ef483d6",
+    "retrieved": "2026-09-08",
+    "type": "CA_COMPPABR",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "CA_COMPPABR-2023-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/CA_COMPPABR/2023M1V001/CA_COMPPABR_RULESDOC_FR_2023M1V001.pdf",
+    "sha256": "2b5598c477c69fa9eafb932fc50d8e2225733c07421a7baaf1cc549ce01f9d15",
+    "retrieved": "2026-09-08",
+    "type": "CA_COMPPABR",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "CA_COMPPABR-2024.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/CA_COMPPABR/2024M1V001/CA_COMPPABR_LINK_10_DOC_FR_2024M1V001.fieldlist",
+    "sha256": "23f9d027a7f40872e75e5cb9c432fe803f646f790721fd9a52b39d0c6ef483d6",
+    "retrieved": "2026-09-08",
+    "type": "CA_COMPPABR",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "CA_COMPPABR-2024-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/CA_COMPPABR/2024M1V001/CA_COMPPABR_RULESDOC_FR_2024M1V001.pdf",
+    "sha256": "3d6b2450333939fa290f970cc9ef2dd266bc616df4340f71a981b0f7d6f1974a",
+    "retrieved": "2026-09-08",
+    "type": "CA_COMPPABR",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "CA_COMPPABR-2025.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/CA_COMPPABR/2025M1V001/CA_COMPPABR_LINK_10_DOC_FR_2025M1V001.fieldlist",
+    "sha256": "23f9d027a7f40872e75e5cb9c432fe803f646f790721fd9a52b39d0c6ef483d6",
+    "retrieved": "2026-09-08",
+    "type": "CA_COMPPABR",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "CA_COMPPABR-2025-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/CA_COMPPABR/2025M1V001/CA_COMPPABR_RULESDOC_FR_2025M1V001.pdf",
+    "sha256": "1deb434297254f9a7eb5e9860272c9602e28cd14496c521c2643187e3cfd4db2",
+    "retrieved": "2026-09-08",
+    "type": "CA_COMPPABR",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "CA_COMPPABR-2026.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/CA_COMPPABR/2026M1V001/CA_COMPPABR_LINK_10_DOC_FR_2026M1V001.fieldlist",
+    "sha256": "23f9d027a7f40872e75e5cb9c432fe803f646f790721fd9a52b39d0c6ef483d6",
+    "retrieved": "2026-09-08",
+    "type": "CA_COMPPABR",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "CA_COMPPABR-2026-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/CA_COMPPABR/2026M1V001/CA_COMPPABR_RULESDOC_FR_2026M1V001.pdf",
+    "sha256": "f6764f7a7a87e88eb1c6705eb406b20177d0bbe31636d8834bd77d01b23f4b50",
+    "retrieved": "2026-09-08",
+    "type": "CA_COMPPABR",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "PCN-mapping-2023.xml",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/pcnMappingTables/downloadStandard?selectedPcnYear=2023&bundleMappingId=TDP_ID_20201023",
+    "sha256": "b4e17cea164bd9cf1f36a111c024e448d4b4c97b1e16eeb47be7f16a93f24b46",
+    "retrieved": "2026-09-08",
+    "type": "MappingTable",
+    "year": 2023,
+    "model": "standard"
+  },
+  {
+    "file": "PCN-mapping-2024.xml",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/pcnMappingTables/downloadStandard?selectedPcnYear=2024&bundleMappingId=TDP_ID_20201023",
+    "sha256": "b4e17cea164bd9cf1f36a111c024e448d4b4c97b1e16eeb47be7f16a93f24b46",
+    "retrieved": "2026-09-08",
+    "type": "MappingTable",
+    "year": 2024,
+    "model": "standard"
+  },
+  {
+    "file": "PCN-mapping-2025.xml",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/pcnMappingTables/downloadStandard?selectedPcnYear=2025&bundleMappingId=TDP_ID_20201023",
+    "sha256": "b4e17cea164bd9cf1f36a111c024e448d4b4c97b1e16eeb47be7f16a93f24b46",
+    "retrieved": "2026-09-08",
+    "type": "MappingTable",
+    "year": 2025,
+    "model": "standard"
+  },
+  {
+    "file": "PCN-mapping-2026.xml",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/pcnMappingTables/downloadStandard?selectedPcnYear=2026&bundleMappingId=TDP_ID_20201023",
+    "sha256": "b4e17cea164bd9cf1f36a111c024e448d4b4c97b1e16eeb47be7f16a93f24b46",
+    "retrieved": "2026-09-08",
+    "type": "MappingTable",
+    "year": 2026,
+    "model": "standard"
+  },
+  {
+    "file": "ecdf-xml-example-v2.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/eCDF_XML_file_example-FR.pdf",
+    "sha256": "e0c7e44dca7ced7b8bbde20e7bf74c5f03f12cff3f3087a561a8e4baaa0e25fe",
+    "retrieved": "2026-09-08",
+    "type": "public-v2-example",
+    "year": 2021,
+    "model": "example-not-current-xsd"
+  },
+  {
+    "file": "TVA_DECM-2023.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/TVA_DECM/2023M1V002/TVA_DECM_LINK_00_DOC_FR_2023M1V002.fieldlist",
+    "sha256": "72f016e60c6f01e0e20269c6e52a7d522caf6a99b0b4d63009e362ee8c02ac57",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECM",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECM-2023-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/TVA_DECM/2023M1V002/TVA_DECM_RULESDOC_FR_2023M1V002.pdf",
+    "sha256": "43c47d8860bf4bb2d58c051b0dd5f13a68419d9a04b4d67d7b1bf6a1a70c3775",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECM",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECM-2024.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/TVA_DECM/2024M1V002/TVA_DECM_LINK_00_DOC_FR_2024M1V002.fieldlist",
+    "sha256": "65ab9da03388d1cff5ed09da71404c6f9c0eae18307df8add618d668d2f10a60",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECM",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECM-2024-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/TVA_DECM/2024M1V002/TVA_DECM_RULESDOC_FR_2024M1V002.pdf",
+    "sha256": "ecb57b52bbeadd727f68ece8eb177231b97580499a7bde692bafe418f34af04f",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECM",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECM-2025.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/TVA_DECM/2025M1V002/TVA_DECM_LINK_00_DOC_FR_2025M1V002.fieldlist",
+    "sha256": "ae260d79dd9ceef9bb7c66302dc1d0785c018c2a045890ddcac188aa63189b46",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECM",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECM-2025-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/TVA_DECM/2025M1V002/TVA_DECM_RULESDOC_FR_2025M1V002.pdf",
+    "sha256": "729a5cfa15aebe701e5cd7ffda9e0dda5fad375c9914ea454adf51b4c482ec16",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECM",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECM-2026.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/TVA_DECM/2026M1V002/TVA_DECM_LINK_00_DOC_FR_2026M1V002.fieldlist",
+    "sha256": "ae260d79dd9ceef9bb7c66302dc1d0785c018c2a045890ddcac188aa63189b46",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECM",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECM-2026-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/TVA_DECM/2026M1V002/TVA_DECM_RULESDOC_FR_2026M1V002.pdf",
+    "sha256": "a2f603b91dd90404ec8a8b6571a37cf6488d2edb2f1562a304c23ea9c6da5fd9",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECM",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECAS-2023.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/TVA_DECAS/2023M1V002/TVA_DECAS_LINK_10_DOC_FR_2023M1V002.fieldlist",
+    "sha256": "ab91f18a0d844c3a1de0de39b1ffaf9f4065f6b238049f8ccb3b188430291a49",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECAS",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECAS-2023-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2023/TVA_DECAS/2023M1V002/TVA_DECAS_RULESDOC_FR_2023M1V002.pdf",
+    "sha256": "5a2b74742b95eab9e565c243fef506a7bc67755ebe494d6a45cafdc3ac22375d",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECAS",
+    "year": 2023,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECAS-2024.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/TVA_DECAS/2024M1V002/TVA_DECAS_LINK_10_DOC_FR_2024M1V002.fieldlist",
+    "sha256": "9ec458168a071a2fcda8df27f0b6f68749b2585343b28772074ad9b64119ce61",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECAS",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECAS-2024-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2024/TVA_DECAS/2024M1V002/TVA_DECAS_RULESDOC_FR_2024M1V002.pdf",
+    "sha256": "f9a0aa22382393e659837ca598b757d6fde824a2084b56a2a82bbd6dd9db66a9",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECAS",
+    "year": 2024,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECAS-2025.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/TVA_DECAS/2025M1V002/TVA_DECAS_LINK_10_DOC_FR_2025M1V002.fieldlist",
+    "sha256": "de1806e29d2a4939a674c1cb85a878fe9b743ff4be1a528d6a0a842509f92865",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECAS",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECAS-2025-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/TVA_DECAS/2025M1V002/TVA_DECAS_RULESDOC_FR_2025M1V002.pdf",
+    "sha256": "f4e2c4105c33d6e1ed11f2d313926e7547c56db3eba1e0a542d7bf2d72f7467d",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECAS",
+    "year": 2025,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECAS-2026.fieldlist",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/TVA_DECAS/2026M1V002/TVA_DECAS_LINK_10_DOC_FR_2026M1V002.fieldlist",
+    "sha256": "de1806e29d2a4939a674c1cb85a878fe9b743ff4be1a528d6a0a842509f92865",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECAS",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "TVA_DECAS-2026-rules.pdf",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/2026/TVA_DECAS/2026M1V002/TVA_DECAS_RULESDOC_FR_2026M1V002.pdf",
+    "sha256": "52c07aa05046cf933ebd89e8bf642fce443281d6cfaa082c40fbe7f1988bf552",
+    "retrieved": "2026-09-08",
+    "type": "TVA_DECAS",
+    "year": 2026,
+    "model": "1"
+  },
+  {
+    "file": "ecdf-v2.xsd",
+    "url": "https://ecdf.b2g.etat.lu/ecdf/formdocs/eCDF_file_v2.0-XML_schema.xsd",
+    "sha256": "4e82a3e1e34b885bd829bfe09f16405d8bcc77fe3168745369b5dc758c72e466",
+    "retrieved": "2026-09-08",
+    "type": "XML-contract",
+    "model": "2.0"
+  },
+  {
+    "file": "ecdf-v2-documentation.pdf",
+    "url": "https://ecdf-developer.b2g.etat.lu/ecdf/formdocs/eCDF_file_v2.0-XML_documentation-01-EN.pdf",
+    "sha256": "2abf6e92731dac51c5aba15f7ed052a631ecbbf3007204951d53d411a6b70b76",
+    "retrieved": "2026-09-08",
+    "type": "XML-contract",
+    "model": "2.0"
+  }
+]

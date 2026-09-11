@@ -1,0 +1,1 @@
+{"accounting_provider": "odoo", "authority_acceptance": false, "exceptions": [], "exclusions": ["partial year", "automatic cash allocation of untagged account balances"], "implemented_public_controls": "passed", "official_public_v2_xsd": "passed", "state": "generated", "tax_recalculated": false}

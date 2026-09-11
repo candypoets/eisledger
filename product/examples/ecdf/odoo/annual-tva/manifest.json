@@ -1,0 +1,27 @@
+{
+  "database": "eisledger_filing_20260908_cffzbtmm_upgrade4",
+  "ecdf_filing_version_id": 5,
+  "files": {
+    "review.pdf": {
+      "bytes": 38117,
+      "sha256": "00a11f51fa913e6de25bdcffba927529421016d03c8d8d93750623a617050ede"
+    },
+    "snapshot_json.json": {
+      "bytes": 3542,
+      "sha256": "084f8dddb75a83caff4f64545267fe8483c368e4189670d84493a80b69f73f99"
+    },
+    "validation_report.json": {
+      "bytes": 223,
+      "sha256": "c945b61d7ef47056d6870c2f7b7027a06c86c92f9908f82e7f860ed13ea6db07"
+    },
+    "xml_content.xml": {
+      "bytes": 12433,
+      "sha256": "b72ce5588fda365a09214a0588421b8dbcc43282471db297410f64893df25fde"
+    }
+  },
+  "hash_algorithm": "sha256",
+  "snapshot_directory": "latest4/odoo_addons",
+  "source_id": 2,
+  "source_model": "lu.annual.vat.declaration",
+  "synthetic_only": true
+}

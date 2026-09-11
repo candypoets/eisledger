@@ -1,0 +1,119 @@
+"""Exercise presentation against posted native Odoo balances, never client data."""
+import json
+from datetime import date
+from decimal import Decimal
+from uuid import uuid4
+from unittest.mock import patch
+
+from odoo.tests import tagged
+from odoo.tests.common import TransactionCase
+from odoo.exceptions import UserError
+
+
+@tagged('post_install', '-at_install')
+class TestBaseAlignment(TransactionCase):
+    def _case(self):
+        company=self.env['res.company'].create({'name':'SYNTHETIC year-end '+uuid4().hex,
+            'country_id':self.env.ref('base.lu').id,'currency_id':self.env.ref('base.EUR').id,
+            'l10n_lu_ecdf_matricule':'20210000000','l10n_lu_ecdf_file_prefix':'ABCDEF','l10n_lu_ecdf_interface':'ABCDEF'})
+        env=self.env(context={**self.env.context,'allowed_company_ids':company.ids})
+        env['account.chart.template'].try_loading('lu',company,install_demo=False)
+        def account(code,kind):
+            found=env['account.account'].search([('company_id','=',company.id),('code','=',code)],limit=1)
+            return found or env['account.account'].create({'name':'SYNTHETIC '+code,'code':code,'account_type':kind,'company_id':company.id})
+        bank=account('513100','asset_cash'); capital=account('101000','equity'); revenue=account('702100','income')
+        unaffected=env['account.account'].search([('company_id','=',company.id),('account_type','=','equity_unaffected')],limit=1)
+        retained=account('141200','equity')
+        journal=env['account.journal'].create({'name':'SYNTHETIC year-end entries','code':'SYEA','type':'general','company_id':company.id})
+        def entry(day,debit,credit,amount):
+            move=env['account.move'].create({'journal_id':journal.id,'date':day,'line_ids':[
+                (0,0,{'account_id':debit.id,'debit':amount}), (0,0,{'account_id':credit.id,'credit':amount})]})
+            move.action_post(); return move
+        entry('2023-01-01',bank,capital,100)
+        prior=entry('2023-06-01',bank,revenue,100)
+        current=entry('2024-06-01',bank,revenue,100)
+        record=env['lu.annual.accounts'].create({'period_start':'2024-01-01','period_end':'2024-12-31',
+            'small_entity_confirmed':True,'average_staff_confirmed':True,
+            'xml_source_evidence_json':json.dumps([{'reference':'synthetic company facts','sha256':'a'*64}])})
+        return env,record,entry,bank,revenue,unaffected,retained,prior,current
+
+    def test_native_unallocated_and_allocated_results(self):
+        env,record,entry,bank,revenue,unaffected,retained,prior,current=self._case()
+        count=env['account.move'].search_count([])
+        record.action_prepare_xml_package()
+        snapshot=json.loads(record.filing_version_id.snapshot_json)
+        amount=-sum(Decimal(str(line.balance)) for line in current.line_ids if line.account_id==revenue)
+        self.assertEqual(Decimal(snapshot['forms']['CA_COMPPABR']['669']),amount)
+        carry=next(row for row in snapshot['accounts'] if row.get('presentation_only'))
+        prior_native=sum(Decimal(str(line.balance)) for line in prior.line_ids if line.account_id==revenue)
+        self.assertEqual(Decimal(carry['current']),prior_native)
+        self.assertEqual(env['account.move'].search_count([]),count)
+        historical=record.filing_version_id
+        original=(historical.xml_content,historical.snapshot_json)
+        allocation=entry('2024-01-15',unaffected,retained,100)
+        with self.assertRaisesRegex(UserError,'originating period'):
+            record.action_prepare_xml_package()
+        record.earnings_evidence_json=json.dumps({str(allocation.id):{'kind':'allocation','purpose':'Prior-year profit assigned to retained earnings',
+            'period_start':'2023-01-01','period_end':'2023-12-31','reference':'synthetic company facts'}})
+        record.action_prepare_xml_package()
+        snapshot=json.loads(record.filing_version_id.snapshot_json)
+        posted=sum(Decimal(str(line.balance)) for line in allocation.line_ids if line.account_id==unaffected)
+        carry=next(row for row in snapshot['accounts'] if row.get('presentation_only'))
+        self.assertEqual(Decimal(carry['current']),prior_native+posted)
+        self.assertEqual((historical.xml_content,historical.snapshot_json),original)
+        self.assertNotEqual(record.filing_version_id,historical)
+
+    def test_current_allocation_is_not_relabelled_as_prior_profit(self):
+        env,record,entry,bank,revenue,unaffected,retained,prior,current=self._case()
+        allocation=entry('2024-12-31',unaffected,retained,30)
+        record.earnings_evidence_json=json.dumps({str(allocation.id):{'kind':'allocation','purpose':'Current-year appropriation',
+            'period_start':'2024-01-01','period_end':'2024-12-31','reference':'synthetic company facts'}})
+        with self.assertRaisesRegex(UserError,'current period, not brought-forward'):
+            record.action_prepare_xml_package()
+        self.assertFalse(record.filing_version_id)
+
+    def test_evidenced_closing_entry_preserves_current_pnl(self):
+        env,record,entry,bank,revenue,unaffected,retained,prior,current=self._case()
+        record.action_prepare_xml_package()
+        original=json.loads(record.filing_version_id.snapshot_json)['forms']
+        close=entry('2024-12-31',revenue,unaffected,100)
+        with self.assertRaisesRegex(UserError,'closing entries'):
+            record.action_prepare_xml_package()
+        record.write({'closing_move_ids':[(6,0,close.ids)],'earnings_evidence_json':json.dumps({str(close.id):{
+            'kind':'closing','purpose':'Full-year P&L closing sweep','period_start':'2024-01-01','period_end':'2024-12-31',
+            'reference':'synthetic company facts'}})})
+        record.action_prepare_xml_package()
+        self.assertEqual(json.loads(record.filing_version_id.snapshot_json)['forms'],original)
+        self.assertEqual(close.state,'posted')
+        record.closing_move_ids=current
+        with self.assertRaisesRegex(UserError,'closing entries|P&L-to-current|originating period'):
+            record.action_prepare_xml_package()
+
+    def test_fiscal_dates_currency_and_single_pdf_source(self):
+        env,record,*_=self._case()
+        env.company.write({'fiscalyear_last_day':29,'fiscalyear_last_month':'2'})
+        record.write({'period_start':'2024-03-01','period_end':'2025-02-28'})
+        self.assertEqual(record._financial_periods(),(date(2023,3,1),date(2024,2,29)))
+        record.write({'period_start':'2024-06-01','period_end':'2024-12-31'})
+        with self.assertRaisesRegex(UserError,'explicit comparative'):
+            record._financial_periods()
+        record.write({'previous_period_start':'2023-03-01','previous_period_end':'2024-02-29'})
+        self.assertEqual(record._financial_periods(),(date(2023,3,1),date(2024,2,29)))
+        accounts=[{'code':'101','current':'-100','previous':'-50'}, {'code':'4021','current':'100','previous':'50'}]
+        with patch.object(type(record),'_profile_inputs',return_value=(accounts,False,False)):
+            record.action_compute()
+        version=record.filing_version_id
+        snapshot=json.loads(version.snapshot_json)
+        rows={row[0]:row for row in version._annual_rows('CA_BILANABR')}
+        self.assertEqual(rows['205'][1],snapshot['forms']['CA_BILANABR']['205'])
+        self.assertEqual(rows['205'][1],'100.00')
+        self.assertEqual(rows['203'][1],'0.00')
+        report=env.ref('l10n_lu_ecdf_annual_accounts.action_report_balance')
+        self.assertEqual(report.model,'ecdf.filing.version')
+        html,_=report._render_qweb_html(report.report_name,version.ids)
+        self.assertIn(version.xml_sha256.encode(),html)
+        self.assertIn(version.snapshot_sha256.encode(),html)
+        foreign=env['res.company'].create({'name':'SYNTHETIC USD '+uuid4().hex,'currency_id':env.ref('base.USD').id})
+        foreign_record=env['lu.annual.accounts'].create({'company_id':foreign.id,'period_start':'2024-01-01','period_end':'2024-12-31'})
+        with self.assertRaisesRegex(UserError,'EUR company'):
+            foreign_record._profile_inputs()

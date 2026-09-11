@@ -1,0 +1,246 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<eCDFDeclarations xmlns="http://www.ctie.etat.lu/2011/ecdf">
+  <FileReference>ABCDEFX20260908T13244702</FileReference>
+  <eCDFFileVersion>2.0</eCDFFileVersion>
+  <Interface>ABCDEF</Interface>
+  <Agent>
+    <MatrNbr>20210000000</MatrNbr>
+    <RCSNbr>NE</RCSNbr>
+    <VATNbr>NE</VATNbr>
+  </Agent>
+  <Declarations>
+    <Declarer>
+      <MatrNbr>20210000000</MatrNbr>
+      <RCSNbr>NE</RCSNbr>
+      <VATNbr>NE</VATNbr>
+      <Declaration type="TVA_DECA" model="1" language="FR">
+        <Year>2024</Year>
+        <Period>1</Period>
+        <FormData>
+          <NumericField id="001">0,00</NumericField>
+          <NumericField id="002">0,00</NumericField>
+          <NumericField id="003">0,00</NumericField>
+          <NumericField id="004">100,00</NumericField>
+          <NumericField id="005">0,00</NumericField>
+          <NumericField id="007">0,00</NumericField>
+          <NumericField id="008">0,00</NumericField>
+          <NumericField id="009">0,00</NumericField>
+          <NumericField id="010">0,00</NumericField>
+          <NumericField id="011">0,00</NumericField>
+          <NumericField id="012">100,00</NumericField>
+          <NumericField id="013">0,00</NumericField>
+          <NumericField id="014">0,00</NumericField>
+          <NumericField id="015">0,00</NumericField>
+          <NumericField id="016">0,00</NumericField>
+          <NumericField id="017">0,00</NumericField>
+          <NumericField id="018">0,00</NumericField>
+          <NumericField id="019">0,00</NumericField>
+          <NumericField id="021">0,00</NumericField>
+          <NumericField id="022">100,00</NumericField>
+          <NumericField id="031">0,00</NumericField>
+          <NumericField id="033">0,00</NumericField>
+          <NumericField id="037">100,00</NumericField>
+          <NumericField id="040">0,00</NumericField>
+          <NumericField id="042">0,00</NumericField>
+          <NumericField id="046">17,00</NumericField>
+          <NumericField id="049">0,00</NumericField>
+          <NumericField id="051">0,00</NumericField>
+          <NumericField id="054">0,00</NumericField>
+          <NumericField id="056">0,00</NumericField>
+          <NumericField id="059">0,00</NumericField>
+          <NumericField id="063">0,00</NumericField>
+          <NumericField id="065">0,00</NumericField>
+          <NumericField id="068">0,00</NumericField>
+          <NumericField id="073">0,00</NumericField>
+          <NumericField id="076">17,00</NumericField>
+          <NumericField id="077">3,00</NumericField>
+          <NumericField id="078">0,00</NumericField>
+          <NumericField id="079">0,00</NumericField>
+          <NumericField id="080">3,00</NumericField>
+          <NumericField id="081">0,00</NumericField>
+          <NumericField id="082">0,00</NumericField>
+          <NumericField id="083">0,00</NumericField>
+          <NumericField id="084">0,00</NumericField>
+          <NumericField id="085">0,00</NumericField>
+          <NumericField id="086">0,00</NumericField>
+          <NumericField id="087">0,00</NumericField>
+          <NumericField id="088">0,00</NumericField>
+          <NumericField id="090">0,00</NumericField>
+          <NumericField id="092">0,00</NumericField>
+          <NumericField id="093">3,00</NumericField>
+          <NumericField id="094">0,00</NumericField>
+          <NumericField id="095">0,00</NumericField>
+          <NumericField id="096">0,00</NumericField>
+          <NumericField id="097">0,00</NumericField>
+          <NumericField id="098">0,00</NumericField>
+          <NumericField id="099">0,00</NumericField>
+          <NumericField id="100">0,00</NumericField>
+          <NumericField id="101">0,00</NumericField>
+          <NumericField id="102">3,00</NumericField>
+          <NumericField id="103">17,00</NumericField>
+          <NumericField id="104">3,00</NumericField>
+          <NumericField id="105">14,00</NumericField>
+          <NumericField id="152">0,00</NumericField>
+          <NumericField id="194">0,00</NumericField>
+          <NumericField id="195">0,00</NumericField>
+          <NumericField id="196">0,00</NumericField>
+          <NumericField id="202">0,00</NumericField>
+          <NumericField id="203">0,00</NumericField>
+          <NumericField id="226">0,00</NumericField>
+          <NumericField id="227">0,00</NumericField>
+          <NumericField id="228">0,00</NumericField>
+          <NumericField id="403">0,00</NumericField>
+          <NumericField id="404">0,00</NumericField>
+          <NumericField id="405">0,00</NumericField>
+          <NumericField id="406">0,00</NumericField>
+          <NumericField id="407">0,00</NumericField>
+          <NumericField id="409">0,00</NumericField>
+          <NumericField id="410">0,00</NumericField>
+          <NumericField id="416">0,00</NumericField>
+          <NumericField id="417">0,00</NumericField>
+          <NumericField id="418">0,00</NumericField>
+          <NumericField id="419">0,00</NumericField>
+          <NumericField id="423">0,00</NumericField>
+          <NumericField id="424">0,00</NumericField>
+          <NumericField id="431">0,00</NumericField>
+          <NumericField id="432">0,00</NumericField>
+          <NumericField id="435">0,00</NumericField>
+          <NumericField id="436">0,00</NumericField>
+          <NumericField id="441">0,00</NumericField>
+          <NumericField id="442">0,00</NumericField>
+          <NumericField id="445">0,00</NumericField>
+          <NumericField id="451">0,00</NumericField>
+          <NumericField id="452">0,00</NumericField>
+          <NumericField id="453">0,00</NumericField>
+          <NumericField id="462">0,00</NumericField>
+          <NumericField id="463">0,00</NumericField>
+          <NumericField id="464">0,00</NumericField>
+          <NumericField id="471">0,00</NumericField>
+          <NumericField id="701">100,00</NumericField>
+          <NumericField id="702">17,00</NumericField>
+          <NumericField id="703">0,00</NumericField>
+          <NumericField id="704">0,00</NumericField>
+          <NumericField id="705">0,00</NumericField>
+          <NumericField id="706">0,00</NumericField>
+          <NumericField id="711">0,00</NumericField>
+          <NumericField id="712">0,00</NumericField>
+          <NumericField id="713">0,00</NumericField>
+          <NumericField id="714">0,00</NumericField>
+          <NumericField id="715">0,00</NumericField>
+          <NumericField id="716">0,00</NumericField>
+          <NumericField id="719">0,00</NumericField>
+          <NumericField id="721">0,00</NumericField>
+          <NumericField id="722">0,00</NumericField>
+          <NumericField id="723">0,00</NumericField>
+          <NumericField id="724">0,00</NumericField>
+          <NumericField id="725">0,00</NumericField>
+          <NumericField id="726">0,00</NumericField>
+          <NumericField id="729">0,00</NumericField>
+          <NumericField id="731">0,00</NumericField>
+          <NumericField id="732">0,00</NumericField>
+          <NumericField id="733">0,00</NumericField>
+          <NumericField id="734">0,00</NumericField>
+          <NumericField id="735">0,00</NumericField>
+          <NumericField id="736">0,00</NumericField>
+          <NumericField id="741">0,00</NumericField>
+          <NumericField id="742">0,00</NumericField>
+          <NumericField id="743">0,00</NumericField>
+          <NumericField id="744">0,00</NumericField>
+          <NumericField id="745">0,00</NumericField>
+          <NumericField id="746">0,00</NumericField>
+          <NumericField id="751">0,00</NumericField>
+          <NumericField id="752">0,00</NumericField>
+          <NumericField id="753">0,00</NumericField>
+          <NumericField id="754">0,00</NumericField>
+          <NumericField id="755">0,00</NumericField>
+          <NumericField id="756">0,00</NumericField>
+          <NumericField id="761">0,00</NumericField>
+          <NumericField id="762">0,00</NumericField>
+          <NumericField id="763">0,00</NumericField>
+          <NumericField id="764">0,00</NumericField>
+          <NumericField id="765">0,00</NumericField>
+          <NumericField id="766">0,00</NumericField>
+          <NumericField id="767">0,00</NumericField>
+          <NumericField id="768">0,00</NumericField>
+          <NumericField id="769">0,00</NumericField>
+          <NumericField id="770">0,00</NumericField>
+          <NumericField id="771">0,00</NumericField>
+          <NumericField id="772">0,00</NumericField>
+          <NumericField id="773">0,00</NumericField>
+          <NumericField id="774">0,00</NumericField>
+          <NumericField id="776">0,00</NumericField>
+          <NumericField id="777">0,00</NumericField>
+          <NumericField id="778">0,00</NumericField>
+          <NumericField id="781">0,00</NumericField>
+          <NumericField id="782">0,00</NumericField>
+          <NumericField id="783">0,00</NumericField>
+          <NumericField id="791">0,00</NumericField>
+          <NumericField id="792">0,00</NumericField>
+          <NumericField id="793">0,00</NumericField>
+          <NumericField id="794">0,00</NumericField>
+          <NumericField id="795">0,00</NumericField>
+          <NumericField id="796">0,00</NumericField>
+          <NumericField id="797">0,00</NumericField>
+          <NumericField id="798">0,00</NumericField>
+          <NumericField id="901">0,00</NumericField>
+          <NumericField id="902">0,00</NumericField>
+          <NumericField id="903">0,00</NumericField>
+          <NumericField id="904">0,00</NumericField>
+          <NumericField id="905">0,00</NumericField>
+          <NumericField id="906">0,00</NumericField>
+          <NumericField id="911">0,00</NumericField>
+          <NumericField id="912">0,00</NumericField>
+          <NumericField id="913">0,00</NumericField>
+          <NumericField id="914">0,00</NumericField>
+          <NumericField id="915">0,00</NumericField>
+          <NumericField id="916">0,00</NumericField>
+          <NumericField id="921">0,00</NumericField>
+          <NumericField id="922">0,00</NumericField>
+          <NumericField id="923">0,00</NumericField>
+          <NumericField id="924">0,00</NumericField>
+          <NumericField id="925">0,00</NumericField>
+          <NumericField id="926">0,00</NumericField>
+          <NumericField id="931">0,00</NumericField>
+          <NumericField id="932">0,00</NumericField>
+          <NumericField id="933">0,00</NumericField>
+          <NumericField id="934">0,00</NumericField>
+          <NumericField id="935">0,00</NumericField>
+          <NumericField id="936">0,00</NumericField>
+          <NumericField id="941">0,00</NumericField>
+          <NumericField id="942">0,00</NumericField>
+          <NumericField id="943">0,00</NumericField>
+          <NumericField id="944">0,00</NumericField>
+          <NumericField id="945">0,00</NumericField>
+          <NumericField id="946">0,00</NumericField>
+          <NumericField id="951">0,00</NumericField>
+          <NumericField id="952">0,00</NumericField>
+          <NumericField id="953">0,00</NumericField>
+          <NumericField id="954">0,00</NumericField>
+          <NumericField id="955">0,00</NumericField>
+          <NumericField id="956">0,00</NumericField>
+          <NumericField id="961">0,00</NumericField>
+          <NumericField id="962">0,00</NumericField>
+          <NumericField id="963">0,00</NumericField>
+          <NumericField id="964">0,00</NumericField>
+          <NumericField id="971">0,00</NumericField>
+          <NumericField id="972">0,00</NumericField>
+          <NumericField id="973">0,00</NumericField>
+          <NumericField id="976">0,00</NumericField>
+          <NumericField id="977">0,00</NumericField>
+          <NumericField id="978">0,00</NumericField>
+          <NumericField id="981">0,00</NumericField>
+          <NumericField id="982">0,00</NumericField>
+          <NumericField id="983">0,00</NumericField>
+          <NumericField id="991">0,00</NumericField>
+          <NumericField id="992">0,00</NumericField>
+          <NumericField id="993">0,00</NumericField>
+          <NumericField id="994">0,00</NumericField>
+          <NumericField id="995">0,00</NumericField>
+          <NumericField id="996">0,00</NumericField>
+          <Choice id="204">1</Choice>
+          <Choice id="205">0</Choice>
+        </FormData>
+      </Declaration>
+    </Declarer>
+  </Declarations>
+</eCDFDeclarations>
