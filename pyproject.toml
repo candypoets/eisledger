@@ -17,6 +17,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+  "xmlschema==4.2.0",
+  "elementpath==5.1.4",
   "httpx>=0.28,<1",
   "pytest>=8.3,<9",
 ]
