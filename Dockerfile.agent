@@ -35,7 +35,9 @@ COPY agent_context ./agent_context
 COPY odoo_addons ./odoo_addons
 COPY scripts/validate_agent_context.py ./scripts/validate_agent_context.py
 RUN python ./scripts/validate_agent_context.py .
-RUN pip install --no-cache-dir .
+COPY scripts/generate_result_schema.py ./scripts/generate_result_schema.py
+RUN pip install --no-cache-dir . \
+    && python ./scripts/generate_result_schema.py --check
 
 USER 10001:10001
 ENTRYPOINT ["eisledger-agent"]

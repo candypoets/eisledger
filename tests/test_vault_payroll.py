@@ -190,7 +190,7 @@ def test_mock_mode_publishes_honest_empty_payroll(tmp_path: Path) -> None:
     assert page.status_code == 200
     assert "No payroll records are available yet" in page.text
     assert "Prepared" not in page.text
-    assert "<script" not in page.text
+    assert "<script" not in page.text.replace('<script src="/vault/assets/year.js" defer></script>', "")
 
     index = client.get("/vault/").json()
     assert index["sections"]["payroll"] == "not_available"
@@ -199,10 +199,10 @@ def test_mock_mode_publishes_honest_empty_payroll(tmp_path: Path) -> None:
     assert "Payroll cost" not in index_page.text
     assert 'href="/vault/app/payroll?year=2026"' in index_page.text
 
-    workspace = service.workspaces.workspace(tenant["id"])
-    published = json.loads(
-        (workspace / "reports" / "accounting" / "payroll.json").read_text()
-    )
+    subject = service.store.get_vault_subject_by_tenant(tenant["id"])
+    root = service.settings.resolved_vault_public_root / "subjects" / subject["id"] / "current"
+    manifest = json.loads((root / "manifest.json").read_text())
+    published = json.loads((root / manifest["views"]["payroll"]["path"]).read_text())
     assert published["status"] == "not_available"
 
 
@@ -341,7 +341,7 @@ def test_payroll_page_renders_roster_months_and_honest_labels(tmp_path: Path) ->
 
     page = client.get("/vault/app/payroll", headers=BROWSER)
     assert page.status_code == 200
-    assert "<script" not in page.text
+    assert "<script" not in page.text.replace('<script src="/vault/assets/year.js" defer></script>', "")
     assert 'aria-current="page">Payroll</a>' in page.text
     # Roster: initials form, monthly hours (never h/week), contract wage.
     assert "Sofie B." in page.text

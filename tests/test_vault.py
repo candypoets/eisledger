@@ -768,6 +768,16 @@ def test_used_and_invalid_links_have_non_enumerating_resend(tmp_path: Path) -> N
         assert confirmation.status_code == 202
         assert "Check your email" in confirmation.text
         assert len(service.store.list_vault_outbound()) == 1
+        fresh_token, raw = vault_token(service)
+        message = BytesParser(policy=policy.default).parsebytes(raw)
+        assert message.get_content_type() == "multipart/alternative"
+        plain = message.get_body(("plain",)).get_content()
+        styled = message.get_body(("html",)).get_content()
+        assert f"https://vault.example.com/v/{fresh_token}" in plain
+        assert f'href="https://vault.example.com/v/{fresh_token}"' in styled
+        assert "Open your Ledger" in styled
+        assert "Keep it private" in styled
+        assert "Ledger" in message["Subject"]
         client.get(f"/v/{token}")
         client.post("/vault/access/resend")
         assert len(service.store.list_vault_outbound()) == 1

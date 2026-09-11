@@ -508,23 +508,23 @@ def test_challenge_resends_are_bounded_and_reuse_exact_bytes(tmp_path: Path) -> 
         replace(configured, data_root=tmp_path / "resend", host_data_root=tmp_path / "resend")
     )
     resend_service.receive_raw_mail(raw_mail("<resend-original@example.com>"))
-    outbound = resend_service.store.claim_verification_outbound()
-    resend_service.store.mark_verification_outbound_sent(outbound["id"])
+    outbound = resend_service.store.claim_delivery("verification")
+    resend_service.store.mark_delivery_sent(outbound["id"])
     preserved = resend_service.workspaces.read_control_mail(outbound["raw_path"])
     resend_service.receive_raw_mail(
         raw_mail("<resend-one@example.com>", attachment=False)
     )
-    resent = resend_service.store.claim_verification_outbound()
+    resent = resend_service.store.claim_delivery("verification")
     assert resent["id"] == outbound["id"]
     assert hashlib.sha256(
         resend_service.workspaces.read_control_mail(resent["raw_path"])
     ).digest() == hashlib.sha256(preserved).digest()
-    resend_service.store.mark_verification_outbound_sent(resent["id"])
+    resend_service.store.mark_delivery_sent(resent["id"])
 
     resend_service.receive_raw_mail(
         raw_mail("<resend-two@example.com>", attachment=False)
     )
-    assert resend_service.store.claim_verification_outbound() is None
+    assert resend_service.store.claim_delivery("verification") is None
     assert len(resend_service.store.list_verification_outbound()) == 1
 
 

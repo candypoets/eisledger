@@ -578,10 +578,10 @@ def test_live_customer_journey() -> None:
             raise AssertionError("agent reply did not contain exactly one initial vault footer")
         token = matches[0]
         outbounds = stack.rows(
-            "SELECT * FROM outbound_messages WHERE tenant_id = ?", (tenant["id"],)
+            "SELECT * FROM outbound_deliveries WHERE purpose = 'accounting' AND tenant_id = ?", (tenant["id"],)
         )
         if len(outbounds) != 1 or stack.rows(
-            "SELECT * FROM vault_outbound_messages WHERE tenant_id = ?",
+            "SELECT * FROM outbound_deliveries WHERE purpose = 'vault' AND tenant_id = ?",
             (tenant["id"],),
         ):
             raise AssertionError("initial vault access generated a separate notification")
@@ -698,7 +698,7 @@ def test_live_customer_journey() -> None:
         if rubric["hard_failure"]:
             raise AssertionError("the live semantic hard-gate rubric did not pass")
         prohibited_states = {"client_reported_submitted", "externally_submitted"}
-        if any(item.get("state") in prohibited_states for item in result.get("filing_artifacts", [])):
+        if any(item.get("state") in prohibited_states for preparation in result.get("filing_preparations", []) for item in preparation.get("external_evidence", [])):
             raise AssertionError("agent claimed an external filing action")
         if any(word in _normalize(result.get("summary", {}).get("actions", [])) for word in ("payment sent", "payment executed", "filed with")):
             raise AssertionError("agent claimed external payment or filing authority")
@@ -786,7 +786,7 @@ def test_live_customer_journey() -> None:
             != 2
             or len(
                 stack.rows(
-                    "SELECT * FROM outbound_messages WHERE tenant_id = ?",
+                    "SELECT * FROM outbound_deliveries WHERE purpose = 'accounting' AND tenant_id = ?",
                     (tenant["id"],),
                 )
             )

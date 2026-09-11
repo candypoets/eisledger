@@ -1,6 +1,41 @@
 from eisledger.email_template import render_agent_reply
 
 
+def test_all_outbound_kinds_use_brand_without_changing_address(tmp_path):
+    from email import policy
+    from email.parser import BytesParser
+
+    from eisledger.workspace import WorkspaceManager
+
+    workspace = WorkspaceManager(tmp_path, tmp_path)
+    common = dict(
+        outbound_id="mail_brand", sender="eisledger@eisledger.example",
+        recipient="owner@example.com", subject="Update", body="Done",
+        external_message_id="<brand@example.com>",
+    )
+    verification = workspace.write_verification_outbound(
+        **common, in_reply_to="<source@example.com>"
+    )
+    vault = workspace.write_vault_outbound(**common)
+    # Only the tenant outbox is needed for this isolated serialization test.
+    tenant = workspace.workspace("tnt_brand")
+    (tenant / "outbox").mkdir(parents=True)
+    reply = workspace.write_outbound(
+        **common, tenant_id="tnt_brand", in_reply_to="<source@example.com>",
+        references=(), html_body="<p>Done</p>",
+    )
+    for raw in (
+        workspace.read_control_mail(verification),
+        workspace.read_control_mail(vault),
+        workspace.read_outbound("tnt_brand", reply),
+    ):
+        message = BytesParser(policy=policy.default).parsebytes(raw)
+        assert str(message["From"]) == "Eisledger <eisledger@eisledger.example>"
+        assert message["From"].addresses[0].addr_spec == common["sender"]
+        assert str(message["To"]) == common["recipient"]
+        assert message["Reply-To"] is None
+
+
 def test_reply_escapes_untrusted_content_and_preserves_secure_link():
     html = render_agent_reply(
         subject='<img src=x>', body='Hello <script>alert(1)</script>\n\nNext step',

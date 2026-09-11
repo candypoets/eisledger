@@ -64,10 +64,10 @@ def create_vault_app(
     @application.middleware("http")
     async def security_headers(request: Request, call_next):
         response = await call_next(request)
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+        response.headers.setdefault("Content-Security-Policy", (
+            "default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'unsafe-inline'; form-action 'self'; "
             "base-uri 'none'; frame-ancestors 'none'"
-        )
+        ))
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -86,6 +86,13 @@ def create_vault_app(
             {"detail": exc.detail},
             status_code=exc.status_code,
             headers=getattr(exc, "headers", None),
+        )
+
+    @application.get("/vault/assets/year.js")
+    def year_script() -> Response:
+        return Response(
+            (Path(__file__).parent / "static" / "vault-year.js").read_text(encoding="utf-8"),
+            media_type="text/javascript",
         )
 
     @application.get("/health")
@@ -268,6 +275,61 @@ def create_vault_app(
             settings, root, identity["tenant_id"], _view(manifest, "summary")
         )
 
+    @application.get("/vault/filings")
+    def filings(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        identity = authorized(session)
+        root, manifest = _projection(settings.projection_root, identity["subject_id"])
+        return _json_reference(
+            settings, root, identity["tenant_id"], _view(manifest, "filings")
+        )
+
+    def handoff_result(operation: str, session: str | None, case_id: str, **values: str) -> dict:
+        authorized(session)
+        result = control.call(operation, session=session or '', case_id=case_id, **values)
+        if not result.get('ok'):
+            error = result.get('error', 'request_failed')
+            status = {'unauthorized': 401, 'owner_required': 403, 'invalid_csrf': 403,
+                      'invalid_idempotency_token': 400, 'invalid_input': 400, 'not_found': 404,
+                      'version_conflict': 409, 'handoff_already_started': 409, 'handoff_unavailable': 409}.get(error, 503)
+            raise HTTPException(status, detail=error)
+        return result
+
+    @application.get('/vault/filings/{case_id}/handoff')
+    def handoff_context(case_id: str, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        return JSONResponse(handoff_result('filing_handoff_context', session, case_id),
+                            headers={'Cache-Control': 'private, no-store'})
+
+    @application.post('/vault/filings/{case_id}/handoff')
+    async def handoff_start(case_id: str, request: Request, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        context = handoff_result('filing_handoff_context', session, case_id)
+        if (not context['origin'] or request.headers.get('origin') != context['origin']
+                or request.headers.get('sec-fetch-site') not in {None, 'same-origin'}):
+            raise HTTPException(403, detail='invalid_origin')
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > 4096:
+                raise HTTPException(413, detail='invalid_input')
+        try:
+            content_type = request.headers.get('content-type', '').split(';', 1)[0].strip()
+            if content_type == 'application/json':
+                values = json.loads(body)
+            elif content_type == 'application/x-www-form-urlencoded':
+                fields = parse_qs(body.decode('utf-8'), keep_blank_values=True, max_num_fields=3, strict_parsing=True)
+                if any(len(v) != 1 for v in fields.values()):
+                    raise ValueError
+                values = {k: v[0] for k, v in fields.items()}
+            else:
+                raise ValueError
+            if (not isinstance(values, dict) or set(values) != {'csrf_token', 'idempotency_token', 'expected_version'}
+                    or any(not isinstance(v, str) for v in values.values())):
+                raise ValueError
+        except (ValueError, UnicodeError):
+            raise HTTPException(400, detail='invalid_input') from None
+        result = handoff_result('filing_handoff_start', session, case_id, **values)
+        return JSONResponse(result, status_code=200 if result['replayed'] else 201,
+                            headers={'Cache-Control': 'private, no-store'})
+
     @application.get("/vault/documents")
     def documents(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
         identity = authorized(session)
@@ -383,12 +445,22 @@ def create_vault_app(
             )
         )
 
+    @application.get("/vault/app/accounting")
+    def app_accounting(year: str | None = None, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        identity = authorized(session)
+        root, manifest = _projection(settings.projection_root, identity["subject_id"])
+        payload = {name: _optional_json(settings, root, identity["tenant_id"], manifest, name)
+                   for name in ("summary", "documents", "grand_livre", "payroll")}
+        return _html(vault_ui.render_accounting(payload,
+            company=_company_name(settings, root, identity["tenant_id"], manifest),
+            contact_email=settings.contact_email,
+            year_context=page_year_context(identity, root, manifest, year)))
+
     @application.get("/vault/app/documents")
-    def app_documents(
-        year: str | None = None,
+    def app_documents(year: str | None = None, q: str = "", kind: str = "",
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> Response:
-        return render_page(authorized(session), "documents", vault_ui.render_documents, year=year)
+        return render_page(authorized(session), "documents", vault_ui.render_documents, year=year, q=q[:200], kind=kind[:100])
 
     @application.get("/vault/app/grand-livre")
     def app_grand_livre(
@@ -434,18 +506,11 @@ def create_vault_app(
         )
 
     @application.get("/vault/app/correspondence")
-    def app_correspondence(
-        year: str | None = None,
+    def app_correspondence(year: str | None = None, q: str = "", kind: str = "",
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> Response:
-        return render_page(
-            authorized(session),
-            "correspondence",
-            lambda payload, **context: vault_ui.render_document_section(
-                "correspondence", payload, **context
-            ),
-            year=year,
-        )
+        return render_page(authorized(session), "correspondence", vault_ui.render_documents,
+                           year=year, q=q[:200], kind=kind[:100], correspondence=True)
 
     @application.get("/vault/app/needs-review")
     def app_needs_review(
@@ -495,14 +560,9 @@ def create_vault_app(
             )
         )
 
-    @application.get("/vault/downloads/{handle}")
-    def download(
-        handle: str,
-        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
-    ) -> Response:
+    def document_response(handle: str, session: str | None, *, preview: bool) -> Response:
         identity = authorized(session)
-        subject = identity["subject_id"]
-        root, manifest = _projection(settings.projection_root, subject)
+        root, manifest = _projection(settings.projection_root, identity["subject_id"])
         item = manifest.get("downloads", {}).get(handle)
         if not item:
             raise HTTPException(status_code=404)
@@ -510,14 +570,30 @@ def create_vault_app(
         if item.get("sha256") and item["sha256"] != digest:
             raise HTTPException(status_code=503, detail="Vault view is not ready")
         filename = re.sub(r"[^A-Za-z0-9._ -]", "_", str(item["filename"]))[:200]
+        content_type = str(item["content_type"]).lower()
+        if preview and content_type not in {
+            "application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "text/plain"
+        }:
+            return _html(vault_ui.render_preview_unavailable(handle, str(item["filename"]), settings.contact_email))
+        disposition = "inline" if preview else "attachment"
         response = Response(
             content=content,
-            media_type=item["content_type"],
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            media_type=content_type,
+            headers={"Content-Disposition": f'{disposition}; filename="{filename}"'},
         )
+        if preview:
+            response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox; base-uri 'none'; frame-ancestors 'none'"
         response.headers["Cache-Control"] = "private, no-store"
         response.headers["ETag"] = f'"{digest}"'
         return response
+
+    @application.get("/vault/downloads/{handle}")
+    def download(handle: str, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        return document_response(handle, session, preview=False)
+
+    @application.get("/vault/previews/{handle}")
+    def preview(handle: str, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
+        return document_response(handle, session, preview=True)
 
     @application.post("/vault/logout")
     def logout(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
@@ -534,33 +610,15 @@ def _projection(public_root: Path, subject: str) -> tuple[Path, dict[str, Any]]:
     subject_root = public_root / "subjects" / subject
     current_root = subject_root / "current"
     current_manifest = current_root / "manifest.json"
-    if current_manifest.is_file() and not current_manifest.is_symlink():
-        manifest = _load_json(_safe_file(current_root, "manifest.json"))
-        publication = str(manifest.get("publication") or "")
-        if (
-            manifest.get("version") != 5
-            or manifest.get("mode") != "workspace"
-            or manifest.get("subject") != subject
-            or not OPAQUE_ID.fullmatch(publication)
-        ):
-            raise HTTPException(status_code=503, detail="Vault view is not ready")
-        return current_root, manifest
-
-    # Read the previous immutable-projection layout until this tenant's next successful
-    # agent run promotes a current export. This makes deployment upgrade-safe.
-    pointer = _load_json(_safe_file(subject_root, "current.json"))
-    version = str(pointer.get("version") or "")
-    if not OPAQUE_ID.fullmatch(version):
-        raise HTTPException(status_code=503, detail="Vault view is not ready")
-    root = subject_root / "versions" / version
-    manifest_path = _safe_file(root, "manifest.json")
-    manifest_bytes = manifest_path.read_bytes()
-    if hashlib.sha256(manifest_bytes).hexdigest() != pointer.get("manifest_sha256"):
-        raise HTTPException(status_code=503, detail="Vault view is not ready")
-    manifest = json.loads(manifest_bytes)
-    if manifest.get("subject") != subject or manifest.get("projection") != version:
-        raise HTTPException(status_code=503, detail="Vault view is not ready")
-    return root, manifest
+    manifest = _load_json(_safe_file(current_root, "manifest.json"))
+    if (
+        manifest.get("version") != 6
+        or manifest.get("mode") != "workspace"
+        or manifest.get("subject") != subject
+        or not OPAQUE_ID.fullmatch(str(manifest.get("publication") or ""))
+    ):
+        raise HTTPException(status_code=503, detail="Vault publication migration required")
+    return current_root, manifest
 
 
 def _safe_file(root: Path, relative: str) -> Path:
@@ -663,10 +721,6 @@ def _read_reference(
     tenant_id: str,
     reference: Any,
 ) -> tuple[bytes, str]:
-    if isinstance(reference, str):
-        path = _safe_file(projection_root, reference)
-        content = path.read_bytes()
-        return content, hashlib.sha256(content).hexdigest()
     if not isinstance(reference, dict):
         raise HTTPException(status_code=503, detail="Vault view is not ready")
     source = reference.get("source")

@@ -4,13 +4,13 @@ import json
 import hashlib
 import secrets
 import threading
+import time
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from .agent_runner import (
     _validate_codex_result,
-    payroll_client_reply,
     verify_payroll_result_against_odoo,
 )
 from .config import Settings
@@ -30,6 +30,7 @@ from .util import new_id, normalize_email, utcnow
 from .vault import VaultService
 from .workspace import WorkspaceManager
 from .contributors import fingerprint
+from .filing_preparation import preparation_context, previous_preparations, record_preparations
 
 
 def _reply_subject(inbound_subject: str, fallback: str) -> str:
@@ -394,6 +395,13 @@ class EisledgerService:
             return None
         targets = {t["id"]: t for email in visible - {mailbox}
                    if (t := self.store.verified_recipient_tenant(email)) is not None}
+        # An ordinary CC is not delegated-client intent. With no identified
+        # recipient tenant, a known sender writing to our mailbox follows the
+        # normal owner path below, including its pinned authentication checks.
+        # Do not add the sender to targets: an owner may legitimately contribute
+        # to another tenant, which still requires that tenant's active grant.
+        if not targets and own_tenant and mailbox in visible:
+            return None
         target = next(iter(targets.values())) if len(targets) == 1 else None
         reason = None
         if mailbox not in visible:
@@ -927,6 +935,32 @@ class EisledgerService:
     def _thread_ids(mail: InboundMail) -> tuple[str, ...]:
         return tuple(dict.fromkeys((*mail.in_reply_to, *mail.references)))
 
+    def _queue_failed_job_reply(self, tenant: dict, job: dict, message: dict) -> None:
+        """Keep accounting/runtime failures separate from client communication."""
+        outbound_id = f"mail_{job['id'].removeprefix('job_')}"
+        if self.store.get_outbound(outbound_id) is not None:
+            return
+        sender = self.settings.mail_sender or "books@eisledger.invalid"
+        domain = sender.rsplit("@", 1)[-1]
+        external_message_id = f"<reply-{job['id']}@{domain}>"
+        subject = _reply_subject(message.get("subject", ""), "Your accounting update")
+        body = (
+            "I received your message, but could not finish processing your accounting "
+            "request because of a technical problem. Your request remains unresolved; "
+            "this email does not confirm that the requested work is complete. "
+            "You do not need to resend your documents."
+        )
+        raw_path = self.workspaces.write_outbound(
+            tenant["id"], outbound_id, sender, tenant["email"], subject, body,
+            external_message_id, message["external_message_id"],
+            (message["external_message_id"],),
+        )
+        self.store.create_outbound({
+            "id": outbound_id, "tenant_id": tenant["id"], "job_id": job["id"],
+            "external_message_id": external_message_id, "recipient": tenant["email"],
+            "subject": subject, "body": body, "raw_path": raw_path, "created_at": utcnow(),
+        })
+
     def process_job(self, job_id: str) -> dict:
         job = self.store.get_job(job_id)
         if not job:
@@ -936,29 +970,37 @@ class EisledgerService:
             job = self.store.get_job(job_id)
             if job["status"] != "queued":
                 return job
-            if not self.store.start_job(job_id):
-                return self.store.get_job(job_id)
+            while not self.store.start_job(job_id):
+                job = self.store.get_job(job_id)
+                if job["status"] != "queued":
+                    return job
+                # An operator recovery process may own this tenant's active
+                # job. Keep this queued work waiting rather than dropping its
+                # scheduling notification when the cross-process claim loses.
+                time.sleep(0.25)
             tenant = self.store.get_tenant(job["tenant_id"])
             message = self.store.get_message(job["message_id"])
             self.store.set_tenant_status(tenant["id"], "working")
-            self.workspaces.prepare_for_agent(tenant["id"])
-            job_dir = self.workspaces.job_directory(job_id)
-            job_path = job_dir / "job.json"
-            payload = {
-                "id": job_id,
-                "workspace": str(self.workspaces.workspace(tenant["id"])),
-                "tenant": {
-                    "id": tenant["id"],
-                    "email": tenant["email"],
-                    "legal_name": tenant["legal_name"],
-                    "odoo_database": tenant["odoo_database"],
-                    "odoo_provisioner": self.settings.odoo_provisioner,
-                },
-                "message": message,
-            }
-            job_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-            self.workspaces._ownership(job_path)
             try:
+                self.workspaces.prepare_for_agent(tenant["id"])
+                job_dir = self.workspaces.job_directory(job_id)
+                job_path = job_dir / "job.json"
+                payload = {
+                    "id": job_id,
+                    "preparation_context": preparation_context(),
+                    "previous_preparations": previous_preparations(self.store, tenant["id"]),
+                    "workspace": str(self.workspaces.workspace(tenant["id"])),
+                    "tenant": {
+                        "id": tenant["id"],
+                        "email": tenant["email"],
+                        "legal_name": tenant["legal_name"],
+                        "odoo_database": tenant["odoo_database"],
+                        "odoo_provisioner": self.settings.odoo_provisioner,
+                    },
+                    "message": message,
+                }
+                job_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+                self.workspaces._ownership(job_path)
                 result = self.runtime.run(
                     job_path,
                     self.workspaces.host_job_directory(job_id),
@@ -968,11 +1010,39 @@ class EisledgerService:
                     else None,
                 )
                 result = _validate_codex_result(result)
-                payroll_verification = None
                 if result["summary"]["payroll_work"]:
-                    payroll_verification = verify_payroll_result_against_odoo(
-                        result, self._payroll_odoo_client(tenant)
+                    try:
+                        verify_payroll_result_against_odoo(
+                            result, self._payroll_odoo_client(tenant)
+                        )
+                    except Exception as exc:
+                        result["status"] = "bookkeeping_in_progress"
+                        result["summary"]["risks"].append(
+                            f"needs_review: Payroll verification failed: {exc}"
+                        )
+                        result["reply"]["body"] = (
+                            "Payroll review notice: The payroll results could not be "
+                            "confirmed against the ledger and need review. Any payroll "
+                            "completion or readiness statements below are provisional. "
+                            "This does not change the other accounting updates.\n\n"
+                            + result["reply"]["body"]
+                        )
+                        self.store.audit(
+                            "payroll.needs_review",
+                            {"job_id": job_id, "error": str(exc)},
+                            tenant["id"],
+                        )
+                preparation_failures = record_preparations(self, tenant, job, result, payload["preparation_context"])
+                if preparation_failures:
+                    result["reply"]["body"] = (
+                        "Filing review notice: Some filing package files could not "
+                        "be verified. Preparation remains incomplete. Any filing readiness statements below remain "
+                        "provisional pending review. Other accounting updates follow.\n\n"
+                        + result["reply"]["body"]
                     )
+                    if result["status"] == "ready_for_expert_review":
+                        result["status"] = "bookkeeping_in_progress"
+                    result["summary"]["risks"].append("Orchestrator filing-package verification failed; see scoped preparation blockers.")
                 extraction_manifest = job_dir / "document-extraction.json"
                 if extraction_manifest.is_file():
                     self.workspaces.ensure_source_evidence(
@@ -986,11 +1056,7 @@ class EisledgerService:
                 # before building references that the unprivileged gateway serves.
                 self.workspaces.prepare_vault_view(tenant["id"])
                 outbound_id = f"mail_{job_id.removeprefix('job_')}"
-                reply = (
-                    payroll_client_reply(result, payroll_verification)
-                    if payroll_verification is not None
-                    else result["reply"]
-                )
+                reply = result["reply"]
                 inbound = parse_inbound(
                     self.workspaces.read_inbound(tenant["id"], message["raw_path"])
                 )
@@ -1041,7 +1107,7 @@ class EisledgerService:
                         html_body=render_agent_reply(
                             subject=delivered_subject,
                             body=reply["body"],
-                            company=tenant.get("legal_name") or "Your company",
+                            company=self.vault.company_name(tenant),
                             recipient=tenant["email"],
                             ledger_url=vault_access[0] if vault_access else None,
                             expiry_minutes=self.settings.vault_magic_link_minutes,
@@ -1093,4 +1159,13 @@ class EisledgerService:
                 self.store.audit(
                     "job.failed", {"job_id": job_id, "error": str(exc)}, tenant["id"]
                 )
+                try:
+                    self._queue_failed_job_reply(tenant, job, message)
+                except Exception as reply_exc:
+                    self.store.audit(
+                        "job.reply_failed",
+                        {"job_id": job_id, "error": str(reply_exc)},
+                        tenant["id"],
+                    )
+                    raise
             return self.store.get_job(job_id)

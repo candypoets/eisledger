@@ -6,214 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from .util import utcnow
-from .contributors import ContributorStoreMixin, SCHEMA as CONTRIBUTOR_SCHEMA
-
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS tenants (
-    id TEXT PRIMARY KEY,
-    email TEXT NOT NULL UNIQUE,
-    legal_name TEXT,
-    odoo_database TEXT NOT NULL UNIQUE,
-    workspace TEXT NOT NULL UNIQUE,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS messages (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    tenant_id TEXT NOT NULL REFERENCES tenants(id),
-    external_message_id TEXT NOT NULL UNIQUE,
-    sender TEXT NOT NULL,
-    subject TEXT NOT NULL,
-    body TEXT NOT NULL,
-    raw_path TEXT NOT NULL,
-    attachments_json TEXT NOT NULL,
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS jobs (
-    id TEXT PRIMARY KEY,
-    tenant_id TEXT NOT NULL REFERENCES tenants(id),
-    message_id INTEGER NOT NULL REFERENCES messages(id),
-    status TEXT NOT NULL,
-    result_json TEXT,
-    error TEXT,
-    created_at TEXT NOT NULL,
-    started_at TEXT,
-    finished_at TEXT
-);
-CREATE TABLE IF NOT EXISTS outbound_messages (
-    id TEXT PRIMARY KEY,
-    tenant_id TEXT NOT NULL REFERENCES tenants(id),
-    job_id TEXT NOT NULL REFERENCES jobs(id),
-    external_message_id TEXT NOT NULL UNIQUE,
-    recipient TEXT NOT NULL,
-    subject TEXT NOT NULL,
-    body TEXT NOT NULL,
-    raw_path TEXT NOT NULL,
-    delivery_status TEXT NOT NULL DEFAULT 'pending',
-    delivery_attempts INTEGER NOT NULL DEFAULT 0,
-    last_delivery_error TEXT,
-    delivered_at TEXT,
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS onboarding_inbound_messages (
-    external_message_id TEXT PRIMARY KEY,
-    sender TEXT NOT NULL,
-    raw_path TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    challenge_id TEXT,
-    received_at TEXT NOT NULL,
-    handled_at TEXT,
-    released_at TEXT
-);
-CREATE TABLE IF NOT EXISTS verification_challenges (
-    id TEXT PRIMARY KEY,
-    email TEXT NOT NULL UNIQUE,
-    original_external_message_id TEXT NOT NULL UNIQUE
-        REFERENCES onboarding_inbound_messages(external_message_id),
-    status TEXT NOT NULL,
-    resend_count INTEGER NOT NULL DEFAULT 0,
-    max_resends INTEGER NOT NULL,
-    current_outbound_id TEXT NOT NULL,
-    verification_external_message_id TEXT,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    last_sent_at TEXT NOT NULL,
-    verified_at TEXT
-);
-CREATE TABLE IF NOT EXISTS verification_outbound_messages (
-    id TEXT PRIMARY KEY,
-    challenge_id TEXT NOT NULL REFERENCES verification_challenges(id),
-    recipient TEXT NOT NULL,
-    external_message_id TEXT NOT NULL UNIQUE,
-    raw_path TEXT NOT NULL,
-    delivery_status TEXT NOT NULL DEFAULT 'pending',
-    delivery_attempts INTEGER NOT NULL DEFAULT 0,
-    last_delivery_error TEXT,
-    delivered_at TEXT,
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS routing_identities (
-    email TEXT PRIMARY KEY,
-    tenant_id TEXT NOT NULL REFERENCES tenants(id),
-    verified_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sender_authentication_profiles (
-    routing_email TEXT PRIMARY KEY REFERENCES routing_identities(email),
-    tenant_id TEXT NOT NULL REFERENCES tenants(id),
-    normalized_from TEXT NOT NULL,
-    trusted_authserv_id TEXT NOT NULL,
-    dmarc_result TEXT NOT NULL,
-    dkim_signing_domain TEXT NOT NULL,
-    dkim_identity TEXT,
-    spf_domain TEXT,
-    spf_identity TEXT,
-    enrolled_from_message_id TEXT NOT NULL UNIQUE,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    review_reason TEXT
-);
-CREATE TABLE IF NOT EXISTS inbound_authentication_decisions (
-    external_message_id TEXT PRIMARY KEY,
-    normalized_from TEXT NOT NULL,
-    tenant_id TEXT REFERENCES tenants(id),
-    decision TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    evidence_source TEXT,
-    trusted_authserv_id TEXT,
-    dmarc_result TEXT,
-    dmarc_from_domain TEXT,
-    dkim_result TEXT,
-    dkim_signing_domain TEXT,
-    dkim_identity TEXT,
-    spf_result TEXT,
-    spf_domain TEXT,
-    spf_identity TEXT,
-    raw_path TEXT,
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS vault_subjects (
-    id TEXT PRIMARY KEY,
-    tenant_id TEXT NOT NULL UNIQUE REFERENCES tenants(id),
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    revoked_at TEXT
-);
-CREATE TABLE IF NOT EXISTS vault_magic_links (
-    id TEXT PRIMARY KEY,
-    subject_id TEXT NOT NULL REFERENCES vault_subjects(id),
-    tenant_id TEXT NOT NULL REFERENCES tenants(id),
-    routing_email TEXT NOT NULL REFERENCES routing_identities(email),
-    token_hash TEXT NOT NULL UNIQUE,
-    status TEXT NOT NULL,
-    outbound_id TEXT NOT NULL UNIQUE,
-    issued_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    used_at TEXT,
-    revoked_at TEXT
-);
-CREATE TABLE IF NOT EXISTS vault_access_grants (
-    id TEXT PRIMARY KEY,
-    link_id TEXT REFERENCES vault_magic_links(id),
-    grant_hash TEXT NOT NULL UNIQUE,
-    purpose TEXT NOT NULL,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    used_at TEXT
-);
-CREATE TABLE IF NOT EXISTS vault_sessions (
-    id TEXT PRIMARY KEY,
-    subject_id TEXT NOT NULL REFERENCES vault_subjects(id),
-    tenant_id TEXT NOT NULL REFERENCES tenants(id),
-    routing_email TEXT NOT NULL REFERENCES routing_identities(email),
-    link_id TEXT NOT NULL REFERENCES vault_magic_links(id),
-    session_hash TEXT NOT NULL UNIQUE,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    last_seen_at TEXT NOT NULL,
-    revoked_at TEXT
-);
-CREATE TABLE IF NOT EXISTS vault_outbound_messages (
-    id TEXT PRIMARY KEY,
-    link_id TEXT NOT NULL REFERENCES vault_magic_links(id),
-    tenant_id TEXT NOT NULL REFERENCES tenants(id),
-    recipient TEXT NOT NULL,
-    external_message_id TEXT NOT NULL UNIQUE,
-    raw_path TEXT NOT NULL,
-    delivery_status TEXT NOT NULL DEFAULT 'pending',
-    delivery_attempts INTEGER NOT NULL DEFAULT 0,
-    last_delivery_error TEXT,
-    delivered_at TEXT,
-    created_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS audit_events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    tenant_id TEXT,
-    event_type TEXT NOT NULL,
-    details_json TEXT NOT NULL,
-    created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS jobs_tenant_status ON jobs(tenant_id, status);
-CREATE UNIQUE INDEX IF NOT EXISTS verification_one_challenge_per_email
-    ON verification_challenges(email);
-CREATE INDEX IF NOT EXISTS verification_outbound_delivery
-    ON verification_outbound_messages(delivery_status, created_at);
-CREATE INDEX IF NOT EXISTS inbound_authentication_tenant
-    ON inbound_authentication_decisions(tenant_id, created_at);
-CREATE INDEX IF NOT EXISTS sender_authentication_status
-    ON sender_authentication_profiles(status, updated_at);
-CREATE INDEX IF NOT EXISTS vault_magic_link_route
-    ON vault_magic_links(routing_email, issued_at);
-CREATE INDEX IF NOT EXISTS vault_session_lookup
-    ON vault_sessions(session_hash, status);
-CREATE INDEX IF NOT EXISTS outbound_delivery_status
-    ON outbound_messages(delivery_status, created_at);
-CREATE INDEX IF NOT EXISTS vault_outbound_delivery
-    ON vault_outbound_messages(delivery_status, created_at);
-"""
+from .contributors import ContributorStoreMixin
+from .migrations import migrate
 
 
 class Store(ContributorStoreMixin):
@@ -221,8 +15,7 @@ class Store(ContributorStoreMixin):
         self.path = path
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
-            connection.executescript(SCHEMA)
-            connection.executescript(CONTRIBUTOR_SCHEMA)
+            migrate(connection)
 
     def connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=30)
@@ -495,10 +288,12 @@ class Store(ContributorStoreMixin):
         authentication_values: dict[str, Any] | None = None,
         provenance: dict[str, Any] | None = None,
         evidence_writer: Any = None,
+        recovery_validator: Any = None,
     ) -> tuple[dict[str, Any], dict[str, Any], bool]:
         """Atomically bind a new Message-ID to its one accounting job."""
         with self.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            recovery = recovery_validator(connection) if recovery_validator else None
             delegation = provenance.get("delegation") if provenance else None
             if delegation:
                 grant = connection.execute("SELECT * FROM email_contributors WHERE id=? AND tenant_id=? AND email=?",
@@ -573,6 +368,25 @@ class Store(ContributorStoreMixin):
             job = connection.execute(
                 "SELECT * FROM jobs WHERE id = ?", (job_values["id"],)
             ).fetchone()
+            if recovery:
+                connection.execute(
+                    """INSERT INTO inbound_mail_recoveries
+                    (external_message_id,tenant_id,raw_sha256,fingerprint,
+                     original_decision_json,acceptance_json,authorization_json,created_at)
+                    VALUES (?,?,?,?,?,?,?,?)""",
+                    (message_values["external_message_id"], message_values["tenant_id"],
+                     provenance["raw_sha256"], recovery["fingerprint"],
+                     json.dumps(recovery["original_decision"], sort_keys=True),
+                     json.dumps(authentication_values, sort_keys=True),
+                     json.dumps(recovery["authorization"], sort_keys=True), utcnow()),
+                )
+                connection.execute(
+                    "INSERT INTO audit_events(tenant_id,event_type,details_json,created_at) VALUES (?,?,?,?)",
+                    (message_values["tenant_id"], "mail.owner_cc_recovered",
+                     json.dumps({**recovery, "job_id": job["id"],
+                                 "message_id": message_values["external_message_id"],
+                                 "raw_sha256": provenance["raw_sha256"]}, sort_keys=True), utcnow()),
+                )
         return dict(message), dict(job), True
 
     def message_by_external_id(self, external_message_id: str) -> dict[str, Any] | None:
@@ -600,6 +414,15 @@ class Store(ContributorStoreMixin):
                 result["raw_sha256"] = provenance["raw_sha256"]
                 result["delegation"] = json.loads(provenance["delegation_json"]) if provenance["delegation_json"] else None
             result["authentication"] = self.get_authentication_decision(result["external_message_id"])
+            with self.connect() as connection:
+                recovery = connection.execute(
+                    "SELECT * FROM inbound_mail_recoveries WHERE external_message_id=?",
+                    (result["external_message_id"],),
+                ).fetchone()
+            if recovery:
+                result["original_authentication"] = result["authentication"]
+                result["authentication"] = json.loads(recovery["acceptance_json"])
+                result["recovery"] = json.loads(recovery["authorization_json"])
         return result
 
     def job_for_message(self, message_id: int) -> dict[str, Any] | None:
@@ -628,7 +451,10 @@ class Store(ContributorStoreMixin):
         with self.connect() as connection:
             cursor = connection.execute(
                 """UPDATE jobs SET status = 'running', started_at = ?
-                   WHERE id = ? AND status = 'queued'""",
+                   WHERE id = ? AND status = 'queued'
+                   AND NOT EXISTS (SELECT 1 FROM jobs active
+                                   WHERE active.tenant_id=jobs.tenant_id
+                                   AND active.status='running')""",
                 (utcnow(), job_id),
             )
         return cursor.rowcount == 1
@@ -696,10 +522,10 @@ class Store(ContributorStoreMixin):
                 challenge,
             )
             connection.execute(
-                """INSERT INTO verification_outbound_messages
-                (id, challenge_id, recipient, external_message_id, raw_path,
+                """INSERT INTO outbound_deliveries
+                (purpose, id, challenge_id, recipient, external_message_id, raw_path,
                  delivery_status, created_at)
-                VALUES (:id, :challenge_id, :recipient, :external_message_id,
+                VALUES ('verification', :id, :challenge_id, :recipient, :external_message_id,
                         :raw_path, 'pending', :created_at)""",
                 outbound,
             )
@@ -768,7 +594,7 @@ class Store(ContributorStoreMixin):
     def get_verification_outbound(self, outbound_id: str) -> dict[str, Any] | None:
         with self.connect() as connection:
             row = connection.execute(
-                """SELECT * FROM verification_outbound_messages WHERE id = ?""",
+                """SELECT * FROM outbound_deliveries WHERE id = ? AND purpose = 'verification'""",
                 (outbound_id,),
             ).fetchone()
         return self._dict(row)
@@ -782,7 +608,7 @@ class Store(ContributorStoreMixin):
         with self.connect() as connection:
             row = connection.execute(
                 f"""SELECT challenge.* FROM verification_challenges AS challenge
-                    JOIN verification_outbound_messages AS outbound
+                    JOIN outbound_deliveries AS outbound
                       ON outbound.challenge_id = challenge.id
                     WHERE outbound.external_message_id IN ({placeholders})
                     ORDER BY outbound.created_at DESC LIMIT 1""",
@@ -1043,7 +869,7 @@ class Store(ContributorStoreMixin):
             if current is None:
                 return False
             current_outbound = connection.execute(
-                """SELECT delivery_status FROM verification_outbound_messages
+                """SELECT delivery_status FROM outbound_deliveries
                    WHERE id = ?""",
                 (current["current_outbound_id"],),
             ).fetchone()
@@ -1061,16 +887,16 @@ class Store(ContributorStoreMixin):
             if cursor.rowcount != 1:
                 return False
             connection.execute(
-                """UPDATE verification_outbound_messages
+                """UPDATE outbound_deliveries
                    SET delivery_status = 'superseded'
                    WHERE id = ? AND delivery_status IN ('pending', 'sending')""",
                 (current["current_outbound_id"],),
             )
             connection.execute(
-                """INSERT INTO verification_outbound_messages
-                (id, challenge_id, recipient, external_message_id, raw_path,
+                """INSERT INTO outbound_deliveries
+                (purpose, id, challenge_id, recipient, external_message_id, raw_path,
                  delivery_status, created_at)
-                VALUES (:id, :challenge_id, :recipient, :external_message_id,
+                VALUES ('verification', :id, :challenge_id, :recipient, :external_message_id,
                         :raw_path, 'pending', :created_at)""",
                 outbound,
             )
@@ -1087,7 +913,7 @@ class Store(ContributorStoreMixin):
             if challenge["resend_count"] >= challenge["max_resends"]:
                 return False
             cursor = connection.execute(
-                """UPDATE verification_outbound_messages
+                """UPDATE outbound_deliveries
                    SET delivery_status = 'pending', delivered_at = NULL
                    WHERE id = ? AND delivery_status = 'sent'""",
                 (challenge["current_outbound_id"],),
@@ -1102,63 +928,11 @@ class Store(ContributorStoreMixin):
             )
         return True
 
-    def recover_verification_outbound_deliveries(self) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """UPDATE verification_outbound_messages
-                   SET delivery_status = 'pending'
-                   WHERE delivery_status = 'sending'"""
-            )
-
-    def claim_verification_outbound(self) -> dict[str, Any] | None:
-        with self.connect() as connection:
-            row = connection.execute(
-                """SELECT * FROM verification_outbound_messages
-                   WHERE delivery_status = 'pending'
-                   ORDER BY created_at LIMIT 1"""
-            ).fetchone()
-            if row is None:
-                return None
-            cursor = connection.execute(
-                """UPDATE verification_outbound_messages
-                   SET delivery_status = 'sending',
-                       delivery_attempts = delivery_attempts + 1,
-                       last_delivery_error = NULL
-                   WHERE id = ? AND delivery_status = 'pending'""",
-                (row["id"],),
-            )
-            if cursor.rowcount != 1:
-                return None
-            claimed = connection.execute(
-                """SELECT * FROM verification_outbound_messages WHERE id = ?""",
-                (row["id"],),
-            ).fetchone()
-        return dict(claimed)
-
-    def mark_verification_outbound_sent(self, outbound_id: str) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """UPDATE verification_outbound_messages
-                   SET delivery_status = 'sent', delivered_at = ?,
-                       last_delivery_error = NULL
-                   WHERE id = ? AND delivery_status = 'sending'""",
-                (utcnow(), outbound_id),
-            )
-
-    def retry_verification_outbound(self, outbound_id: str, error: str) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """UPDATE verification_outbound_messages
-                   SET delivery_status = 'pending', last_delivery_error = ?
-                   WHERE id = ? AND delivery_status = 'sending'""",
-                (error[:1000], outbound_id),
-            )
-
     def list_verification_outbound(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute(
-                """SELECT * FROM verification_outbound_messages
-                   ORDER BY created_at"""
+                """SELECT * FROM outbound_deliveries
+                   WHERE purpose = 'verification' ORDER BY created_at"""
             ).fetchall()
         return [dict(row) for row in rows]
 
@@ -1219,10 +993,10 @@ class Store(ContributorStoreMixin):
         with self.connect() as connection:
             self._insert_vault_link(connection, link)
             connection.execute(
-                """INSERT INTO vault_outbound_messages
-                   (id, link_id, tenant_id, recipient, external_message_id,
+                """INSERT INTO outbound_deliveries
+                   (purpose, id, link_id, tenant_id, recipient, external_message_id,
                     raw_path, delivery_status, created_at)
-                   VALUES (:id, :link_id, :tenant_id, :recipient,
+                   VALUES ('vault', :id, :link_id, :tenant_id, :recipient,
                            :external_message_id, :raw_path, 'pending', :created_at)""",
                 outbound,
             )
@@ -1243,9 +1017,9 @@ class Store(ContributorStoreMixin):
         )
         for row in previous:
             connection.execute(
-                """UPDATE vault_outbound_messages
+                """UPDATE outbound_deliveries
                    SET delivery_status = 'superseded'
-                   WHERE id = ? AND delivery_status = 'pending'""",
+                   WHERE purpose = 'vault' AND id = ? AND delivery_status = 'pending'""",
                 (row["outbound_id"],),
             )
         connection.execute(
@@ -1380,59 +1154,10 @@ class Store(ContributorStoreMixin):
                 (now, session_hash),
             )
 
-    def recover_vault_outbound_deliveries(self) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """UPDATE vault_outbound_messages SET delivery_status = 'pending'
-                   WHERE delivery_status = 'sending'"""
-            )
-
-    def claim_vault_outbound(self) -> dict[str, Any] | None:
-        with self.connect() as connection:
-            row = connection.execute(
-                """SELECT * FROM vault_outbound_messages
-                   WHERE delivery_status = 'pending' ORDER BY created_at LIMIT 1"""
-            ).fetchone()
-            if row is None:
-                return None
-            cursor = connection.execute(
-                """UPDATE vault_outbound_messages
-                   SET delivery_status = 'sending',
-                       delivery_attempts = delivery_attempts + 1,
-                       last_delivery_error = NULL
-                   WHERE id = ? AND delivery_status = 'pending'""",
-                (row["id"],),
-            )
-            if cursor.rowcount != 1:
-                return None
-            claimed = connection.execute(
-                "SELECT * FROM vault_outbound_messages WHERE id = ?", (row["id"],)
-            ).fetchone()
-        return dict(claimed)
-
-    def mark_vault_outbound_sent(self, outbound_id: str) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """UPDATE vault_outbound_messages
-                   SET delivery_status = 'sent', delivered_at = ?,
-                       last_delivery_error = NULL
-                   WHERE id = ? AND delivery_status = 'sending'""",
-                (utcnow(), outbound_id),
-            )
-
-    def retry_vault_outbound(self, outbound_id: str, error: str) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """UPDATE vault_outbound_messages
-                   SET delivery_status = 'pending', last_delivery_error = ?
-                   WHERE id = ? AND delivery_status = 'sending'""",
-                (error[:1000], outbound_id),
-            )
-
     def list_vault_outbound(self) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute(
-                "SELECT * FROM vault_outbound_messages ORDER BY created_at"
+                "SELECT * FROM outbound_deliveries WHERE purpose = 'vault' ORDER BY created_at"
             ).fetchall()
         return [dict(row) for row in rows]
 
@@ -1444,10 +1169,10 @@ class Store(ContributorStoreMixin):
         with self.connect() as connection:
             try:
                 connection.execute(
-                    """INSERT INTO outbound_messages
-                    (id, tenant_id, job_id, external_message_id, recipient, subject,
+                    """INSERT INTO outbound_deliveries
+                    (purpose, id, tenant_id, job_id, external_message_id, recipient, subject,
                      body, raw_path, delivery_status, created_at)
-                    VALUES (:id, :tenant_id, :job_id, :external_message_id,
+                    VALUES ('accounting', :id, :tenant_id, :job_id, :external_message_id,
                             :recipient, :subject, :body, :raw_path, 'pending',
                             :created_at)""",
                     values,
@@ -1459,74 +1184,23 @@ class Store(ContributorStoreMixin):
                     self._insert_vault_link(connection, vault_link)
                 created = True
             row = connection.execute(
-                "SELECT * FROM outbound_messages WHERE id = ?", (values["id"],)
+                "SELECT * FROM outbound_deliveries WHERE id = ? AND purpose = 'accounting'", (values["id"],)
             ).fetchone()
             if row is None:
                 raise ValueError("Outbound Message-ID is already assigned")
         return dict(row), created
 
-    def recover_outbound_deliveries(self) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """UPDATE outbound_messages SET delivery_status = 'pending'
-                   WHERE delivery_status = 'sending'"""
-            )
-
     def get_outbound(self, outbound_id: str) -> dict[str, Any] | None:
         with self.connect() as connection:
             row = connection.execute(
-                "SELECT * FROM outbound_messages WHERE id = ?", (outbound_id,)
+                "SELECT * FROM outbound_deliveries WHERE id = ? AND purpose = 'accounting'", (outbound_id,)
             ).fetchone()
         return self._dict(row)
-
-    def claim_outbound(self) -> dict[str, Any] | None:
-        with self.connect() as connection:
-            row = connection.execute(
-                """SELECT outbound_messages.* FROM outbound_messages
-                   JOIN jobs ON jobs.id = outbound_messages.job_id
-                   WHERE outbound_messages.delivery_status = 'pending'
-                     AND jobs.status = 'succeeded'
-                   ORDER BY outbound_messages.created_at LIMIT 1"""
-            ).fetchone()
-            if row is None:
-                return None
-            cursor = connection.execute(
-                """UPDATE outbound_messages
-                   SET delivery_status = 'sending', delivery_attempts = delivery_attempts + 1,
-                       last_delivery_error = NULL
-                   WHERE id = ? AND delivery_status = 'pending'""",
-                (row["id"],),
-            )
-            if cursor.rowcount != 1:
-                return None
-            claimed = connection.execute(
-                "SELECT * FROM outbound_messages WHERE id = ?", (row["id"],)
-            ).fetchone()
-        return dict(claimed)
-
-    def mark_outbound_sent(self, outbound_id: str) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """UPDATE outbound_messages
-                   SET delivery_status = 'sent', delivered_at = ?,
-                       last_delivery_error = NULL
-                   WHERE id = ? AND delivery_status = 'sending'""",
-                (utcnow(), outbound_id),
-            )
-
-    def retry_outbound(self, outbound_id: str, error: str) -> None:
-        with self.connect() as connection:
-            connection.execute(
-                """UPDATE outbound_messages
-                   SET delivery_status = 'pending', last_delivery_error = ?
-                   WHERE id = ? AND delivery_status = 'sending'""",
-                (error[:1000], outbound_id),
-            )
 
     def list_outbound(self, tenant_id: str) -> list[dict[str, Any]]:
         with self.connect() as connection:
             rows = connection.execute(
-                "SELECT * FROM outbound_messages WHERE tenant_id = ? ORDER BY created_at",
+                "SELECT * FROM outbound_deliveries WHERE tenant_id = ? AND purpose = 'accounting' ORDER BY created_at",
                 (tenant_id,),
             ).fetchall()
         return [dict(row) for row in rows]
@@ -1537,4 +1211,52 @@ class Store(ContributorStoreMixin):
                 """INSERT INTO audit_events
                 (tenant_id, event_type, details_json, created_at) VALUES (?, ?, ?, ?)""",
                 (tenant_id, event_type, json.dumps(details, sort_keys=True), utcnow()),
+            )
+
+    def recover_deliveries(self, purpose: str | None = None) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                """UPDATE outbound_deliveries SET delivery_status='pending'
+                   WHERE delivery_status='sending' AND (? IS NULL OR purpose=?)""",
+                (purpose, purpose),
+            )
+
+    def claim_delivery(self, purpose: str | None = None) -> dict[str, Any] | None:
+        with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """SELECT d.* FROM outbound_deliveries d
+                   LEFT JOIN jobs j ON j.id=d.job_id
+                   WHERE d.delivery_status='pending' AND (? IS NULL OR d.purpose=?)
+                     AND (d.purpose!='accounting' OR j.status='succeeded')
+                   ORDER BY CASE d.purpose WHEN 'verification' THEN 0
+                       WHEN 'accounting' THEN 1 ELSE 2 END, d.created_at, d.id LIMIT 1""",
+                (purpose, purpose),
+            ).fetchone()
+            if row is None:
+                return None
+            connection.execute(
+                """UPDATE outbound_deliveries SET delivery_status='sending',
+                   delivery_attempts=delivery_attempts+1,last_delivery_error=NULL
+                   WHERE id=?""", (row["id"],),
+            )
+            return dict(connection.execute(
+                "SELECT * FROM outbound_deliveries WHERE id=?", (row["id"],),
+            ).fetchone())
+
+    def mark_delivery_sent(self, delivery_id: str, purpose: str | None = None) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                """UPDATE outbound_deliveries SET delivery_status='sent',delivered_at=?,
+                   last_delivery_error=NULL WHERE id=? AND delivery_status='sending'
+                   AND (? IS NULL OR purpose=?)""",
+                (utcnow(), delivery_id, purpose, purpose),
+            )
+
+    def retry_delivery(self, delivery_id: str, error: str, purpose: str | None = None) -> None:
+        with self.connect() as connection:
+            connection.execute(
+                """UPDATE outbound_deliveries SET delivery_status='pending',last_delivery_error=?
+                   WHERE id=? AND delivery_status='sending' AND (? IS NULL OR purpose=?)""",
+                (error[:1000], delivery_id, purpose, purpose),
             )

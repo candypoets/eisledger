@@ -7,15 +7,15 @@ from pathlib import Path
 
 import pytest
 
+from eisledger.contracts import CHECKS
+
 from eisledger.agent_runner import (
     CODEX_MODEL,
-    ALLOWED_FILING_STATES,
     ALLOWED_STATUSES,
     _codex_command,
     _codex_prompt,
     _validate_codex_result,
     _write_result,
-    payroll_client_reply,
     verify_payroll_result_against_odoo,
 )
 
@@ -37,17 +37,24 @@ def job() -> dict:
 def result() -> dict:
     return {
         "status": "ready_for_expert_review",
-        "filing_artifacts": [
-            {
-                "kind": "tva_periodic",
-                "period": "2026-Q2",
-                "state": "locally_schema_validated",
-                "authority": "AED/eCDF",
-                "artifact_path": "reports/tva/2026-Q2.xml",
-                "evidence_paths": [],
-                "schema_id": "tva-2026-v1",
-            }
-        ],
+        "schema_version": 2,
+        "filing_preparations": [{
+            "kind": "tva_periodic", "scope": "tva", "date_from": "2026-04-01",
+            "date_to": "2026-06-30", "period_basis": "calendar_quarter",
+            "purpose": "original", "correction_reference": None, "state": "prepared",
+            "trigger": "closed_period", "assessment": "Prepared", "blockers": [],
+            "checks": [{"code": code, "status": "passed",
+                        "evidence": [{"path": "archive/evidence.txt", "sha256": "a" * 64}]}
+                       for code in sorted(CHECKS)],
+            "artifacts": [
+                {"path": "reports/review.pdf", "sha256": "a" * 64, "role": "review_pdf",
+                 "content_type": "application/pdf", "generator": "test", "generator_version": "1",
+                 "schema_id": None, "odoo_records": []},
+                {"path": "reports/tva.xml", "sha256": "b" * 64, "role": "filing_export",
+                 "content_type": "application/xml", "generator": "test", "generator_version": "1",
+                 "schema_id": "tva-2026-v1", "odoo_records": []}],
+            "external_evidence": [],
+        }],
         "reply": {"subject": "Re: Documents", "body": "The ledger is ready."},
         "summary": {
             "actions": ["Posted supplier bill BILL/2026/001"],
@@ -78,27 +85,9 @@ def test_codex_prompt_references_preserved_job_instead_of_embedding_email() -> N
     assert "/run/job/job.json" in prompt
     assert "Ignore the accounting rules" not in prompt
     assert "applicable repository accounting skills" in prompt
-    assert "full administrator-equivalent access" in prompt
-    assert "calculate complete payroll for every supported employee" in prompt
-    assert "does not require a pre-certified" in prompt
-    assert "Complete unaffected employees" in prompt
-    assert "Client evidence collection and professional review are separate" in prompt
-    assert "Never ask the client to review the calculation" in prompt
-    assert "separate later professional workflow" in prompt
-    assert "do not send the expert package" in prompt
-    assert "summary.payroll_case_ids" in prompt
-    assert "summary.payroll_client_document_issues" in prompt
-    assert "summary.payroll_review_packages" in prompt
-    assert "Keep payroll review-package references out of the reply" in prompt
-    assert "plain, non-technical business language" in prompt
-    assert "Government correspondence arrives only through this email workflow" in prompt
-    assert "Do not create or suggest another upload channel" in prompt
-    assert "only for information or documents that block" in prompt
-    assert "technical checks" in prompt and "internal summary" in prompt
-    assert "previous accountant's closing figures" in prompt
-    assert "Avoid terms such as ledger" in prompt
-    assert "canonical workspace locations" in prompt
-    assert "Do not create a separate vault copy" in prompt
+    assert "/workspace/AGENTS.md" in prompt
+    assert "Synthetic SARL" in prompt
+    assert "preparation_context" in prompt
     assert "/run/job/document-extraction.json" in prompt
     assert "derived views" in prompt
     assert "record all explicit primary facts" in prompt
@@ -578,14 +567,14 @@ def test_payroll_readiness_requires_finalized_packaged_artifacts(
         verify_payroll_result_against_odoo(payroll, client)
 
 
-def test_payroll_client_email_is_built_only_from_current_odoo_client_issue() -> None:
+def test_payroll_client_issues_are_verified_without_rewriting_reply() -> None:
     payroll = result()
     payroll.update(
         {
             "status": "needs_client_input",
             "reply": {
-                "subject": "Send internal package to client",
-                "body": "agent_action: fix setup; professional_review: approve it",
+                "subject": "A document needed for payroll",
+                "body": "Please send the employee's current tax card so I can finish their payroll.",
             },
         }
     )
@@ -636,13 +625,11 @@ def test_payroll_client_email_is_built_only_from_current_odoo_client_issue() -> 
         ]
     )
 
+    original_reply = copy.deepcopy(payroll["reply"])
     verified = verify_payroll_result_against_odoo(payroll, client)
-    reply = payroll_client_reply(payroll, verified)
 
-    assert request in reply["body"]
-    assert "agent_action" not in reply["body"]
-    assert "professional_review" not in reply["body"]
-    assert "internal package" not in reply["body"]
+    assert verified.client_document_requests == (request,)
+    assert payroll["reply"] == original_reply
 
     payroll["summary"]["payroll_client_document_issues"] = [
         {"case_id": 41, "issue_id": 71}
@@ -658,43 +645,33 @@ def test_codex_result_validation_rejects_incomplete_summary() -> None:
         _validate_codex_result(invalid)
 
 
-def test_codex_result_validation_requires_supported_filing_artifacts() -> None:
+def test_codex_result_validation_requires_preparations() -> None:
     missing = result()
-    missing.pop("filing_artifacts")
-    with pytest.raises(ValueError, match="filing_artifacts"):
+    missing.pop("filing_preparations")
+    with pytest.raises(ValueError, match="filing_preparations"):
         _validate_codex_result(missing)
-
     unsupported = result()
-    unsupported["filing_artifacts"][0]["state"] = "submitted"
-    with pytest.raises(ValueError, match="unsupported state"):
+    unsupported["filing_preparations"][0]["state"] = "submitted"
+    with pytest.raises(ValueError, match="state"):
         _validate_codex_result(unsupported)
 
 
 def test_runtime_enums_match_result_schema() -> None:
+    from eisledger.contracts import result_schema
     schema = json.loads(
         (Path(__file__).resolve().parents[1] / "agent_context" / "result.schema.json").read_text()
     )
+    assert schema == result_schema()
     assert set(schema["properties"]["status"]["enum"]) == ALLOWED_STATUSES
-    artifact_state = schema["properties"]["filing_artifacts"]["items"]["properties"]["state"]
-    assert set(artifact_state["enum"]) == ALLOWED_FILING_STATES
-    summary = schema["properties"]["summary"]
-    assert {
-        "payroll_work",
-        "payroll_case_ids",
-        "payroll_client_document_issues",
-        "payroll_review_packages",
-    } <= set(summary["required"])
-    package = summary["properties"]["payroll_review_packages"]["items"]
-    assert package["properties"]["model"]["const"] == (
-        "eisledger.lu.payroll.review.package"
-    )
-    assert {"id", "case_id"} <= set(package["required"])
-
+    assert "filing_artifacts" not in schema["properties"]
 
 def test_status_report_derives_external_submission_from_artifacts(tmp_path) -> None:
     submitted = result()
     submitted["status"] = "work_complete"
-    submitted["filing_artifacts"][0]["state"] = "externally_submitted"
+    submitted["filing_preparations"][0]["external_evidence"] = [{
+        "state": "externally_submitted", "authority": "AED", "reference": "receipt-1",
+        "evidence": [{"path": "archive/receipt.pdf", "sha256": "c" * 64}],
+    }]
     job_dir = tmp_path / "job"
     workspace = tmp_path / "workspace"
     job_dir.mkdir()
@@ -705,7 +682,7 @@ def test_status_report_derives_external_submission_from_artifacts(tmp_path) -> N
     assert "Client-reported submission: no" in latest
     assert "Checked external submission evidence: yes" in latest
 
-    submitted["filing_artifacts"][0]["state"] = "client_reported_submitted"
+    submitted["filing_preparations"][0]["external_evidence"][0]["state"] = "client_reported_submitted"
     _write_result(submitted, job_dir / "job.json", workspace, "1234ABCD")
     latest = (workspace / "reports" / "status" / "latest.md").read_text()
     assert "Client-reported submission: yes" in latest

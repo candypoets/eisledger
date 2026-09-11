@@ -33,6 +33,7 @@ JSON_VIEW_ROUTES = (
 HTML_ROUTES = (
     "/vault/app",
     "/vault/app/documents",
+    "/vault/app/accounting",
     "/vault/app/grand-livre",
     "/vault/app/tva",
     "/vault/app/payroll",
@@ -73,7 +74,7 @@ def test_link_states_are_styled_and_keep_the_post_flow(tmp_path: Path) -> None:
     opened = client.get("/vault/open?state=active", headers=BROWSER)
     assert opened.status_code == 200
     assert 'action="/vault/session"' in opened.text
-    assert "Open vault" in opened.text
+    assert "Open Ledger" in opened.text
     assert "<script" not in opened.text
 
     open_session(client, token)
@@ -157,7 +158,7 @@ def test_html_pages_contain_real_projection_values_only(tmp_path: Path) -> None:
     assert "Everything in its place." in index.text
     assert "read-only" in index.text.lower()
     assert "Needs your attention" not in index.text
-    assert "<script" not in index.text
+    assert "<script" not in index.text.replace('<script src="/vault/assets/year.js" defer></script>', "")
     assert tenant["id"] not in index.text
     assert tenant["email"] not in index.text
     assert 'action="/vault/logout"' in index.text
@@ -184,7 +185,7 @@ def test_html_pages_contain_real_projection_values_only(tmp_path: Path) -> None:
     year_end = client.get("/vault/app/year-end", headers=BROWSER)
     assert "No documents are on file for this year." in year_end.text
     review = client.get("/vault/app/needs-review", headers=BROWSER)
-    assert "Being checked" in review.text
+    assert '<h1 id="page-title">Review</h1>' in review.text
     assert "No documents are on file for this year." in review.text
 
 
@@ -261,7 +262,7 @@ def test_home_page_is_styled_and_read_only(tmp_path: Path) -> None:
     assert page.status_code == 200
     assert "read-only" in page.text.lower()
     assert "mailto:eisledger@eisledger.example" in page.text
-    assert "<script" not in page.text
+    assert "<script" not in page.text.replace('<script src="/vault/assets/year.js" defer></script>', "")
 
 
 def test_renderers_reject_invalid_handles_and_malformed_amounts() -> None:
@@ -310,8 +311,8 @@ def test_renderers_reject_invalid_handles_and_malformed_amounts() -> None:
 
 def test_document_copy_describes_the_allowlisted_current_view_honestly() -> None:
     empty = vault_ui.render_documents({"documents": []})
-    assert "organised by category" in empty
-    assert "Client-visible accounting documents" in empty
+    assert "All types" in empty
+    assert "No documents are on file yet." in empty
     assert "Everything you email" not in empty
 
     index = vault_ui.render_index(
@@ -358,9 +359,9 @@ def test_year_navigation_filters_archive_and_preserves_undated_documents(tmp_pat
         assert "prior-return.csv" in page.text
         assert "current-return.csv" not in page.text
         assert "undated.csv" in page.text
-        assert 'href="?year=2025" aria-current="page"' in page.text
-        assert 'href="/vault/app/payroll?year=2025"' in page.text
-        assert "<script" not in page.text
+        assert 'value="2025" selected' in page.text
+        assert 'href="/vault/app/accounting?year=2025"' in page.text
+        assert "<script" not in page.text.replace('<script src="/vault/assets/year.js" defer></script>', "")
     latest = client.get("/vault/app/documents?year=invalid").text
     assert "current-return.csv" in latest
     assert "prior-return.csv" not in latest

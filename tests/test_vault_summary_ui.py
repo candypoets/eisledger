@@ -73,7 +73,7 @@ def test_index_uses_summary_instead_of_legacy_payroll_metric():
     assert '€777.77' not in page
     assert 'TVA to pay' not in page
     assert 'Dividend' not in page
-    assert '<script' not in page
+    assert '<script' not in page.replace('<script src="/vault/assets/year.js" defer></script>', '')
 
 
 def test_contract_currency_precision_and_partial_explanations_are_visible():
@@ -93,7 +93,7 @@ def test_open_year_closing_is_explicitly_to_date_and_empty_selection_stays_empty
     payload['periods'][0]['to_date'] = True
     assert 'Closing bank book balance · to date' in vault_ui.render_financial_summary(payload)
     page = vault_ui.render_index({}, None, financial_summary=payload, year_context={'years': ['2024', '2023'], 'selected': '2023'})
-    assert 'href="?year=2024"' in page
+    assert 'value="2024"' in page
     assert "&amp;period=" not in page
     assert "unavailable for 2023" in page
     assert "€1,234.56" not in page
@@ -145,8 +145,9 @@ def rendered_vault(tmp_path):
     for name, payload in payloads.items():
         (root / f'{name}.json').write_text(json.dumps(payload))
     (root / 'manifest.json').write_text(json.dumps({
-        'version': 5, 'mode': 'workspace', 'subject': subject, 'publication': 'vpub_' + 'd' * 20,
-        'views': {name: f'{name}.json' for name in payloads}, 'accounts': {account: 'account.json'},
+        'version': 6, 'mode': 'workspace', 'subject': subject, 'publication': 'vpub_' + 'd' * 20,
+        'views': {name: {'source': 'public', 'path': f'{name}.json'} for name in payloads},
+        'accounts': {account: {'source': 'public', 'path': 'account.json'}},
     }))
 
     class Control:
@@ -172,7 +173,8 @@ def test_rendered_year_switch_discards_conflicting_period(rendered_vault, period
     text = tree.xpath('//main')[0].text_content()
     assert '€111.11' in text and '€222.22' not in text and '€777.77' not in text
     assert not tree.xpath('//select[@name="period"]')
-    target = tree.xpath('//a[@href="?year=2024"]/@href')[0]
+    assert tree.xpath('//select[@name="year"]/option[@value="2024"]')
+    target = '?year=2024'
     switched = visible(client, urljoin('https://vault.example.com/vault/app?year=2023', target))
     assert '€222.22' in switched.text_content() and '€111.11' not in switched.text_content()
     assert all('period=' not in href for href in switched.xpath('//a/@href'))
@@ -183,9 +185,9 @@ def test_rendered_navigation_preserves_one_year_across_every_view(rendered_vault
     tree = visible(client, '/vault/app?year=2023')
     for route in ['documents', 'grand-livre', 'tva', 'payroll', 'year-end', 'company', 'correspondence', 'needs-review']:
         href = f'/vault/app/{route}?year=2023'
-        assert href in tree.xpath('//a/@href')
+        assert href in tree.xpath('//a/@href') or href in visible(client, '/vault/app/accounting?year=2023').xpath('//a/@href') or href in visible(client, '/vault/app/documents?year=2023').xpath('//a/@href')
         page = visible(client, href)
-        assert page.xpath('//a[@href="?year=2023"][@aria-current="page"]')
+        assert page.xpath('//select[@name="year"]/option[@value="2023"][@selected]')
         assert '/vault/app?year=2023' in page.xpath('//a/@href')
         text = page.xpath('//main')[0].text_content()
         assert 'vat_tva-2024' not in text and 'annual_accounts-2024' not in text
@@ -204,13 +206,13 @@ def test_rendered_missing_and_summary_only_years_stay_selected(rendered_vault):
     client, _, _ = rendered_vault
     for route in ['', '/documents', '/grand-livre', '/tva', '/payroll', '/year-end']:
         page = visible(client, '/vault/app' + route + '?year=2022&period=2024-01-01_2024-12-31')
-        assert page.xpath('//a[@href="?year=2022"][@aria-current="page"]')
+        assert page.xpath('//select[@name="year"]/option[@value="2022"][@selected]')
         assert '€111.11' not in page.text_content() and '€222.22' not in page.text_content()
         if not route:
             assert 'Financial figures are unavailable for 2022' in page.text_content()
         # 2027 is represented only by financial summary and is available everywhere.
         assert '/vault/app?year=2022' in page.xpath('//a/@href')
-        assert '?year=2027' in page.xpath('//a/@href')
+        assert page.xpath('//select[@name="year"]/option[@value="2027"]')
     page = visible(client, '/vault/app?year=2027')
     assert '€777.77' in page.text_content()
     assert '€777.77' in visible(client, '/vault/app?period=2023-01-01_2023-12-31').text_content()

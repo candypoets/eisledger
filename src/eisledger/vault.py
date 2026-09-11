@@ -1,4 +1,6 @@
 from __future__ import annotations
+from .filing_preparation import preparation_view
+from .company import company_profile, intake_profile
 
 import csv
 import hashlib
@@ -14,6 +16,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from .config import Settings
+from .email_template import render_ledger_link
 from .odoo import OdooClient, OdooCredentials
 from .store import Store
 from .util import new_id, safe_component, utcnow
@@ -26,7 +29,6 @@ from .vault_payroll import (
 from .vault_summary import (
     build_financial_summary,
     read_summary_metadata,
-    read_summary_policy,
 )
 from .workspace import WorkspaceManager
 from .contributors import ContributorManager
@@ -209,6 +211,8 @@ class VaultProjectionBuilder:
     ):
         self.settings = settings
         self.store = store
+        from .vault_migrations import migrate_publications
+        migrate_publications(settings, store)
         self.source = source or (
             OdooLedgerProjectionSource(settings)
             if settings.odoo_provisioner == "live"
@@ -243,9 +247,9 @@ class VaultProjectionBuilder:
         )
         generated_at = utcnow()
         payroll_view = build_payroll_view(payroll_raw, documents, generated_at)
-        company_profile = self._company_profile(workspace, tenant)
+        profile = company_profile(workspace, tenant, ledger)
         summary = build_financial_summary(
-            ledger, payroll_raw, read_summary_policy(workspace), company_profile, generated_at,
+            ledger, payroll_raw, generated_at,
             document_years=[item["year"] for item in documents if type(item.get("year")) is int],
         )
         view_payloads = self._payloads(
@@ -253,33 +257,21 @@ class VaultProjectionBuilder:
             latest_job,
             ledger,
             documents,
-            company_profile,
+            profile,
             payroll_view,
             generated_at,
         )
         accounts_manifest = view_payloads.pop("_accounts_manifest")
         view_payloads["summary.json"] = json.dumps(summary, sort_keys=True).encode("utf-8")
+        filings, filing_downloads = preparation_view(
+            self.store, self.settings, tenant["id"], workspace, root)
+        view_payloads["filings.json"] = json.dumps(filings, sort_keys=True).encode("utf-8")
         view_root = f"views/{publication_id}"
-        accounting_root = workspace / "reports" / "accounting"
-
-        accounting_payloads = {
-            "grand-livre.json": view_payloads.pop("grand-livre.json"),
-            "grand-livre.csv": view_payloads.pop("downloads/grand-livre.csv"),
-            "payroll.json": view_payloads.pop("payroll.json"),
-        }
-        for relative in accounts_manifest.values():
-            accounting_relative = relative.removeprefix("accounts/")
-            accounting_payloads[f"accounts/{accounting_relative}"] = view_payloads.pop(
-                relative
-            )
-
-        for relative, content in accounting_payloads.items():
-            self._write_changed(accounting_root / relative, content)
         for relative, content in view_payloads.items():
             self._write_changed(root / view_root / relative, content)
 
         manifest = {
-            "version": 5,
+            "version": 6,
             "mode": "workspace",
             "subject": subject["id"],
             "publication": publication_id,
@@ -288,9 +280,8 @@ class VaultProjectionBuilder:
                 "index": self._public_reference(f"{view_root}/index.json"),
                 "company": self._public_reference(f"{view_root}/company.json"),
                 "summary": self._public_reference(f"{view_root}/summary.json"),
-                "grand_livre": self._workspace_reference(
-                    "reports/accounting/grand-livre.json"
-                ),
+                "filings": self._public_reference(f"{view_root}/filings.json"),
+                "grand_livre": self._public_reference(f"{view_root}/grand-livre.json"),
                 "documents": self._public_reference(f"{view_root}/documents.json"),
                 "needs_review": self._public_reference(
                     f"{view_root}/needs-review.json"
@@ -300,24 +291,21 @@ class VaultProjectionBuilder:
                 ),
                 "tva": self._public_reference(f"{view_root}/tva.json"),
                 "year_end": self._public_reference(f"{view_root}/year-end.json"),
-                "payroll": self._workspace_reference(
-                    "reports/accounting/payroll.json"
-                ),
+                "payroll": self._public_reference(f"{view_root}/payroll.json"),
             },
             "accounts": {
-                handle: self._workspace_reference(
-                    f"reports/accounting/accounts/{Path(relative).name}"
-                )
+                handle: self._public_reference(f"{view_root}/{relative}")
                 for handle, relative in accounts_manifest.items()
             },
             "downloads": {
                 "grand-livre-csv": {
-                    "source": "workspace",
-                    "path": "reports/accounting/grand-livre.csv",
+                    "source": "public",
+                    "path": f"{view_root}/downloads/grand-livre.csv",
                     "filename": "grand-livre.csv",
                     "content_type": "text/csv; charset=utf-8",
                 },
                 **document_downloads,
+                **filing_downloads,
             },
         }
         manifest_bytes = json.dumps(manifest, sort_keys=True).encode("utf-8")
@@ -326,16 +314,11 @@ class VaultProjectionBuilder:
         # Keep files referenced by the immediately preceding manifest for requests that
         # started during the atomic manifest switch. The next successful run removes them.
         self._cleanup_current(root, manifest, previous_manifest)
-        self._cleanup_accounting(accounting_root, manifest, previous_manifest)
         return publication_id
 
     @staticmethod
     def _public_reference(path: str) -> dict[str, str]:
         return {"source": "public", "path": path}
-
-    @staticmethod
-    def _workspace_reference(path: str) -> dict[str, str]:
-        return {"source": "workspace", "path": path}
 
     @staticmethod
     def _write_changed(path: Path, content: bytes) -> None:
@@ -413,64 +396,6 @@ class VaultProjectionBuilder:
             for value in paths
             if value and not value.startswith(("/", ".")) and ".." not in Path(value).parts
         }
-
-    @classmethod
-    def _cleanup_accounting(
-        cls,
-        accounting_root: Path,
-        manifest: dict[str, Any],
-        previous_manifest: dict[str, Any] | None,
-    ) -> None:
-        prefix = "reports/accounting/"
-        keep = {
-            path.removeprefix(prefix)
-            for path in cls._workspace_manifest_paths(manifest)
-            if path.startswith(prefix)
-        }
-        if previous_manifest and previous_manifest.get("mode") == "workspace":
-            keep.update(
-                path.removeprefix(prefix)
-                for path in cls._workspace_manifest_paths(previous_manifest)
-                if path.startswith(prefix)
-            )
-        try:
-            for path in sorted(accounting_root.rglob("*"), reverse=True):
-                relative = path.relative_to(accounting_root).as_posix()
-                if path.is_symlink():
-                    path.unlink()
-                elif path.is_file() and relative not in keep:
-                    path.unlink()
-                elif path.is_dir():
-                    try:
-                        path.rmdir()
-                    except OSError:
-                        pass
-        except OSError:
-            pass
-
-    @staticmethod
-    def _workspace_manifest_paths(manifest: dict[str, Any]) -> set[str]:
-        paths: set[str] = set()
-        for group in ("views", "accounts"):
-            values = manifest.get(group)
-            if isinstance(values, dict):
-                for value in values.values():
-                    if (
-                        isinstance(value, dict)
-                        and value.get("source") == "workspace"
-                        and isinstance(value.get("path"), str)
-                    ):
-                        paths.add(value["path"])
-        downloads = manifest.get("downloads")
-        if isinstance(downloads, dict):
-            for item in downloads.values():
-                if (
-                    isinstance(item, dict)
-                    and item.get("source") == "workspace"
-                    and isinstance(item.get("path"), str)
-                ):
-                    paths.add(item["path"])
-        return paths
 
     def _documents(
         self,
@@ -836,33 +761,6 @@ class VaultProjectionBuilder:
         payloads["downloads/grand-livre.csv"] = stream.getvalue().encode("utf-8")
         return payloads
 
-    @staticmethod
-    def _company_profile(workspace: Path, tenant: dict[str, Any]) -> dict[str, Any]:
-        allowed = (
-            "legal_name",
-            "rcs_number",
-            "vat_number",
-            "registered_address",
-            "fiscal_year_end",
-            "vat_filing_frequency",
-        )
-        value: dict[str, Any] = {}
-        path = workspace / "company" / "profile.json"
-        try:
-            if path.is_file() and not path.is_symlink() and path.stat().st_size <= 64 * 1024:
-                loaded = json.loads(path.read_bytes())
-                if isinstance(loaded, dict):
-                    value = loaded
-        except (OSError, ValueError):
-            value = {}
-        profile: dict[str, Any] = {}
-        for field in allowed:
-            item = value.get(field)
-            profile[field] = item[:500] if isinstance(item, str) else None
-        profile["legal_name"] = (
-            profile["legal_name"] or tenant.get("legal_name") or "Your Eisledger workspace"
-        )
-        return profile
 
 
 class VaultService:
@@ -880,6 +778,24 @@ class VaultService:
         self.delivery_notifier: Any = None
         self.contributors = ContributorManager(self)
         self._lock = threading.RLock()
+
+    def company_name(self, tenant: dict) -> str:
+        subject = self.store.get_vault_subject_by_tenant(tenant["id"])
+        if subject:
+            root = self.settings.resolved_vault_public_root / "subjects" / subject["id"] / "current"
+            manifest = self.projections._current_manifest(root, subject["id"])
+            if manifest and manifest.get("version") == 6:
+                reference = manifest.get("views", {}).get("company")
+                if isinstance(reference, dict) and reference.get("source") == "public":
+                    from .vault_gateway import _safe_file
+                    from fastapi import HTTPException
+                    try:
+                        payload = json.loads(_safe_file(root, reference["path"]).read_bytes())
+                        return payload["company"].get("legal_name") or "Your company"
+                    except (OSError, ValueError, KeyError, TypeError, HTTPException):
+                        # A failed optional Vault view must not prevent the accounting reply.
+                        return "Your company"
+        return intake_profile(self.workspaces.workspace(tenant["id"]), tenant)["legal_name"] or "Your company"
 
     def after_job(
         self,
@@ -1033,14 +949,18 @@ class VaultService:
             outbound_id,
             sender,
             recipient,
-            "Your Eisledger vault link",
+            "Your Eisledger Ledger link",
             (
-                "Your read-only Eisledger vault is ready:\n\n"
+                "Your Eisledger Ledger is ready:\n\n"
                 f"{url}\n\n"
                 f"This link expires in {self.settings.vault_magic_link_minutes} minutes. "
                 "Accounting requests and actions must still be sent by email."
             ),
             message_id,
+            html_body=render_ledger_link(
+                recipient=recipient, ledger_url=url,
+                expiry_minutes=self.settings.vault_magic_link_minutes,
+            ),
         )
         self.store.create_vault_link_bundle(
             {

@@ -138,6 +138,83 @@ def test_contributor_who_owns_tenant_routes_target_before_own_identity(setup):
     ) == (None, False)
 
 
+@pytest.mark.parametrize("cc", [None, "Owner Contact <owner.contact@client.example>"])
+def test_owner_to_service_with_ordinary_cc_is_private_idempotent_intake(setup, monkeypatch, cc):
+    service, first, _a, second, _b = setup
+    monkeypatch.setattr(service.odoo, "provision", lambda *_: pytest.fail("must not provision"))
+    content = raw("<owner-cc@example.com>", sender=first["email"],
+                  to="books@example.com", cc=cc)
+    job, created = receive(service, content)
+    assert created and job["tenant_id"] == first["id"]
+    message = service.store.get_message(job["message_id"])
+    assert message["delegation"] is None
+    assert message["cc"] == (["owner.contact@client.example"] if cc else [])
+    assert service.workspaces.read_inbound(first["id"], message["raw_path"]) == content
+    duplicate, created = receive(service, content)
+    assert duplicate["id"] == job["id"] and not created
+    with pytest.raises(ValueError, match="Message-ID"):
+        receive(service, raw("<owner-cc@example.com>", sender=first["email"],
+                             to="books@example.com", cc=second["email"]))
+    service.process_job(job["id"])
+    outbound = service.store.list_outbound(first["id"])[0]
+    delivered = BytesParser(policy=policy.default).parsebytes(
+        service.workspaces.read_outbound(first["id"], outbound["raw_path"]))
+    assert str(delivered["To"]) == first["email"]
+    assert delivered["Cc"] is None and delivered["Bcc"] is None
+    assert service.store.tenant_for_routing_email("owner.contact@client.example") is None
+    assert service.store.contributor(first["id"], "owner.contact@client.example") is None
+    with service.store.connect() as db:
+        assert not db.execute("SELECT 1 FROM vault_magic_links WHERE routing_email=?",
+                              ("owner.contact@client.example",)).fetchone()
+
+
+@pytest.mark.parametrize("failure", ["missing", "untrusted", "dmarc", "changed_profile"])
+def test_owner_with_ordinary_cc_still_requires_pinned_authentication(setup, failure):
+    service, first, _a, _second, _b = setup
+    content = raw(sender=first["email"], to="books@example.com", cc="ordinary@example.net")
+    evidence = synthetic_authentication_evidence(first["email"])
+    if failure == "missing":
+        evidence = None
+    elif failure == "untrusted":
+        evidence = replace(evidence, trusted=False)
+    elif failure == "dmarc":
+        evidence = replace(evidence, dmarc_result="fail")
+    else:
+        evidence = replace(evidence, dkim_identity="changed@eisledger.example")
+    assert service.receive_raw_mail(content, evidence) == (None, False)
+    assert service.store.message_by_external_id(parse_inbound(content).message_id) is None
+
+
+def test_owner_other_client_requires_grant_and_explicit_multiple_targets_reject(setup):
+    service, first, _a, second, b = setup
+    # Owning a company does not grant contribution rights to a different company.
+    assert receive(service, raw("<owner-no-grant@example.com>", sender=first["email"],
+                                to="books@example.com", cc=second["email"])) == (None, False)
+    add(b, email=first["email"])
+    job, created = receive(service, raw("<owner-granted@example.com>", sender=first["email"],
+                                        to="books@example.com", cc=second["email"]))
+    assert created and job["tenant_id"] == second["id"]
+    assert service.store.get_message(job["message_id"])["delegation"] is not None
+    assert receive(service, raw("<owner-many@example.com>", sender=first["email"],
+                                to="books@example.com", cc=f"{first['email']}, {second['email']}")) == (None, False)
+
+
+def test_owner_cc_fallback_requires_visible_service_and_does_not_release_rejection(setup):
+    service, first, _a, _second, _b = setup
+    assert receive(service, raw("<no-service@example.com>", sender=first["email"],
+                                to="ordinary@example.net", cc=None)) == (None, False)
+    content = raw("<previously-rejected@example.com>", sender=first["email"],
+                  to="books@example.com", cc="ordinary@example.net")
+    parsed = parse_inbound(content)
+    from eisledger.contributors import fingerprint
+
+    service.store.bind_mail_fingerprint(parsed.message_id, fingerprint(parsed))
+    service._reject_contribution(parsed, synthetic_authentication_evidence(first["email"]),
+                                 "contributor_verified_client_missing")
+    assert receive(service, content) == (None, False)
+    assert service.store.message_by_external_id(parsed.message_id) is None
+
+
 @pytest.mark.parametrize(
     "to,cc,extra",
     [

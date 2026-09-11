@@ -735,11 +735,11 @@ def test_container_customer_journey(tmp_path: Path) -> None:
 
             client_records = mailbox.records(CLIENT_EMAIL, CLIENT_PASSWORD)
             assert len(client_records) == 2
-            outbounds = stack.rows("SELECT * FROM outbound_messages")
+            outbounds = stack.rows("SELECT * FROM outbound_deliveries WHERE purpose = 'accounting'")
             assert len(outbounds) == 1
             assert outbounds[0]["job_id"] == first_job["id"]
             assert outbounds[0]["delivery_status"] == "sent"
-            assert stack.rows("SELECT COUNT(*) AS count FROM vault_outbound_messages")[0][
+            assert stack.rows("SELECT COUNT(*) AS count FROM outbound_deliveries WHERE purpose = 'vault'")[0][
                 "count"
             ] == 0
 
@@ -841,12 +841,12 @@ def test_container_customer_journey(tmp_path: Path) -> None:
             assert tenants_after_second[0]["odoo_database"] == tenant["odoo_database"]
             assert tenants_after_second[0]["workspace"] == tenant["workspace"]
             assert stack.rows("SELECT COUNT(*) AS count FROM jobs")[0]["count"] == 2
-            assert stack.rows("SELECT COUNT(*) AS count FROM outbound_messages")[0]["count"] == 2
+            assert stack.rows("SELECT COUNT(*) AS count FROM outbound_deliveries WHERE purpose = 'accounting'")[0]["count"] == 2
             assert stack.rows("SELECT COUNT(*) AS count FROM verification_challenges")[0][
                 "count"
             ] == 1
             assert stack.rows("SELECT COUNT(*) AS count FROM vault_magic_links")[0]["count"] == 1
-            assert stack.rows("SELECT COUNT(*) AS count FROM vault_outbound_messages")[0][
+            assert stack.rows("SELECT COUNT(*) AS count FROM outbound_deliveries WHERE purpose = 'vault'")[0][
                 "count"
             ] == 0
             assert len(mailbox.records(CLIENT_EMAIL, CLIENT_PASSWORD)) == 3
@@ -871,7 +871,7 @@ def test_container_customer_journey(tmp_path: Path) -> None:
             )
             assert stack.rows("SELECT COUNT(*) AS count FROM messages")[0]["count"] == 2
             assert stack.rows("SELECT COUNT(*) AS count FROM jobs")[0]["count"] == 2
-            assert stack.rows("SELECT COUNT(*) AS count FROM outbound_messages")[0]["count"] == 2
+            assert stack.rows("SELECT COUNT(*) AS count FROM outbound_deliveries WHERE purpose = 'accounting'")[0]["count"] == 2
             assert stack.rows("SELECT COUNT(*) AS count FROM verification_challenges")[0][
                 "count"
             ] == 1

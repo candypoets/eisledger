@@ -371,9 +371,7 @@ class MailWorker:
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
             return
-        self.service.store.recover_outbound_deliveries()
-        self.service.store.recover_verification_outbound_deliveries()
-        self.service.store.recover_vault_outbound_deliveries()
+        self.service.store.recover_deliveries()
         self._stop.clear()
         self._wake.clear()
         self._set_state(running=True)
@@ -432,66 +430,28 @@ class MailWorker:
         self._set_state(last_success_at=utcnow(), last_error=None)
 
     def _deliver_pending(self) -> None:
+        events = {"accounting": "mail.delivered", "verification": "verification.mail_delivered",
+                  "vault": "vault.mail_delivered"}
         while not self._stop.is_set():
-            verification = self.service.store.claim_verification_outbound()
-            if verification is not None:
-                try:
-                    raw = self.service.workspaces.read_control_mail(
-                        verification["raw_path"]
-                    )
-                    self.adapter.deliver(verification["recipient"], raw)
-                except Exception as exc:
-                    error = f"{type(exc).__name__}: delivery failed"
-                    self.service.store.retry_verification_outbound(
-                        verification["id"], error
-                    )
-                    raise
-                else:
-                    self.service.store.mark_verification_outbound_sent(
-                        verification["id"]
-                    )
-                    self.service.store.audit(
-                        "verification.mail_delivered",
-                        {"outbound_id": verification["id"]},
-                    )
-                continue
-            outbound = self.service.store.claim_outbound()
-            if outbound is not None:
-                try:
-                    raw = self.service.workspaces.read_outbound(
-                        outbound["tenant_id"], outbound["raw_path"]
-                    )
-                    self.adapter.deliver(outbound["recipient"], raw)
-                except Exception as exc:
-                    error = f"{type(exc).__name__}: delivery failed"
-                    self.service.store.retry_outbound(outbound["id"], error)
-                    raise
-                else:
-                    self.service.store.mark_outbound_sent(outbound["id"])
-                    self.service.store.audit(
-                        "mail.delivered",
-                        {
-                            "outbound_id": outbound["id"],
-                            "message_id": outbound["external_message_id"],
-                        },
-                        outbound["tenant_id"],
-                    )
-                continue
-            vault = self.service.store.claim_vault_outbound()
-            if vault is None:
+            delivery = self.service.store.claim_delivery()
+            if delivery is None:
                 return
             try:
-                raw = self.service.workspaces.read_control_mail(vault["raw_path"])
-                self.adapter.deliver(vault["recipient"], raw)
-            except Exception as exc:
-                error = f"{type(exc).__name__}: delivery failed"
-                self.service.store.retry_vault_outbound(vault["id"], error)
-                raise
-            else:
-                self.service.store.mark_vault_outbound_sent(vault["id"])
-                self.service.store.audit(
-                    "vault.mail_delivered", {"outbound_id": vault["id"]}, vault["tenant_id"]
+                raw = (
+                    self.service.workspaces.read_outbound(delivery["tenant_id"], delivery["raw_path"])
+                    if delivery["purpose"] == "accounting"
+                    else self.service.workspaces.read_control_mail(delivery["raw_path"])
                 )
+                self.adapter.deliver(delivery["recipient"], raw)
+            except Exception as exc:
+                self.service.store.retry_delivery(delivery["id"], f"{type(exc).__name__}: delivery failed")
+                raise
+            self.service.store.mark_delivery_sent(delivery["id"])
+            self.service.store.audit(
+                events[delivery["purpose"]],
+                {"outbound_id": delivery["id"], "message_id": delivery["external_message_id"]},
+                delivery["tenant_id"],
+            )
 
     def _start_job(self, job_id: str) -> None:
         def run() -> None:

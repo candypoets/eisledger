@@ -1,18 +1,15 @@
 """Read-only financial-year summaries. No accounting treatments are inferred.
 
-Workspace company/financial-summary.json supplies effective-period mappings and
-coverage facts. It is accounting input, never executable instructions. Missing
-facts disable only the affected metrics. See product/VAULT_FINANCIAL_SUMMARY_API.md.
+Odoo owns periods, account classifications and recorded balances.
+Document completeness is not inferred from ledger extraction. See product/VAULT_FINANCIAL_SUMMARY_API.md.
 """
 
 from __future__ import annotations
 
 import calendar
-import hashlib
 import json
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
-from pathlib import Path
 from typing import Any
 
 from .vault_payroll import _history_sign, _is_finalized, _result_amounts
@@ -58,37 +55,13 @@ def _amount(value: Any) -> Decimal | None:
         return None
 
 
-def read_summary_policy(workspace: Path) -> dict:
-    path = workspace / "company" / "financial-summary.json"
-    try:
-        if any(part.is_symlink() for part in (workspace, path.parent, path)):
-            return {"_error": "invalid_summary_policy"}
-        if not path.exists():
-            return {}
-        if not path.is_file() or path.stat().st_size > 128 * 1024:
-            return {"_error": "invalid_summary_policy"}
-        content = path.read_bytes()
-        value = json.loads(content)
-        if (
-            not isinstance(value, dict)
-            or type(value.get("schema_version")) is not int
-            or value["schema_version"] != 1
-        ):
-            return {"_error": "invalid_summary_policy"}
-        value["_sha256"] = hashlib.sha256(content).hexdigest()
-        return value
-    except (OSError, ValueError):
-        return {"_error": "invalid_summary_policy"}
-
-
 def read_summary_metadata(client: Any) -> dict:
     """Use actual installed fields; Community installations may lack fiscal fields."""
     fields = client.execute_kw(
         "res.company", "fields_get", [], {"attributes": ["type"]}
     )
-    selected = ["currency_id"] + [
-        key for key in ("fiscalyear_last_day", "fiscalyear_last_month") if key in fields
-    ]
+    from .company import ODOO_COMPANY_FIELDS
+    selected = ["currency_id"] + [key for key in ODOO_COMPANY_FIELDS if key in fields]
     companies = client.execute_kw(
         "res.company", "search_read", [[]], {"fields": selected, "limit": 1001}
     )
@@ -131,6 +104,7 @@ def read_summary_metadata(client: Any) -> dict:
             raise ValueError("Summary annual period projection exceeds the safe bound")
     return {
         "companies": companies,
+        "company_fields": selected,
         "bank_journals": journals,
         "currencies": currencies,
         "financial_periods": annual_periods,
@@ -172,59 +146,59 @@ def _metric(
 
 
 def _periods(
-    policy: dict, company: dict, profile: dict, ledger: dict, payroll: dict, today: date
+    company: dict, ledger: dict, today: date
 ) -> tuple[list[dict], list[str]]:
-    if "periods" not in policy:
-        # Existing annual-account records establish their date range, not any
-        # approval/filing/completeness status. Duplicate versions share a period.
-        pairs = {
-            (p.get("period_start"), p.get("period_end"))
-            for p in ledger.get("financial_periods", [])
-            if _id(p.get("company_id")) == company["id"]
+    policy = {}
+    # Existing annual-account records establish their date range, not any
+    # approval/filing/completeness status. Duplicate versions share a period.
+    pairs = {
+        (p.get("period_start"), p.get("period_end"))
+        for p in ledger.get("financial_periods", [])
+        if _id(p.get("company_id")) == company["id"]
+    }
+    derived = [
+        {
+            "date_from": first,
+            "date_to": last,
+            "period_basis": "odoo_annual_accounts_dates",
         }
-        derived = [
-            {
-                "date_from": first,
-                "date_to": last,
-                "period_basis": "odoo_annual_accounts_dates",
-            }
-            for first, last in sorted(pairs, key=str)
-        ]
-        # Only the current period can be derived from the current Odoo year-end
-        # setting. Never assume it was also effective in previous years.
-        try:
-            month, day = (
-                int(company["fiscalyear_last_month"]),
-                int(company["fiscalyear_last_day"]),
+        for first, last in sorted(pairs, key=str)
+    ]
+    # Only the current period can be derived from the current Odoo year-end
+    # setting. Never assume it was also effective in previous years.
+    try:
+        month, day = (
+            int(company["fiscalyear_last_month"]),
+            int(company["fiscalyear_last_day"]),
+        )
+        if not 1 <= month <= 12 or not 1 <= day <= 31:
+            raise ValueError
+
+        def year_end(year: int) -> date:
+            return date(year, month, min(day, calendar.monthrange(year, month)[1]))
+
+        end = year_end(today.year)
+        if end < today:
+            end = year_end(today.year + 1)
+        start = year_end(end.year - 1) + timedelta(days=1)
+        if not any(
+            _day(p["date_from"])
+            and _day(p["date_to"])
+            and _day(p["date_from"]) <= end
+            and _day(p["date_to"]) >= start
+            for p in derived
+        ):
+            derived.append(
+                {
+                    "date_from": start.isoformat(),
+                    "date_to": end.isoformat(),
+                    "period_basis": "current_odoo_company_fiscal_year",
+                }
             )
-            if not 1 <= month <= 12 or not 1 <= day <= 31:
-                raise ValueError
-
-            def year_end(year: int) -> date:
-                return date(year, month, min(day, calendar.monthrange(year, month)[1]))
-
-            end = year_end(today.year)
-            if end < today:
-                end = year_end(today.year + 1)
-            start = year_end(end.year - 1) + timedelta(days=1)
-            if not any(
-                _day(p["date_from"])
-                and _day(p["date_to"])
-                and _day(p["date_from"]) <= end
-                and _day(p["date_to"]) >= start
-                for p in derived
-            ):
-                derived.append(
-                    {
-                        "date_from": start.isoformat(),
-                        "date_to": end.isoformat(),
-                        "period_basis": "current_odoo_company_fiscal_year",
-                    }
-                )
-        except (KeyError, TypeError, ValueError):
-            pass
-        if derived:
-            policy = {**policy, "periods": derived}
+    except (KeyError, TypeError, ValueError):
+        pass
+    if derived:
+        policy = {**policy, "periods": derived}
     if "periods" in policy:
         periods = policy["periods"]
         if not isinstance(periods, list) or not periods or len(periods) > 100:
@@ -247,79 +221,28 @@ def _periods(
     return [], ["financial_periods_missing"]
 
 
-def _account_sets(ledger: dict, company_id: int, config: dict) -> tuple[dict, dict]:
+def _account_sets(ledger: dict, company_id: int) -> tuple[dict, dict]:
     accounts = [
         a for a in ledger.get("accounts", []) if _id(a.get("company_id")) == company_id
     ]
-    by_code: dict[str, list[dict]] = {}
-    for account in accounts:
-        by_code.setdefault(account.get("code"), []).append(account)
-    mappings = config.get("mappings", {})
-    if not isinstance(mappings, dict):
-        mappings = {}
-    sets, errors = {}, {}
-    for key, types in (
-        ("revenue", INCOME_TYPES),
-        ("expenses", EXPENSE_TYPES),
-        ("income_tax", EXPENSE_TYPES),
-        ("bank", None),
-    ):
-        codes = mappings.get(key)
-        if codes is None and key in {"revenue", "expenses"}:
-            sets[key] = {
-                _id(a.get("id")) for a in accounts if a.get("account_type") in types
-            }
-            if not sets[key]:
-                errors[key] = "account_mapping_missing"
-            continue
-        if codes is None and key == "bank":
-            journals = [
-                j
-                for j in ledger.get("bank_journals", [])
-                if _id(j.get("company_id")) == company_id
-            ]
-            sets[key] = {_id(j.get("default_account_id")) for j in journals}
-            known = {_id(a.get("id")) for a in accounts}
-            if not sets[key] or None in sets[key] or not sets[key] <= known:
-                errors[key] = "bank_account_mapping_missing"
-            elif any(
-                a.get("account_type") not in {"asset_cash", "liability_current"}
-                for a in accounts
-                if a["id"] in sets[key]
-            ):
-                errors[key] = "invalid_account_mapping"
-            continue
-        if not isinstance(codes, list) or any(not isinstance(c, str) for c in codes):
-            sets[key], errors[key] = set(), "account_mapping_missing"
-            continue
-        if len(codes) != len(set(codes)) or any(
-            len(by_code.get(c, [])) != 1 for c in codes
-        ):
-            sets[key], errors[key] = set(), "invalid_account_mapping"
-            continue
-        chosen = [by_code[c][0] for c in codes]
-        sets[key] = {_id(a.get("id")) for a in chosen}
-        if (
-            (types and any(a.get("account_type") not in types for a in chosen))
-            or (
-                key == "bank"
-                and any(
-                    a.get("account_type") not in {"asset_cash", "liability_current"}
-                    for a in chosen
-                )
-            )
-            or (not chosen and key != "income_tax")
-        ):
-            errors[key] = "invalid_account_mapping"
-    if sets["revenue"] & sets["expenses"] or not sets["income_tax"] <= sets["expenses"]:
-        errors["income_tax"] = "invalid_account_mapping"
-    # PBT requires explicit, exhaustive income and expense account sets and an
-    # explicit tax subset (including [] if none). Broad types alone are not enough.
-    if not all(key in mappings for key in ("revenue", "expenses", "income_tax")):
-        errors["income_tax"] = "pbt_mapping_missing"
-    for key, types in (("revenue", INCOME_TYPES), ("expenses", EXPENSE_TYPES)):
-        if {a["id"] for a in accounts if a.get("account_type") in types} - sets[key]:
-            errors[key] = "incomplete_account_mapping"
+    sets = {
+        "revenue": {a["id"] for a in accounts if a.get("account_type") in INCOME_TYPES},
+        "expenses": {a["id"] for a in accounts if a.get("account_type") in EXPENSE_TYPES},
+        "income_tax": set(),
+        "bank": {
+            _id(j.get("default_account_id")) for j in ledger.get("bank_journals", [])
+            if _id(j.get("company_id")) == company_id
+        },
+    }
+    # Generic expense types do not distinguish income tax. Do not guess a
+    # localization's tax accounts or reintroduce a workspace mapping.
+    errors = {"income_tax": "odoo_income_tax_classification_unavailable"}
+    known = {a["id"] for a in accounts}
+    if not sets["bank"] or None in sets["bank"] or not sets["bank"] <= known:
+        errors["bank"] = "bank_account_mapping_missing"
+    elif any(a.get("account_type") not in {"asset_cash", "liability_current"}
+             for a in accounts if a["id"] in sets["bank"]):
+        errors["bank"] = "invalid_account_mapping"
     return sets, errors
 
 
@@ -334,17 +257,10 @@ def _ledger_metrics(
     precision: int,
 ) -> dict:
     company_id = company["id"]
-    sets, mapping_errors = _account_sets(ledger, company_id, config)
-    configured_mappings = config.get("mappings", {})
-    configured_mappings = (
-        configured_mappings if isinstance(configured_mappings, dict) else {}
-    )
-
+    sets, mapping_errors = _account_sets(ledger, company_id)
     def mapping_basis(key: str) -> dict:
         return {
-            "basis": "explicit_account_codes"
-            if key in configured_mappings
-            else "odoo_bank_journal_default_accounts"
+            "basis": "odoo_bank_journal_default_accounts"
             if key == "bank"
             else "odoo_account_type",
             "account_codes": sorted(
@@ -354,39 +270,17 @@ def _ledger_metrics(
             ),
         }
 
-    coverage = config.get("coverage", {})
-    coverage = coverage if isinstance(coverage, dict) else {}
-    covered_from, covered_to = (
-        _day(coverage.get("ledger_from")),
-        _day(coverage.get("ledger_through")),
-    )
     public_coverage = {
         "requested_from": start.isoformat(),
         "requested_through": cutoff.isoformat(),
-        "ledger_from": covered_from.isoformat() if covered_from else None,
-        "ledger_through": covered_to.isoformat() if covered_to else None,
         "basis": "posted_company_currency_ledger",
+        "document_completeness": "not_established",
     }
     errors = []
     if ledger.get("extraction_complete") is not True:
         errors.append("ledger_extraction_incomplete")
     if cutoff < start:
         errors.append("period_not_started")
-    if coverage.get("classifications_complete") is not True:
-        errors.append("opening_and_closing_classification_missing")
-    imported, closing = (
-        config.get("imported_opening_move_ids"),
-        config.get("pnl_closing_move_ids"),
-    )
-    if any(
-        not isinstance(v, list) or any(_id(i) != i or i is None for i in v)
-        for v in (imported, closing)
-    ):
-        errors.append("invalid_move_classification")
-        imported, closing = [], []
-    imported, closing = set(imported), set(closing)
-    if imported & closing:
-        errors.append("conflicting_move_classification")
     rows = []
     known_accounts = {
         _id(a.get("id"))
@@ -439,16 +333,6 @@ def _ledger_metrics(
         if account_types.get(account) not in known_types:
             errors.append("ledger_account_classification_missing")
         rows.append((day, account, move, balance))
-    known_moves = {r[2] for r in rows}
-    if not (imported | closing) <= known_moves:
-        errors.append("classified_move_not_found")
-    completeness = []
-    if not covered_from or not covered_to:
-        completeness.append("ledger_coverage_missing")
-    elif covered_from > start or covered_to < cutoff:
-        completeness.append("ledger_coverage_incomplete")
-    if covered_from and covered_to and covered_to < covered_from:
-        errors.append("invalid_ledger_coverage")
     result = {}
     for name in ("revenue", "expenses", "result_before_tax"):
         required = (
@@ -457,13 +341,6 @@ def _ledger_metrics(
             else (name,)
         )
         reasons = errors + [mapping_errors[k] for k in required if k in mapping_errors]
-        activity_view = config.get("period_basis") == "calendar_year_activity" and name in {"revenue", "expenses"}
-        activity_warnings = []
-        if activity_view and "opening_and_closing_classification_missing" in reasons:
-            # Show the net movements actually recorded in these account types,
-            # explicitly NOT a completed P&L. Malformed data still fails closed.
-            reasons = [r for r in reasons if r != "opening_and_closing_classification_missing"]
-            activity_warnings = ["opening_and_closing_classification_missing"]
         value = None
         if not reasons:
 
@@ -474,7 +351,6 @@ def _ledger_metrics(
                         for r in rows
                         if start <= r[0] <= cutoff
                         and r[1] in sets[key]
-                        and r[2] not in imported | closing
                     ),
                     Decimal(0),
                 )
@@ -486,102 +362,35 @@ def _ledger_metrics(
                 if name == "expenses"
                 else -total("revenue") - total("expenses") + total("income_tax")
             )
-            if completeness and not any(
-                start <= r[0] <= cutoff
-                and r[1] in set().union(*(sets[k] for k in required))
-                and r[2] not in imported | closing
-                for r in rows
-            ):
-                value = None
-                reasons.append("no_covered_ledger_records")
         result[name] = _metric(
             value,
             currency,
-            "recorded_account_net_movements_not_final_performance"
-            if activity_view
-            else "posted_income_all"
-            if name == "revenue"
-            else "posted_expenses_including_income_tax"
-            if name == "expenses"
-            else "mapped_income_less_expenses_excluding_income_tax",
-            reasons + completeness + activity_warnings,
+            "recorded_account_net_movements_not_final_performance",
+            reasons,
             {
                 **public_coverage,
                 "account_mappings": {k: mapping_basis(k) for k in required},
             },
             precision,
         )
-    opening = config.get("opening", {})
-    opening = opening if isinstance(opening, dict) else {}
-    anchor = _day(opening.get("date"))
-    mode = opening.get("mode")
-    bank_errors = errors + (
-        [mapping_errors["bank"]] if "bank" in mapping_errors else []
-    )
-    if mode not in {"full_history", "opening_snapshot"} or not anchor or anchor > start:
-        bank_errors.append("bank_opening_history_missing")
-    if not covered_from or not anchor or covered_from > anchor:
-        bank_errors.append("bank_opening_history_incomplete")
-    if (
-        mode == "full_history"
-        and anchor
-        and any(
-            r[0] < anchor and r[1] in sets["bank"] and r[2] not in imported
-            for r in rows
-        )
-    ):
-        bank_errors.append("bank_history_origin_conflicts_with_records")
-    anchor_ids = opening.get("move_ids", [])
-    if not isinstance(anchor_ids, list) or any(
-        _id(i) != i or i is None for i in anchor_ids
-    ):
-        bank_errors.append("invalid_opening_snapshot")
-        anchor_ids = []
-    anchor_ids = set(anchor_ids)
-    if mode == "opening_snapshot" and (
-        not anchor_ids
-        or not anchor_ids <= imported
-        or any(r[0] != anchor for r in rows if r[2] in anchor_ids)
-        or not any(r[2] in anchor_ids and r[1] in sets["bank"] for r in rows)
-    ):
-        bank_errors.append("invalid_opening_snapshot")
+    # Odoo book balances are the sum of all posted bank-account entries through
+    # the cutoff, including opening entries once. Migration mistakes belong in
+    # the ledger and its review trail, never in dashboard-only exclusion lists.
+    bank_errors = errors + ([mapping_errors["bank"]] if "bank" in mapping_errors else [])
     bank_coverage = {
         **public_coverage,
-        "opening_basis": mode if mode in {"full_history", "opening_snapshot"} else None,
-        "history_anchor": anchor.isoformat() if anchor else None,
+        "opening_basis": "odoo_posted_ledger",
         "account_mappings": {"bank": mapping_basis("bank")},
     }
     opening_value = closing_value = None
     if not bank_errors:
-        base = sum(
-            (
-                r[3]
-                for r in rows
-                if mode == "opening_snapshot"
-                and r[2] in anchor_ids
-                and r[1] in sets["bank"]
-            ),
-            Decimal(0),
+        opening_value = sum(
+            (r[3] for r in rows if r[1] in sets["bank"] and r[0] < start), Decimal(0)
         )
-        movements = [
-            r
-            for r in rows
-            if r[1] in sets["bank"] and r[0] >= anchor and r[2] not in imported
-        ]
-        opening_value = base + sum(
-            (r[3] for r in movements if r[0] < start), Decimal(0)
-        )
-        closing_value = opening_value + sum(
-            (r[3] for r in movements if start <= r[0] <= cutoff), Decimal(0)
+        closing_value = sum(
+            (r[3] for r in rows if r[1] in sets["bank"] and r[0] <= cutoff), Decimal(0)
         )
     opening_errors = list(bank_errors)
-    before_start = start - timedelta(days=1) if start > date.min else date.min
-    if not covered_to or covered_to < before_start:
-        opening_errors.append("bank_opening_history_incomplete")
-        opening_value = None
-    if not covered_to or covered_to < cutoff:
-        bank_errors.append("bank_balance_coverage_incomplete")
-        closing_value = None
     for name, value, reasons in (
         ("opening_bank_book_balance", opening_value, opening_errors),
         ("closing_bank_book_balance", closing_value, bank_errors),
@@ -716,7 +525,7 @@ def _payroll_metrics(
 
 
 def build_financial_summary(
-    ledger: dict, payroll: dict, policy: dict, company_profile: dict, generated_at: str,
+    ledger: dict, payroll: dict, generated_at: str,
     *, document_years: list[int] | None = None,
 ) -> dict:
     today = _day(generated_at[:10])
@@ -728,22 +537,9 @@ def build_financial_summary(
         "status": "unavailable",
         "reasons": [],
         "currency": None,
-        "policy_sha256": policy.get("_sha256"),
         "periods": [],
     }
-    if policy.get("_error"):
-        result["reasons"] = [policy["_error"]]
-        return result
-    companies = ledger.get("companies", [])
-    company_id = policy.get("company_id")
-    if company_id is not None and _id(company_id) != company_id:
-        result["reasons"] = ["company_scope_missing_or_ambiguous"]
-        return result
-    selected = (
-        [c for c in companies if c.get("id") == company_id]
-        if company_id is not None
-        else companies
-    )
+    selected = ledger.get("companies", [])
     if len(selected) != 1:
         result["reasons"] = ["company_scope_missing_or_ambiguous"]
         return result
@@ -767,7 +563,7 @@ def build_financial_summary(
         return result
     result["currency"] = currency
     periods, result["reasons"] = _periods(
-        policy, company, company_profile, ledger, payroll, today
+        company, ledger, today
     )
     if document_years is not None and not set(result["reasons"]) - {"financial_periods_missing"}:
         # Browsing years are not assertions about historical statutory periods.
@@ -796,7 +592,6 @@ def build_financial_summary(
                     periods.append({
                         "date_from": start, "date_to": end,
                         "period_basis": "calendar_year_activity",
-                        "imported_opening_move_ids": [], "pnl_closing_move_ids": [],
                     })
                 if periods:
                     result["reasons"] = [r for r in result["reasons"] if r != "financial_periods_missing"]
@@ -828,7 +623,7 @@ def build_financial_summary(
                 "to_date": today < end,
                 "metrics": metrics,
                 "period_basis": config.get(
-                    "period_basis", "workspace_company_financial_period"
+                    "period_basis", "odoo_annual_accounts_dates"
                 ),
             }
         )

@@ -82,6 +82,11 @@ class VaultControlServer:
 
 def dispatch(vault: VaultService, request: dict[str, Any]) -> dict[str, Any]:
     operation = request.get("operation")
+    if operation in {"filing_handoff_context", "filing_handoff_start"}:
+        from .filing_handoff import request_handoff
+        return request_handoff(vault, str(request.get('session') or ''),
+                               operation.removeprefix('filing_handoff_'), str(request.get('case_id') or ''),
+                               **{key: request.get(key, '') for key in ('csrf_token', 'idempotency_token', 'expected_version')})
     if operation in {"contributors_list", "contributors_add", "contributors_remove"}:
         return vault.contributors.request(
             str(request.get("session") or ""), operation.removeprefix("contributors_"),

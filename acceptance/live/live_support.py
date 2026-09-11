@@ -1030,11 +1030,11 @@ class LiveStack:
                 ]
             for table, predicate, parameters in (
                 ("messages", "tenant_id = ?", (tenant_id,)),
-                ("outbound_messages", "tenant_id = ?", (tenant_id,)),
+                ("outbound_deliveries", "purpose = 'accounting' AND tenant_id = ?", (tenant_id,)),
                 ("inbound_authentication_decisions", "normalized_from = ?", (email,)),
                 ("onboarding_inbound_messages", "sender = ?", (email,)),
-                ("verification_outbound_messages", "challenge_id IN (SELECT id FROM verification_challenges WHERE email = ?)", (email,)),
-                ("vault_outbound_messages", "tenant_id = ?", (tenant_id,)),
+                ("outbound_deliveries", "purpose = 'verification' AND challenge_id IN (SELECT id FROM verification_challenges WHERE email = ?)", (email,)),
+                ("outbound_deliveries", "purpose = 'vault' AND tenant_id = ?", (tenant_id,)),
             ):
                 if tenant_id is None and "tenant_id" in predicate:
                     continue
@@ -1056,7 +1056,7 @@ class LiveStack:
                     (tenant_id,),
                 )
                 connection.execute(
-                    "DELETE FROM vault_outbound_messages WHERE tenant_id = ?", (tenant_id,)
+                    "DELETE FROM outbound_deliveries WHERE purpose = 'vault' AND tenant_id = ?", (tenant_id,)
                 )
                 connection.execute(
                     "DELETE FROM vault_magic_links WHERE tenant_id = ?", (tenant_id,)
@@ -1065,7 +1065,7 @@ class LiveStack:
                     "DELETE FROM vault_subjects WHERE tenant_id = ?", (tenant_id,)
                 )
                 connection.execute(
-                    "DELETE FROM outbound_messages WHERE tenant_id = ?", (tenant_id,)
+                    "DELETE FROM outbound_deliveries WHERE purpose = 'accounting' AND tenant_id = ?", (tenant_id,)
                 )
                 connection.execute("DELETE FROM jobs WHERE tenant_id = ?", (tenant_id,))
                 connection.execute("DELETE FROM messages WHERE tenant_id = ?", (tenant_id,))
@@ -1087,7 +1087,7 @@ class LiveStack:
                 )
             ]
             connection.execute(
-                """DELETE FROM verification_outbound_messages WHERE challenge_id IN
+                """DELETE FROM outbound_deliveries WHERE purpose = 'verification' AND challenge_id IN
                    (SELECT id FROM verification_challenges WHERE email = ?)""",
                 (email,),
             )

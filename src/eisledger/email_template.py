@@ -60,3 +60,13 @@ def render_agent_reply(*, subject: str, body: str, company: str, recipient: str,
         recipient=escape(recipient), ledger_url=escape(ledger_url or "", quote=True),
         expiry_minutes=expiry_minutes,
     )
+
+
+def render_ledger_link(*, recipient: str, ledger_url: str, expiry_minutes: int) -> str:
+    """Use the same application-owned email design for access-link messages."""
+    return render_agent_reply(
+        subject="Your Ledger is ready",
+        body="Open your Ledger to see your books, find original documents and follow the work.\n\nFor accounting requests or questions, reply to this email.",
+        company="Your secure access", recipient=recipient,
+        ledger_url=ledger_url, expiry_minutes=expiry_minutes,
+    )

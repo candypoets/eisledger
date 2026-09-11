@@ -13,26 +13,6 @@ from urllib.parse import urlsplit
 
 from .util import new_id, normalize_email, utcnow
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS email_contributors (
- id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id),
- email TEXT NOT NULL, label TEXT, state TEXT NOT NULL,
- version INTEGER NOT NULL DEFAULT 1, profile_json TEXT,
- added_at TEXT NOT NULL, revoked_at TEXT, last_accepted_mail_at TEXT
-);
-CREATE UNIQUE INDEX IF NOT EXISTS contributor_current_grant ON email_contributors(tenant_id,email) WHERE state!='revoked';
-CREATE INDEX IF NOT EXISTS contributor_sender ON email_contributors(email,state);
-CREATE TABLE IF NOT EXISTS mail_intake_fingerprints (
- external_message_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
- disposition TEXT NOT NULL DEFAULT 'seen'
-);
-CREATE TABLE IF NOT EXISTS inbound_mail_provenance (
- external_message_id TEXT PRIMARY KEY REFERENCES messages(external_message_id),
- to_json TEXT NOT NULL, cc_json TEXT NOT NULL, raw_sha256 TEXT NOT NULL,
- delegation_json TEXT
-);
-"""
-
 
 def fingerprint(mail: Any) -> str:
     # MIME boundaries and receiver transit headers can differ on a redelivery.
@@ -239,9 +219,9 @@ class ContributorManager:
                     message_id,
                 )
                 db.execute(
-                    """INSERT INTO vault_outbound_messages
-                    (id,link_id,tenant_id,recipient,external_message_id,raw_path,created_at)
-                    VALUES (?,?,?,?,?,?,?)""",
+                    """INSERT INTO outbound_deliveries
+                    (purpose,id,link_id,tenant_id,recipient,external_message_id,raw_path,created_at)
+                    VALUES ('vault',?,?,?,?,?,?,?)""",
                     (
                         outbound_id,
                         owner["link_id"],
@@ -325,8 +305,8 @@ class ContributorManager:
                     external_id,
                 )
                 db.execute(
-                    """INSERT INTO vault_outbound_messages
-                    (id,link_id,tenant_id,recipient,external_message_id,raw_path,created_at) VALUES (?,?,?,?,?,?,?)""",
+                    """INSERT INTO outbound_deliveries
+                    (purpose,id,link_id,tenant_id,recipient,external_message_id,raw_path,created_at) VALUES ('vault',?,?,?,?,?,?,?)""",
                     (
                         outbound_id,
                         owner["link_id"],

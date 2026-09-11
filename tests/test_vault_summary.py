@@ -17,7 +17,6 @@ from eisledger.vault_gateway import (
 from eisledger.vault_summary import (
     build_financial_summary,
     read_summary_metadata,
-    read_summary_policy,
 )
 
 STAMP = "2026-09-06T10:00:00+00:00"
@@ -70,7 +69,7 @@ def ledger_fixture():
         rows.extend(
             [line(day, account, move, balance), line(day, 4, move, -Decimal(balance))]
         )
-    # An imported opening duplicates the complete history. It must be excluded.
+    # Additional records used to represent other-company and migration scenarios.
     rows.extend(
         [
             line("2024-07-01", 7, 50, "99999", company=2),
@@ -88,10 +87,9 @@ def ledger_fixture():
         ]
     )
     return {
-        "companies": [
-            {"id": 1, "currency_id": [1, "EUR"]},
-            {"id": 2, "currency_id": [2, "USD"]},
-        ],
+        "companies": [{"id": 1, "currency_id": [1, "EUR"]}],
+        "financial_periods": [{"company_id": [1, "Company"],
+                              "period_start": "2024-07-01", "period_end": "2025-06-30"}],
         "currencies": [
             {"id": 1, "name": "EUR", "decimal_places": 2},
             {"id": 2, "name": "USD", "decimal_places": 2},
@@ -100,7 +98,7 @@ def ledger_fixture():
             {"company_id": [1, "Company"], "default_account_id": [4, "Bank"]}
         ],
         "accounts": accounts,
-        "entries": rows,
+        "entries": [r for r in rows if r["move_id"][0] not in (7, 8)],
         "extraction_complete": True,
     }
 
@@ -153,14 +151,12 @@ def slip(first="2024-07-01", last="2024-07-31", amount="100", employee=1, **extr
     }
 
 
-def summary(ledger=None, policy=None, payroll=None, stamp=STAMP):
+def summary(ledger=None, payroll=None, stamp=STAMP):
     return build_financial_summary(
         ledger if ledger is not None else ledger_fixture(),
         payroll
         if payroll is not None
         else {"payslips": [], "extraction_complete": True},
-        policy if policy is not None else policy_fixture(),
-        {},
         stamp,
     )
 
@@ -169,7 +165,7 @@ def metrics(**kwargs):
     return summary(**kwargs)["periods"][0]["metrics"]
 
 
-def test_exact_financial_year_signed_totals_closing_transfer_and_currency():
+def test_exact_odoo_financial_year_signed_totals_and_currency():
     view = summary()
     assert view["schema_version"] == 1
     period = view["periods"][0]
@@ -183,7 +179,6 @@ def test_exact_financial_year_signed_totals_closing_transfer_and_currency():
     for name, value in {
         "revenue": "900.00",
         "expenses": "230.00",
-        "result_before_tax": "720.00",
         "opening_bank_book_balance": "500.00",
         "closing_bank_book_balance": "1170.00",
         "bank_book_balance": "1170.00",
@@ -206,17 +201,6 @@ def test_exact_financial_year_signed_totals_closing_transfer_and_currency():
     }
 
 
-def test_bank_snapshot_includes_anchor_once_and_ignores_preimport_history():
-    policy = policy_fixture()
-    policy["periods"][0]["opening"] = {
-        "mode": "opening_snapshot",
-        "date": "2024-07-01",
-        "move_ids": [7],
-    }
-    policy["periods"][0]["coverage"]["ledger_from"] = "2024-07-01"
-    result = metrics(policy=policy)
-    assert result["opening_bank_book_balance"]["value"] == "500.00"
-    assert result["closing_bank_book_balance"]["value"] == "1170.00"
 
 
 def test_real_year_end_adjustments_are_retained():
@@ -227,100 +211,21 @@ def test_real_year_end_adjustments_are_retained():
     ]
     result = metrics(ledger=ledger)
     assert result["expenses"]["value"] == "230.11"
-    assert result["result_before_tax"]["value"] == "719.90"
+    assert result["result_before_tax"]["value"] is None
 
 
 def test_account_types_and_bank_journal_mapping_supported_but_not_implicit_pbt():
-    policy = policy_fixture()
-    policy["periods"][0].pop("mappings")
-    result = metrics(policy=policy)
+    result = metrics()
     assert result["revenue"]["value"] == "900.00"
     assert result["bank_book_balance"]["value"] == "1170.00"
     assert result["result_before_tax"]["value"] is None
-    assert "pbt_mapping_missing" in result["result_before_tax"]["reasons"]
+    assert "odoo_income_tax_classification_unavailable" in result["result_before_tax"]["reasons"]
 
 
-@pytest.mark.parametrize(
-    "change,metric,reason",
-    [
-        (
-            lambda p: p["coverage"].pop("classifications_complete"),
-            "revenue",
-            "opening_and_closing_classification_missing",
-        ),
-        (
-            lambda p: p.pop("opening"),
-            "bank_book_balance",
-            "bank_opening_history_missing",
-        ),
-        (
-            lambda p: p["opening"].update(date="2024-07-02"),
-            "bank_book_balance",
-            "bank_opening_history_missing",
-        ),
-        (
-            lambda p: p["coverage"].update(ledger_from="2024-01-01"),
-            "bank_book_balance",
-            "bank_opening_history_incomplete",
-        ),
-        (
-            lambda p: p.update(imported_opening_move_ids=[999]),
-            "revenue",
-            "classified_move_not_found",
-        ),
-        (
-            lambda p: p.update(pnl_closing_move_ids=[7]),
-            "revenue",
-            "conflicting_move_classification",
-        ),
-        (
-            lambda p: p["mappings"].update(bank=["700"]),
-            "bank_book_balance",
-            "invalid_account_mapping",
-        ),
-        (
-            lambda p: p["mappings"].update(expenses=["600"]),
-            "expenses",
-            "incomplete_account_mapping",
-        ),
-        (
-            lambda p: p["mappings"].update(income_tax=["100"]),
-            "result_before_tax",
-            "invalid_account_mapping",
-        ),
-        (
-            lambda p: p.update(imported_opening_move_ids=[False]),
-            "revenue",
-            "invalid_move_classification",
-        ),
-    ],
-)
-def test_missing_or_invalid_facts_disable_affected_metric(change, metric, reason):
-    policy = policy_fixture()
-    change(policy["periods"][0])
-    item = metrics(policy=policy)[metric]
-    assert item["value"] is None
-    assert item["status"] == "unavailable"
-    assert reason in item["reasons"]
 
 
-def test_coverage_gaps_partial_flows_but_no_invented_bank_balance():
-    policy = policy_fixture()
-    policy["periods"][0]["coverage"]["ledger_through"] = "2025-05-31"
-    result = metrics(policy=policy)
-    assert result["revenue"]["status"] == "partial"
-    assert result["revenue"]["value"] == "900.00"
-    assert result["bank_book_balance"]["value"] is None
-    assert result["opening_bank_book_balance"]["value"] == "500.00"
 
 
-def test_empty_recorded_ledger_is_zero_only_with_complete_facts():
-    ledger, policy = ledger_fixture(), policy_fixture()
-    ledger["entries"] = []
-    policy["periods"][0].update(imported_opening_move_ids=[], pnl_closing_move_ids=[])
-    assert metrics(ledger=ledger, policy=policy)["revenue"]["value"] == "0.00"
-    policy["periods"][0]["coverage"].pop("classifications_complete")
-    assert metrics(ledger=ledger, policy=policy)["revenue"]["value"] is None
 
 
 @pytest.mark.parametrize("value", ["NaN", "Infinity", True, None, "bad", "1e100"])
@@ -331,7 +236,9 @@ def test_invalid_ledger_money_never_coerces_to_zero(value):
 
 
 def test_company_scope_and_extraction_completeness():
-    assert summary(policy={})["reasons"] == ["company_scope_missing_or_ambiguous"]
+    ambiguous = ledger_fixture()
+    ambiguous["companies"].append({"id": 2, "currency_id": [2, "USD"]})
+    assert summary(ledger=ambiguous)["reasons"] == ["company_scope_missing_or_ambiguous"]
     ledger = ledger_fixture()
     ledger["extraction_complete"] = False
     assert (
@@ -354,25 +261,8 @@ def test_current_cutoff_excludes_future_transactions_and_future_period_is_unavai
     assert future["revenue"]["value"] is None
 
 
-def test_no_coverage_with_no_records_does_not_emit_partial_zero():
-    policy, ledger = policy_fixture(), ledger_fixture()
-    ledger["entries"] = []
-    policy["periods"][0].update(imported_opening_move_ids=[], pnl_closing_move_ids=[])
-    policy["periods"][0]["coverage"].pop("ledger_through")
-    assert metrics(policy=policy, ledger=ledger)["revenue"]["value"] is None
 
 
-def test_bank_origin_conflict_and_currency_precision():
-    policy = policy_fixture()
-    policy["periods"][0]["opening"]["date"] = "2024-01-01"
-    assert (
-        "bank_history_origin_conflicts_with_records"
-        in metrics(policy=policy)["bank_book_balance"]["reasons"]
-    )
-    ledger = ledger_fixture()
-    ledger["currencies"][0].update(name="KWD", decimal_places=3)
-    assert metrics(ledger=ledger)["revenue"]["value"] == "900.000"
-    assert metrics(ledger=ledger)["revenue"]["unit"] == "KWD"
 
 
 def test_unknown_account_type_does_not_disappear_from_income():
@@ -391,22 +281,16 @@ def test_periods_from_odoo_are_exact_and_never_backfill_current_config():
             "period_end": "2024-03-31",
         }
     ]
-    view = summary(ledger=ledger, policy={"company_id": 1})
+    view = summary(ledger=ledger)
     assert [p["key"] for p in view["periods"]] == [
         "2026-07-01_2027-06-30",
         "2023-04-01_2024-03-31",
     ]
     assert view["periods"][0]["as_of"] == "2026-09-06"
     assert view["periods"][0]["to_date"] is True
-    assert view["periods"][1]["metrics"]["revenue"]["value"] is None
+    assert view["periods"][1]["metrics"]["revenue"]["value"] == "0.00"
 
 
-def test_overlapping_periods_rejected_and_leap_period_supported():
-    policy = policy_fixture()
-    policy["periods"].append(copy.deepcopy(policy["periods"][0]))
-    assert summary(policy=policy)["reasons"] == ["overlapping_financial_periods"]
-    policy["periods"] = [{"date_from": "2023-03-01", "date_to": "2024-02-29"}]
-    assert summary(policy=policy)["periods"][0]["key"] == "2023-03-01_2024-02-29"
 
 
 def test_payroll_exact_fiscal_dates_corrections_and_private_snapshot():
@@ -468,19 +352,6 @@ def test_payroll_empty_unknown_and_drafts_do_not_become_zero():
     assert "payroll_in_preparation" in result["payroll_cost"]["reasons"]
 
 
-def test_policy_file_bounds_hash_and_symlink(tmp_path: Path):
-    (tmp_path / "company").mkdir()
-    path = tmp_path / "company" / "financial-summary.json"
-    assert read_summary_policy(tmp_path) == {}
-    path.write_text(json.dumps(policy_fixture()))
-    assert len(read_summary_policy(tmp_path)["_sha256"]) == 64
-    path.write_text("[]")
-    assert read_summary_policy(tmp_path)["_error"] == "invalid_summary_policy"
-    path.unlink()
-    elsewhere = tmp_path / "elsewhere.json"
-    elsewhere.write_text(json.dumps(policy_fixture()))
-    path.symlink_to(elsewhere)
-    assert read_summary_policy(tmp_path)["_error"] == "invalid_summary_policy"
 
 
 def test_metadata_reads_only_available_fiscal_fields_and_real_currency_precision():
@@ -512,9 +383,13 @@ def test_summary_two_tenant_sessions_cannot_select_each_others_snapshot(tmp_path
     service = configured_service(tmp_path)
     identities = {}
 
+    native_periods = {}
     class Source:
         def read(self, tenant):
-            return ledger_fixture()
+            ledger = ledger_fixture()
+            first, last = native_periods[tenant["id"]]
+            ledger["financial_periods"][0].update(period_start=first, period_end=last)
+            return ledger
 
     service.vault.projections.source = Source()
     for token, start, end in [
@@ -522,6 +397,7 @@ def test_summary_two_tenant_sessions_cannot_select_each_others_snapshot(tmp_path
         ("two", "2023-01-01", "2023-12-31"),
     ]:
         tenant = verified_tenant(service, f"{token}@example.com")
+        native_periods[tenant["id"]] = (start, end)
         workspace = service.workspaces.workspace(tenant["id"])
         policy = policy_fixture()
         policy["periods"][0].update(date_from=start, date_to=end)
@@ -557,10 +433,10 @@ def test_summary_two_tenant_sessions_cannot_select_each_others_snapshot(tmp_path
                 "subject": identities["two"]["subject_id"],
             },
         ).json()["periods"]
-    assert [p["key"] for p in own_periods if p["period_basis"] == "workspace_company_financial_period"] == [KEY]
+    assert [p["key"] for p in own_periods if p["period_basis"] == "odoo_annual_accounts_dates"] == [KEY]
     client.cookies.set(SESSION_COOKIE, "two")
     own_periods = client.get("/vault/summary").json()["periods"]
-    assert [p["key"] for p in own_periods if p["period_basis"] == "workspace_company_financial_period"] == ["2023-01-01_2023-12-31"]
+    assert [p["key"] for p in own_periods if p["period_basis"] == "odoo_annual_accounts_dates"] == ["2023-01-01_2023-12-31"]
 
 
 def test_summary_publication_authenticated_api_and_exact_index_selection(
@@ -570,7 +446,7 @@ def test_summary_publication_authenticated_api_and_exact_index_selection(
     tenant = verified_tenant(service, "metrics@example.com")
     workspace = service.workspaces.workspace(tenant["id"])
     (workspace / "company" / "financial-summary.json").write_text(
-        json.dumps(policy_fixture())
+        '{"schema_version": 999, "company_id": 99, "periods": []}'
     )
 
     class Source:
@@ -616,7 +492,7 @@ def test_summary_publication_authenticated_api_and_exact_index_selection(
     )
     response = client.get("/vault/summary?tenant_id=other")
     assert response.status_code == 200
-    assert [p["key"] for p in response.json()["periods"] if p["period_basis"] == "workspace_company_financial_period"] == [KEY]
+    assert [p["key"] for p in response.json()["periods"] if p["period_basis"] == "odoo_annual_accounts_dates"] == [KEY]
     assert response.headers["etag"]
     assert response.headers["cache-control"] == "private, no-cache"
     captured = {}
@@ -629,7 +505,7 @@ def test_summary_publication_authenticated_api_and_exact_index_selection(
     assert client.get("/vault/app?year=2024&period=").status_code == 200
     assert "period" not in captured
     assert captured["year_context"]["selected"] == "2024"
-    assert [p["key"] for p in captured["financial_summary"]["periods"] if p["period_basis"] == "workspace_company_financial_period"] == [KEY]
+    assert [p["key"] for p in captured["financial_summary"]["periods"] if p["period_basis"] == "odoo_annual_accounts_dates"] == [KEY]
     assert client.get("/vault/app?period=unknown").status_code == 200
     assert "period" not in captured
     # A failed publication does not switch the active manifest.
@@ -646,3 +522,46 @@ def test_summary_publication_authenticated_api_and_exact_index_selection(
     assert client.get("/vault/summary").status_code == 503
     assert client.get("/vault/app").status_code == 200
     assert captured["financial_summary"] is None
+
+def test_native_ledger_balances_include_opening_and_closing_entries_once():
+    ledger = ledger_fixture()
+    ledger["entries"] += [
+        line("2024-07-01", 4, 7, "500"),
+        line("2025-06-30", 1, 8, "900"),
+    ]
+    result = metrics(ledger=ledger)
+    assert result["bank_book_balance"]["value"] == "1670.00"
+    assert result["revenue"]["value"] == "0.00"
+    assert result["revenue"]["basis"] == "recorded_account_net_movements_not_final_performance"
+
+
+def test_empty_complete_extraction_is_recorded_zero_not_document_completeness():
+    ledger = ledger_fixture()
+    ledger["entries"] = []
+    result = metrics(ledger=ledger)
+    assert result["revenue"]["value"] == "0.00"
+    assert result["bank_book_balance"]["value"] == "0.00"
+    assert result["revenue"]["coverage"]["document_completeness"] == "not_established"
+    ledger["extraction_complete"] = False
+    assert metrics(ledger=ledger)["revenue"]["value"] is None
+
+
+def test_odoo_period_duplicates_deduplicate_and_overlaps_are_rejected():
+    ledger = ledger_fixture()
+    ledger["financial_periods"] *= 2
+    assert len(summary(ledger=ledger)["periods"]) == 1
+    ledger["financial_periods"].append({
+        "company_id": 1, "period_start": "2025-01-01", "period_end": "2025-12-31",
+    })
+    assert summary(ledger=ledger)["reasons"] == ["overlapping_financial_periods"]
+
+
+def test_native_account_changes_are_reflected_without_workspace_mapping():
+    ledger = ledger_fixture()
+    ledger["accounts"].append({
+        "id": 6, "code": "701", "account_type": "income_other", "company_id": 1,
+    })
+    ledger["entries"].append(line("2025-01-01", 6, 9, "-25"))
+    assert metrics(ledger=ledger)["revenue"]["value"] == "925.00"
+    ledger["currencies"][0].update(name="KWD", decimal_places=3)
+    assert metrics(ledger=ledger)["revenue"]["value"] == "925.000"

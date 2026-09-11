@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import tempfile
+from email.headerregistry import Address
 from email.message import EmailMessage
 from pathlib import Path
 
@@ -63,7 +64,6 @@ class WorkspaceManager:
             "vat_number": None,
             "registered_address": None,
             "fiscal_year_end": None,
-            "vat_filing_frequency": None,
             "created_at": tenant["created_at"],
         }
         profile_path = root / "company" / "profile.json"
@@ -280,7 +280,7 @@ class WorkspaceManager:
     ) -> str:
         root = self.workspace(tenant_id)
         message = EmailMessage()
-        message["From"] = sender
+        message["From"] = Address(display_name="Eisledger", addr_spec=sender)
         message["To"] = recipient
         message["Subject"] = subject
         message["Message-ID"] = external_message_id
@@ -352,7 +352,7 @@ class WorkspaceManager:
         in_reply_to: str,
     ) -> str:
         message = EmailMessage()
-        message["From"] = sender
+        message["From"] = Address(display_name="Eisledger", addr_spec=sender)
         message["To"] = recipient
         message["Subject"] = subject
         message["Message-ID"] = external_message_id
@@ -373,13 +373,16 @@ class WorkspaceManager:
         subject: str,
         body: str,
         external_message_id: str,
+        html_body: str | None = None,
     ) -> str:
         message = EmailMessage()
-        message["From"] = sender
+        message["From"] = Address(display_name="Eisledger", addr_spec=sender)
         message["To"] = recipient
         message["Subject"] = subject
         message["Message-ID"] = external_message_id
         message.set_content(body)
+        if html_body is not None:
+            message.add_alternative(html_body, subtype="html")
         directory = self.data_root / "control" / "vault-mail" / "outbound"
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / f"{outbound_id}.eml"

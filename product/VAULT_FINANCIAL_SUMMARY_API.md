@@ -13,16 +13,10 @@ financial period overlaps a year, a `calendar_year_activity` view is added. This
 assertion of historical statutory fiscal dates. Invalid or overlapping configured periods
 still fail closed; existing non-calendar periods are not replaced or overlapped.
 
-These provisional views may expose partial net movements in income and expense accounts,
-with basis `recorded_account_net_movements_not_final_performance`. Opening and closing
-transfers have not necessarily been identified; the UI labels this distinction explicitly.
-Malformed rows, unsupported mappings and company/currency ambiguity still disable values.
-No records means unavailable, not zero. All available provisional values carry
-`financial_year_dates_unconfirmed` and partial status. Bank balances and final profit retain
-their existing stricter controls. Established financial-period calculations are unchanged.
-
-Implemented backend contract; no deployment or production refresh is part of this work.
-TVA, dividends, review questions, filing, approval and payment status are deliberately absent.
+Recorded ledger figures use Odoo account types and posted entries. Calendar activity
+views retain an explicit unconfirmed-fiscal-dates qualifier. Empty, completely
+extracted account activity is recorded zero; incomplete extraction is unavailable.
+This does not assert document completeness, audit, approval, filing or payment.
 
 ## Read API and frontend integration
 
@@ -77,29 +71,27 @@ accounting records, source documents, or tenant/session boundaries.
   "status": "partial",
   "reasons": [],
   "currency": "EUR",
-  "policy_sha256": "<sha256 of the company metadata file, or null>",
   "periods": [{
     "key": "2024-07-01_2025-06-30",
     "date_from": "2024-07-01",
     "date_to": "2025-06-30",
     "as_of": "2025-06-30",
     "to_date": false,
-    "period_basis": "workspace_company_financial_period",
+    "period_basis": "odoo_annual_accounts_dates",
     "metrics": {
       "revenue": {
         "value": "900.00",
         "unit": "EUR",
         "status": "available",
         "reasons": [],
-        "basis": "posted_income_all",
+        "basis": "recorded_account_net_movements_not_final_performance",
         "coverage": {
           "requested_from": "2024-07-01",
           "requested_through": "2025-06-30",
-          "ledger_from": "2023-01-01",
-          "ledger_through": "2025-06-30",
+          "document_completeness": "not_established",
           "basis": "posted_company_currency_ledger",
           "account_mappings": {
-            "revenue": {"basis": "explicit_account_codes", "account_codes": ["700"]}
+            "revenue": {"basis": "odoo_account_type", "account_codes": ["700"]}
           }
         }
       }
@@ -114,9 +106,9 @@ Every period contains all eight metrics:
 | --- | --- |
 | `revenue` | Credit minus debit on all income/income-other accounts, net of refunds. Includes other/financial income, not just turnover. |
 | `expenses` | Debit minus credit on all expense/direct-cost/depreciation accounts, **including income-tax expense**. |
-| `result_before_tax` | Revenue minus expenses plus the explicitly mapped income-tax expense subset. Never inferred from generic account types alone. |
-| `opening_bank_book_balance` | Aggregate mapped bank book balance before the first day's operating movements. |
-| `closing_bank_book_balance` | Opening plus mapped bank movements through `as_of`. For an open year this is **to date**, not a projected year-end balance. |
+| `result_before_tax` | Unavailable until a supported native income-tax classification is integrated; never inferred from generic expense types. |
+| `opening_bank_book_balance` | Sum of posted bank-account entries dated before the period starts. |
+| `closing_bank_book_balance` | Opening plus posted bank-account movements through `as_of`. For an open year this is **to date**, not a projected year-end balance. |
 | `bank_book_balance` | Alias in meaning/value of closing bank book balance at the same cutoff; never a statement/reconciliation claim. |
 | `payroll_cost` | Signed stored employer costs of finalized, history-locked payslips entirely inside this exact financial period/cutoff. |
 | `employee_count` | Unique employees represented on finalized in-period payslips, including correction history. Not all contracted employees, year-end headcount, or FTE. |
@@ -136,101 +128,54 @@ Metric status semantics:
 
 Envelope status is available only if every metric is available; partial if at least
 one value exists but others are partial/unavailable; otherwise unavailable. Envelope
-reasons describe company/currency/period/policy failures; per-metric reasons explain
+reasons describe company/currency/period failures; per-metric reasons explain
 individual missing data. No `not_applicable` inference is made from empty records.
 Freshness is explicit through `generated_at`; no arbitrary staleness threshold is imposed.
 
-## Financial-period and company source
+## Odoo source of truth
 
-1. `company/financial-summary.json` may supply explicit, nonoverlapping financial
-   period dates. They support changed year ends, short first years and extended years
-   (maximum 732 inclusive days per period, maximum 100 periods). The stable key always
-   contains both dates; no calendar-year coercion occurs.
-2. Without configured periods, existing `lu.annual.accounts` records supply their
-   company-bound `period_start`/`period_end`; duplicate versions are deduplicated.
-   Only the dates are used, not any implied filing/approval/completeness status.
-3. Where installed, Odoo `res.company.fiscalyear_last_month/last_day` also supplies
-   the **current** period. That setting is never projected backwards over history.
-   Overlapping annual-account dates prevent an automatic current-period addition.
-4. Without a dated source, `financial_periods_missing` is returned. Free-text
-   `profile.json.fiscal_year_end` is not guessed into historical dates.
+The summary does not read `company/financial-summary.json`. Existing files remain
+untouched as historical workspace material but cannot change new publications.
+There is no workspace company selector, account mapping, opening-balance override,
+closing-entry exclusion list, or ledger-completeness declaration.
 
-An unambiguous single Odoo company can be selected automatically. Multiple companies
-require `company_id` in the metadata. Ledger/payroll rows must carry matching company
-IDs; a transaction currency or email address never identifies the company.
+- Historical financial periods come from company-scoped `lu.annual.accounts`
+  dates. Duplicate versions are deduplicated; overlapping periods are rejected.
+- Installed company fiscal-year fields supply the current period only. They are
+  not projected backwards across changes in year end.
+- Document and transaction years without fiscal dates remain explicitly labelled
+  calendar activity views.
+- A single Odoo company is selected automatically. An ambiguous multi-company
+  extraction remains unavailable; company currency and precision come from Odoo.
+- Revenue and expenses are signed net posted movements in Odoo income and expense
+  account types. Refunds, adjustments, imported entries and closing transfers
+  remain included exactly as recorded. These figures are labelled recorded account
+  movements, not a reconstruction of pre-closing statutory performance.
+- Bank accounts are the distinct default accounts of company bank journals,
+  including archived journals. Opening book balance sums posted entries dated
+  before the period; closing/to-date balance sums entries through the cutoff.
+  Opening entries count once like any other posted entry. Dashboard configuration
+  cannot conceal duplicate imports; those must be corrected in Odoo.
+- Generic expense account types do not distinguish income tax. Result before tax
+  remains unavailable with `odoo_income_tax_classification_unavailable` until a
+  supported native classification/report source is integrated. No guessed account
+  prefixes or replacement workspace mappings are used.
 
-## Company metadata and coverage facts
+## Recorded figures and completeness
 
-The accounting operator can maintain this ordinary tenant workspace file from the
-available company records. No new privileged service, independent certification,
-human approval prerequisite, or Odoo write operation is introduced. Missing facts
-remain unavailable/partial; do not invent assertions just to light up dashboard cards.
-Nothing creates this metadata in existing tenants or refreshes their vault automatically
-as part of this change.
+A complete extraction means all posted ledger rows were fetched, not that all
+business documents were received. Recorded amounts do not require a separate
+completeness declaration. A complete empty extraction produces recorded zero.
+Malformed amounts, unknown account classifications, missing company scope or
+incomplete extraction still prevent affected numerical results.
 
-Example (account codes/move IDs are illustrative, **not Luxembourg defaults**):
+Coverage states `document_completeness: not_established`; the interface explains
+this separately from amounts. Document requests and review exceptions remain in
+the existing accounting workflow and review trail.
 
-```json
-{
-  "schema_version": 1,
-  "company_id": 1,
-  "periods": [{
-    "date_from": "2024-07-01",
-    "date_to": "2025-06-30",
-    "mappings": {
-      "revenue": ["700"],
-      "expenses": ["600", "680"],
-      "income_tax": ["680"],
-      "bank": ["513"]
-    },
-    "coverage": {
-      "ledger_from": "2023-01-01",
-      "ledger_through": "2025-06-30",
-      "classifications_complete": true
-    },
-    "opening": {"mode": "full_history", "date": "2023-01-01"},
-    "imported_opening_move_ids": [7],
-    "pnl_closing_move_ids": [8]
-  }]
-}
-```
-
-- Optional revenue/expense mappings default to explicit Odoo account types:
-  `income`, `income_other`; and `expense`, `expense_direct_cost`,
-  `expense_depreciation`. Explicit mappings must cover all those accounts, including
-  unused accounts, so adding an unmapped account cannot silently shrink totals.
-- PBT additionally requires explicit complete revenue/expense mappings and an
-  explicit `income_tax` subset (`[]` is a supported explicit no-tax-account mapping).
-  No PCN prefix, tax name, or journal-name heuristic is used.
-- Bank defaults to the distinct default accounts of the company's `type=bank`
-  journals, including archived journals. Cash journals, outstanding-payment accounts,
-  and bank suspense are not automatically counted. Explicit bank mappings may use
-  `asset_cash` or `liability_current` accounts (e.g. an evidenced overdraft mapping).
-- `classifications_complete` asserts the listed imported-opening and P&L-closing
-  move IDs are exhaustive for the source history used. Both arrays are required,
-  even when empty. IDs must exist in the selected company's posted extraction and
-  cannot overlap. Ordinary refunds, reversals and year-end adjustments stay included.
-- `ledger_from`/`ledger_through` assert continuous supported ledger coverage, not
-  merely the first/last date with a transaction. Missing/incomplete flow coverage
-  yields a visibly partial recorded subtotal, or null if no relevant records exist.
-- `full_history` means bank history from a known zero-origin date. Imported opening
-  duplicates are excluded; a non-opening bank entry before that claimed origin is
-  a conflict, not silently discarded.
-- Alternatively use `opening: {"mode":"opening_snapshot", "date":"2024-07-01",
-  "move_ids":[7]}`. This asserts a complete bank opening snapshot at the beginning
-  of the anchor day; its move IDs must be among `imported_opening_move_ids` and dated
-  exactly on the anchor. Add it once, ignore preceding history, then add subsequent
-  non-opening bank movements (including operating movements on the anchor day).
-  The anchor must precede or equal the requested period start. Other imported
-  opening duplicates are never added again.
-- Bank balances require continuous history from the origin/snapshot through the
-  requested cutoff. Unknown origins/gaps produce null, not a partial sum pretending
-  to be a balance. Opening and closing are evaluated independently.
-
-Metadata is size-bounded, rejects symlinks/invalid JSON/version, and is hashed in
-the response. It contains accounting facts only; there are no executable expressions.
-No workspace paths, raw payroll snapshots, personal names or internal move IDs are
-published in the summary. Per-metric coverage exposes the account codes/basis used.
+Existing immutable publications retain their original values. The new behavior
+takes effect on the next successful publication after deployment. No live data
+is rewritten by this change.
 
 ## Payroll coverage and limitations
 
@@ -250,12 +195,12 @@ calendar-year `payroll.metric` or a differently dated roster.
 
 ## Verification
 
-Temporary-fixture tests cover signed trial-balance totals, income-tax mapping,
-refunds and adjustments, ignored P&L closing transfers, full-history versus imported
-opening snapshots, bank opening-plus-movements reconciliation, company/currency
-scope, fiscal/leap/current-period boundaries, missing coverage and malformed money,
-payroll correction/snapshot/boundary/privacy checks, bounded metadata loading,
-authenticated manifest API, raw selection forwarding and failed-publication retention.
+Temporary-fixture tests cover signed totals, refunds and adjustments, native account
+changes, inclusion of recorded opening/closing entries, company/currency scope,
+fiscal/current-period boundaries, malformed money, incomplete extraction, and
+payroll correction/snapshot/boundary/privacy checks. Publication tests cover
+ignored legacy workspace configuration, tenant isolation, authenticated manifest
+access and failed-publication retention.
 No tests call live Odoo or run accounting agents for the new summary.
 
 Read extraction is bounded and checks returned count consistency. It is not a

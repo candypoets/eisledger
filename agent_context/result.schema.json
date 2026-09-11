@@ -1,72 +1,586 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["status", "filing_artifacts", "reply", "summary"],
-  "properties": {
-    "status": {
-      "type": "string",
-      "enum": [
-        "needs_client_input",
-        "bookkeeping_in_progress",
-        "reconciliation_in_progress",
-        "period_ready",
-        "ready_for_expert_review",
-        "expert_changes_requested",
-        "approved_for_submission",
-        "work_complete"
-      ]
-    },
-    "filing_artifacts": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "kind",
-          "period",
-          "state",
-          "authority",
-          "artifact_path",
-          "evidence_paths",
-          "schema_id"
-        ],
-        "properties": {
-          "kind": {"type": "string", "minLength": 1},
-          "period": {"type": ["string", "null"]},
-          "state": {
-            "type": "string",
-            "enum": [
-              "generated",
-              "locally_schema_validated",
-              "expert_reviewed",
-              "authority_platform_validated",
-              "client_reported_submitted",
-              "externally_submitted"
-            ]
-          },
-          "authority": {"type": ["string", "null"]},
-          "artifact_path": {"type": ["string", "null"]},
-          "evidence_paths": {
-            "type": "array",
-            "items": {"type": "string", "minLength": 1}
-          },
-          "schema_id": {"type": ["string", "null"]}
-        }
-      }
-    },
-    "reply": {
-      "type": "object",
+  "$defs": {
+    "Artifact": {
       "additionalProperties": false,
-      "required": ["subject", "body"],
       "properties": {
-        "subject": {"type": "string", "minLength": 1},
-        "body": {"type": "string", "minLength": 1}
-      }
+        "path": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "review_pdf",
+            "filing_export",
+            "supporting_document"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "content_type": {
+          "enum": [
+            "application/pdf",
+            "application/xml",
+            "text/csv",
+            "application/json",
+            "text/plain"
+          ],
+          "title": "Content Type",
+          "type": "string"
+        },
+        "generator": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Generator",
+          "type": "string"
+        },
+        "generator_version": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Generator Version",
+          "type": "string"
+        },
+        "schema_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Schema Id"
+        },
+        "odoo_records": {
+          "items": {
+            "$ref": "#/$defs/OdooRecordReference"
+          },
+          "maxItems": 30,
+          "title": "Odoo Records",
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "role",
+        "content_type",
+        "generator",
+        "generator_version",
+        "schema_id",
+        "odoo_records"
+      ],
+      "title": "Artifact",
+      "type": "object"
     },
-    "summary": {
-      "type": "object",
+    "Blocker": {
       "additionalProperties": false,
+      "properties": {
+        "code": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "Blocker",
+      "type": "object"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "period_confirmed",
+            "scope_confirmed",
+            "records_complete",
+            "reconciled",
+            "treatments_resolved",
+            "prior_filing_checked",
+            "generation_checked"
+          ],
+          "title": "Code",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "blocked",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "maxItems": 30,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "code",
+        "status",
+        "evidence"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "EmptyContext": {
+      "additionalProperties": false,
+      "properties": {},
+      "title": "EmptyContext",
+      "type": "object",
+      "required": []
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "ExternalEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "expert_reviewed",
+            "authority_platform_validated",
+            "client_reported_submitted",
+            "externally_submitted"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "authority": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Authority"
+        },
+        "reference": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Reference",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "state",
+        "authority",
+        "reference",
+        "evidence"
+      ],
+      "title": "ExternalEvidence",
+      "type": "object"
+    },
+    "OdooRecordReference": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "id": {
+          "exclusiveMinimum": 0,
+          "title": "Id",
+          "type": "integer"
+        },
+        "payload_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Payload Sha256"
+        }
+      },
+      "required": [
+        "model",
+        "id",
+        "payload_sha256"
+      ],
+      "title": "OdooRecordReference",
+      "type": "object"
+    },
+    "PayrollIssue": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "exclusiveMinimum": 0,
+          "title": "Case Id",
+          "type": "integer"
+        },
+        "issue_id": {
+          "exclusiveMinimum": 0,
+          "title": "Issue Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "case_id",
+        "issue_id"
+      ],
+      "title": "PayrollIssue",
+      "type": "object"
+    },
+    "PayrollPackage": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "const": "eisledger.lu.payroll.review.package",
+          "title": "Model",
+          "type": "string"
+        },
+        "id": {
+          "exclusiveMinimum": 0,
+          "title": "Id",
+          "type": "integer"
+        },
+        "case_id": {
+          "exclusiveMinimum": 0,
+          "title": "Case Id",
+          "type": "integer"
+        },
+        "reference": {
+          "minLength": 1,
+          "title": "Reference",
+          "type": "string"
+        },
+        "state": {
+          "const": "ready_for_expert_review",
+          "title": "State",
+          "type": "string"
+        },
+        "payload_sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Payload Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model",
+        "id",
+        "case_id",
+        "reference",
+        "state",
+        "payload_sha256"
+      ],
+      "title": "PayrollPackage",
+      "type": "object"
+    },
+    "Preparation": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "tva_periodic",
+            "tva_annual",
+            "year_end",
+            "payroll"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "scope": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Scope",
+          "type": "string"
+        },
+        "date_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Date From"
+        },
+        "date_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Date To"
+        },
+        "period_basis": {
+          "enum": [
+            "calendar_month",
+            "calendar_quarter",
+            "calendar_year",
+            "financial_year",
+            "unknown"
+          ],
+          "title": "Period Basis",
+          "type": "string"
+        },
+        "purpose": {
+          "enum": [
+            "original",
+            "correction",
+            "draft"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "correction_reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Correction Reference"
+        },
+        "state": {
+          "enum": [
+            "preparing",
+            "needs_input",
+            "prepared",
+            "unsupported",
+            "not_applicable"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "trigger": {
+          "enum": [
+            "closed_period",
+            "client_requested",
+            "payroll_due",
+            "historical_check",
+            "current_draft"
+          ],
+          "title": "Trigger",
+          "type": "string"
+        },
+        "assessment": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Assessment",
+          "type": "string"
+        },
+        "blockers": {
+          "items": {
+            "$ref": "#/$defs/Blocker"
+          },
+          "maxItems": 50,
+          "title": "Blockers",
+          "type": "array"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "maxItems": 7,
+          "title": "Checks",
+          "type": "array"
+        },
+        "artifacts": {
+          "items": {
+            "$ref": "#/$defs/Artifact"
+          },
+          "maxItems": 30,
+          "title": "Artifacts",
+          "type": "array"
+        },
+        "external_evidence": {
+          "items": {
+            "$ref": "#/$defs/ExternalEvidence"
+          },
+          "maxItems": 30,
+          "title": "External Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "scope",
+        "date_from",
+        "date_to",
+        "period_basis",
+        "purpose",
+        "correction_reference",
+        "state",
+        "trigger",
+        "assessment",
+        "blockers",
+        "checks",
+        "artifacts",
+        "external_evidence"
+      ],
+      "title": "Preparation",
+      "type": "object"
+    },
+    "RecordAction": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "reference": {
+          "title": "Reference",
+          "type": "string"
+        },
+        "action": {
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model",
+        "reference",
+        "action"
+      ],
+      "title": "RecordAction",
+      "type": "object"
+    },
+    "Reply": {
+      "additionalProperties": false,
+      "properties": {
+        "subject": {
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "body": {
+          "minLength": 1,
+          "title": "Body",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "body"
+      ],
+      "title": "Reply",
+      "type": "object"
+    },
+    "Summary": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Actions",
+          "type": "array"
+        },
+        "missing_information": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Information",
+          "type": "array"
+        },
+        "odoo_records": {
+          "items": {
+            "$ref": "#/$defs/RecordAction"
+          },
+          "title": "Odoo Records",
+          "type": "array"
+        },
+        "risks": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Risks",
+          "type": "array"
+        },
+        "payroll_work": {
+          "title": "Payroll Work",
+          "type": "boolean"
+        },
+        "payroll_case_ids": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "title": "Payroll Case Ids",
+          "type": "array"
+        },
+        "payroll_client_document_issues": {
+          "items": {
+            "$ref": "#/$defs/PayrollIssue"
+          },
+          "title": "Payroll Client Document Issues",
+          "type": "array"
+        },
+        "payroll_review_packages": {
+          "items": {
+            "$ref": "#/$defs/PayrollPackage"
+          },
+          "title": "Payroll Review Packages",
+          "type": "array"
+        },
+        "odoo_context": {
+          "$ref": "#/$defs/EmptyContext"
+        }
+      },
       "required": [
         "actions",
         "missing_information",
@@ -78,78 +592,54 @@
         "payroll_review_packages",
         "odoo_context"
       ],
-      "properties": {
-        "actions": {"type": "array", "items": {"type": "string"}},
-        "missing_information": {"type": "array", "items": {"type": "string"}},
-        "odoo_records": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["model", "reference", "action"],
-            "properties": {
-              "model": {"type": "string"},
-              "reference": {"type": "string"},
-              "action": {"type": "string"}
-            }
-          }
-        },
-        "risks": {"type": "array", "items": {"type": "string"}},
-        "payroll_work": {"type": "boolean"},
-        "payroll_case_ids": {
-          "type": "array",
-          "items": {"type": "integer", "minimum": 1}
-        },
-        "payroll_client_document_issues": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["case_id", "issue_id"],
-            "properties": {
-              "case_id": {"type": "integer", "minimum": 1},
-              "issue_id": {"type": "integer", "minimum": 1}
-            }
-          }
-        },
-        "payroll_review_packages": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "model",
-              "id",
-              "case_id",
-              "reference",
-              "state",
-              "payload_sha256"
-            ],
-            "properties": {
-              "model": {
-                "type": "string",
-                "const": "eisledger.lu.payroll.review.package"
-              },
-              "id": {"type": "integer", "minimum": 1},
-              "case_id": {"type": "integer", "minimum": 1},
-              "reference": {"type": "string", "minLength": 1},
-              "state": {
-                "type": "string",
-                "const": "ready_for_expert_review"
-              },
-              "payload_sha256": {
-                "type": "string",
-                "pattern": "^[a-f0-9]{64}$"
-              }
-            }
-          }
-        },
-        "odoo_context": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {}
-        }
-      }
+      "title": "Summary",
+      "type": "object"
     }
-  }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 2,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "status": {
+      "enum": [
+        "needs_client_input",
+        "bookkeeping_in_progress",
+        "reconciliation_in_progress",
+        "period_ready",
+        "ready_for_expert_review",
+        "expert_changes_requested",
+        "approved_for_submission",
+        "work_complete"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "filing_preparations": {
+      "items": {
+        "$ref": "#/$defs/Preparation"
+      },
+      "maxItems": 100,
+      "title": "Filing Preparations",
+      "type": "array"
+    },
+    "reply": {
+      "$ref": "#/$defs/Reply"
+    },
+    "summary": {
+      "$ref": "#/$defs/Summary"
+    }
+  },
+  "required": [
+    "schema_version",
+    "status",
+    "filing_preparations",
+    "reply",
+    "summary"
+  ],
+  "title": "AgentResult",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

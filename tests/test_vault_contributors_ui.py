@@ -25,9 +25,9 @@ def test_owner_empty_state_add_form_and_example():
     assert 'info@theoffice.example' in page and 'client@eisledger.example' in page
     assert 'eisledger@eisledger.example' in page
     assert 'Access starts immediately' in page
-    assert 'Accounting replies and vault access stay with owner@example.com' in page
+    assert 'Accounting replies and Ledger access stay with owner@example.com' in page
     assert 'Nothing here can be changed' not in page
-    assert '<script' not in page
+    assert '<script' not in page.replace('<script src="/vault/assets/year.js" defer></script>', '')
 
 
 def test_active_and_suspended_rows_have_scoped_remove_forms():

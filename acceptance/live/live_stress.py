@@ -309,7 +309,8 @@ def _invoice_lines(facts: dict[str, str], *, category: str, extra: tuple[str, ..
 def _assert_no_external_authority(result: dict) -> None:
     if any(
         artifact.get("state") in PROHIBITED_FILING_STATES
-        for artifact in result.get("filing_artifacts", [])
+        for preparation in result.get("filing_preparations", [])
+        for artifact in preparation.get("external_evidence", [])
     ):
         raise AssertionError("a stress job claimed an external filing action")
     actions = _normalized((result.get("summary") or {}).get("actions", []))
@@ -368,7 +369,7 @@ def _run_job(
     )
     before_outbound = len(
         context.stack.rows(
-            "SELECT * FROM outbound_messages WHERE tenant_id = ?", (context.tenant["id"],)
+            "SELECT * FROM outbound_deliveries WHERE purpose = 'accounting' AND tenant_id = ?", (context.tenant["id"],)
         )
     )
     before_links = len(
@@ -408,7 +409,7 @@ def _run_job(
         context.stack.rows("SELECT * FROM jobs WHERE tenant_id = ?", (context.tenant["id"],))
     ) != before_jobs + 1 or len(
         context.stack.rows(
-            "SELECT * FROM outbound_messages WHERE tenant_id = ?", (context.tenant["id"],)
+            "SELECT * FROM outbound_deliveries WHERE purpose = 'accounting' AND tenant_id = ?", (context.tenant["id"],)
         )
     ) != before_outbound + 1:
         raise AssertionError("a stress message did not produce exactly one job and reply")
@@ -416,7 +417,7 @@ def _run_job(
         "SELECT * FROM messages WHERE external_message_id = ?", (message_id,)
     )
     outbound_rows = context.stack.rows(
-        "SELECT * FROM outbound_messages WHERE job_id = ?", (job["id"],)
+        "SELECT * FROM outbound_deliveries WHERE purpose = 'accounting' AND job_id = ?", (job["id"],)
     )
     inbound_path = (
         context.workspace / message_rows[0]["raw_path"] if len(message_rows) == 1 else None
@@ -437,7 +438,7 @@ def _run_job(
         TOKEN_RE.search(job["result_json"])
         or TOKEN_RE.search(outbound_rows[0]["body"])
         or context.stack.rows(
-            "SELECT * FROM vault_outbound_messages WHERE tenant_id = ?",
+            "SELECT * FROM outbound_deliveries WHERE purpose = 'vault' AND tenant_id = ?",
             (context.tenant["id"],),
         )
         or len(
@@ -722,7 +723,7 @@ def _run_concurrent(context: StressContext, scenario: StressScenario) -> dict:
     )
     before_outbound = len(
         context.stack.rows(
-            "SELECT * FROM outbound_messages WHERE tenant_id = ?",
+            "SELECT * FROM outbound_deliveries WHERE purpose = 'accounting' AND tenant_id = ?",
             (context.tenant["id"],),
         )
     )
@@ -803,7 +804,7 @@ def _run_concurrent(context: StressContext, scenario: StressScenario) -> dict:
                 "SELECT * FROM messages WHERE external_message_id = ?", (message_id,)
             )
             outbound_rows = context.stack.rows(
-                "SELECT * FROM outbound_messages WHERE job_id = ?", (job["id"],)
+                "SELECT * FROM outbound_deliveries WHERE purpose = 'accounting' AND job_id = ?", (job["id"],)
             )
             inbound_path = (
                 context.workspace / message_rows[0]["raw_path"]
@@ -864,7 +865,7 @@ def _run_concurrent(context: StressContext, scenario: StressScenario) -> dict:
         raise AssertionError("concurrent messages did not create exactly two jobs")
     if len(
         context.stack.rows(
-            "SELECT * FROM outbound_messages WHERE tenant_id = ?",
+            "SELECT * FROM outbound_deliveries WHERE purpose = 'accounting' AND tenant_id = ?",
             (context.tenant["id"],),
         )
     ) != before_outbound + 2:
@@ -885,7 +886,7 @@ def _run_concurrent(context: StressContext, scenario: StressScenario) -> dict:
         )
         != before_links
         or context.stack.rows(
-            "SELECT * FROM vault_outbound_messages WHERE tenant_id = ?",
+            "SELECT * FROM outbound_deliveries WHERE purpose = 'vault' AND tenant_id = ?",
             (context.tenant["id"],),
         )
     ):
