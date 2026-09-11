@@ -54,7 +54,8 @@ def test_luxembourg_addon_uses_community_payroll_without_a_prevalidation_gate() 
     )
     assert "eisledger_lu_payroll" in bootstrap
     assert (
-        'odoo_run "eisledger_company_seed,eisledger_authority_evidence,'
+        'odoo_run "eisledger_company_seed,l10n_lu_ecdf_base,l10n_lu_ecdf,'
+        'l10n_lu_ecdf_annual_accounts,eisledger_authority_evidence,'
         'eisledger_lu_payroll,'
         'eisledger_agent_access" "update"'
     ) in bootstrap

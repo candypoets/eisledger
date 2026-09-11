@@ -7,6 +7,8 @@ No authority submission or salary payment is performed here.
 
 from __future__ import annotations
 
+from .payroll_setup import PayrollSetupError
+
 import base64
 import calendar
 import hashlib
@@ -1392,7 +1394,7 @@ class HrPayslip(models.Model):
         self.ensure_one()
         self._lu_assert_record_relations()
         if not self.contract_id:
-            raise UserError(_("A contract is required for Luxembourg payroll."))
+            raise PayrollSetupError("employment_contract_configuration", _("A contract is required for Luxembourg payroll."))
         if self.lu_correction_of_id:
             if not self.lu_correction_reason:
                 raise UserError(

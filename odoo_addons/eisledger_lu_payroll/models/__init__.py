@@ -10,3 +10,5 @@ from . import res_company
 from . import tax_card
 from . import lu_engine
 from . import ccss_reconciliation
+
+from . import payroll_setup

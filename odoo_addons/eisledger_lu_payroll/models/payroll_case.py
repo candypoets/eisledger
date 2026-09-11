@@ -774,77 +774,9 @@ class LuxembourgPayrollCase(models.Model):
                 detail,
                 blocks_finalization=True,
             )
-        if "no payroll contract" in lowered or "a contract is required" in lowered:
-            return self._issue_values(
-                "client_document",
-                "employment_contract_missing",
-                "payslip_calculation",
-                "Employment contract covering the payroll period",
-                _(
-                    "Please provide the employment contract or amendment covering "
-                    "this payroll period."
-                ),
-                detail,
-                required_document_type="employment_contract",
-                blocks_finalization=True,
-            )
-        if "foreign social" in lowered or "a1" in lowered:
-            has_applicable_legislation_evidence = any(
-                self._authority_document_type_matches(document, "a1_decision")
-                for document in documents
-            )
-            return self._issue_values(
-                (
-                    "agent_action"
-                    if has_applicable_legislation_evidence
-                    else "client_document"
-                ),
-                (
-                    "foreign_social_calculation"
-                    if has_applicable_legislation_evidence
-                    else "applicable_legislation_document_missing"
-                ),
-                "social_contributions",
-                (
-                    "Calculate the evidenced foreign contributions and accounting treatment"
-                    if has_applicable_legislation_evidence
-                    else "A1 or other applicable-legislation authority document"
-                ),
-                (
-                    _(
-                        "The applicable-legislation document is present and payroll "
-                        "preparation remains in progress."
-                    )
-                    if has_applicable_legislation_evidence
-                    else _(
-                        "Please provide the A1 or other official document confirming "
-                        "which country's social-security rules apply."
-                    )
-                ),
-                detail,
-                required_document_type=(
-                    None
-                    if has_applicable_legislation_evidence
-                    else "a1_decision"
-                ),
-                blocks_finalization=True,
-            )
-        if "evidence" in lowered and (
-            "missing" in lowered or "require" in lowered or "record" in lowered
-        ):
-            return self._issue_values(
-                "client_document",
-                "payroll_evidence_missing",
-                "payslip_calculation",
-                detail,
-                _("Please provide the missing supporting payroll document for this employee."),
-                detail,
-                required_document_type="payroll_supporting_document",
-                blocks_finalization=True,
-            )
         return self._issue_values(
             "agent_action",
-            "calculation_follow_up",
+            getattr(error, "payroll_issue_code", "calculation_follow_up"),
             "payslip_calculation",
             "Resolve the recorded calculation or configuration error and retry",
             _(
@@ -1802,6 +1734,7 @@ class LuxembourgPayrollCase(models.Model):
         payslip = self.env["hr.payslip"]
         outcome = "failed"
         issue_values = []
+        source_gaps = [v for v in self._current_issue_values() if self._is_source_gap(v)]
         try:
             with self.env.cr.savepoint():
                 payslip, outcome = self._prepare_current_payslip()
@@ -1811,11 +1744,16 @@ class LuxembourgPayrollCase(models.Model):
                     "Unexpected Luxembourg payroll case calculation failure for case %s",
                     self.id,
                 )
-            issue_values = [self._failure_issue(error, documents)]
+            failure = self._failure_issue(error, documents)
+            # An explicit investigation may identify the missing source behind
+            # this exact setup error. Other errors still remain autonomous work.
+            covered = {json.loads(v['technical_details']).get('replaces_issue_code')
+                       for v in source_gaps}
+            issue_values = ([] if failure['code'] in covered else [failure]) + source_gaps
             payslip = self.env["hr.payslip"]
             outcome = "failed"
         else:
-            issue_values = self._payslip_issues(payslip, documents)
+            issue_values = self._payslip_issues(payslip, documents) + source_gaps
             unfinished = any(
                 issue["category"] in {"client_document", "agent_action"}
                 for issue in issue_values

@@ -1,6 +1,6 @@
 {
     "name": "Eisledger Luxembourg Payroll",
-    "version": "17.0.4.2.0",
+    "version": "17.0.4.2.1",
     "category": "Payroll/Localizations",
     "summary": "Agent-operated Luxembourg payroll with durable calculation traces",
     "author": "Eisledger",

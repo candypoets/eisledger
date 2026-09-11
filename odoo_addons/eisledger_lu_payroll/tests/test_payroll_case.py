@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+from unittest.mock import patch
 from decimal import Decimal
 from decimal import Decimal
 
@@ -988,6 +989,13 @@ class TestLuxembourgPayrollPreparationCase(TransactionCase):
         )
         review_case = self._case("underpaid", underpaid_employee)
 
+        client_case.prepare_maximally()
+        client_case.record_missing_fact(
+            'employment_contract_missing', 'Employment contract covering January',
+            'Please provide the employment contract covering January.',
+            'Inspected retained correspondence/archive and employee records; contract was not supplied.',
+            '<contract-investigation@test>', required_document_type='employment_contract',
+            replaces_issue_code='employment_contract_configuration')
         (client_case | review_case).prepare_maximally()
 
         client_issue = client_case.latest_attempt_id.issue_ids
@@ -1027,6 +1035,13 @@ class TestLuxembourgPayrollPreparationCase(TransactionCase):
             "batch-client", missing_employee, payslip_run=run
         )
 
+        missing_case.prepare_maximally()
+        missing_case.record_missing_fact(
+            'employment_contract_missing', 'Employment contract covering January',
+            'Please provide the employment contract covering January.',
+            'Inspected retained correspondence/archive and employee records; contract was not supplied.',
+            '<batch-contract-investigation@test>', required_document_type='employment_contract',
+            replaces_issue_code='employment_contract_configuration')
         (prepared_case | missing_case).prepare_maximally()
 
         self.assertEqual(prepared_case.payslip_id.state, "done")
@@ -1259,6 +1274,115 @@ class TestLuxembourgPayrollPreparationCase(TransactionCase):
         self.assertEqual(partial_case.preparation_state, "failed")
         self.assertEqual(len(ordinary_case.attempt_ids), 1)
         self.assertEqual(len(partial_case.attempt_ids), 1)
+
+
+    def test_p0_setup_resume_preserves_source_and_does_not_calculate(self):
+        employee, _contract = self._employee("p0-setup")
+        model = self.env['eisledger.lu.payroll.case']
+        first = model.ensure_period_cases('2025-01-01', '2025-01-31', '<first@test>')
+        second = model.ensure_period_cases('2025-01-01', '2025-01-31', '<later@test>')
+        self.assertEqual(first, second)
+        self.assertFalse(first['issues'])
+        case = model.browse(first['cases'][0]['case_id'])
+        self.assertEqual(case.employee_id, employee)
+        self.assertEqual(case.source_message_id, '<first@test>')
+        self.assertFalse(case.attempt_ids)
+        self.assertFalse(case.payslip_id)
+        case.prepare_maximally()
+        slip, move = case.payslip_id, case.payslip_id.move_id
+        digest = case.latest_attempt_id.payload_sha256
+        third = model.ensure_period_cases('2025-01-01', '2025-01-31', '<third@test>')
+        self.assertEqual(first, third)
+        self.assertEqual(case.latest_attempt_id.payload_sha256, digest)
+        case.prepare_maximally()
+        self.assertEqual(case.payslip_id, slip)
+        self.assertEqual(case.payslip_id.move_id, move)
+
+    def test_p0_setup_reports_conflicting_runs_without_new_case(self):
+        self._employee('p0-conflict')
+        self._run('p0-a')
+        self._run('p0-b')
+        result = self.env['eisledger.lu.payroll.case'].ensure_period_cases(
+            '2025-01-01', '2025-01-31', '<new@test>')
+        self.assertFalse(result['cases'])
+        self.assertEqual(result['issues'][0]['code'], 'period_run_conflict')
+
+    def test_p0_missing_configuration_is_not_a_client_request(self):
+        employee, _contract = self._employee('p0-no-contract', contract=False)
+        model = self.env['eisledger.lu.payroll.case']
+        result = model.ensure_period_cases('2025-01-01', '2025-01-31', '<setup@test>',
+                                           employee_ids=employee.ids)
+        self.assertEqual(result['issues'][0]['category'], 'agent_action')
+        case = model.browse(result['cases'][0]['case_id'])
+        case.prepare_maximally()
+        self.assertEqual(case.latest_attempt_id.issue_ids.code, 'employment_contract_configuration')
+        self.assertEqual(case.client_input_state, 'not_needed')
+        for detail in ('No payroll contract', 'Missing evidence: record it', 'A1 evidence required'):
+            self.assertEqual(case._failure_issue(UserError(detail), self.env['eisledger.authority.document'])['category'], 'agent_action')
+        historical = case.latest_attempt_id
+        args = ('contract_source_missing', 'Contract covering January', 'Please send the employment contract.',
+                'Searched retained inbox/archive and employee records; no contract supplied.', '<investigation@test>')
+        case.record_missing_fact(*args)
+        count = len(case.attempt_ids)
+        case.record_missing_fact(*args)
+        self.assertEqual(len(case.attempt_ids), count)
+        case.prepare_maximally()
+        self.assertEqual(case.client_input_state, 'needed')
+        case.resolve_missing_fact('contract_source_missing', '<arrival@test>', 'Contract now retained in archive; configure its terms next.')
+        self.assertEqual(case.client_input_state, 'not_needed')
+        self.assertEqual(historical.issue_ids.category, 'agent_action')
+        self.assertFalse(case.payslip_id)
+
+    def test_p0_setup_does_not_repair_audited_unlinked_case(self):
+        employee, _contract = self._employee('p0-unlinked')
+        case = self._case('p0-unlinked', employee, run=False)
+        case.prepare_maximally()
+        old = case.latest_attempt_id.payload_sha256
+        result = self.env['eisledger.lu.payroll.case'].ensure_period_cases(
+            '2025-01-01', '2025-01-31', '<new@test>')
+        self.assertEqual(result['issues'][0]['code'], 'period_history_conflict')
+        self.assertFalse(case.payslip_run_id)
+        self.assertEqual(old, case.latest_attempt_id.payload_sha256)
+
+
+    def test_p0_setup_usererror_isolated_per_employee(self):
+        first, _ = self._employee('p0-isolate-a')
+        second, _ = self._employee('p0-isolate-b')
+        model = self.env['eisledger.lu.payroll.case']
+        initial = model.ensure_period_cases('2025-01-01', '2025-01-31', '<isolate@test>')
+        original = type(model)._validate_linked_run
+
+        def validate(case):
+            if case.employee_id == first:
+                raise UserError('Existing employee setup requires reconciliation')
+            return original(case)
+
+        with patch.object(type(model), '_validate_linked_run', validate):
+            result = model.ensure_period_cases('2025-01-01', '2025-01-31', '<retry@test>')
+        self.assertEqual(len(initial['cases']), 2)
+        self.assertEqual([item['employee_id'] for item in result['cases']], second.ids)
+        self.assertEqual(result['issues'][0]['employee_id'], first.id)
+        self.assertEqual(result['issues'][0]['category'], 'agent_action')
+
+    def test_p0_carried_source_gap_blocks_finalization_until_resolved(self):
+        employee, _ = self._employee('p0-source-gap')
+        case = self._case('p0-source-gap', employee)
+        case.record_missing_fact('variable_pay_missing', 'January variable pay',
+                                 'Please send January variable pay details.',
+                                 'Inspected January correspondence and current inputs; variable pay is unresolved.',
+                                 '<gap@test>')
+        original = case.latest_attempt_id
+        case.prepare_maximally()
+        self.assertTrue(case.payslip_id)
+        self.assertNotEqual(case.payslip_id.state, 'done')
+        self.assertFalse(case.payslip_id.move_id)
+        self.assertEqual(case.client_input_state, 'needed')
+        case.resolve_missing_fact('variable_pay_missing', '<facts@test>',
+                                  'Client confirmed no January variable pay; existing zero input is correct.')
+        case.prepare_maximally()
+        self.assertEqual(case.payslip_id.state, 'done')
+        self.assertEqual(case.payslip_id.move_id.state, 'posted')
+        self.assertEqual(original.issue_ids.category, 'client_document')
 
 
 def employee_number(value):
