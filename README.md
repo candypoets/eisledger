@@ -17,6 +17,9 @@ The current milestone provides:
 
 Mock mail remains the default. Real mail activates only when `EISLEDGER_MAIL_MODE=imap_smtp` and every required mail setting is present. Codex can fully operate the assigned Odoo ledger and prepare filing artifacts, but it has no eCDF, LBR, MyGuichet, LuxTrust, bank, or payment credentials for external submission.
 
+Read [the architecture and data-ownership guide](product/ARCHITECTURE.md) for the
+current schema map, Vault publication format and migration procedure.
+
 ## Isolation boundary
 
 ```text
@@ -45,6 +48,13 @@ ephemeral Codex agent -- internal network -- Odoo 17
 ## Deploy on befree
 
 The bootstrap image is pinned to the same official Odoo 17 image digest used by the existing deployment.
+
+New exact-XSD validation requires the shared hash-pinned Python dependencies in
+`docker/odoo-python-requirements.txt` in both bootstrap and serving Odoo.
+`Dockerfile.odoo-serving` defines the dependency-bearing serving/test image;
+copying addons alone does not install those packages. This source change is not
+a production rollout. See `product/ODOO_XMLSCHEMA_DEPENDENCY_PLAN.md` for ownership,
+the isolated validation image, and the coordinated rollout boundary.
 
 ```bash
 cd /root/code/eisledger
@@ -212,7 +222,8 @@ only the affected employee or output.
 Fresh tenants install the current module data through the managed bootstrap.
 For an existing assigned tenant database, the orchestrator's controlled
 `ensure` path first installs newly added modules and then explicitly updates
-`eisledger_company_seed`, `eisledger_authority_evidence`, `eisledger_lu_payroll`, and
+`eisledger_company_seed`, `l10n_lu_ecdf_base`, `l10n_lu_ecdf`,
+`l10n_lu_ecdf_annual_accounts`, `eisledger_authority_evidence`, `eisledger_lu_payroll`, and
 `eisledger_agent_access`. Tenant agents do not receive Docker or database
 credentials and must not bypass that upgrade path. Existing contracts remain
 unconfirmed when the evidence flag is introduced; retain the evidence and
@@ -300,11 +311,24 @@ EISLEDGER_VAULT_READER_GID=10002
 
 Deploying this backend requires building and restarting the two long-running services once for the new code and mounts: `docker compose up -d --build orchestrator vault`. Projection refreshes, new clients, link issuance, and ordinary vault use require no restart and never keep or restart an AI job container.
 
-After each successful agent run, the orchestrator indexes the tenant's organized archive and reports and atomically replaces a small reference index in the dedicated `vault-public` volume. Document bytes are not copied there. The gateway mounts the common tenant root and the reference volume read-only, resolves the authenticated subject to its opaque tenant server-side, and opens only indexed files beneath the allowed archive/report paths. Legacy full snapshot directories and copied public documents are removed after the tenant's first successful workspace-view refresh. The gateway does not receive the control database, Docker socket, Odoo or mail credentials, Codex state, or authority credentials. A narrow Unix socket on a private mounted volume allows only token inspection/exchange, session validation/logout, and bounded resend requests; do not expose it over TCP.
+After each successful agent run, the orchestrator creates an immutable publication
+of the client-safe JSON views and accounting CSV in the dedicated `vault-public`
+volume, then atomically switches its manifest. The gateway mounts that volume and
+the tenant evidence root read-only. Original evidence files remain in the workspace
+and are served only through digest-checked references; frozen filing packages have
+separate retained download copies. Startup migrates older publication layouts
+without querying Odoo. See [architecture](product/ARCHITECTURE.md) for retention and
+migration details.
+
+The gateway does not receive the control database, Docker socket, Odoo or mail
+credentials, Codex state, or authority credentials. A private Unix socket handles
+authentication and the narrow owner contributor/handoff operations; it is not a
+general-purpose database or ledger interface.
+
 
 Magic-link tokens and session secrets are stored only as SHA-256 hashes. The first agent reply carries the initial vault link in a standard footer, avoiding a separate notification email; the agent-authored result does not contain or control the token. The exact outbound `.eml` is durable and contains the raw link for stable SMTP retry. Redeeming a link exchanges it for a short-lived Secure, HttpOnly, SameSite cookie and removes the token from the URL. Used, expired, superseded, and revoked links offer a **Send a fresh link** button. A recognizable stale link queues a replacement email only for its stored, still-verified routing identity; an unknown token returns the same generic confirmation without sending mail or revealing whether an address exists.
 
-The backend exposes a vault index, sanitized company information, posted-entry grand livre, opaque account drill-down handles, a CSV grand-livre download, and a payroll view. The payroll projection reads the tenant's finalized payslips read-only and sums the engine's immutable stored results with the engine's own correction sign convention (a reversal negates its original; a replacement then carries the period); it shows the year's roster, monthly rows for the current year and quarterly rows for past years, year totals, and prepared-declaration coverage, and it never asserts payment, pay days, or authority filing. Mock Odoo produces an honest empty ledger and payroll view. The orchestrator writes the deterministic current ledger export under `reports/accounting` after a successful agent run. Accounting evidence uses `archive/<category>/<fiscal-year>` and generated accounting outputs use `reports/<category>/<fiscal-year>`; `undated` replaces the year when it is genuinely unknown. The path is the authoritative vault year facet, so no year is inferred from a filename or document contents. `needs_review` evidence is visible through a read-only view but creates no vault action or workflow. The vault does not require the agent to copy, publish, or maintain a second document tree. TVA, year-end, correspondence, needs-review, and ordinary document availability comes only from real indexed files; no document or status is synthesized.
+The backend exposes a vault index, sanitized company information, posted-entry grand livre, opaque account drill-down handles, a CSV grand-livre download, and a payroll view. The payroll projection reads the tenant's finalized payslips read-only and sums the engine's immutable stored results with the engine's own correction sign convention (a reversal negates its original; a replacement then carries the period); it shows the year's roster, monthly rows for the current year and quarterly rows for past years, year totals, and prepared-declaration coverage, and it never asserts payment, pay days, or authority filing. Mock Odoo produces an honest empty ledger and payroll view. The orchestrator publishes the ledger export with the other immutable Vault views after a successful agent run. Accounting evidence uses `archive/<category>/<fiscal-year>` and generated accounting outputs use `reports/<category>/<fiscal-year>`; `undated` replaces the year when it is genuinely unknown. The path is the authoritative vault year facet, so no year is inferred from a filename or document contents. `needs_review` evidence is visible through a read-only view but creates no vault action or workflow. The vault does not require the agent to copy, publish, or maintain a second document tree. TVA, year-end, correspondence, needs-review, and ordinary document availability comes only from real indexed files; no document or status is synthesized.
 
 The supported formats are PDF, JPEG, PNG, CSV, JSON, XML, XLSX, ODS, DOCX, TXT, Markdown, ZIP, and CCSS `.dta` transfer files (served as opaque download attachments), limited to 25 MiB per indexed document, 500 documents, and 100 MiB per refresh. JPEG and PNG files must carry their expected binary signatures; renaming arbitrary content to an image extension does not publish it. Downloads are served as attachments and rechecked against the indexed digest from an already-open, no-symlink file descriptor. The code and filesystem permissions exclude `inbox`, `outbox`, raw `company` files, Odoo internals, status/exception internals, the obsolete `reports/vault` tree, hidden files, unsupported formats, oversized files, and arbitrary paths. Company data is exposed only through an allowlisted sanitized JSON view; tenant IDs and routing email remain private. The browser never supplies or receives a tenant ID or workspace path. Reverse-proxy access logs must redact `/v/*`, TLS is mandatory outside local tests, and public ingress should enforce request-size limits and rate limits for link inspection and resend.
 

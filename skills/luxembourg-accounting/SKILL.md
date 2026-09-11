@@ -1,13 +1,15 @@
 ---
 name: luxembourg-accounting
-description: Apply Luxembourg accounting and filing workflows for companies, including evidence and authority-correspondence classification, bookkeeping treatment, Luxembourg TVA/eCDF, ACD and CCSS support, annual accounts, LBR preparation, period close, filing-readiness review, and official-source verification. Use for any job involving Luxembourg invoices, receipts, bank evidence, tax or social-security documents, accounting periods, annual accounts, or filing artifacts.
+description: Apply Luxembourg accounting and filing workflows for companies, including new-client onboarding and accounting takeovers, evidence and authority-correspondence classification, bookkeeping treatment, Luxembourg TVA/eCDF, ACD and CCSS support, annual accounts, LBR preparation, period close, filing-readiness review, and official-source verification. Use for any job involving Luxembourg invoices, receipts, bank evidence, tax or social-security documents, accounting periods, annual accounts, or filing artifacts.
 ---
 
 # Luxembourg accounting
 
-Determine the accounting treatment and required evidence before using accounting
-software. Use the separate Odoo skill only to execute and verify a treatment established
-here.
+Use this skill for accounting treatment, required evidence and domain procedures.
+AGENTS.md defines the mission and shared run workflow. Inspect existing Odoo facts
+and calculations before reconstructing them; use the Odoo skill for execution and
+verification. Odoo defaults are useful configuration, not substitutes for evidence
+or the applicable Luxembourg requirements.
 
 ## Start each job
 
@@ -16,6 +18,7 @@ here.
 2. Identify the legal entity, fiscal period, document type, authority, requested outcome,
    and facts that remain uncertain.
 3. Load only the references relevant to the job:
+   - New client, accountant takeover, missing historical books or opening balances: [client-takeover.md](references/client-takeover.md)
    - Evidence filing or scanned correspondence: [evidence-archive.md](references/evidence-archive.md)
    - Laws, official guidance, forms, or changing requirements: [official-sources-and-forms.md](references/official-sources-and-forms.md)
    - TVA, VAT grids, recapitulative statements, or eCDF: [vat-ecdf.md](references/vat-ecdf.md)
@@ -25,6 +28,16 @@ here.
    - Payroll treatment and completeness: [payroll.md](references/payroll.md)
    - ACD direct tax or CCSS/payroll evidence: [direct-tax-and-social.md](references/direct-tax-and-social.md)
 4. Record uncertainty as an exception and continue all work supported by available facts.
+
+## Newly onboarded company or accounting takeover
+
+Distinguish a newly incorporated company from an existing business changing
+accountants. Establish the takeover date and recover available evidence before
+asking for documents. Read [client-takeover.md](references/client-takeover.md) for
+opening balances, assets, missing history and a consolidated client request.
+Configure supported company facts in Odoo, including the VAT filing regime; keep
+sources and unresolved items in the workspace. Missing historical records must
+not stop supported current work or the client reply.
 
 ## Fiscal-year filing contract
 
@@ -67,11 +80,12 @@ specific rules are in the payroll and profit-allocation references.
   without invoice evidence.
 - Determine VAT from the complete transaction: parties, countries, VAT identifiers,
   supply type, place-of-supply facts, exemption or reverse-charge basis, and deductibility.
-- Keep overall work `status` separate from each `filing_artifacts[].state`. Filing artifact
-  states are `generated`, `locally_schema_validated`, `expert_reviewed`,
-  `authority_platform_validated`, `client_reported_submitted`, and
-  `externally_submitted`. Evidence of one state does not prove another; do not use an
-  unqualified "validated" or "submitted" state.
+- Keep overall work `status` separate from each `filing_preparations[].state`.
+  Generated artifacts belong only to that preparation's `artifacts` list; local
+  validation belongs in its evidenced checks. Supplied expert review, authority
+  validation and submission evidence belongs in `external_evidence`. Distinguish
+  `client_reported_submitted` from `externally_submitted` supported by a checked
+  receipt; neither observation grants external authority.
 - Use the requirement and official form applicable to the relevant period. Do not rely on
   a remembered rate, deadline, threshold, or prior-year template when it could have changed.
 - Treat a previously accepted company XML as a regression fixture only when its origin,

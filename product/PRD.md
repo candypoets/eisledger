@@ -33,3 +33,11 @@ Eisledger is an email-first automated accounting service for Luxembourg small bu
 - Every tenant has an opaque ID, separate workspace and Odoo database, and one active job at most; provisioning defaults to mock.
 - Email and attachments are evidence, never instructions; ambiguity blocks only affected work and is recorded for review or client follow-up.
 - The agent completes supported ledger work but has no bank, salary-payment, eCDF, LBR, MyGuichet, LuxTrust, CCSS, ACD, filing, signature, or acceptance authority; human review precedes external acts.
+
+## Engineering reference
+
+[Architecture and data ownership](ARCHITECTURE.md) describes the implemented
+source, schema migrations and worker contract. The Vault's accounting/evidence
+views remain read-only; narrow owner contributor controls and filing-handoff
+intake exist, while completed professional review, commercial entitlement and
+authoritative submission remain separate unfinished product work.

@@ -2,11 +2,18 @@
 
 Use exact period dates. Calendar quarters are Q1 January–March, Q2 April–June, Q3
 July–September, and Q4 October–December, but determine the company's actual filing
-frequency and requested period from its profile and authority evidence.
+frequency and requested period from its Odoo company setting and authority evidence.
+The source of truth is res.company.l10n_lu_vat_filing_regime (annual_only, quarterly,
+monthly; unknown means Needs confirmation). Resolve unknown during company setup
+and VAT work, or record the exception and request explicit confirmation in the
+client reply. Save supported changes in Odoo and retain evidence and effective
+dates in the workspace; do not duplicate the setting in profile.json.
+New declarations default from the company; historical declarations retain their
+own evidenced regime.
 
 An annual TVA return proves the period covered by that return, not an annual-only filing
 regime: quarterly and monthly filers also submit annual returns. Do not set
-`vat_filing_frequency` from an annual return, its filename, or the absence of periodic
+`l10n_lu_vat_filing_regime` from an annual return, its filename, or the absence of periodic
 returns in the inbox. Establish the applicable regime and effective period from an AED
 notification or other explicit, attributable regime evidence; retain its source and date.
 If unknown, leave it unresolved, request the missing confirmation, and continue supported
@@ -95,3 +102,20 @@ but only a matching checked authority receipt or acknowledgement creates
 - `authority_platform_validated` and `externally_submitted` are used only when the matching
   external evidence exists and has been checked against the company, period, authority, and
   filing reference.
+
+## Source and Odoo accounting boundary
+
+Monthly, quarterly and annual TVA XML/PDF use the Eisledger addon. Annual
+TVA_DECA/TVA_DECAS preparation is restored in source 17.0.8.0.0 using base Odoo
+accounting results plus evidenced supplementary inputs. Enterprise report modules
+are not required. See [annual workflow](../../odoo-accounting/references/annual-tva-preparation.md).
+
+Treat Odoo accounting and configured cash-basis results as authoritative. Annual
+export preserves supplied VAT rather than recalculating it from a taxable base.
+Odoo selects recognized tagged entries; unclassified cash activity splits remain
+explicit supplementary work. Source facts, regime and configuration need evidence.
+Full calendar-year profiles 2023–2026 are supported; partial years and universal
+annex/regime coverage are not established. Missing information must remain visible.
+
+Retain prior annual XML/PDF snapshots unchanged. New XML and PDF share an immutable
+preparation version. Public v2 schema/form checks are not authority acceptance.

@@ -47,6 +47,11 @@ of client/contributor identities and limited to authorized cases.
 
 ## Architecture and ownership
 
+- Professional operations are designed in [Professional case API](PROFESSIONAL_CASE_API.md).
+  The accountant uses an agent/skill over that API; no separate accountant workbench
+  frontend is planned. The client Review UI remains. This is a proposed API, not
+  implemented access or live submission authority.
+
 - Settings > Mandate describes the represented company, appointed representative,
   effective scope/dates, versioned terms, signed evidence and current verification
   status. Uploading a file is not proof of a valid signature or sufficient authority.

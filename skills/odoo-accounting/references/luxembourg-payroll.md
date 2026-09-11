@@ -132,19 +132,31 @@ for these document outputs. Preparation needs no prior professional approval.
 
 ## Autonomous preparation cases
 
-Use one `eisledger.lu.payroll.case` for each employee and period, linked to the matching
-payroll run, `LU_MONTHLY` structure and journal. The source Message-ID and request key are
-stable identity fields. Then call:
+Use one `eisledger.lu.payroll.case` per employee-period. Prefer the installed
+`ensure_period_cases` adapter to manually assembling runs and cases:
 
-Resolve or create the `hr.payslip.run` before creating the case. Read back its
-`company_id`, `date_start`, `date_end`, `struct_id`, `journal_id` and
-`lu_source_message_id`; they must agree with the intended case. Include that run
-as `payslip_run_id` on the initial case creation. Calling `prepare_maximally` on
-an unlinked case records a failed audited attempt, after which its batch and other
-identity fields cannot be repaired in place. Search for an existing matching
-employee-period case and reuse it for retries; retain its original source identity
-when later evidence arrives. Create a replacement only when an immutable identity
-actually needs correction, and record why it supersedes the prior case.
+```text
+eisledger-odoo call eisledger.lu.payroll.case ensure_period_cases --args-json '["2026-08-01","2026-08-31","<actual-preserved-message-id>"]'
+```
+
+Supply `employee_ids`, `structure_id` or `journal_id` through RPC keyword
+arguments when evidenced context requires them. Explicit employees supplement the
+contract roster; use them for known employees whose contract is not yet entered.
+A contract-derived roster alone does not prove that every employee is known.
+
+This API creates/resumes fully linked regular cases without calculating or posting.
+Inspect returned `run_id`, `cases` and scoped `issues`. Resolve configuration
+issues from existing Odoo/archived facts first. It reuses the original run/case
+source identity when a later email arrives. Multiple conflicting runs, audited
+unlinked cases or incompatible existing slips require explicit reconciliation;
+do not create a parallel ordinary payslip or edit immutable identity to get past
+the conflict. Read back the resolved records before preparation. Existing lower-
+level creation APIs remain available for explicit correction workflows.
+
+When the installed addon lacks this API, inspect its version and capabilities.
+If using lower-level APIs, fully establish the matching run, company, period,
+structure, journal and source identity before the first preparation attempt.
+Do not freeze an incomplete case by running it just to discover its missing run.
 
 Missing inputs do not remove the need for a preparation case. This also applies
 to historical payroll: use the case to record preflight evidence gaps, while
@@ -155,8 +167,9 @@ For `payroll_work: true` with `status: needs_client_input`, the final result mus
 include the actual case IDs in `summary.payroll_case_ids` and the matching latest
 `client_document` issue IDs as `{ "case_id": ID, "issue_id": ID }` entries in
 `summary.payroll_client_document_issues`. A prose-only request with empty issue
-references is rejected by the runtime and never delivered. Do not invent issues
-or switch off `payroll_work` to bypass this requirement; inspect the case and
+references fails result verification; it is not a reason to suppress a client
+update. Do not invent issues or switch off `payroll_work` to bypass this
+requirement; inspect the case and
 finish the evidence/configuration work needed to record the actual blocker.
 
 ```text
@@ -176,9 +189,21 @@ employee. If another employee alone awaits a client document, this employee's co
 package may proceed while aggregate declarations remain disclosed as deferred. Handle
 structured issues in this order:
 
-- `client_document`: search the archive again, then request the exact absent fact/document
-  in the next client email. This is the only category exposed as a client request. When it
-  arrives, preserve and project it, apply its facts, and rerun the case.
+- `client_document`: distinguish an explicit missing source fact from absent Odoo
+  configuration. Search retained evidence, apply available facts and avoid asking
+  the client to repeat documents. For a genuine source gap, use
+  `record_missing_fact` on the case with a stable `code`, `required_fact`,
+  natural `client_request`, an `investigation` describing sources checked and the
+  precise gap, and the current preserved `source_message_id`. Supply
+  `required_document_type` where known. If the investigation establishes that a
+  particular current setup issue is caused by this missing source, provide its
+  exact `replaces_issue_code`; unrelated setup errors remain agent work.
+  This appends an auditable issue/attempt; it does not certify that no document exists anywhere.
+  Inspect the returned issue IDs for the result contract. A recorded gap persists
+  across retries. When evidence arrives, preserve/project and apply it, call
+  `resolve_missing_fact(code, source_message_id, resolution)` with its references
+  and the work performed, then rerun preparation. Resolution alone does not make
+  payroll ready. Never remove a gap merely to obtain a package.
 - `agent_action`: continue autonomous configuration, calculation, reconciliation, or
   implementation. Do not forward an unfinished calculation to the professional.
 - `professional_review`: include the disclosed judgment/control in the completed package;

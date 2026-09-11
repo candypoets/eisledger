@@ -9,6 +9,12 @@ Use Odoo to implement an accounting treatment, not to determine Luxembourg law o
 treatment. Read the Luxembourg accounting skill and its relevant reference when the
 treatment, filing requirement, or evidence classification is not already established.
 
+Prefer the installed ledger, native tax recognition, reconciliation, fiscal-period
+helpers and supported generators over independent calculations or duplicated
+configuration. Inspect actual models, fields and versions; documented Enterprise
+features may not be installed. Use supplementary workpapers for real gaps and
+evidenced adjustments, without replacing available Odoo accounting results.
+
 ## Start every Odoo task
 
 1. Run `eisledger-odoo context` and confirm the expected company, Luxembourg country,

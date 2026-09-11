@@ -64,3 +64,33 @@ same presentation or report requirements.
 Do not use a prior client's annual accounts as a template. Reusable wording must come from
 a reviewed repository template; company amounts and disclosures must come from this
 tenant's supported records.
+
+## Standard-mapping XML preparation source release
+
+The 2026-09-08 source release adds 2023–2026/model-1 XML for small entities using
+the standard PCN2020 mapping and abbreviated balance/P&L. Confirm the installed
+version before using the [Odoo versioned API](../../odoo-accounting/references/luxembourg-localization.md).
+Use its immutable version PDF with its XML; all come from one retained snapshot.
+The XML includes the standard tableau-de-passage declaration and the snapshot
+records the downloaded mapping's checksum. Custom mappings, IFRS/exemptions,
+unallocated PCN parent balances and closed-result balances in audited CSVs remain
+explicit input exceptions. Ledger mode carries native prior earnings/allocations
+without posting entries and requires originating-period evidence for posted
+earnings-account movements; identified P&L closing entries can be excluded from the
+presentation using evidenced `closing_move_ids`. This is not an instruction to
+exclude real appropriations or alter ledger records. Source account-to-PCN-leaf mappings require evidence.
+
+The PCN requires current-year net debit/credit balances and evidenced average
+staff and presentation choices. Comparative statement values must come from
+independent prior-year evidence. Never silently substitute zero for missing
+comparatives. A generic envelope XSD is not a current annual-accounts schema.
+Retain preparation as `generated` with implemented public controls disclosed
+until the current developer schema and remaining controls are actually checked.
+Narrative notes, approvals and LBR attachments stay separate from structured XML.
+
+
+From annual addon 17.0.3.0.0, all three statement PDFs and XML use one official
+mapping snapshot. Comparative periods use Odoo's configured fiscal-year boundaries
+or explicit prior dates for nonstandard years; do not subtract one year independently
+from both endpoints. Nonstandard current periods require evidenced comparative
+dates. This exporter requires an EUR company ledger and does not invent conversions.

@@ -24,6 +24,12 @@ Do not ask the client for information already present in Odoo or the workspace. 
 apply a remembered rate, threshold, or prior-period treatment without checking that it is
 applicable to the current period and employee circumstances.
 
+A missing Odoo field or contract record is initially agent setup work, not proof
+that the client has failed to supply a document. Search retained evidence and
+configure supported facts first. Only classify a client-document gap after the
+relevant evidence search; retain what was checked and the precise missing fact.
+Do not infer a client request from an exception's wording.
+
 ## Complete the work
 
 Use the Odoo payroll reference to inspect or configure salary structures and rules,
