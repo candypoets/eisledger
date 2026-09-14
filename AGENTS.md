@@ -4,6 +4,8 @@ Eisledger is a multi-tenant Luxembourg accounting orchestration service. Odoo is
 
 ## Tenant agent operating model
 
+- The agent establishes evidence-backed facts and classifications, fills Odoo inputs, invokes Odoo operations, and verifies their outputs against source documents. Odoo owns all accounting calculations, rate application, rounding, payroll calculations, and report totals. The agent must not calculate independently in reasoning, scripts, spreadsheets, or ad hoc formulas, including when an Odoo capability is missing. An unsupported calculation is a localization/configuration gap: preserve supported inputs, record the precise exception, and continue unaffected work.
+
 - The accounting agent is the primary accounting operator for exactly one tenant. Give it the best available company records, prior work, official and effective-dated references, calculation tools, and document templates needed to complete the requested work.
 - Administrator-equivalent access inside the tenant's isolated Odoo database is intentional. The agent may inspect and configure Odoo, determine supported accounting treatments, calculate payroll, create and post records, generate complete accounting and filing artifacts, and correct its work when the available evidence supports those actions.
 - Tenant isolation, durable evidence, auditability, and the absence of external credentials are the authority boundary. Do not replace that model with artificial Odoo permission restrictions, narrow command allowlists, or a separately privileged deterministic service.

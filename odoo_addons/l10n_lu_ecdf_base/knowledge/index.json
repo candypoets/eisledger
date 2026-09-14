@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "topics": [
+    {
+      "id": "bookkeeping",
+      "title": "Accounts, transaction classification and prior treatment",
+      "scope": "Live account metadata and historical postings; no universal supplier-to-account mapping.",
+      "documents": [
+        "knowledge/bookkeeping.md"
+      ],
+      "models": {
+        "account.account": {
+          "fields": [
+            "code",
+            "name",
+            "account_type",
+            "deprecated",
+            "company_id"
+          ],
+          "methods": []
+        },
+        "account.move.line": {
+          "fields": [
+            "move_id",
+            "partner_id",
+            "account_id",
+            "name",
+            "date",
+            "balance",
+            "tax_ids",
+            "tax_tag_ids",
+            "company_id"
+          ],
+          "methods": []
+        },
+        "account.move": {
+          "fields": [
+            "state",
+            "move_type",
+            "ref",
+            "invoice_date",
+            "partner_id",
+            "company_id"
+          ],
+          "methods": []
+        },
+        "account.tax": {
+          "fields": [
+            "name",
+            "amount",
+            "amount_type",
+            "type_tax_use",
+            "description",
+            "company_id"
+          ],
+          "methods": []
+        }
+      }
+    },
+    {
+      "id": "vat-regime",
+      "title": "Company VAT regime and historical periods",
+      "scope": "Current evidenced regime; historical declaration settings remain independent.",
+      "documents": [
+        "knowledge/vat-regime.md"
+      ],
+      "models": {
+        "res.company": {
+          "fields": [
+            "name",
+            "vat",
+            "l10n_lu_vat_filing_regime",
+            "fiscalyear_last_day",
+            "fiscalyear_last_month"
+          ],
+          "methods": []
+        },
+        "lu.vat.declaration": {
+          "fields": [
+            "filing_frequency",
+            "period_start",
+            "period_end",
+            "company_id"
+          ],
+          "methods": []
+        },
+        "lu.annual.vat.declaration": {
+          "fields": [
+            "filing_regime",
+            "company_id"
+          ],
+          "methods": []
+        }
+      }
+    },
+    {
+      "id": "localization",
+      "title": "Localization mappings and filing capabilities",
+      "scope": "Overview only; inspect each relevant installed topic and model before use.",
+      "documents": [
+        "knowledge/luxembourg-localization.md"
+      ],
+      "models": {
+        "lu.vat.declaration": {
+          "fields": [],
+          "methods": [
+            "action_compute",
+            "action_generate_xml",
+            "action_validate_xml"
+          ]
+        },
+        "lu.annual.vat.declaration": {
+          "fields": [],
+          "methods": [
+            "action_prepare"
+          ]
+        },
+        "lu.annual.accounts": {
+          "fields": [],
+          "methods": [
+            "action_prepare_xml_package"
+          ]
+        }
+      }
+    }
+  ]
+}

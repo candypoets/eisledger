@@ -33,11 +33,15 @@ permission to create a duplicate.
 
 ## Creation and posting
 
-1. Resolve existing partner, journal, accounts, taxes, currency, and analytic dimensions.
-   Read the candidate account's code, name, type, and relevant hierarchy; inspect prior
-   posted bills for the same recurring service. Do not accept a product or Odoo default
-   account until it agrees with the treatment established by the Luxembourg skill.
-2. Build lines from documented net/tax/gross amounts and the accounting treatment.
+1. Resolve the existing partner, product/category, journal, accounts, currency and
+   fiscal context from source evidence. Use installed localization guidance for input
+   classification and configured product/account taxes and fiscal-position mappings
+   for tax selection. Check that the selected records describe the actual transaction.
+2. Populate source-stated quantity, unit price, discount and other required inputs.
+   Let Odoo compute tax lines, rounding and totals. Preserve explicitly stated source
+   net/tax/gross amounts for comparison, without independently deriving missing values.
+   A missing or contradictory tax mapping is a configuration exception, not permission
+   to invent a percentage or calculate the tax yourself.
 3. Create the record with a stable reference that can be searched on a repeated job.
    Capture the IDs actually returned by the successful call. Never predict IDs from
    a sequence or a previous failed creation: rolled-back transactions can consume
@@ -63,7 +67,7 @@ work and clearly record what blocks posting.
 - Correct a posted journal entry through a documented reversal and replacement when
   appropriate.
 - Do not backdate a correction merely to make a report agree; use the legally and
-  accounting-appropriate period established by the Luxembourg skill.
+  accounting-appropriate period established from evidence and localization guidance.
 
 ## Verification
 

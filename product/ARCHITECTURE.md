@@ -71,6 +71,51 @@ and notification behavior remain purpose-specific business operations.
 
 ## Agent result and preparation contract
 
+### Accounting knowledge discovery
+
+The tenant Odoo instance is the first source of localization guidance as well as
+configured accounting facts. The agent uses guidance to supply evidenced inputs
+and classifications and invoke the right operations. Odoo owns all derived amounts,
+rate application, rounding and report totals; the agent does not reproduce formulas
+or calculate outside Odoo when coverage is missing. Such a gap remains an explicit
+localization/configuration exception while unaffected work continues. Routine
+bookkeeping does not require the agent to study rate tables or formulas.
+`eisledger-odoo knowledge` calls the read-only
+`eisledger.accounting.knowledge.describe` API supplied by `l10n_lu_ecdf_base`.
+Without a topic it lists installed modules' `knowledge/index.json` topics; with
+a topic it returns module-owned documents, SHA-256, scope, database/code versions,
+and actual registry field help and method availability. It performs no setup,
+calculation or posting. A documented method's existence does not prove that its
+inputs or coverage fit the current transaction. Ordinary tenant Odoo access remains
+unchanged; this is discovery, not an operation allowlist.
+
+Guidance is owned alongside the implementing module. Skills teach discovery,
+evidence assessment and execution, and older reference paths route to the module
+source without maintaining a second copy. Relevant entry points are:
+
+| Concern | Knowledge and current evidence |
+| --- | --- |
+| Account classification | `bookkeeping`: account metadata, posted lines, actual invoices and retained sources; no universal supplier mapping |
+| VAT regime | `vat-regime`: current company field help, explicit historical declaration settings and retained regime evidence |
+| Payroll | `payroll-context`, `payroll`, `payroll-documents`, `payroll-coverage`: module procedures, structured case inspection and source/coverage documentation |
+| Dividend preparation | `profit-allocation`: existing Eisledger evidence policy and annual-account earnings evidence; explicitly no dedicated dividend calculator or generator |
+| Archive/report placement | Canonical application reference `skills/luxembourg-accounting/references/evidence-archive.md`; this filesystem convention is not an Odoo accounting capability |
+
+The API reports version mismatches and absent fields/methods rather than claiming
+that shipped documentation proves deployed functionality. In Odoo 17,
+`ir.module.module.latest_version` is the database version and `installed_version`
+is the code/manifest version. Neither is a process-image attestation. Restart and
+upgrade through the normal managed deployment path; do not hot-swap addon files
+and assume running registries have changed. Base 17.0.6.0.0 introduces the API.
+Before it is available, workers inspect actual module/model metadata and use their
+bundled source documentation with the deployment discrepancy explicitly recorded.
+An absent module/topic is a capability gap, not proof of missing client evidence.
+
+Build validation checks catalogs, resource containment and documentation links.
+Offline regression tests exercise discovery against a fake registry, including
+missing capabilities, version discrepancies, resource hashes and read-only behavior.
+These tests do not establish that a running tenant has been upgraded.
+
 src/eisledger/contracts.py owns the typed models. Generate the checked-in worker
 schema with:
 

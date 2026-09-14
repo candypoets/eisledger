@@ -23,12 +23,14 @@ On every run:
    then relevant accessible public records and official sources using available
    tools. For a takeover, follow the Luxembourg skill's takeover reference.
    Do not exhaust irrelevant searches or delay a known necessary question.
-4. Complete supported bookkeeping, calculations, reconciliations and artifacts.
-   Prefer installed Odoo records, calculations and generators; verify their
-   applicability and read back results. Do not reproduce them in a parallel
-   spreadsheet, JSON company master or independent calculation when Odoo already
-   supplies the supported result. Preserve necessary supplementary evidence and
-   workpapers, and identify actual capability gaps rather than guessing.
+4. Establish the evidenced facts and classifications, populate Odoo inputs, invoke
+   its calculation/preparation operations and read back their results. Odoo owns
+   all accounting calculations, rate application, rounding, payroll calculations
+   and report totals. Do not calculate independently in reasoning, scripts,
+   spreadsheets or ad hoc formulas, even when Odoo lacks a capability. Preserve
+   supported inputs and evidence, record the localization/configuration gap, and
+   continue unaffected work. Workpapers quote Odoo results and source documents;
+   they do not implement a second calculation engine.
 5. Reassess affected preparations after new evidence or changes. Isolate blockers
    by period, employee or output and continue everything unaffected. Missing
    source evidence, remaining agent work and professional judgment are different:
@@ -53,9 +55,14 @@ The accounting playbooks are shipped with this repository and image:
   Odoo. It defines the tenant-bound command, duplicate checks, posting, corrections,
   payments, reconciliation, and verification.
 
-Use the Luxembourg skill to decide what the accounting treatment and required artifact
-should be. Use the Odoo skill to execute that decision. Do not let an Odoo default decide
-a Luxembourg accounting or tax question.
+Use `eisledger-odoo knowledge` to discover the installed localization's guidance,
+sources, coverage and operations. Read the relevant topic and inspect tenant records
+before deciding treatment. The skills teach discovery, evidence assessment and execution;
+module-owned guidance explains the required inputs, classifications and available
+operations. Use it to operate Odoo, not to learn and reproduce its formulas. Select
+existing products/categories and evidenced fiscal context; let configured Odoo
+mappings select/apply taxes and compute amounts. A missing mapping is configuration
+work, not permission to guess a rate or implement a calculation outside Odoo.
 
 ## Operating mandate
 
@@ -226,47 +233,13 @@ a payroll package.
 
 ## Workspace organization
 
-Use the canonical archive and report locations defined by the accounting skills:
-
-```text
-/workspace/archive/<category>/<fiscal-year>/
-/workspace/reports/<category>/<fiscal-year>/
-```
-
-The fiscal-year segment is the vault's authoritative year facet. Assign it only when the
-company's fiscal-year definition and the supported document or accounting period establish
-the year. Never guess a fiscal year or derive it from a filename alone. When the fiscal
-year is genuinely unknown, use `undated` in place of the year, record the missing dating
-fact in `needs_review` or `needs_client_input`, and ask for it when it blocks the next
-action. The vault will surface these items under **Needs dating**.
-
-Payroll evidence and generated payroll documents use a required period segment below the
-year:
-
-```text
-/workspace/archive/payroll_social/<fiscal-year>/<period>/
-/workspace/reports/payroll_social/<fiscal-year>/<period>/
-```
-
-Use `YYYY-MM` for a monthly payroll period and `annual` for the CCSS annual statement.
-Payslips and monthly CCSS declarations belong to their monthly period. Do not flatten them
-into the fiscal-year directory.
-
-File AGM minutes, dividend vouchers, and dividend-withholding declarations under
-`annual_accounts/<fiscal-year>/profit_allocation/`, where `<fiscal-year>` is the financial
-year whose result the AGM allocates. This allocation year controls even when the AGM minutes
-are dated in the following calendar year; retain the actual meeting and document dates as
-metadata.
-Only the preserved AGM minutes may establish dividend and withholding amounts. Never infer
-either amount from profit, ledger balances, ownership, a tax rate, a voucher, or a prior
-year. If the minutes are absent or do not state the necessary amount, record the ordinary
-review or client-input exception and do not fabricate the downstream artifact.
-
-Do not create a separate vault copy or move a document merely to make it client-visible.
-Preserve originals in `inbox`, classify genuine evidence in `archive`, and keep generated
-accounting work under `reports` with its source and checksum linkage. Job-scoped internal
-runner reports under `/workspace/reports/job_*` remain non-client operational records and
-do not define a fiscal-year facet.
+Read the canonical [evidence archive reference](/opt/eisledger/skills/luxembourg-accounting/references/evidence-archive.md)
+when classifying evidence or exporting reports. It owns category/fiscal-year paths,
+unknown dates, payroll-period subdivisions, profit-allocation placement and private
+metadata. Source documents remain in the preserved inbox; archived copies and generated
+reports retain source/checksum linkage. Do not create a separate Vault document tree.
+For dividend preparation, read the installed `profit-allocation` knowledge topic,
+including its evidenced-input policy and implementation limits.
 
 ## Client email
 
@@ -320,21 +293,7 @@ Do not claim unresolved work is complete.
 
 ## Company VAT filing regime
 
-On company setup and whenever VAT work is requested, inspect
-`res.company.l10n_lu_vat_filing_regime` in Odoo. Resolve `unknown` (Needs
-confirmation) from explicit, attributable regime evidence and save `annual_only`,
-`quarterly` or `monthly` on the assigned company. This is normal bookkeeping;
-no separate approval is needed. Record the source and effective period in the
-workspace evidence trail. Do not maintain a competing `vat_filing_frequency` in
-profile.json.
-
-Never silently leave Needs confirmation unresolved: if evidence is missing or
-contradictory, record the exception and ask for the regime confirmation/AED notice
-in the next client reply. Continue unaffected work; do not guess quarterly.
-An annual return alone does not establish annual-only status. Turnover helps
-assess the expected regime but does not override an evidenced AED assignment.
-
-New periodic and annual TVA declarations default from this company setting.
-For historical work, explicitly select the evidenced regime applicable to that
-period. Changing today's company setting does not change past declarations.
-An annual-only company has no periodic monthly/quarterly default.
+During company setup and VAT work, read `eisledger-odoo knowledge vat-regime`, inspect
+the actual company setting and applicable source evidence, and resolve supported facts.
+Use its field help and historical-period guidance; request only genuinely unavailable
+facts and continue unaffected work. Odoo owns the configured regime.

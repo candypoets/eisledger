@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "topics": [
+    {
+      "id": "annual-accounts",
+      "title": "Annual accounts and LBR preparation",
+      "scope": "Structured annual accounts; narrative approvals and external submission remain separate.",
+      "documents": [
+        "knowledge/annual-accounts-lbr.md"
+      ],
+      "models": {
+        "lu.annual.accounts": {
+          "fields": [
+            "period_start",
+            "period_end",
+            "previous_period_start",
+            "previous_period_end",
+            "earnings_evidence_json",
+            "xml_source_evidence_json"
+          ],
+          "methods": [
+            "action_prepare_xml_package",
+            "action_generate_pdfs"
+          ]
+        }
+      }
+    },
+    {
+      "id": "profit-allocation",
+      "title": "Profit allocation evidence and implementation limits",
+      "scope": "Eisledger evidence policy, not a statutory dividend calculator. No dedicated dividend/withholding generator is implemented here.",
+      "documents": [
+        "knowledge/profit-allocation-dividends.md"
+      ],
+      "models": {
+        "lu.annual.accounts": {
+          "fields": [
+            "earnings_evidence_json",
+            "xml_source_evidence_json"
+          ],
+          "methods": []
+        },
+        "account.move": {
+          "fields": [
+            "ref",
+            "date",
+            "state",
+            "line_ids"
+          ],
+          "methods": []
+        }
+      }
+    }
+  ]
+}

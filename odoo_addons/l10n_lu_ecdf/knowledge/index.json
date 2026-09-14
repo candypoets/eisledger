@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "topics": [
+    {
+      "id": "vat",
+      "title": "TVA treatment, evidence and preparation",
+      "scope": "Period-specific evidence and configured Odoo tax recognition; verify form coverage.",
+      "documents": [
+        "knowledge/vat-ecdf.md"
+      ],
+      "models": {
+        "lu.vat.declaration": {
+          "fields": [
+            "filing_frequency",
+            "period_start",
+            "period_end",
+            "filing_version_id"
+          ],
+          "methods": [
+            "action_compute",
+            "action_generate_xml",
+            "action_validate_xml",
+            "action_generate_pdf"
+          ]
+        }
+      }
+    },
+    {
+      "id": "annual-vat",
+      "title": "Annual TVA preparation",
+      "scope": "See documented form/year coverage and supplementary input limitations.",
+      "documents": [
+        "knowledge/annual-tva-preparation.md"
+      ],
+      "models": {
+        "lu.annual.vat.declaration": {
+          "fields": [
+            "filing_regime",
+            "source_mode",
+            "form_type",
+            "version_id"
+          ],
+          "methods": [
+            "action_prepare"
+          ]
+        }
+      }
+    }
+  ]
+}

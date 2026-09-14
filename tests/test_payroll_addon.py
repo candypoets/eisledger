@@ -78,9 +78,9 @@ def test_repository_policy_defines_agent_led_payroll() -> None:
         ROOT / "AGENTS.md",
         ROOT / "agent_context" / "AGENTS.md",
         ROOT / "product" / "PRD.md",
-        ROOT / "skills" / "luxembourg-accounting" / "references" / "payroll.md",
+        ADDONS / "eisledger_lu_payroll" / "knowledge" / "payroll.md",
         ROOT / "skills" / "odoo-accounting" / "SKILL.md",
-        ROOT / "skills" / "odoo-accounting" / "references" / "luxembourg-payroll.md",
+        ADDONS / "eisledger_lu_payroll" / "knowledge" / "luxembourg-payroll.md",
     ]
     policy = " ".join(
         " ".join(path.read_text(encoding="utf-8").split()) for path in policy_paths

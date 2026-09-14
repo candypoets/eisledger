@@ -12,7 +12,12 @@ class ResCompany(models.Model):
          ("quarterly", "Quarterly with annual return"),
          ("monthly", "Monthly with annual return")],
         string="VAT filing regime", required=True, default="unknown",
-        help="Current evidenced regime. Prior declarations retain their own regime.",
+        help="Current regime established from attributable authority/company evidence. "
+             "Unknown needs investigation, not a guessed quarterly default. An annual "
+             "return alone does not establish annual-only status. Record the source "
+             "and effective period in retained evidence. Historical declarations keep "
+             "their own evidenced regime; changing this field does not rewrite them. "
+             "Unknown and annual-only supply no periodic declaration default.",
     )
 
     def _lu_vat_declaration_regime(self, periodic=False):

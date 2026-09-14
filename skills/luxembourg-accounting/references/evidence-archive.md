@@ -45,7 +45,8 @@ Payroll requires a period subdivision: use
 `/workspace/archive/payroll_social/<fiscal-year>/<period>/` for source documents and
 `/workspace/reports/payroll_social/<fiscal-year>/<period>/` for generated documents. Use
 `YYYY-MM` for monthly payslips and CCSS monthly declarations and `annual` for the CCSS
-annual statement. If the fiscal year is unknown, keep the required period below
+annual statement; generated annual salary certificates/ECSP also use `annual`.
+If the fiscal year is unknown, keep the required period below
 `payroll_social/undated/`; if the period is also unknown, use `undated` for that segment and
 record both missing facts.
 
@@ -55,13 +56,14 @@ declarations belong under
 facet is the financial year whose result is allocated, even when the meeting or document
 date falls in the following calendar year. Retain that actual date in document metadata;
 do not use it to replace the allocation year. Generated counterparts belong under the
-matching `reports` path.
+matching `reports` path. Read `eisledger-odoo knowledge profit-allocation` for the
+localization-owned evidence policy and implementation limits.
 
 ## Classification
 
 For a scan containing several letters, check document boundaries and each letter's printed
-page numbering. A successfully processed 19-page PDF establishes only that those 19 supplied
-pages were read; it does not establish that every enclosed letter is complete. Record a
+page numbering. Successful extraction establishes that supplied pages were prepared for review;
+it does not establish that every enclosed letter is complete or has been reviewed. Record a
 missing page, annex, or referenced enclosure against the affected document, even when the
 extraction manifest has no warning. Ask for it only when it blocks an in-scope conclusion;
 an incomplete personal document does not block unrelated company bookkeeping. Keep the

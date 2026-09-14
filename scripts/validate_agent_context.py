@@ -52,6 +52,7 @@ def _validate_skill(skill_dir: Path) -> None:
 def _validate_links(root: Path) -> None:
     markdown_files = sorted((root / "skills").rglob("*.md"))
     markdown_files.extend(sorted((root / "agent_context").rglob("*.md")))
+    markdown_files.extend(sorted((root / "odoo_addons").glob("*/knowledge/*.md")))
     for source in markdown_files:
         text = source.read_text(encoding="utf-8")
         for raw_target in MARKDOWN_LINK.findall(text):
@@ -118,18 +119,42 @@ def _validate_runtime_operating_model(root: Path) -> None:
         "A blocker for one employee does not block supported payroll work for the others",
         "/workspace/archive/<category>/<fiscal-year>/",
         "/workspace/reports/<category>/<fiscal-year>/",
-        "use `undated` in place of the year",
-        "The vault will surface these items under **Needs dating**",
-        "/workspace/archive/payroll_social/<fiscal-year>/<period>/",
-        "/workspace/reports/payroll_social/<fiscal-year>/<period>/",
-        "Only the preserved AGM minutes may establish dividend and withholding amounts",
-        "financial year whose result the AGM allocates",
     }
     missing = sorted(snippet for snippet in required if snippet not in normalized)
     if missing:
         raise ValueError(
             f"{runtime}: missing tenant-agent operating model requirements: {missing}"
         )
+
+
+def _validate_knowledge_catalogs(root: Path) -> None:
+    seen = set()
+    catalogs = sorted((root / "odoo_addons").glob("*/knowledge/index.json"))
+    if not catalogs:
+        raise ValueError("Missing localization knowledge catalogs")
+    for path in catalogs:
+        module = path.parent.parent.resolve()
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        if catalog.get("schema_version") != 1 or not isinstance(catalog.get("topics"), list):
+            raise ValueError(f"{path}: invalid catalog schema")
+        for topic in catalog["topics"]:
+            name = topic.get("id", "")
+            if not re.fullmatch(r"[a-z0-9-]+", name) or name in seen:
+                raise ValueError(f"{path}: invalid or duplicate knowledge topic {name!r}")
+            seen.add(name)
+            if not topic.get("title") or not topic.get("scope") or not topic.get("documents"):
+                raise ValueError(f"{path}: topic {name} needs title, scope and documents")
+            for resource in topic["documents"]:
+                target = (module / resource).resolve()
+                if not target.is_relative_to(module) or not target.is_file():
+                    raise ValueError(f"{path}: missing or escaping document {resource!r}")
+                target.read_text(encoding="utf-8")
+            for model, spec in topic.get("models", {}).items():
+                if not re.fullmatch(r"[a-z0-9_.]+", model):
+                    raise ValueError(f"{path}: invalid model {model!r}")
+                for member in spec.get("fields", []) + spec.get("methods", []):
+                    if not re.fullmatch(r"[a-z][a-z0-9_]*", member):
+                        raise ValueError(f"{path}: invalid public member {member!r}")
 
 
 def validate(root: Path) -> None:
@@ -142,6 +167,7 @@ def validate(root: Path) -> None:
     _validate_links(root)
     _validate_resource_manifest(root)
     _validate_runtime_operating_model(root)
+    _validate_knowledge_catalogs(root)
 
 
 def main() -> int:

@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "topics": [
+    {
+      "id": "payroll-context",
+      "title": "Employee-period evidence and payroll scope",
+      "scope": "Assemble existing employee/company facts before asking for missing evidence.",
+      "documents": [
+        "knowledge/payroll.md"
+      ],
+      "models": {
+        "hr.employee": {
+          "fields": [
+            "name",
+            "company_id"
+          ],
+          "methods": []
+        },
+        "hr.contract": {
+          "fields": [
+            "employee_id",
+            "date_start",
+            "date_end",
+            "wage",
+            "state"
+          ],
+          "methods": []
+        },
+        "eisledger.lu.payroll.ruleset": {
+          "fields": [],
+          "methods": []
+        }
+      }
+    },
+    {
+      "id": "payroll",
+      "title": "Payroll setup, calculation and case inspection",
+      "scope": "Documented monthly engine coverage; inspect current employee-specific issues.",
+      "documents": [
+        "knowledge/luxembourg-payroll.md"
+      ],
+      "models": {
+        "eisledger.lu.payroll.case": {
+          "fields": [
+            "request_key",
+            "date_from",
+            "date_to",
+            "preparation_state"
+          ],
+          "methods": [
+            "ensure_period_cases",
+            "inspect",
+            "prepare_maximally",
+            "record_missing_fact",
+            "resolve_missing_fact",
+            "build_review_package"
+          ]
+        },
+        "hr.payslip": {
+          "fields": [
+            "state",
+            "employee_id",
+            "date_from",
+            "date_to"
+          ],
+          "methods": []
+        }
+      }
+    },
+    {
+      "id": "payroll-documents",
+      "title": "Payroll document selection and generators",
+      "scope": "Select applicable outputs from facts and current case state.",
+      "documents": [
+        "knowledge/payroll-documents.md"
+      ],
+      "models": {
+        "eisledger.lu.payroll.export": {
+          "fields": [
+            "state",
+            "export_type"
+          ],
+          "methods": []
+        },
+        "eisledger.lu.tax.card": {
+          "fields": [],
+          "methods": []
+        }
+      }
+    },
+    {
+      "id": "payroll-coverage",
+      "title": "Payroll engine coverage and source formats",
+      "scope": "Module-maintained support matrix and pinned source provenance; not proof of current authority acceptance.",
+      "documents": [
+        "README.md",
+        "resources/README.md"
+      ],
+      "models": {
+        "eisledger.lu.payroll.ruleset": {
+          "fields": [],
+          "methods": []
+        },
+        "eisledger.lu.payroll.case": {
+          "fields": [],
+          "methods": [
+            "inspect"
+          ]
+        }
+      }
+    }
+  ]
+}
