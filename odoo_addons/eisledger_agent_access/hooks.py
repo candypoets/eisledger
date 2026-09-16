@@ -21,7 +21,10 @@ def configure_agent_user(env):
     admin = env.ref("base.user_admin")
     # Keep a distinct user for audit attribution while granting the same Odoo
     # application permissions as this tenant database's administrator.
-    administrator_groups = admin.groups_id
+    # Community's Accounting Manager group does not necessarily imply the
+    # technical full-accounting group. Stock bank statement ACLs belong to the
+    # latter. Keep normal ACLs/company rules; do not bypass them with sudo mode.
+    administrator_groups = admin.groups_id | env.ref("account.group_account_user")
     user_values = {
         "name": "Eisledger Accounting Agent",
         "login": values["username"],
