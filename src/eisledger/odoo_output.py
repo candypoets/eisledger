@@ -1,0 +1,119 @@
+"""Read-only CLI presentation, never accounting or immutable-evidence mutation.
+
+Generic RPC remains available. These projections omit bulky payloads explicitly,
+retain exceptions and provenance, and provide an escape hatch to full evidence.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+import re
+
+
+def _sections(text):
+    # Ignore heading-looking lines inside fenced examples. Each section is an
+    # exact, non-overlapping slice; no prose is silently truncated.
+    lines = text.splitlines(keepends=True)
+    starts, fence = [0], None
+    for index, line in enumerate(lines):
+        marker = re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
+        if marker:
+            value = marker.group(1)
+            if fence is None:
+                fence = value
+            elif value[0] == fence[0] and len(value) >= len(fence):
+                fence = None
+        elif fence is None and index and re.match(r"^#{1,6}\s+", line):
+            starts.append(index)
+    sections = []
+    for number, start in enumerate(starts):
+        end = starts[number + 1] if number + 1 < len(starts) else len(lines)
+        content = ''.join(lines[start:end])
+        heading = re.match(r"^#{1,6}\s+(.+)", lines[start]) if lines else None
+        sections.append({'section': number + 1,
+                         'heading': heading.group(1).strip() if heading else 'Introduction',
+                         'text': content, 'characters': len(content)})
+    return sections
+
+
+def knowledge_view(result, *, full=False, document=None, section=None):
+    if full:
+        return result
+    output = deepcopy(result)
+    found = False
+    for topic in output.get('topics', []):
+        for doc in topic.get('documents', []):
+            sections = _sections(doc['text'])
+            selected = document == doc['resource']
+            found |= selected
+            doc['characters'] = len(doc['text'])
+            doc['sections'] = [{k: v for k, v in item.items() if k != 'text'}
+                               for item in sections]
+            if not selected:
+                del doc['text']
+            elif section is not None:
+                if not 1 <= section <= len(sections):
+                    raise ValueError('Unknown section; use the section numbers in the topic overview')
+                doc['text'] = sections[section - 1]['text']
+                doc['selected_section'] = section
+        for model in topic.get('models', {}).values():
+            if 'fields' in model:
+                model['field_names'] = list(model.pop('fields'))
+    if document is not None and not found:
+        raise ValueError('Unknown document; use its exact resource path from the topic overview')
+    output['view'] = 'selected_document' if document else 'overview'
+    output['detail_hint'] = ('knowledge TOPIC --document RESOURCE [--section NUMBER]; '
+                             'knowledge TOPIC --full for all text and field metadata; '
+                             'fields MODEL FIELD for specific live field contracts')
+    return output
+
+
+def payroll_view(result):
+    """Only shorten known bulky subtrees; keep unknown/new diagnostics visible."""
+    output = deepcopy(result)
+    for case in output.get('cases', []):
+        slip = case.get('payslip')
+        if not isinstance(slip, dict):
+            continue
+        omitted = []
+        for key in ('calculation_trace', 'statutory_input', 'statutory_result', 'subject_snapshot'):
+            value = slip.get(key)
+            if not isinstance(value, dict) or 'payload' not in value:
+                continue
+            payload = value.pop('payload')
+            omitted.append('payslip.' + key + '.payload')
+            if isinstance(payload, dict):
+                if key == 'statutory_input':
+                    slip['effective_inputs'] = {k: payload[k] for k in (
+                        'date', 'paid_hours', 'theoretical_hours', 'contract_scheduled_hours',
+                        'social_scheme', 'minimum_wage_status') if k in payload}
+                elif key == 'statutory_result':
+                    # Retain ALL non-calculation result data, including future
+                    # warnings/issues. Only the known verbose trace is omitted.
+                    slip['result'] = {k: v for k, v in payload.items() if k != 'trace'}
+        # Top-level exception_payload/details, finalization_blockers, all salary
+        # lines, accounting, declarations, authority evidence and case issues stay.
+        slip['omitted_detail'] = omitted
+    output['view'] = 'summary'
+    output['detail_hint'] = ('call eisledger.lu.payroll.case inspect --args-json \'[[CASE_ID]]\' '
+                             '--full returns all calculation/source payloads; '
+                             'Odoo immutable evidence is unchanged')
+    return output
+
+
+def records_page(client, model, fields, domain, limit=40, after=0):
+    """Keyset pagination; never silently call an incomplete page the full set."""
+    if not fields or not 1 <= limit <= 100 or after < 0:
+        raise ValueError('Select fields, a limit from 1 to 100, and a nonnegative --after ID')
+    page_domain = ['&', ['id', '>', after], *domain] if domain else [['id', '>', after]]
+    rows = client.execute_kw(model, 'search_read', [page_domain],
+                            {'fields': fields, 'order': 'id asc', 'limit': limit + 1})
+    if (not isinstance(rows, list) or len(rows) > limit + 1 or
+            any(type(row.get('id')) is not int for row in rows) or
+            any(row['id'] <= after for row in rows) or
+            [row['id'] for row in rows] != sorted({row['id'] for row in rows})):
+        raise ValueError('Record page did not respect the requested ordered ID boundary')
+    more = len(rows) > limit
+    page = rows[:limit]
+    return {'model': model, 'records': page, 'count': len(page), 'has_more': more,
+            'next_after': page[-1]['id'] if more else None,
+            'scope': 'One page of a live query, not a transaction snapshot or total count'}

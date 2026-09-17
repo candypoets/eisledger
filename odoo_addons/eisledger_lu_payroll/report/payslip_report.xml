@@ -2,6 +2,11 @@
 <odoo>
     <template id="report_payslip_lu_trace" inherit_id="payroll.report_payslip">
         <xpath expr="//h2" position="after">
+            <!-- Employer identity must survive an empty/custom external header. -->
+            <p class="eisledger-payslip-employer">
+                <strong>Employer:</strong>
+                <span t-field="o.company_id.name" />
+            </p>
             <p t-if="o.lu_ruleset_id" class="text-muted small">
                 Payroll knowledge version:
                 <span t-field="o.lu_ruleset_id.code" />

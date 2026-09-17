@@ -104,22 +104,52 @@ class PayrollSetup(models.Model):
                                              'date_from': start, 'date_to': end, 'payslip_run_id': run.id,
                                              'structure_id': structure.id, 'journal_id': journal.id,
                                              'source_message_id': run.lu_source_message_id, 'request_key': key})
+                    # Finish ORM diagnostics before exposing the case ID: an
+                    # exception must not return an ID rolled back by this savepoint.
+                    diagnostic = cases._contract_setup_issue() if employee in roster else None
                     result['cases'].append({'case_id': cases.id, 'employee_id': employee.id,
                                              'source_message_id': cases.source_message_id})
                     if employee not in roster:
                         issue('employment_contract_configuration', 'No active period contract in Odoo; inspect retained evidence before asking the client.', employee.id)
+                    elif diagnostic:
+                        result['issues'].append(diagnostic)
             except (UserError, ValidationError) as error:
                 issue(getattr(error, 'payroll_issue_code', 'case_setup_conflict'), str(error), employee.id)
         return result
 
-    def _prepare_current_payslip(self):
+    def _contract_setup_issue(self):
+        """Inspect the contract used by native payroll, without changing it.
+
+        payroll_account relates hr.payslip.journal_id to contract_id.journal_id;
+        a company/run journal alone cannot configure that related field.
+        Match get_payslip_vals' current-contract / explicit period-context selection.
+        """
         self.ensure_one()
-        if not self.payslip_id and not self.env['hr.contract'].with_context(active_test=False).search_count([
-                ('company_id', '=', self.company_id.id), ('employee_id', '=', self.employee_id.id),
-                ('state', 'in', ('open', 'close')), ('date_start', '<=', self.date_to),
-                '|', ('date_end', '=', False), ('date_end', '>=', self.date_from)]):
-            raise PayrollSetupError('employment_contract_configuration',
-                                    'No period contract is configured in Odoo; inspect retained evidence.')
+        contract = self.payslip_id.contract_id if self.payslip_id else (
+            self.employee_id._get_contracts(date_from=self.date_from, date_to=self.date_to)[:1]
+            if self.env.context.get('contract') else self.employee_id.contract_id)
+        diagnostic = {'category': 'agent_action', 'employee_id': self.employee_id.id,
+                      'case_id': self.id, 'model': 'hr.contract', 'record_id': contract.id or False}
+        if (not contract or contract.company_id != self.company_id
+                or contract.employee_id != self.employee_id
+                or contract.state not in ('open', 'close')
+                or contract.date_start > self.date_to
+                or (contract.date_end and contract.date_end < self.date_from)):
+            return dict(diagnostic, code='employment_contract_configuration',
+                        detail='The native payroll contract is absent or does not cover this employee/company/period; inspect retained employment evidence.')
+        if not contract.journal_id or contract.journal_id != self.journal_id:
+            return dict(diagnostic, code='contract_journal_configuration', field='journal_id',
+                        actual_id=contract.journal_id.id or False, expected_id=self.journal_id.id,
+                        detail=('hr.contract(%s).journal_id=%s; expected payroll case/run journal %s. '
+                                'The payslip journal comes from its contract. Configure and read back '
+                                'this contract using the evidenced company journal; do not create another run.')
+                               % (contract.id, contract.journal_id.id or False, self.journal_id.id))
+        return None
+
+    def _prepare_current_payslip(self):
+        diagnostic = self._contract_setup_issue()
+        if diagnostic:
+            raise PayrollSetupError(diagnostic['code'], diagnostic['detail'])
         return super()._prepare_current_payslip()
 
     def record_missing_fact(self, code, required_fact, client_request, investigation,

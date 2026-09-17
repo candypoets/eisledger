@@ -1,6 +1,6 @@
 {
     "name": "Eisledger Authority Evidence",
-    "version": "17.0.1.0.0",
+    "version": "17.0.1.0.2",
     "category": "Accounting/Accounting",
     "summary": "Immutable Odoo projections of archived authority correspondence",
     "author": "Eisledger",

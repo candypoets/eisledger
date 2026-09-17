@@ -10,6 +10,28 @@ from odoo.exceptions import ValidationError
 CCSS_MATRICULE_RE = re.compile(r"^[0-9]{13}$")
 SECULINE_RE = re.compile(r"^[A-Za-z0-9]{6}$")
 
+# One contract for discovery and validation. These are consumer requirements,
+# not an allowlist for archiving other kinds of authority correspondence.
+PAYROLL_EVIDENCE = (
+    ('lu_ccss_registration_document_id', ('ccss',),
+     ('ccss_employer_registration', 'ccss_registration_notice', 'ccss_payroll_configuration_notice'),
+     (('ccss_employer_matricule', 'lu_ccss_employer_matricule'), ('seculine_id', 'lu_seculine_id'))),
+    ('lu_acd_registration_document_id', ('acd',),
+     ('acd_employer_registration', 'acd_employer_identifier_notice'),
+     (('acd_employer_identifier', 'lu_acd_employer_identifier'),)),
+    ('lu_accident_factor_document_id', ('aaa',), ('accident_factor_notice', 'aaa_bonus_malus_notice'),
+     (('accident_factor', 'lu_accident_factor'),)),
+    ('lu_mde_class_document_id', ('ccss', 'other'),
+     ('mde_class_notice', 'mutuality_class_notice', 'ccss_payroll_configuration_notice'),
+     (('mde_class', 'lu_mde_class'),)),
+    ('lu_occupational_health_document_id', ('ccss', 'other'),
+     ('occupational_health_notice', 'stm_affiliation_decision', 'ccss_payroll_configuration_notice'),
+     (('occupational_health_applicable', 'lu_occupational_health_applicable'),)),
+    ('lu_family_benefit_document_id', ('ccss', 'other'),
+     ('family_benefit_contribution_notice', 'ccss_payroll_configuration_notice'),
+     (('family_benefit_rate', 'lu_family_benefit_rate'),)),
+)
+
 
 class ResCompany(models.Model):
     _inherit = "res.company"
@@ -180,6 +202,18 @@ class ResCompany(models.Model):
                 )
 
     @api.model
+    def _evidence_application_contract(self):
+        return {'links': [dict(field=field, authorities=list(authorities),
+                              document_types=list(types), facts=dict(facts),
+                              accounting_domains=['direct_tax', 'payroll_social']
+                              if authorities == ('acd',) else ['payroll_social'])
+                          for field, authorities, types, facts in PAYROLL_EVIDENCE],
+                'requirements': [
+                    'Only applicable links are required; do not add optional evidence without a source.',
+                    'Linked documents must be active, recorded for the same company; facts must match configured values.',
+                    'Ordinary zero family-benefit rate needs no link; disabling occupational health requires evidence.']}
+
+    @api.model
     def _authority_fact(self, document, fact_key):
         facts = document.fact_ids.filtered(lambda fact: fact.fact_key == fact_key)
         if len(facts) != 1 or not facts.canonical_value_json:
@@ -209,71 +243,9 @@ class ResCompany(models.Model):
     )
     def _check_lu_authority_evidence(self):
         for company in self:
-            specifications = (
-                (
-                    company.lu_ccss_registration_document_id,
-                    {"ccss"},
-                    {
-                        "ccss_employer_registration",
-                        "ccss_registration_notice",
-                        "ccss_payroll_configuration_notice",
-                    },
-                    (
-                        ("ccss_employer_matricule", company.lu_ccss_employer_matricule),
-                        ("seculine_id", company.lu_seculine_id),
-                    ),
-                ),
-                (
-                    company.lu_acd_registration_document_id,
-                    {"acd"},
-                    {
-                        "acd_employer_registration",
-                        "acd_employer_identifier_notice",
-                    },
-                    (("acd_employer_identifier", company.lu_acd_employer_identifier),),
-                ),
-                (
-                    company.lu_accident_factor_document_id,
-                    {"aaa"},
-                    {"accident_factor_notice", "aaa_bonus_malus_notice"},
-                    (("accident_factor", company.lu_accident_factor),),
-                ),
-                (
-                    company.lu_mde_class_document_id,
-                    {"ccss", "other"},
-                    {
-                        "mde_class_notice",
-                        "mutuality_class_notice",
-                        "ccss_payroll_configuration_notice",
-                    },
-                    (("mde_class", company.lu_mde_class),),
-                ),
-                (
-                    company.lu_occupational_health_document_id,
-                    {"ccss", "other"},
-                    {
-                        "occupational_health_notice",
-                        "stm_affiliation_decision",
-                        "ccss_payroll_configuration_notice",
-                    },
-                    (
-                        (
-                            "occupational_health_applicable",
-                            company.lu_occupational_health_applicable,
-                        ),
-                    ),
-                ),
-                (
-                    company.lu_family_benefit_document_id,
-                    {"ccss", "other"},
-                    {
-                        "family_benefit_contribution_notice",
-                        "ccss_payroll_configuration_notice",
-                    },
-                    (("family_benefit_rate", company.lu_family_benefit_rate),),
-                ),
-            )
-            for document, authorities, document_types, facts in specifications:
+            for field, authorities, document_types, mappings in PAYROLL_EVIDENCE:
+                document = company[field]
+                facts = [(key, company[value_field]) for key, value_field in mappings]
                 if not document:
                     continue
                 if document.state != "recorded" or document.company_id != company:
@@ -304,7 +276,13 @@ class ResCompany(models.Model):
                     )
                 if document.document_type not in document_types:
                     raise ValidationError(
-                        _("Payroll authority evidence has an incompatible document type.")
+                        _(
+                            "Payroll authority evidence has an incompatible document type. "
+                            "For %(facts)s, accepted types are: %(types)s. "
+                            "Select only a type supported by the retained document.",
+                            facts=", ".join(key for key, _value in facts),
+                            types=", ".join(sorted(document_types)),
+                        )
                     )
                 for fact_key, configured_value in facts:
                     recorded_value, _fact = company._authority_fact(document, fact_key)

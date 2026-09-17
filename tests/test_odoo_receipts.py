@@ -1,0 +1,190 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from eisledger import odoo_cli
+from eisledger.odoo_receipts import CommandReceipt, RecordedClient, feedback, review, summaries
+
+
+@pytest.fixture
+def paths(tmp_path, monkeypatch):
+    job, workspace = tmp_path / 'job', tmp_path / 'workspace'
+    job.mkdir(); workspace.mkdir()
+    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job))
+    monkeypatch.setenv('EISLEDGER_WORKSPACE', str(workspace))
+    return job, workspace
+
+
+def call(monkeypatch, *args):
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', *args])
+    odoo_cli.main()
+
+
+def failed(job):
+    receipt = CommandReceipt(job)
+    receipt.event('rpc_started', operation='res.company.write')
+    receipt.event('rpc_uncertain', operation='res.company.write')
+    receipt.event('failed'); receipt.output.close()
+    return receipt.id
+
+
+def successful(job):
+    receipt = CommandReceipt(job)
+    receipt.event('rpc_started', operation='res.company.read')
+    receipt.event('rpc_succeeded', operation='res.company.read')
+    receipt.event('succeeded'); receipt.output.close()
+    return receipt.id
+
+
+def test_generic_call_output_unchanged_and_private_values_not_copied(paths, monkeypatch, capsys):
+    job, workspace = paths
+    result = {'private_result': 'secret-result'}
+    monkeypatch.setattr(odoo_cli, '_client', lambda: SimpleNamespace(execute_kw=lambda *a: result))
+    call(monkeypatch, 'call', 'res.company', 'write', '--args-json', '[[1],{"password":"secret-argument"}]')
+    assert json.loads(capsys.readouterr().out) == result
+    rows = summaries(job, workspace)
+    assert len(rows) == 1 and not rows[0]['failed_or_uncertain']
+    path, = (job / 'odoo-calls').iterdir()
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert 'secret-' not in path.read_text()
+    assert not feedback(job, workspace)
+
+
+def test_malformed_json_is_recorded_before_authentication(paths, monkeypatch, capsys):
+    job, workspace = paths
+    monkeypatch.setattr(odoo_cli, '_client', lambda: pytest.fail('must not authenticate'))
+    with pytest.raises(SystemExit):
+        call(monkeypatch, 'call', 'res.company', 'write', '--args-json', '{secret-input')
+    row, = summaries(job, workspace)
+    assert row['failed_or_uncertain'] and row['rpc_started'] == 0
+    assert row['id'] in feedback(job, workspace)[0]
+    assert 'secret-input' not in next((job / 'odoo-calls').iterdir()).read_text()
+    assert 'secret-input' not in capsys.readouterr().err
+
+
+def test_shell_success_does_not_hide_failed_cli(paths):
+    job, workspace = paths
+    script = 'import sys; from eisledger.odoo_cli import main; sys.argv=["cli","call","res.company","write","--args-json","{"]; main()'
+    # Exactly the observed failure mode: a later command makes the shell exit 0.
+    import shlex
+    result = subprocess.run(f'{shlex.quote(sys.executable)} -c {shlex.quote(script)}; true',
+                            shell=True, capture_output=True)
+    assert result.returncode == 0
+    assert len(summaries(job, workspace)) == 1
+    assert feedback(job, workspace)
+
+
+def test_rpc_failure_is_durable_before_dispatch_and_not_retried(paths, monkeypatch):
+    job, workspace = paths
+    calls = []
+    def execute(*args):
+        calls.append(args)
+        row, = summaries(job, workspace)
+        assert row['failed_or_uncertain'] and row['rpc_started'] == 1
+        raise TimeoutError('private-credential response lost')
+    monkeypatch.setattr(odoo_cli, '_client', lambda: SimpleNamespace(execute_kw=execute))
+    with pytest.raises(TimeoutError): call(monkeypatch, 'call', 'res.partner', 'create')
+    assert len(calls) == 1
+    row, = summaries(job, workspace)
+    assert row['rpc_succeeded'] == 0 and row['failed_or_uncertain']
+    assert 'private-credential' not in next((job / 'odoo-calls').iterdir()).read_text()
+
+
+def test_caught_rpc_error_still_needs_review_even_if_command_succeeds(paths):
+    job, workspace = paths
+    receipt = CommandReceipt(job)
+    def fail(*args): raise ValueError('bad input')
+    proxy = RecordedClient(SimpleNamespace(execute_kw=fail), receipt)
+    with pytest.raises(ValueError): proxy.execute_kw('x', 'write', [], {})
+    receipt.event('succeeded'); receipt.output.close()
+    assert feedback(job, workspace)
+
+
+def test_corrected_review_needs_readback_and_retained_audit(paths):
+    job, workspace = paths
+    bad = failed(job)
+    audit = workspace / 'audit.md'; audit.write_text('Corrected contract journal; read back record 2.')
+    with pytest.raises(ValueError): review(job, workspace, bad, 'corrected', audit)
+    good = successful(job)
+    result = review(job, workspace, bad, 'corrected', audit, good)
+    assert result['agent_attributed'] is True
+    assert not feedback(job, workspace)
+    audit.write_text('Changed evidence')
+    assert feedback(job, workspace)  # Cannot retain a stale audit assertion.
+
+
+def test_prior_success_is_not_a_correction_readback(paths):
+    job, workspace = paths
+    prior = successful(job)
+    bad = failed(job)
+    audit = workspace / 'audit'; audit.write_text('Prior read is not a verification after failure.')
+    with pytest.raises(ValueError): review(job, workspace, bad, 'corrected', audit, prior)
+
+
+def test_configured_missing_job_directory_refuses_unjournalled_rpc(paths, monkeypatch):
+    job, _ = paths
+    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job / 'missing'))
+    monkeypatch.setattr(odoo_cli, '_client', lambda: pytest.fail('no RPC'))
+    with pytest.raises(ValueError): call(monkeypatch, 'context')
+
+
+@pytest.mark.parametrize('outcome', ['unresolved', 'not-applicable'])
+def test_honest_blocker_or_irrelevant_probe_does_not_force_accounting_retry(paths, outcome):
+    job, workspace = paths
+    bad = failed(job)
+    audit = workspace / 'audit.md'; audit.write_text('Precise cause, scope and retained evidence checked.')
+    review(job, workspace, bad, outcome, audit)
+    assert not feedback(job, workspace)
+    assert summaries(job, workspace)[0]['failed_or_uncertain']  # Never relabel success.
+
+
+def test_review_and_inspection_create_no_recursive_receipts(paths, monkeypatch, capsys):
+    job, workspace = paths
+    bad = failed(job)
+    audit = workspace / 'audit.md'; audit.write_text('Irrelevant discovery probe; intended record verified.')
+    monkeypatch.setattr(odoo_cli, '_client', lambda: pytest.fail('no RPC'))
+    call(monkeypatch, 'receipt-review', bad, '--outcome', 'not-applicable', '--audit', str(audit))
+    call(monkeypatch, 'receipts')
+    assert len(summaries(job, workspace)) == 1
+    assert not feedback(job, workspace)
+    capsys.readouterr()
+
+
+def test_out_of_workspace_audit_or_other_job_cannot_dispose_failure(paths, tmp_path):
+    job, workspace = paths
+    bad = failed(job)
+    external = tmp_path / 'outside'; external.write_text('not tenant audit')
+    with pytest.raises(ValueError): review(job, workspace, bad, 'unresolved', external)
+    (workspace / 'link').symlink_to(external)
+    with pytest.raises(ValueError): review(job, workspace, bad, 'unresolved', Path('link'))
+    audit = workspace / 'audit'; audit.write_text('audit')
+    with pytest.raises(ValueError): review(job, workspace, 'f' * 32, 'unresolved', audit)
+
+
+def test_interrupted_rpc_and_corrupt_receipts_fail_closed(paths):
+    job, workspace = paths
+    receipt = CommandReceipt(job); receipt.event('rpc_started', operation='x.create'); receipt.output.close()
+    assert feedback(job, workspace)
+    (job / 'odoo-calls' / (receipt.id + '.jsonl')).write_text('{partial')
+    assert 'unreadable' in feedback(job, workspace)[0]
+
+
+def test_symlink_receipt_directory_refused_before_rpc(paths, tmp_path, monkeypatch):
+    job, _ = paths
+    external = tmp_path / 'external'; external.mkdir()
+    (job / 'odoo-calls').symlink_to(external, target_is_directory=True)
+    monkeypatch.setattr(odoo_cli, '_client', lambda: pytest.fail('no RPC'))
+    with pytest.raises(ValueError): call(monkeypatch, 'context')
+    assert not list(external.iterdir())
+
+
+def test_multiple_commands_keep_separate_receipts(paths):
+    from concurrent.futures import ThreadPoolExecutor
+    job, workspace = paths
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        ids = list(pool.map(lambda _: successful(job), range(24)))
+    assert len(set(ids)) == len(summaries(job, workspace)) == 24

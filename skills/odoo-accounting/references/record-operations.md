@@ -1,7 +1,39 @@
 # Odoo record operations
 
-Use `search_read` to inspect business identifiers and states before mutation. Request only
+Use `eisledger-odoo call MODEL search_read` to inspect business identifiers and states before mutation. Request only
 the fields needed for the decision, and use a reasonable limit.
+
+## CLI calls and efficient batches
+
+The outer `--args-json` array contains separate method arguments. For a standard
+recordset write, IDs and values are two arguments, not one mixed array:
+
+```sh
+eisledger-odoo call res.partner write --args-json '[[17],{"name":"Example"}]'
+eisledger-odoo call res.partner read --args-json '[[17], ["name", "vat"]]'
+```
+
+Use actual returned IDs, not the example ID. `[[17,{"name":"Example"}]]`
+is malformed. The CLI rejects malformed positional writes before connecting;
+other method signatures and accounting validity remain Odoo's responsibility.
+Inspect the installed method contract when uncertain. Prove a new mutation shape
+on one intended record and read it back before expanding it across a batch.
+If a signature fails, fix that call before trying the same shape on more records.
+
+For dependent operations, use [RPC execution](rpc-execution.md): a JSON plan avoids
+nested shell escaping, references actual earlier results, and records each outcome
+in a one-use receipt. The batch stops on failure; it does not undo earlier RPCs.
+
+Read compatible records together with selected fields. Use a supported recordset
+operation for identical changes where its semantics permit it; do not assume every
+method supports multiple records. Filter by current state before transitions: do
+not repost already posted records. Avoid repetitive full-record discovery output.
+
+For interdependent journal-line corrections, use the supported parent operation
+with relational commands in one transaction, rather than separate writes that
+temporarily unbalance the entry. Inspect that model's supported correction workflow
+first; never disable balance checks to make a sequence work. Separate CLI calls
+are separate transactions, not an atomic batch (see completing-work.md).
 
 ## Core models
 
@@ -58,6 +90,31 @@ permission to create a duplicate.
 Do not infer an invoice from payment proof. When a document is genuinely an invoice but a
 material fact needed for posting is unresolved, create a draft only if that preserves useful
 work and clearly record what blocks posting.
+
+## Complete drafts before immutable transitions
+
+Resolve the related company/employee records before recording their evidence.
+Inspect the destination's accepted selections and provenance requirements: a
+record valid in isolation may not yet be usable by its consumer. Complete the
+draft's facts, effective dates, document classification and relationship links,
+then read it back. Copy source path/hash and returned IDs from those records using
+batch `$ref` results; do not reconstruct a second copy of the same provenance.
+
+Use `eisledger-odoo evidence-apply` for evidence needed immediately by a destination
+record/configuration; its syntax is in [RPC execution](rpc-execution.md). It invokes
+the installed atomic operation without hand-built positional arrays. Consumer
+rejection leaves newly recorded drafts editable; do not fall back to separately
+sealing a rejected draft. This changes neither permissions nor review authority.
+
+Configure applicable inputs, not every discovered field. Optional exception flags
+and evidence links can activate additional requirements. Establish applicability
+from source evidence and field help before setting them; never invent a fact or
+remove an applicable safeguard merely to make validation pass.
+
+After rejection, inspect state before fixing the existing draft. An idempotent
+ingest retry must carry the same payload; it is not an update API. If already
+recorded, use the documented linked correction without altering original evidence
+or pretending an extraction correction is a newly received authority letter.
 
 ## Corrections
 

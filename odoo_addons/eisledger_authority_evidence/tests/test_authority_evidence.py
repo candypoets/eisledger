@@ -1,7 +1,8 @@
 import hashlib
+from datetime import datetime
 
 from odoo import fields
-from odoo.exceptions import UserError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
@@ -56,6 +57,77 @@ class TestAuthorityEvidence(TransactionCase):
         conflicting = dict(payload, source_sha256="f" * 64)
         with self.assertRaises(ValidationError):
             model.ingest_document(conflicting)
+
+    def test_ingest_title_defaults_only_to_original_filename(self):
+        model = self.env["eisledger.authority.document"]
+        payload = self._payload()
+        payload.pop("name")
+        identity = model.ingest_document(payload)
+        self.assertNotIn("name", payload)  # Do not mutate the caller's payload.
+        self.assertEqual(model.browse(identity).name, payload["source_filename"])
+        self.assertEqual(model.ingest_document(payload), identity)
+        explicit = self._payload("explicit", name="Original descriptive title")
+        self.assertEqual(model.browse(model.ingest_document(explicit)).name, explicit["name"])
+
+    def test_mail_timestamp_normalizes_to_utc_and_retries_exactly(self):
+        model = self.env["eisledger.authority.document"]
+        payload = self._payload(received_at="2026-09-04T01:15:00.123456+02:00")
+        identity = model.ingest_document(payload)
+        self.assertEqual(model.browse(identity).received_at, datetime(2026, 9, 3, 23, 15))
+        for equivalent in ("2026-09-03T23:15:00Z", "2026-09-03 23:15:00",
+                           "2026-09-03T18:15:00-05:00"):
+            self.assertEqual(model.ingest_document(dict(payload, received_at=equivalent)), identity)
+        with self.assertRaises(ValidationError):
+            model.ingest_document(dict(payload, received_at="2026-09-04T01:15:00Z"))
+
+    def test_invalid_mail_timestamp_does_not_create_projection(self):
+        model = self.env["eisledger.authority.document"]
+        before = model.search_count([])
+        for invalid in ("not-a-date", "2026-09-04T09:00:00+99:00", {}, True):
+            with self.assertRaises(ValidationError):
+                model.ingest_document(self._payload(received_at=invalid))
+        self.assertEqual(model.search_count([]), before)
+
+    def test_atomic_application_requires_existing_targets(self):
+        model = self.env["eisledger.authority.document"]
+        document = model.browse(model.ingest_document(self._payload()))
+        for ids in ([], [True], [-1], [2147483647], "1"):
+            with self.assertRaises(ValidationError):
+                document.record_and_apply("res.partner", {"name": "Synthetic"}, ids)
+            self.assertEqual(document.state, "draft")
+        result = document.record_and_apply("res.partner", {"name": "Synthetic application"})
+        self.assertEqual(result["operation"], "create")
+        self.assertEqual(result["evidence_ids"], document.ids)
+        self.assertEqual(result["model"], "res.partner")
+        self.assertEqual(self.env[result["model"]].browse(result["ids"]).name,
+                         "Synthetic application")
+        self.assertEqual(document.state, "recorded")
+        with self.assertRaises(UserError):
+            document.write({"document_type": "different"})
+
+    def test_atomic_application_does_not_elevate_consumer_access(self):
+        model = self.env["eisledger.authority.document"]
+        document = model.browse(model.ingest_document(self._payload()))
+        user = self.env["res.users"].with_context(no_reset_password=True).create({
+            "name": "Evidence ordinary user", "login": "evidence-atomic-user",
+            "company_id": self.company.id, "company_ids": [(6, 0, self.company.ids)],
+            "groups_id": [(6, 0, [self.env.ref("base.group_user").id])],
+        })
+        # Catch without a surrounding test savepoint: the helper itself must undo
+        # action_record, including its immutable digest and mail tracking changes.
+        try:
+            document.with_user(user).record_and_apply("ir.config_parameter", {
+                "key": "eisledger.synthetic.atomic_acl", "value": "synthetic",
+            })
+        except AccessError:
+            pass
+        else:
+            self.fail("Ordinary consumer ACL must remain effective")
+        self.assertEqual(document.state, "draft")
+        self.assertFalse(document.recorded_at)
+        self.assertFalse(self.env["ir.config_parameter"].search([
+            ("key", "=", "eisledger.synthetic.atomic_acl")]))
+        document.write({"classification_notes": "Draft remains editable after refusal"})
 
     def test_rpc_ingestion_compares_complete_canonical_projection(self):
         model = self.env["eisledger.authority.document"]

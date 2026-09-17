@@ -1,6 +1,10 @@
 import base64
 import hashlib
 import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 from unittest.mock import patch
 from decimal import Decimal
 from decimal import Decimal
@@ -703,6 +707,31 @@ class TestLuxembourgPayrollPreparationCase(TransactionCase):
             package.payload_sha256,
         )
 
+    def test_cached_payslip_pdf_prints_employer_without_header_configuration(self):
+        # A skip is NOT a native rendering pass; deployment validation requires
+        # pdftotext + wkhtmltopdf and this exact test on a synthetic database.
+        if not shutil.which("pdftotext"):
+            self.skipTest("Real payslip rendering verification requires pdftotext")
+        employer = "Employer Rendering Fixture SARL"
+        self.company.write({"name": employer, "report_header": False, "report_footer": False})
+        employee, _contract = self._employee("employer-render")
+        case = self._case("employer-render", employee)
+        result = case.with_context(force_report_rendering=True, lang="en_US").prepare_maximally()
+        self.assertEqual(result["cases"][0]["outcome"], "finalized")
+        slip = case.payslip_id
+        pdf = base64.b64decode(slip.lu_payslip_pdf_attachment_id.datas)
+        self.assertTrue(pdf.startswith(b"%PDF-"), "Expected PDF, not Odoo test-mode HTML")
+        self.assertEqual(hashlib.sha256(pdf).hexdigest(), slip.lu_payslip_pdf_sha256)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "payslip.pdf"
+            path.write_bytes(pdf)
+            extraction = subprocess.run(["pdftotext", str(path), "-"],
+                                        capture_output=True, text=True, timeout=30)
+            self.assertEqual(extraction.returncode, 0, extraction.stderr)
+        self.assertIn("Employer: " + employer, " ".join(extraction.stdout.split()))
+        # No TEST/SIMULATION watermark requirement: provenance is retained
+        # outside the immutable generated document by the test runtime.
+
     def test_recorded_email_evidence_matching_is_exact_and_snapshotted(self):
         employee, _contract = self._employee("evidence")
         other_employee, _other_contract = self._employee(
@@ -1306,6 +1335,46 @@ class TestLuxembourgPayrollPreparationCase(TransactionCase):
             '2025-01-01', '2025-01-31', '<new@test>')
         self.assertFalse(result['cases'])
         self.assertEqual(result['issues'][0]['code'], 'period_run_conflict')
+
+    def test_p0_contract_journal_diagnostic_precedes_calculation_and_preserves_other_employee(self):
+        blocked, contract = self._employee('journal-blocked')
+        supported, _ = self._employee('journal-supported')
+        contract.journal_id = False
+        model = self.env['eisledger.lu.payroll.case']
+        result = model.ensure_period_cases('2025-01-01', '2025-01-31', '<journal@test>')
+        diagnostic, = result['issues']
+        self.assertEqual(diagnostic['code'], 'contract_journal_configuration')
+        self.assertEqual(diagnostic['record_id'], contract.id)
+        self.assertEqual(diagnostic['expected_id'], self.journal.id)
+        self.assertFalse(diagnostic['actual_id'])
+        cases = model.browse([row['case_id'] for row in result['cases']])
+        blocked_case = cases.filtered(lambda c: c.employee_id == blocked)
+        supported_case = cases.filtered(lambda c: c.employee_id == supported)
+        with patch.object(type(self.env['hr.payslip']), 'compute_sheet',
+                          side_effect=AssertionError('calculation must not start')):
+            blocked_case.prepare_maximally()
+        self.assertFalse(blocked_case.payslip_id)
+        self.assertEqual(blocked_case.latest_attempt_id.issue_ids.code, 'contract_journal_configuration')
+        self.assertEqual(blocked_case.client_input_state, 'not_needed')
+        supported_case.prepare_maximally()
+        self.assertTrue(supported_case.payslip_id.line_ids)
+        contract.journal_id = self.journal
+        blocked_case.prepare_maximally()
+        self.assertTrue(blocked_case.payslip_id.line_ids)
+        self.assertEqual(blocked_case.payslip_id.journal_id, self.journal)
+        again = model.ensure_period_cases('2025-01-01', '2025-01-31', '<later@test>')
+        self.assertFalse(again['issues'])
+        self.assertEqual(again['cases'], result['cases'])
+
+    def test_p0_failed_contract_inspection_never_returns_rolled_back_case(self):
+        self._employee('inspection-fails')
+        model = self.env['eisledger.lu.payroll.case']
+        with patch.object(type(model), '_contract_setup_issue',
+                          side_effect=UserError('Contract inspection refused')):
+            result = model.ensure_period_cases('2025-01-01', '2025-01-31', '<inspection@test>')
+        self.assertFalse(result['cases'])
+        self.assertEqual(result['issues'][0]['code'], 'case_setup_conflict')
+        self.assertFalse(model.search_count([('payslip_run_id', '=', result['run_id'])]))
 
     def test_p0_missing_configuration_is_not_a_client_request(self):
         employee, _contract = self._employee('p0-no-contract', contract=False)

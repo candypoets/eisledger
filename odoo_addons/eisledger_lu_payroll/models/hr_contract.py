@@ -46,12 +46,13 @@ class HrContract(models.Model):
         ),
     )
     lu_employment_scheme_confirmed = fields.Boolean(
-        string="Employment-scheme conditions checked",
+        string="Non-standard employment-scheme conditions checked",
         default=False,
         tracking=True,
         help=(
             "Confirm after the agent has checked the retained contract, age, "
-            "duration and authority conditions for a non-standard scheme."
+            "duration and authority conditions for a non-standard scheme. "
+            "Leave false for the standard scheme; this is not a general contract-review flag."
         ),
     )
     lu_social_authority_document_id = fields.Many2one(

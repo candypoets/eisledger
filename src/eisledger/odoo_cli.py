@@ -1,26 +1,115 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
+from difflib import get_close_matches
+import hashlib
+import re
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
-from .odoo import OdooClient, OdooCredentials
+from .odoo import OdooClient, OdooCredentials, OdooProvisioningError
+from .odoo_artifacts import export_payslip
+from .odoo_output import knowledge_view, payroll_view, records_page
+from .odoo_batch import load_plan, run_batch, validate_plan
+from .odoo_discovery import bank_context, reconciliation_check
+from .odoo_evidence import application_step, read_json_file
+from .odoo_receipts import CURRENT, CommandReceipt, RecordedClient, summaries, review
+from .source_identifiers import describe, has_sources, load_catalog, resolve_sources
+
+
+CLI_EXAMPLES = {
+    'context': 'eisledger-odoo context',
+    'receipts': 'eisledger-odoo receipts',
+    'receipt-review': 'eisledger-odoo receipt-review FAILED_ID --outcome corrected --audit internal/call-review.md --verified-by READBACK_ID',
+    'source-text': 'eisledger-odoo source-text\neisledger-odoo source-text s1-embedded --first 1 --count 20',
+    'knowledge': ('eisledger-odoo knowledge\neisledger-odoo knowledge payroll\n'
+                  'eisledger-odoo knowledge payroll-documents --document eisledger_lu_payroll/knowledge/payroll-documents.md --section 2\n'
+                  'Use --full only when the complete topic is needed; reuse sections already read.'),
+    'fields': ('eisledger-odoo fields hr.payslip --match hours --match digest\n'
+               'eisledger-odoo fields hr.payslip lu_input_digest lu_output_digest'),
+    'bank-context': 'eisledger-odoo bank-context --journal-id 7',
+    'reconcile-check': 'eisledger-odoo reconcile-check 17 18',
+    'batch': 'eisledger-odoo batch internal/plan.json --receipt internal/execution-01.jsonl',
+    'call': ('eisledger-odoo call res.partner read --args-json \'[[17],["name"]]\'\n'
+             'eisledger-odoo call res.partner write --args-json \'[[17],{"name":"Example customer"}]\'\n'
+             'eisledger-odoo call eisledger.lu.payroll.case inspect --args-json \'[[17]]\'\n'
+             'eisledger-odoo call eisledger.lu.payroll.case inspect --args-json \'[[17]]\' --full\n'
+             '--full controls CLI output; do not put it inside --kwargs-json.\n'
+             'Custom methods retain their Odoo signatures: inspect installed knowledge/source.\n'
+             'inspect returns {schema_version,cases}; default summary retains issues, hours, amounts and artifacts.'),
+    'search-read': ('eisledger-odoo search-read res.partner --args-json \'[[["name","ilike","Example"]]]\' '
+                    '--kwargs-json \'{"fields":["name"],"limit":10}\'\n'
+                    'Returns the raw Odoo list. Prefer records for explicit continuation metadata.'),
+    'records': ('eisledger-odoo records account.account --fields code name account_type '
+                '--domain-json \'[["code","=like","62%"]]\' --limit 40\n'
+                'Returns {records,count,has_more,next_after}; pass --after NEXT_AFTER with the same domain.'),
+    'evidence-apply': ('eisledger-odoo evidence-apply --evidence 7 --model res.company --write 1 '
+                       '--values-file internal/company-values.json --receipt internal/company-apply-01.jsonl\n'
+                       'Values file: JSON object. Odoo records evidence and writes values atomically; never auto-retry.'),
+    'evidence-contract': 'eisledger-odoo evidence-contract eisledger.lu.tax.card',
+    'export-xml': 'eisledger-odoo export-xml 17 reports/return-v1.xml',
+    'export-pdf': 'eisledger-odoo export-pdf 17 reports/return-v1.pdf\neisledger-odoo export-pdf 17 reports/balance-v1.pdf --statement balance',
+    'export-payslip': ('eisledger-odoo export-payslip 17 reports/payroll_social/2025/2025-01/payslip-v1.pdf\n'
+                       'Create the parent directory first. Returns {path,bytes,sha256,odoo_model,odoo_id,attachment_id}; '
+                       'no base64, rendering, calculation or state change.'),
+}
+
+
+def _source_catalog() -> dict:
+    return load_catalog(Path(os.getenv("EISLEDGER_JOB_DIR", "/run/job")),
+                        Path(os.getenv("EISLEDGER_WORKSPACE", "/workspace")))
+
+
+def _copy_sources(value):
+    return resolve_sources(value, _source_catalog()) if has_sources(value) else value
 
 
 def _json_array(value: str) -> list[Any]:
-    parsed = json.loads(value)
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError:
+        raise argparse.ArgumentTypeError("value must be valid JSON (array)") from None
     if not isinstance(parsed, list):
         raise argparse.ArgumentTypeError("value must be a JSON array")
     return parsed
 
 
 def _json_object(value: str) -> dict[str, Any]:
-    parsed = json.loads(value)
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError:
+        raise argparse.ArgumentTypeError("value must be valid JSON (object)") from None
     if not isinstance(parsed, dict):
         raise argparse.ArgumentTypeError("value must be a JSON object")
     return parsed
+
+
+def _rpc_inputs(parser, *, default_args):
+    args = parser.add_mutually_exclusive_group()
+    args.add_argument("--args-json", type=_json_array, default=default_args)
+    args.add_argument("--args-file", type=Path, help="Read the arguments array from JSON; avoids shell quoting")
+    kwargs = parser.add_mutually_exclusive_group()
+    kwargs.add_argument("--kwargs-json", type=_json_object, default={})
+    kwargs.add_argument("--kwargs-file", type=Path, help="Read the keyword-arguments object from JSON")
+
+
+def _validate_call(method: str, args: list[Any], kwargs: dict[str, Any]) -> None:
+    """Catch malformed positional ORM writes, without guessing model signatures."""
+    if method != "write" or not args:
+        return  # Custom methods and keyword-only signatures remain Odoo-owned.
+    hint = 'write expects separate IDs and values: --args-json \'[[17],{"name":"Example"}]\''
+    if not isinstance(args[0], list) or any(type(item) is not int for item in args[0]):
+        raise ValueError(hint)
+    if len(args) >= 2 and not isinstance(args[1], dict):
+        raise ValueError(hint)
+    # Overrides use different values-parameter names; do not impose one here.
+    if len(args) == 1 and not (set(kwargs) - {"context"}):
+        raise ValueError(hint)
 
 
 def _client() -> OdooClient:
@@ -33,34 +122,380 @@ def _client() -> OdooClient:
     return OdooClient(credentials)
 
 
+def export_xml(client: OdooClient, version_id: int, destination: Path) -> dict[str, Any]:
+    """Export immutable UTF-8 XML exactly, without shell/text newline conversion."""
+    if type(version_id) is not int or version_id <= 0:
+        raise ValueError("A positive immutable filing version ID is required")
+    records = client.execute_kw("ecdf.filing.version", "read",
+        [[version_id], ["xml_content", "xml_sha256"]], {})
+    if len(records) != 1 or records[0].get("id") != version_id:
+        raise ValueError("The requested immutable XML version was not returned")
+    record = records[0]
+    text, expected = record.get("xml_content"), record.get("xml_sha256")
+    if not isinstance(text, str) or not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
+        raise ValueError("The immutable XML or stored SHA-256 is missing")
+    payload = text.encode("utf-8")
+    digest = hashlib.sha256(payload).hexdigest()
+    if digest != expected:
+        raise ValueError("Immutable XML does not match its stored SHA-256; no file written")
+    destination = Path(destination)
+    # O_EXCL also refuses existing symlinks. Never overwrite retained evidence.
+    fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as output:
+        output.write(payload)
+        output.flush()
+        os.fsync(output.fileno())
+    return {"path": str(destination), "bytes": len(payload), "sha256": digest,
+            "odoo_model": "ecdf.filing.version", "odoo_id": version_id}
+
+
+def export_pdf(client: OdooClient, version_id: int, destination: Path,
+               statement: str | None = None) -> dict[str, Any]:
+    """Read a rendered immutable-version PDF; never generate or alter accounting."""
+    if type(version_id) is not int or version_id <= 0:
+        raise ValueError("A positive immutable filing version ID is required")
+    if statement not in (None, "pcn", "balance", "pnl"):
+        raise ValueError("Statement must be pcn, balance or pnl")
+    fields = ["xml_sha256", "annual_statement_pdfs"] if statement else ["xml_sha256", "pdf_file", "pdf_sha256"]
+    records = client.execute_kw("ecdf.filing.version", "read", [[version_id], fields],
+                                {"context": {"bin_size": False}})
+    if len(records) != 1 or records[0].get("id") != version_id:
+        raise ValueError("The requested immutable PDF version was not returned")
+    record = records[0]
+    if statement:
+        cache = record.get("annual_statement_pdfs")
+        artifact = cache.get(statement) if isinstance(cache, dict) else None
+        artifact = artifact if isinstance(artifact, dict) else {}
+        encoded, expected = artifact.get("data"), artifact.get("sha256")
+    else:
+        encoded, expected = record.get("pdf_file"), record.get("pdf_sha256")
+    xml_digest = record.get("xml_sha256")
+    if (not isinstance(encoded, str) or not encoded or
+            not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected) or
+            not isinstance(xml_digest, str) or not re.fullmatch(r"[a-f0-9]{64}", xml_digest)):
+        raise ValueError("Rendered PDF or version hashes missing; generate through the documented Odoo operation first")
+    try:
+        payload = base64.b64decode(encoded, validate=True)
+    except (ValueError, binascii.Error):
+        raise ValueError("Stored PDF is not valid base64; no file written") from None
+    digest = hashlib.sha256(payload).hexdigest()
+    if not payload.startswith(b"%PDF-") or digest != expected:
+        raise ValueError("Stored PDF signature or SHA-256 mismatch; no file written")
+    destination = Path(destination)
+    fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as output:
+        output.write(payload)
+        output.flush()
+        os.fsync(output.fileno())
+    return {"path": str(destination), "bytes": len(payload), "sha256": digest,
+            "xml_sha256": xml_digest, "odoo_model": "ecdf.filing.version",
+            "odoo_id": version_id, "statement": statement}
+
+
+def describe_fields(client: OdooClient, model: str, names: list[str],
+                    match: str | list[str] | None = None) -> dict[str, Any]:
+    """Return the live field contract, not guessed fields or method signatures."""
+    attributes = (["string", "type", "required", "readonly", "relation", "selection", "help"]
+                  if names else ["string", "type", "required", "relation", "selection"])
+    fields = client.execute_kw(model, "fields_get", [names], {
+        "attributes": attributes})
+    matches = [match] if isinstance(match, str) else match
+    if matches is not None:
+        fields = {name: info for name, info in fields.items()
+                  if any(term.casefold() in (name + " " + info.get("string", "")).casefold()
+                         for term in matches)}
+    result = {"model": model, "fields": fields,
+              "missing": [name for name in names if name not in fields]}
+    if matches is not None:
+        result.update(match_mode='literal_substring_any', matches=matches)
+        if not fields:
+            result['hint'] = ('No matching fields. --match is literal, not regex; '
+                              'use --match tax --match credit for alternatives. '
+                              'No field name was validated by this empty result.')
+    if result['missing']:
+        result['hint'] = 'Missing names are not valid fields; discover alternatives with fields MODEL --match TEXT'
+    return result
+
+
+def _recorded_client():
+    client = _client()
+    receipt = CURRENT.get()
+    return RecordedClient(client, receipt) if receipt is not None else client
+
+
+def _field_error_details(model, field):
+    """One tenant-bound schema read, never retry/substitute the failed operation."""
+    details = {'schema_lookup': 'unavailable', 'candidates': {},
+               'hint': f'eisledger-odoo fields {model}; inspect actual names before retrying'}
+    try:
+        fields = _recorded_client().execute_kw(model, 'fields_get', [[]],
+            {'attributes': ['type', 'relation', 'required']})
+        # Bound displayed metadata, not the available accounting operations.
+        fields = {name: meta for name, meta in fields.items()
+                  if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,127}', name)
+                  and isinstance(meta, dict)}
+        names = (sorted(fields) if len(fields) <= 8 else
+                 get_close_matches(field, sorted(fields), n=8, cutoff=0.35))
+        details.update(schema_lookup='available', candidates={name: {
+            key: fields[name][key] for key in ('type', 'relation', 'required')
+            if key in fields[name]} for name in names},
+            complete_field_list=len(fields) <= 8,
+            candidate_scope='Live field names, not semantic replacements; no values substituted')
+    except Exception:
+        # Diagnostic failure must not replace the original error or echo secrets.
+        pass
+    return details
+
+
+def _print_json(value, pretty=False):
+    # Formatting only: retain every key/value and exact string, including --full.
+    print(json.dumps(value, ensure_ascii=False, default=str,
+                     indent=2 if pretty else None,
+                     separators=None if pretty else (',', ':')))
+
+
+def _run_with_diagnostics():
+    try:
+        _main()
+    except OdooProvisioningError as error:
+        # Only a known schema error is rewritten. No raw error/arguments/secrets
+        # are echoed, and the failed RPC receipt remains failed, without retry.
+        invalid = re.fullmatch(r"Invalid field ['\"]([A-Za-z_][A-Za-z0-9_]*)['\"] on model ['\"]([A-Za-z_][A-Za-z0-9_.]*)['\"]\.?", str(error).strip())
+        if invalid is None:
+            raise
+        field, model = invalid.groups()
+        print(json.dumps({'error': 'invalid_field', 'model': model, 'field': field,
+                          **_field_error_details(model, field),
+                          'retried': False}), file=sys.stderr)
+        raise SystemExit(2) from None
+
+
 def main() -> None:
+    job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
+    if 'EISLEDGER_JOB_DIR' in os.environ and not job.is_dir():
+        raise ValueError('Configured job directory is unavailable; no RPC made')
+    # Outside a job the CLI remains usable without creating unrelated data.
+    # Inspection/review commands cannot create recursive review obligations.
+    # --pretty is the only global presentation option and can precede the command.
+    command = next((arg for arg in sys.argv[1:] if arg != '--pretty'), None)
+    if not job.is_dir() or command in {'receipts', 'receipt-review', 'source-text'}:
+        return _run_with_diagnostics()
+    receipt = CommandReceipt(job)
+    token = CURRENT.set(receipt)
+    try:
+        _run_with_diagnostics()
+    except BaseException as error:
+        receipt.event('succeeded' if isinstance(error, SystemExit) and error.code in (0, None) else 'failed')
+        raise
+    else:
+        receipt.event('succeeded')
+    finally:
+        CURRENT.reset(token)
+        receipt.output.close()
+
+
+def _main() -> None:
     parser = argparse.ArgumentParser(
         description="Call the Odoo database bound to this Eisledger tenant"
     )
+    parser.add_argument('--pretty', action='store_true',
+                        help='Indent single JSON responses; batch receipts remain JSONL')
     subcommands = parser.add_subparsers(dest="command", required=True)
     subcommands.add_parser("context", help="Show the verified tenant company context")
+    subcommands.add_parser("receipts", help="List this job's call outcomes and agent-attributed reviews; no RPC")
+    disposition = subcommands.add_parser("receipt-review", help="Record a failed-call disposition backed by a private audit file; no retry")
+    disposition.add_argument("receipt_id")
+    disposition.add_argument("--outcome", choices=('corrected', 'unresolved', 'not-applicable'), required=True)
+    disposition.add_argument("--audit", type=Path, required=True)
+    disposition.add_argument("--verified-by", help="Successful verification-call receipt required for corrected")
+    source = subcommands.add_parser("source-text", help="Inspect verified extraction and exact-copy $source references; no RPC")
+    source.add_argument("text_id", nargs="?")
+    source.add_argument("--first", type=int, default=1)
+    source.add_argument("--count", type=int, default=40)
     knowledge = subcommands.add_parser(
         "knowledge", help="List installed localization guidance or read one topic"
     )
     knowledge.add_argument("topic", nargs="?")
+    knowledge.add_argument('--full', action='store_true', help='Return all document text and field metadata')
+    knowledge.add_argument('--document', help='Exact resource path from the topic overview')
+    knowledge.add_argument('--section', type=int, help='Section number from the document overview')
+    fields = subcommands.add_parser("fields", help="List live field names/types, or describe selected fields")
+    fields.add_argument("model")
+    fields.add_argument("names", nargs="*")
+    fields.add_argument("--match", action='append', help="Literal name/label substring, not regex; repeat for OR")
+    bank = subcommands.add_parser("bank-context", help="Inspect bank/cash journals and payment accounts; no mutations")
+    bank.add_argument("--journal-id", type=int)
+    reconcile = subcommands.add_parser("reconcile-check", help="Inspect one proposed journal-item group; no reconciliation")
+    reconcile.add_argument("ids", type=int, nargs="+")
+    batch = subcommands.add_parser("batch", help="Run dependent RPCs fail-fast with a one-use durable receipt; not atomic")
+    batch.add_argument("plan", type=Path, help="JSON file containing steps with id/model/method/args/kwargs")
+    batch.add_argument("--receipt", type=Path, required=True, help="New private JSONL receipt; refuses existing files/symlinks")
     call = subcommands.add_parser("call", help="Execute an Odoo model method")
     call.add_argument("model")
     call.add_argument("method")
-    call.add_argument("--args-json", type=_json_array, default=[])
-    call.add_argument("--kwargs-json", type=_json_object, default={})
+    _rpc_inputs(call, default_args=[])
+    call.add_argument('--full', action='store_true', help='Full payroll inspect evidence; other RPC results are unchanged')
+    search = subcommands.add_parser("search-read", aliases=["search_read"],
+        help="Read-only shorthand for call MODEL search_read; same JSON arguments")
+    search.add_argument("model")
+    _rpc_inputs(search, default_args=[[]])
+    records = subcommands.add_parser('records', help='Read selected fields in bounded ID-ordered pages; no mutations')
+    records.add_argument('model')
+    records.add_argument('--fields', nargs='+', required=True)
+    domain = records.add_mutually_exclusive_group()
+    domain.add_argument('--domain-json', type=_json_array, default=[])
+    domain.add_argument('--domain-file', type=Path)
+    records.add_argument('--limit', type=int, default=40, help='Page size, 1–100; default 40')
+    records.add_argument('--after', type=int, default=0, help='Previous next_after ID; keep the same domain')
+    evidence = subcommands.add_parser("evidence-apply",
+        help="Record evidence and apply values in one Odoo transaction; no automatic retry")
+    evidence.add_argument("--evidence", type=int, nargs="+", required=True, help="Actual evidence document IDs")
+    evidence.add_argument("--model", required=True, help="Destination Odoo model")
+    operation = evidence.add_mutually_exclusive_group(required=True)
+    operation.add_argument("--create", action="store_true", help="Create one destination record")
+    operation.add_argument("--write", type=int, nargs="+", help="Write these existing destination IDs")
+    evidence.add_argument("--values-file", type=Path, required=True, help="JSON object of evidenced destination values")
+    evidence.add_argument("--receipt", type=Path, required=True, help="New private execution receipt; refuses reuse")
+    evidence_contract = subcommands.add_parser("evidence-contract",
+        help="Inspect installed consumer evidence types, facts and links before recording; no mutation")
+    evidence_contract.add_argument("model")
+    export = subcommands.add_parser("export-xml", help="Save exact immutable eCDF XML bytes; refuse overwrites")
+    export.add_argument("version_id", type=int)
+    export.add_argument("destination", type=Path)
+    pdf = subcommands.add_parser("export-pdf", help="Export a rendered immutable PDF with hash verification; no generation or overwrite")
+    pdf.add_argument("version_id", type=int)
+    pdf.add_argument("destination", type=Path)
+    pdf.add_argument("--statement", choices=("pcn", "balance", "pnl"),
+                     help="Select one cached annual-accounts statement instead of the general review PDF")
+    payslip = subcommands.add_parser('export-payslip', help='Copy the stored payslip PDF; verify owner/hash, no rendering or overwrite')
+    payslip.add_argument('payslip_id', type=int)
+    payslip.add_argument('destination', type=Path)
+    # Examples belong at the command boundary, not in every phase prompt.
+    for command, example in CLI_EXAMPLES.items():
+        target = subcommands.choices[command]
+        target.formatter_class = argparse.RawDescriptionHelpFormatter
+        target.epilog = 'Examples (replace sample IDs/paths with actual returned values):\n' + example
+    for target in set(subcommands.choices.values()):
+        target.add_argument('--pretty', action='store_true', default=argparse.SUPPRESS,
+                            help='Indent single JSON responses; batch receipts remain JSONL')
     args = parser.parse_args()
+    if args.command in {'receipts', 'receipt-review'}:
+        job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
+        workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
+        if not job.is_dir():
+            parser.error('Receipt inspection requires an existing job directory')
+        try:
+            result = (summaries(job, workspace) if args.command == 'receipts' else
+                      review(job, workspace, args.receipt_id, args.outcome, args.audit, args.verified_by))
+        except (ValueError, OSError, KeyError, TypeError):
+            parser.error('Invalid receipt review or unreadable audit; inspect job receipts and supply an in-workspace audit and verification receipt')
+        _print_json(result, args.pretty)
+        return
+    if args.command in {"search-read", "search_read"}:
+        args.command, args.method, args.full = "call", "search_read", False
 
-    client = _client()
+    if args.command == 'knowledge':
+        if ((args.full and (args.document or args.section is not None)) or
+                ((args.document or args.section is not None) and not args.topic) or
+                (args.section is not None and (not args.document or args.section < 1))):
+            parser.error('Use knowledge TOPIC --full, or --document RESOURCE [--section NUMBER]')
+    if args.command == 'records':
+        if not 1 <= args.limit <= 100 or args.after < 0:
+            parser.error('Use --limit 1..100 and a nonnegative --after ID')
+        try:
+            args.domain_json = _copy_sources(read_json_file(args.domain_file, list)
+                if args.domain_file else args.domain_json)
+        except (ValueError, OSError, KeyError):
+            parser.error('Record query domain unavailable or invalid; no RPC made')
+
+    if args.command == "evidence-apply":
+        try:
+            values = read_json_file(args.values_file, dict)
+            step = application_step(args.evidence, args.model, values, args.write)
+            plan = _copy_sources(validate_plan({"steps": [step]}, _validate_call))
+        except (ValueError, OSError, KeyError) as exc:
+            parser.error(str(exc) if isinstance(exc, ValueError) else "Evidence inputs unavailable; no RPC made")
+        try:
+            succeeded = run_batch(plan, args.receipt, _recorded_client, _validate_call,
+                                  emit=lambda line: print(line, flush=True), atomic_operation=True)
+        except FileExistsError:
+            parser.error("Receipt exists; read back the prior outcome before any new application")
+        if not succeeded:
+            raise SystemExit(1)
+        return
+
+    if args.command == "source-text":
+        try:
+            result = describe(_source_catalog(), args.text_id, args.first, args.count)
+        except (ValueError, OSError, KeyError):
+            parser.error("Source text unavailable or selection invalid; inspect the preserved extraction manifest")
+        _print_json(result, args.pretty)
+        return
+    if args.command == "fields" and args.match is not None and args.names:
+        parser.error("Use named fields or --match, not both")
+    if args.command == "batch":
+        try:
+            plan = load_plan(args.plan, _validate_call)
+            # Resolve every source before authentication or the first RPC. $ref
+            # results still resolve sequentially within the ordinary batch.
+            plan = _copy_sources(plan)
+        except (ValueError, OSError, KeyError) as exc:
+            parser.error(str(exc) if isinstance(exc, ValueError) else "Batch plan could not be read")
+        try:
+            succeeded = run_batch(plan, args.receipt, _recorded_client, _validate_call,
+                                  emit=lambda line: print(line, flush=True))
+        except FileExistsError:
+            parser.error("Receipt exists; inspect its completed/uncertain steps instead of replaying the batch")
+        if not succeeded:
+            raise SystemExit(1)
+        return
+    if args.command == "call":
+        try:
+            if args.args_file is not None:
+                args.args_json = read_json_file(args.args_file, list)
+            if args.kwargs_file is not None:
+                args.kwargs_json = read_json_file(args.kwargs_file, dict)
+            args.args_json, args.kwargs_json = _copy_sources([args.args_json, args.kwargs_json])
+            _validate_call(args.method, args.args_json, args.kwargs_json)
+            if ((args.model, args.method) == ('eisledger.lu.payroll.case', 'inspect')
+                    and 'full' in args.kwargs_json):
+                parser.error('--full is a CLI output flag, not an Odoo keyword; '
+                             "use call eisledger.lu.payroll.case inspect --args-json '[[ID]]' --full")
+        except (ValueError, OSError, KeyError) as exc:
+            parser.error(str(exc) if isinstance(exc, ValueError) else "Source text could not be read; no RPC made")
+    client = _recorded_client()
     if args.command == "context":
         result = client.company_context()
+    elif args.command == "export-xml":
+        result = export_xml(client, args.version_id, args.destination)
+    elif args.command == "export-pdf":
+        result = export_pdf(client, args.version_id, args.destination, args.statement)
+    elif args.command == 'export-payslip':
+        result = export_payslip(client, args.payslip_id, args.destination)
+    elif args.command == "fields":
+        result = describe_fields(client, args.model, args.names, args.match)
+    elif args.command == "bank-context":
+        result = bank_context(client, args.journal_id)
+    elif args.command == "reconcile-check":
+        result = reconciliation_check(client, args.ids)
     elif args.command == "knowledge":
         result = client.execute_kw(
             "eisledger.accounting.knowledge", "describe",
             [args.topic] if args.topic is not None else [], {},
         )
+        try:
+            result = knowledge_view(result, full=args.full, document=args.document, section=args.section)
+        except ValueError as error:
+            parser.error(str(error))
+    elif args.command == 'records':
+        result = records_page(client, args.model, args.fields, args.domain_json, args.limit, args.after)
+    elif args.command == "evidence-contract":
+        result = client.execute_kw("eisledger.authority.document", "describe_application", [args.model], {})
     else:
         result = client.execute_kw(args.model, args.method, args.args_json, args.kwargs_json)
-    print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+        if (args.model, args.method) == ('eisledger.lu.payroll.case', 'inspect') and not args.full:
+            result = payroll_view(result)
+    _print_json(result, args.pretty)
 
 
 if __name__ == "__main__":

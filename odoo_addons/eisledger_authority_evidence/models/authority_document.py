@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
 
@@ -108,12 +109,20 @@ def _normalise_datetime(value, label, *, required=False):
             raise ValidationError(_("%(label)s is required.", label=label))
         return None
     try:
-        parsed = fields.Datetime.to_datetime(value)
+        # Mail metadata carries ISO-8601 offsets. Convert an explicit offset to
+        # Odoo UTC, never reinterpret it as the server/local timezone. Legacy
+        # naive Odoo datetimes retain their existing UTC convention.
+        if isinstance(value, str) and "T" in value:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        else:
+            parsed = fields.Datetime.to_datetime(value)
+        if parsed and parsed.tzinfo is not None:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
     except (TypeError, ValueError) as exc:
         raise ValidationError(_("%(label)s is not a valid date and time.", label=label)) from exc
     if not parsed:
         raise ValidationError(_("%(label)s is not a valid date and time.", label=label))
-    return parsed.isoformat()
+    return parsed.isoformat(timespec="seconds")
 
 
 class AuthorityDocument(models.Model):
@@ -840,6 +849,49 @@ class AuthorityDocument(models.Model):
         return True
 
     @api.model
+    def describe_application(self, model):
+        """Read the installed consumer contract without recording/applying evidence.
+
+        Unpublished contracts are explicitly unknown, never implicitly compatible.
+        Ordinary model access and consumer constraints still apply to mutations.
+        """
+        if not isinstance(model, str) or model not in self.env:
+            raise ValidationError(_("Supply an installed destination model."))
+        target = self.env[model]
+        target.check_access_rights('read')
+        describe = getattr(target, '_evidence_application_contract', None)
+        return {'model': model, 'contract_available': bool(describe),
+                'contract': describe() if describe else {},
+                'application_validated': False}
+
+    def record_and_apply(self, model, values, record_ids=None):
+        """Record evidence and create/write its consumer in ONE transaction.
+
+        Consumer constraints remain authoritative. A failed application rolls
+        back recording too, even if an internal caller catches the exception.
+        No sudo, automatic retries, calculations or external actions are added.
+        This convenience operation does not restrict ordinary tenant RPCs.
+        """
+        if not self or not isinstance(model, str) or not isinstance(values, dict):
+            raise ValidationError(_("Supply evidence IDs, an Odoo model and one values object."))
+        target = self.env[model]
+        if record_ids is not None:
+            ids = _normalise_record_ids(record_ids, _("Target records"))
+            if not ids:
+                raise ValidationError(_("Target record IDs must not be empty."))
+            target = target.browse(ids).exists()
+            if set(target.ids) != set(ids):
+                raise ValidationError(_("Not all target records exist; no evidence recorded."))
+        with self.env.cr.savepoint():
+            self.action_record()
+            if record_ids is None:
+                target = target.create(values)
+            else:
+                target.write(values)
+            return {"model": model, "ids": target.ids, "evidence_ids": self.ids,
+                    "operation": "create" if record_ids is None else "write"}
+
+    @api.model
     def ingest_document(self, payload):
         """Create an idempotent draft projection and return its integer ID.
 
@@ -849,6 +901,11 @@ class AuthorityDocument(models.Model):
 
         if not isinstance(payload, dict):
             raise ValidationError(_("Authority evidence ingestion expects an object."))
+        payload = dict(payload)
+        # A display title is metadata, not an accounting fact. Keep an explicit
+        # title, otherwise use the supplied original filename without invention.
+        if "name" not in payload:
+            payload["name"] = payload.get("source_filename")
         missing = self._INGEST_REQUIRED_FIELDS - set(payload)
         if missing:
             raise ValidationError(
@@ -866,6 +923,7 @@ class AuthorityDocument(models.Model):
         values["company_id"] = company_id
         identity = self._prepare_identity_values(values)
         incoming_payload = self._normalise_ingest_payload(payload, identity)
+        values["received_at"] = datetime.fromisoformat(incoming_payload["received_at"])
         existing = self.search(
             [("company_id", "=", company_id), ("source_key", "=", identity["source_key"])],
             limit=1,

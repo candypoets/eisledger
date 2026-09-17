@@ -61,8 +61,18 @@ is reported separately; supported documents remain prepared. Example RPC shape:
 eisledger-odoo call eisledger.lu.payroll.export prepare_document_package --args-json '[[{"key":"<message-id>:employee:period:document","values":{"export_type":"DECMAL","company_id":1,"date_from":"2026-08-01","date_to":"2026-08-31","document_payload_json":"...actual JSON...","document_evidence_json":"...actual evidence JSON..."}}]]'
 ```
 
-Fetch the attachment bytes via ordinary tenant Odoo access, verify SHA-256, and retain
-the output using the application's canonical evidence-archive path convention.
+For the existing payslip PDF, copy its verified stored bytes with the actual payslip
+ID (not an attachment or case ID); create the parent directory first:
+
+```sh
+eisledger-odoo export-payslip PAYSLIP_ID reports/payroll_social/2025/2025-01/payslip-v1.pdf
+```
+
+The command verifies attachment ownership, PDF signature and the payslip's stored
+SHA-256, refuses overwrites, and returns path/hash metadata. It never generates or
+calculates payroll. For other payroll exports, fetch the attachment bytes through
+ordinary tenant Odoo access, verify SHA-256, and retain the output using the
+application's canonical evidence-archive path convention.
 Use `DECSAL.dta`, `DECMAL.dta` and `DECAFF.dta` as transfer names when staging CCSS
 files; Odoo attachment names include version/hash for auditability. Do not overwrite
 older evidence. Include output references and exact outstanding exceptions in the

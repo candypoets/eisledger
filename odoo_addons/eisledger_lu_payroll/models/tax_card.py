@@ -21,6 +21,18 @@ class LuxembourgTaxCard(models.Model):
     _inherit = ["mail.thread", "mail.activity.mixin"]
     _order = "valid_from desc, valid_to desc, id desc"
 
+    @api.model
+    def _evidence_application_contract(self):
+        return {'links': [{'field': 'authority_document_id', 'authorities': ['acd'],
+                           'document_types': sorted(TAX_CARD_DOCUMENT_TYPES),
+                           'accounting_domains': ['direct_tax', 'payroll_social']}],
+                'requirements': [
+                    'The active recorded document must belong to company_id and explicitly include employee_id.',
+                    'Document effective dates must cover valid_from/valid_to.',
+                    'source_reference must equal archive_path; source_sha256 must match the original document.',
+                    'mode is a treatment, not a document format; inspect fields for accepted values.',
+                    'A correction must concern the same underlying document/facts, not unrelated employer correspondence.']}
+
     name = fields.Char(compute="_compute_name", store=True)
     employee_id = fields.Many2one(
         "hr.employee",
@@ -45,6 +57,8 @@ class LuxembourgTaxCard(models.Model):
             ("missing", "Missing tax card"),
             ("exempt", "Tax-exempt"),
         ],
+        string="Tax-card treatment",
+        help="Select the evidenced treatment (main, main_rate, additional, missing or exempt), not the document format. Electronic is not a treatment.",
         required=True,
         default="missing",
         index=True,
@@ -230,7 +244,12 @@ class LuxembourgTaxCard(models.Model):
                 )
             if document.document_type not in TAX_CARD_DOCUMENT_TYPES:
                 raise ValidationError(
-                    _("The linked authority projection is not a recognized tax card.")
+                    _(
+                        "The linked authority projection is not a recognized tax card. "
+                        "Accepted types are: %(types)s. Select only a type supported "
+                        "by the retained document.",
+                        types=", ".join(sorted(TAX_CARD_DOCUMENT_TYPES)),
+                    )
                 )
             if card.employee_id not in document.employee_ids:
                 raise ValidationError(
