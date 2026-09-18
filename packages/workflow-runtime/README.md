@@ -22,6 +22,12 @@ There are no npm dependencies. Tests use temporary registries and a separate,
 durable fake native ledger. They never connect to live Odoo. The cash-deposit
 example copies supplied facts; it performs no accounting calculations.
 
+The separately enabled [POS-48 integration probe](integration/README.md) runs the
+existing Jev executor against a fresh synthetic Odoo tenant, kills its process
+after a native posting, and performs restart/replay. It establishes the legacy
+executor's recovery baseline; it does not claim that executor has been migrated
+to this runtime. It is never run by `npm test`.
+
 ## Ownership and identities
 
 ```mermaid
