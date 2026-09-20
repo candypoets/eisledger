@@ -1,0 +1,25 @@
+{
+  "version": "pos-partial-refunds/v1",
+  "scope": "Two source-backed partial line returns, paid and unpaid originals",
+  "cases": [
+    {
+      "id": "event-000",
+      "document": {
+        "id": "d_1537e37e6db528190b3e",
+        "path": "documents/event-000.txt",
+        "sourceSha256": "1537e37e6db528190b3ecfbdc04c5a242282229dcb7d1ba7c8c4221fdbb3d1f9",
+        "textSha256": "1537e37e6db528190b3ecfbdc04c5a242282229dcb7d1ba7c8c4221fdbb3d1f9"
+      }
+    },
+    {
+      "id": "event-001",
+      "document": {
+        "id": "d_227fe84ae03b384c2157",
+        "path": "documents/event-001.txt",
+        "sourceSha256": "227fe84ae03b384c2157738d7f20faaa6ac148111f990e4d1c163b6f6eead454",
+        "textSha256": "227fe84ae03b384c2157738d7f20faaa6ac148111f990e4d1c163b6f6eead454"
+      }
+    }
+  ],
+  "entrypoint": "pos"
+}

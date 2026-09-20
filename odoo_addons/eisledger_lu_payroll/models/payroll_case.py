@@ -23,7 +23,7 @@ from decimal import Decimal, InvalidOperation
 from odoo import Command, _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
-from ..services.fingerprints import canonical_json
+from ..services.fingerprints import canonical_json, canonical_snapshot
 
 
 _logger = logging.getLogger(__name__)
@@ -667,7 +667,7 @@ class LuxembourgPayrollCase(models.Model):
                 key=lambda item: (item.version, item.id)
             )
         ]
-        return {
+        return canonical_snapshot({
             "id": payslip.id,
             "number": payslip.number,
             "state": payslip.state,
@@ -714,7 +714,7 @@ class LuxembourgPayrollCase(models.Model):
             "payslip_pdf": pdf,
             "declaration_artifacts": self._declaration_export_snapshot(payslip),
             "post_finalization_ccss_reconciliations": ccss_reconciliations,
-        }
+        })
 
     @api.model
     def _issue_values(

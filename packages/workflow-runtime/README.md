@@ -385,3 +385,41 @@ HTTP administration endpoint. Query results contain sensitive tenant evidence.
 - Tests prove the protocol against a controlled fake ledger, including process
   death and lost responses. They do not certify Odoo recovery predicates or live
   accounting behavior. No production migration or live Odoo call is made by this package.
+
+## Concurrent cases within one job
+
+`await registry.withJob(async () => { await Promise.all(caseRuns); }, {concurrency: 32})`
+keeps the tenant's process-safe lock for the entire job while admitting at most 32
+independent `runWorkflow` executions. Pass each case's `expectedRevision` as usual.
+Same-case execution and producer replay while an active consumer depends on it
+are rejected. Consumers cannot read a producer that is still running. Schedule
+child cases from the coordinator, not inside a running node; nested case execution
+is rejected to avoid semaphore deadlock. On coordinator failure, admitted work
+drains before the tenant lock is released. Outside a job, the existing exclusive
+single-execution API remains supported. One canonical registry path per tenant is
+required; different registry files cannot enforce mutual exclusion.
+
+`resolveBankIdentities` resolves a complete extraction batch before native writes.
+It assigns opaque movement IDs and stable operation markers, retaining extraction
+hashes and row occurrence indices separately. It accepts exact source strings,
+not independently calculated amounts. A bank transaction ID, when explicitly
+available, is scoped to the ledger/account. Otherwise only a unique unchanged
+movement in the same logical document is reused. Indistinguishable duplicate
+rows, cross-document lookalikes, changed facts and unmatched corrected rows are
+held for review. Corrected physical files need an explicitly retained logical
+`documentId`; source hashes alone cannot establish that relationship. This API
+does not perform fuzzy matching or automatically correct posted accounting.
+
+The Jev year driver now uses this registry for bank-row cases, with one fixed
+`bank.import-reconcile` node. Its row import marker survives OCR reordering.
+Standalone legacy probes without a supplied registry retain their original mode.
+The driver accepts `registryPath` to reopen the same tenant/ledger registry; its
+default is `workflow.sqlite` in the run directory. Node 22.12 needs
+`--experimental-sqlite` (the Python year launcher supplies it).
+
+**TODO — deferred crash recovery:** split legacy executor mutations into durable
+native effects, particularly posting and source-evidence attachment. The coarse
+bank-row wrapper records attempts and outcome but does not make every internal
+RPC crash-recoverable. Do not claim recovery between posting and attachment, or
+silently rerun an uncertain native operation. Add a real disposable-Odoo kill /
+restart test before claiming this gap is closed.

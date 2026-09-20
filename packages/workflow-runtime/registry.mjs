@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, createHash } from "node:crypto";
 import {
@@ -100,6 +101,9 @@ export class Registry {
     this.path = resolve(path);
     this.identity = { tenantId, ledgerId, companyId };
     this.held = false;
+    this.jobContext = new AsyncLocalStorage();
+    this.caseContext = new AsyncLocalStorage();
+    this.activeJob = null;
     privateFile(this.path);
     privateFile(this.path + ".lock");
     this.db = new DatabaseSync(this.path);
@@ -157,6 +161,54 @@ export class Registry {
       throw e;
     }
   }
+  async withJob(fn, { concurrency = 32 } = {}) {
+    if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 32)
+      throw Error("Job concurrency must be 1..32");
+    this.acquire();
+    const job = { registry: this, open: true, live: true, concurrency,
+      cases: new Set(), executions: new Set(), waiting: [], active: 0, pending: 0,
+      drained: null };
+    this.activeJob = job;
+    try {
+      return await this.jobContext.run(job, () => fn(job));
+    } finally {
+      job.open = false;
+      if (job.pending) await new Promise(resolve => { job.drained = resolve; });
+      job.live = false;
+      this.activeJob = null;
+      this.release();
+    }
+  }
+  ownedJob() {
+    const job = this.jobContext.getStore();
+    return job && job === this.activeJob && job.live ? job : null;
+  }
+  async enterCase(caseId) {
+    const job = this.ownedJob();
+    if (this.jobContext.getStore() && !job) throw new BusyError();
+    if (this.caseContext.getStore()) throw new ConflictError("Schedule dependent cases from the job coordinator, not inside a case");
+    if (!job) {
+      this.acquire();
+      return { job: null, release: () => this.release() };
+    }
+    if (!job.open || job.cases.has(caseId)) throw new BusyError();
+    // Changing a producer while a running consumer uses it is not independent work.
+    for (const relation of this.all("WITH RECURSIVE dependants(consumer_case) AS (SELECT consumer_case FROM consumed_facts WHERE producer_case=? UNION SELECT f.consumer_case FROM consumed_facts f JOIN dependants d ON f.producer_case=d.consumer_case) SELECT consumer_case FROM dependants", caseId))
+      if (job.cases.has(relation.consumer_case)) throw new BusyError();
+    job.cases.add(caseId);job.pending++;
+    if (job.active >= job.concurrency) await new Promise(resolve => job.waiting.push(resolve));
+    else job.active++;
+    return { job, release: () => {
+      job.cases.delete(caseId);job.pending--;
+      const next = job.waiting.shift();if (next) next();else job.active--;
+      if (!job.pending) job.drained?.();
+    }};
+  }
+  assertCaseIdle(caseId) {
+    if (this.activeJob?.cases.has(caseId)) throw new BusyError();
+    for (const r of this.all("WITH RECURSIVE dependants(consumer_case) AS (SELECT consumer_case FROM consumed_facts WHERE producer_case=? UNION SELECT f.consumer_case FROM consumed_facts f JOIN dependants d ON f.producer_case=d.consumer_case) SELECT consumer_case FROM dependants", caseId))
+      if (this.activeJob?.cases.has(r.consumer_case)) throw new BusyError();
+  }
   acquire() {
     if (this.held) throw new BusyError();
     try {
@@ -173,11 +225,14 @@ export class Registry {
     }
   }
   close() {
+    if (this.activeJob) throw new BusyError();
     this.release();
     this.lockDb.close();
     this.db.close();
   }
   exclusive(fn) {
+    if (this.ownedJob()) return fn();
+    if (this.jobContext.getStore()) throw new BusyError();
     this.acquire();
     try {
       return fn();
@@ -219,6 +274,7 @@ export class Registry {
     );
   }
   reviseCase(caseId, { data, expectedRevision, reason }) {
+    this.assertCaseIdle(caseId);
     if (!reason) throw Error("A correction reason is required");
     return this.exclusive(() =>
       this.atomic(() => {
@@ -273,6 +329,7 @@ export class Registry {
     );
   }
   attachEvidence(caseId, { extractionId, role, expectedRevision }) {
+    this.assertCaseIdle(caseId);
     return this.exclusive(() =>
       this.atomic(() => {
         this.checkRevision(caseId, expectedRevision);
@@ -338,6 +395,7 @@ export class Registry {
     return e ? { ...e, provenance: JSON.parse(e.provenance) } : null;
   }
   linkCases(sourceCase, targetCase, relation) {
+    this.assertCaseIdle(sourceCase);
     return this.exclusive(() =>
       this.atomic(() => {
         this.case(sourceCase);

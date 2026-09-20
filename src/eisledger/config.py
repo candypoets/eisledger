@@ -38,6 +38,7 @@ class Settings:
     workspace_uid: int | None
     workspace_gid: int | None
     vault_reader_gid: int | None = None
+    host_typesafe_key_file: Path | None = None
     mail_mode: str = "mock"
     imap_host: str | None = None
     imap_port: int | None = None
@@ -194,6 +195,7 @@ class Settings:
             agent_image=os.getenv("EISLEDGER_AGENT_IMAGE", "eisledger-agent:local"),
             agent_runtime=os.getenv("EISLEDGER_AGENT_RUNTIME", "local"),
             agent_engine=os.getenv("EISLEDGER_AGENT_ENGINE", "deterministic"),
+            host_typesafe_key_file=Path(os.environ["EISLEDGER_HOST_TYPESAFE_KEY_FILE"]) if os.getenv("EISLEDGER_HOST_TYPESAFE_KEY_FILE") else None,
             agent_network=os.getenv("EISLEDGER_AGENT_NETWORK", "none"),
             agent_egress_network=os.getenv("EISLEDGER_AGENT_EGRESS_NETWORK") or None,
             agent_timeout_seconds=int(os.getenv("EISLEDGER_AGENT_TIMEOUT_SECONDS", "300")),

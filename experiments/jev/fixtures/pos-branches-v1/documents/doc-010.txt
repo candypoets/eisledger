@@ -1,0 +1,4 @@
+TEST / SIMULATION — fictional evidence
+DEPOSIT SLIP D-111
+Depositor: Velo Moselle S.à r.l.
+EUR 234.00 cash deposited on 2025-04-12. Deposit explicitly combines collections for 2025-04-10 receipt S-110 and 2025-04-11 receipt S-111. Bank reference D-111. No fees, discrepancy, FX or retained cash component.

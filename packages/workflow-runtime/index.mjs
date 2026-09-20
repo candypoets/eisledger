@@ -6,3 +6,4 @@ export {
   ReviewRequired,
 } from "./registry.mjs";
 export { defineWorkflow, runWorkflow } from "./runtime.mjs";
+export { resolveBankIdentities } from './bank-identities.mjs';

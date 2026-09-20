@@ -1,0 +1,10 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-012
+Booking date: 2025-05-12
+Signed count: a documented till overage is approved for recognition using the configured cash-overage account. No employee/customer claim and no unknown cause. Account OVER-CASH.
+
+Component | Related reference | Amount | Currency
+Expected cashbook balance OVER-CASH | COUNT | 117.00 | EUR
+Counted cash OVER-CASH | COUNT | 122.00 | EUR
+Explicit approved cash overage OVER-CASH | GAIN | 5.00 | EUR

@@ -1,0 +1,4 @@
+TEST / SIMULATION — fictional evidence
+ACQUIRER REMITTANCE A-103
+Merchant: Velo Moselle S.à r.l.
+Settlement currency EUR. Remittance covers two receipt IDs S-103 and S-104. Each original receipt was paid in full by card. Explicit gross collection 234.00, processing fee 4.00, net bank credit 230.00. No reserve, chargeback, correction or conversion. Bank reference A-103.

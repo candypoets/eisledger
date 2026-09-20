@@ -1,0 +1,9 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-009
+Booking date: 2025-05-10
+Acquirer conversion: one USD sale is fully settled by this EUR bank receipt. No fees or withholding. The supplied actual EUR proceeds are authoritative; Odoo must calculate the exchange difference. Account SIM-EUR.
+
+Component | Related reference | Amount | Currency
+Gross foreign collection allocated to original sale | EX-FX | 120.00 | USD
+Actual converted net bank remittance into SIM-EUR | FX-TRANSFER | 110.00 | EUR

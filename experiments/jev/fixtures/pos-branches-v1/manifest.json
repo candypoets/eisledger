@@ -1,0 +1,193 @@
+{
+  "version": "pos-branches/v1",
+  "scope": "Authored synthetic extracted-text routing extension; not complete posting fixtures or real client inputs",
+  "company": {
+    "name": "Velo Moselle S.\u00e0 r.l.",
+    "currency_id": [
+      126,
+      "EUR"
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-001",
+      "document": {
+        "id": "d_3f963fa3202d274cbfb5",
+        "path": "documents/doc-001.txt",
+        "sourceSha256": "3f963fa3202d274cbfb57226486dad59e2d58fcf493fa0761e443e1a523e5cd6",
+        "textSha256": "3f963fa3202d274cbfb57226486dad59e2d58fcf493fa0761e443e1a523e5cd6"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-002",
+      "document": {
+        "id": "d_aa6dff40e0b0c85f60da",
+        "path": "documents/doc-002.txt",
+        "sourceSha256": "aa6dff40e0b0c85f60da4ab3dcdf36d20a5c5e8e0e4f5069519c3d528f15f124",
+        "textSha256": "aa6dff40e0b0c85f60da4ab3dcdf36d20a5c5e8e0e4f5069519c3d528f15f124"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-003",
+      "document": {
+        "id": "d_ba913f9034416b62422f",
+        "path": "documents/doc-003.txt",
+        "sourceSha256": "ba913f9034416b62422f951c6087696da450f506622b2c225a66233f99d94a28",
+        "textSha256": "ba913f9034416b62422f951c6087696da450f506622b2c225a66233f99d94a28"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-004",
+      "document": {
+        "id": "d_88b7ec3ae356cbb45dcd",
+        "path": "documents/doc-004.txt",
+        "sourceSha256": "88b7ec3ae356cbb45dcdb71073b6bbd5ed06ea2863ae8cb66314d7df2531a0c0",
+        "textSha256": "88b7ec3ae356cbb45dcdb71073b6bbd5ed06ea2863ae8cb66314d7df2531a0c0"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-005",
+      "document": {
+        "id": "d_a6804cb446092c5f2240",
+        "path": "documents/doc-005.txt",
+        "sourceSha256": "a6804cb446092c5f2240e742bcd4b5b1ebdab87b50eb6c7fc1209e6e856cc8eb",
+        "textSha256": "a6804cb446092c5f2240e742bcd4b5b1ebdab87b50eb6c7fc1209e6e856cc8eb"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-006",
+      "document": {
+        "id": "d_c289d8ee7e1e45cc7b16",
+        "path": "documents/doc-006.txt",
+        "sourceSha256": "c289d8ee7e1e45cc7b16873921bf06ecd0100a372af6ca24efffe0daa2c2b85d",
+        "textSha256": "c289d8ee7e1e45cc7b16873921bf06ecd0100a372af6ca24efffe0daa2c2b85d"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-007",
+      "document": {
+        "id": "d_d57cdd47fdf08fb41fce",
+        "path": "documents/doc-007.txt",
+        "sourceSha256": "d57cdd47fdf08fb41fceb1325686d36b9a64493c30348647e0e1ec358ea76003",
+        "textSha256": "d57cdd47fdf08fb41fceb1325686d36b9a64493c30348647e0e1ec358ea76003"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-008",
+      "document": {
+        "id": "d_6c8f48f0bb0a73618370",
+        "path": "documents/doc-008.txt",
+        "sourceSha256": "6c8f48f0bb0a736183703b7aaed18b520a051dd9b971d590e6b6440ff37f1df3",
+        "textSha256": "6c8f48f0bb0a736183703b7aaed18b520a051dd9b971d590e6b6440ff37f1df3"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-009",
+      "document": {
+        "id": "d_51658688185d4bca5a99",
+        "path": "documents/doc-009.txt",
+        "sourceSha256": "51658688185d4bca5a995787705115ac354fd7dbb108ee199b658826a222d690",
+        "textSha256": "51658688185d4bca5a995787705115ac354fd7dbb108ee199b658826a222d690"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-010",
+      "document": {
+        "id": "d_222dc769a9fe17e70ae1",
+        "path": "documents/doc-010.txt",
+        "sourceSha256": "222dc769a9fe17e70ae143267417e91f24377c254834ac5f40b95ce45d156924",
+        "textSha256": "222dc769a9fe17e70ae143267417e91f24377c254834ac5f40b95ce45d156924"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-011",
+      "document": {
+        "id": "d_6642959cf6bf142e9bce",
+        "path": "documents/doc-011.txt",
+        "sourceSha256": "6642959cf6bf142e9bce0824f1a9847b000dbc44aa6805f174441d25363bfb92",
+        "textSha256": "6642959cf6bf142e9bce0824f1a9847b000dbc44aa6805f174441d25363bfb92"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-012",
+      "document": {
+        "id": "d_d056b870ffc3174510a3",
+        "path": "documents/doc-012.txt",
+        "sourceSha256": "d056b870ffc3174510a38d73646b866b3b84cfcad5a3dcb43aa830eee9827eb2",
+        "textSha256": "d056b870ffc3174510a38d73646b866b3b84cfcad5a3dcb43aa830eee9827eb2"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-013",
+      "document": {
+        "id": "d_382e01744cb1f0ec56b1",
+        "path": "documents/doc-013.txt",
+        "sourceSha256": "382e01744cb1f0ec56b1243826f5687c01eefe7080077bae7764190db62204a7",
+        "textSha256": "382e01744cb1f0ec56b1243826f5687c01eefe7080077bae7764190db62204a7"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-014",
+      "document": {
+        "id": "d_8aabff71e708143b510a",
+        "path": "documents/doc-014.txt",
+        "sourceSha256": "8aabff71e708143b510a22e665c12d752eb7045ebe5afd39494fbca78423cc7d",
+        "textSha256": "8aabff71e708143b510a22e665c12d752eb7045ebe5afd39494fbca78423cc7d"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-015",
+      "document": {
+        "id": "d_082c34e484bb713fa378",
+        "path": "documents/doc-015.txt",
+        "sourceSha256": "082c34e484bb713fa378b6a89ea34533d1aa3b94e4f8bcaf10d2ebd0690fec09",
+        "textSha256": "082c34e484bb713fa378b6a89ea34533d1aa3b94e4f8bcaf10d2ebd0690fec09"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-016",
+      "document": {
+        "id": "d_b314d86f1e538d097ff9",
+        "path": "documents/doc-016.txt",
+        "sourceSha256": "b314d86f1e538d097ff930f9705c862d092fcdba6f05bb06206e75180a2f18e2",
+        "textSha256": "b314d86f1e538d097ff930f9705c862d092fcdba6f05bb06206e75180a2f18e2"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-017",
+      "document": {
+        "id": "d_353e5c4624d6905e4b82",
+        "path": "documents/doc-017.txt",
+        "sourceSha256": "353e5c4624d6905e4b82407e03a188d9353ce7dc4ab86249369a5e5adc0f1db9",
+        "textSha256": "353e5c4624d6905e4b82407e03a188d9353ce7dc4ab86249369a5e5adc0f1db9"
+      },
+      "availableContext": []
+    },
+    {
+      "id": "case-018",
+      "document": {
+        "id": "d_e1d1b6c412241293f167",
+        "path": "documents/doc-018.txt",
+        "sourceSha256": "e1d1b6c412241293f1677c5bad2aaa7da32e1d697628b1ed211496a36801e1c3",
+        "textSha256": "e1d1b6c412241293f1677c5bad2aaa7da32e1d697628b1ed211496a36801e1c3"
+      },
+      "availableContext": []
+    }
+  ]
+}

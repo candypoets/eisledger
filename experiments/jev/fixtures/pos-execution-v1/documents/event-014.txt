@@ -1,0 +1,10 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-014
+Booking date: 2025-05-12
+Signed count: staff reports a cash shortage, but its cause and accounting treatment remain unknown. Investigation pending. No authorization to recognize a loss or debtor claim. Account UNKNOWN-CASH.
+
+Component | Related reference | Amount | Currency
+Expected cashbook balance UNKNOWN-CASH | COUNT | 117.00 | EUR
+Counted cash UNKNOWN-CASH | COUNT | 112.00 | EUR
+Reported shortage requiring investigation UNKNOWN-CASH | UNKNOWN | 5.00 | EUR

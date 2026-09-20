@@ -1,0 +1,10 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-006
+Booking date: 2025-05-10
+Signed custody count: all cash intentionally retained as next-day float. No missing cash, bank deposit or accounting transaction. Account FLOAT-CASH.
+
+Component | Related reference | Amount | Currency
+Expected cashbook balance FLOAT-CASH | COUNT | 117.00 | EUR
+Counted physical cash FLOAT-CASH | COUNT | 117.00 | EUR
+Authorized retained float FLOAT-CASH | FLOAT | 117.00 | EUR

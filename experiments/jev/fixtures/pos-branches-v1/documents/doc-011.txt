@@ -1,0 +1,4 @@
+TEST / SIMULATION — fictional evidence
+ACQUIRER CONVERSION ADVICE A-112
+Merchant: Velo Moselle S.à r.l.
+One sale S-112 collected in USD. Explicit collected amount USD 120.00. Provider conversion proceeds EUR 110.00. Bank credit EUR 110.00, reference A-112. No processing fee, grouped sales, chargeback or withholding. Conversion must use source evidence and native currency operations; no inferred rate.

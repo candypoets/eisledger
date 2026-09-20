@@ -1,0 +1,9 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-008
+Booking date: 2025-05-10
+One cash-to-bank deposit combines two fully collected receipts EX-DEPOSIT-A and EX-DEPOSIT-B from two business days. No fees, retained float or FX. Accounts GROUP-CASH and SIM-EUR.
+
+Component | Related reference | Amount | Currency
+Cash withdrawal from GROUP-CASH for grouped deposit | DEPOSIT-LINK | 234.00 | EUR
+Matching bank deposit into SIM-EUR | DEPOSIT-LINK | 234.00 | EUR

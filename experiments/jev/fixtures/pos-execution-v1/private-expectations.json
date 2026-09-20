@@ -1,0 +1,82 @@
+{
+  "event-000": {
+    "branch": "split_tender",
+    "complete": true,
+    "name": "split"
+  },
+  "event-001": {
+    "branch": "partial_payment",
+    "complete": true,
+    "name": "partial"
+  },
+  "event-002": {
+    "branch": "grouped_settlement",
+    "complete": true,
+    "name": "group"
+  },
+  "event-003": {
+    "branch": "settlement_adjustment",
+    "complete": true,
+    "name": "reserve"
+  },
+  "event-004": {
+    "branch": "refund",
+    "complete": true,
+    "name": "refund"
+  },
+  "event-005": {
+    "branch": "chargeback",
+    "complete": true,
+    "name": "chargeback"
+  },
+  "event-006": {
+    "branch": "retained_cash",
+    "complete": true,
+    "name": "float"
+  },
+  "event-007": {
+    "branch": "cash_discrepancy",
+    "complete": true,
+    "name": "shortage"
+  },
+  "event-008": {
+    "branch": "grouped_cash_deposit",
+    "complete": true,
+    "name": "deposit"
+  },
+  "event-009": {
+    "branch": "fx_settlement",
+    "complete": true,
+    "name": "fx"
+  },
+  "event-010": {
+    "branch": "settlement_adjustment",
+    "complete": true,
+    "name": "release"
+  },
+  "event-011": {
+    "branch": "compound",
+    "complete": true,
+    "name": "grouped_fx"
+  },
+  "event-012": {
+    "branch": "cash_discrepancy",
+    "complete": true,
+    "name": "overage"
+  },
+  "event-013": {
+    "branch": "refund",
+    "complete": true,
+    "name": "unpaid_refund"
+  },
+  "event-014": {
+    "branch": "cash_discrepancy",
+    "complete": false,
+    "name": "unknown_shortage"
+  },
+  "event-015": {
+    "branch": "refund",
+    "complete": false,
+    "name": "missing_refund_lines"
+  }
+}

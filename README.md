@@ -11,11 +11,11 @@ The current milestone provides:
   `l10n_lu_ecdf_annual_accounts`, and an agent-operated Odoo 17 Community payroll
   foundation `eisledger_lu_payroll`;
 - an administrator-equivalent, database-specific Odoo agent user per tenant;
-- Codex CLI `0.147.0` as the non-interactive accounting agent runtime;
+- a persistent Jev workflow engine followed by one Codex CLI correspondence invocation;
 - SQLite control-plane state and real ephemeral Docker workers;
 - filesystem evidence and durable, retryable outbound mail.
 
-Mock mail remains the default. Real mail activates only when `EISLEDGER_MAIL_MODE=imap_smtp` and every required mail setting is present. Codex can fully operate the assigned Odoo ledger and prepare filing artifacts, but it has no eCDF, LBR, MyGuichet, LuxTrust, bank, or payment credentials for external submission.
+Mock mail remains the default. Real mail activates only when `EISLEDGER_MAIL_MODE=imap_smtp` and every required mail setting is present. The workflow execution layer retains tenant-bound Odoo access; the final Codex invocation only writes correspondence. Neither receives eCDF, LBR, MyGuichet, LuxTrust, bank, or payment authority. The current engine handles routing, document intake and archiving; unmigrated accounting operations remain explicit internal blockers.
 
 Read [the architecture and data-ownership guide](product/ARCHITECTURE.md) for the
 current schema map, Vault publication format and migration procedure.
@@ -76,30 +76,51 @@ curl http://127.0.0.1:18081/health
 
 Runtime data lives under `/srv/eisledger` by default. A tenant's Odoo service secret is owned by worker UID/GID 10001 with mode `0400` and bind-mounted one at a time. The separate bootstrap secret is never mounted into an agent. The dedicated Codex profile lives at `/srv/eisledger/codex`; its cached authentication is reused and refreshed across ephemeral jobs. Root's normal Codex profile is not mounted.
 
-## Codex worker lifecycle
+## Tenant workflow lifecycle
 
-For each email job, the orchestrator creates a container with only the assigned workspace, job directory, tenant Odoo secret, and the dedicated Codex profile. The worker joins the internal Odoo network and a separate egress network, verifies its company context, and runs `codex exec` with:
+The Python tenant runner now calls the persistent state machine, then invokes
+Codex once to write correspondence from the resulting registry snapshot. The old
+broad accounting prompt is no longer executed. `EISLEDGER_AGENT_ENGINE=jev` selects
+this path; the previous `codex` value is a compatibility alias for the same path.
+`deterministic` remains a local test/intake stub, not a bookkeeping engine.
 
-- ephemeral session storage;
-- the outer Docker container as the command sandbox;
-- JSONL execution events saved with the job;
-- a required JSON Schema for the client reply and accounting audit summary;
-- `/workspace/AGENTS.md` and two repository-owned skills copied into the image:
-  `luxembourg-accounting` for domain judgment and `odoo-accounting` for ledger execution;
-- the tenant-bound `eisledger-odoo` RPC command.
+```text
+verified mail -> Python job runner -> real extraction/OCR
+  -> packages/tenant-workflows engine
+     -> Jev mail routing
+     -> persistent document classification and archive publication
+     -> current tenant cases and client-owned blockers
+  -> one Codex correspondent -> existing result/Vault/outbound delivery
+```
 
-Before Codex starts, the same unprivileged worker validates each preserved PDF or image
-against its recorded SHA-256 digest. It extracts embedded PDF text with Poppler, renders
-bounded PDF pages as JPEG, and runs local English, French, German, and Luxembourgish
-Tesseract OCR. A private job manifest records page counts, derived paths, limits, and
-completeness warnings.
-Rendered PDF pages and supported image attachments are passed to Codex as visual inputs;
-the original inbox evidence is never replaced. Encrypted, malformed, oversized, or partial
-extractions remain explicit review conditions rather than guessed accounting facts.
+State lives in `/workspace/internal/workflows/registry.sqlite`. Classification
+is a state-machine workflow, not a Codex prompt. The engine writes a revisioned
+correspondence snapshot and owns the accounting summary; Codex returns only
+subject, body and addressed client-request IDs. The wrapper rejects missing or
+invented request IDs and stale snapshots. Spam is retained without a reply.
 
-The runtime instructions live in `agent_context/AGENTS.md`. The accounting playbooks live
-under `skills/` in this repository and are copied to `/opt/eisledger/skills` by
-`Dockerfile.agent`; they are not installed into the shared Codex profile.
+The worker uses Poppler and Tesseract to prepare real source text and page images.
+The engine preserves hashes, extraction provenance and review conditions.
+Classified source copies are published to the existing archive layout by code;
+the orchestrator refreshes the existing Vault. The correspondent does not move
+files, calculate, or operate Odoo. Its instructions are in
+`agent_context/AGENTS.md` and `skills/client-correspondence/SKILL.md`.
+The former accounting obligations remain in `agent_context/accounting-execution.md`
+and the accounting skills for workflow adapter migration.
+
+**Coverage:** mail routing, document intake, archive publication and persistent
+client-blocker correspondence are connected. The lab's accounting executors are
+not yet migrated into this entry point; requested ledger execution is recorded
+as an internal implementation gap. Luna visual fallback is also not yet connected.
+Do not interpret archive completion as accounting completion. See
+[the implementation and validation report](product/TENANT_WORKFLOW_MIGRATION.md).
+
+Configure `EISLEDGER_HOST_TYPESAFE_KEY_FILE` to a private host-side key file
+readable by worker UID 10001 (mode 0400 or 0600). Docker mounts only that file
+read-only at `/run/secrets/typesafe.key`; keys never enter the job or registry.
+The Codex profile remains separately mounted for the final correspondence call.
+The worker image now includes Node 22.12, the pinned Jev SDK and both workflow
+packages. Production and HTTP-test rollout must use `sh scripts/deploy.sh`.
 
 Check or renew the dedicated login at any time with:
 

@@ -77,6 +77,7 @@ class EisledgerService:
             settings.agent_timeout_seconds,
             settings.codex_home,
             settings.host_codex_home,
+            settings.host_typesafe_key_file,
         )
         self.vault = VaultService(settings, self.store, self.workspaces)
         self._locks_guard = threading.Lock()
@@ -989,6 +990,10 @@ class EisledgerService:
                     "id": job_id,
                     "preparation_context": preparation_context(),
                     "previous_preparations": previous_preparations(self.store, tenant["id"]),
+                    "previous_correspondence": [
+                        {key: item.get(key) for key in ("job_id", "external_message_id", "subject", "body", "delivery_status")}
+                        for item in self.store.list_outbound(tenant["id"])[-20:]
+                    ],
                     "workspace": str(self.workspaces.workspace(tenant["id"])),
                     "tenant": {
                         "id": tenant["id"],
@@ -1010,6 +1015,11 @@ class EisledgerService:
                     else None,
                 )
                 result = _validate_codex_result(result)
+                if result["summary"].get("agent_runtime") == "jev-state-machine-spam":
+                    self.store.finish_job(job_id, result)
+                    self.store.set_tenant_status(tenant["id"], result["status"])
+                    self.store.audit("mail.spam_suppressed", {"job_id": job_id}, tenant["id"])
+                    return self.store.get_job(job_id)
                 if result["summary"]["payroll_work"]:
                     try:
                         verify_payroll_result_against_odoo(
@@ -1044,7 +1054,7 @@ class EisledgerService:
                         result["status"] = "bookkeeping_in_progress"
                     result["summary"]["risks"].append("Orchestrator filing-package verification failed; see scoped preparation blockers.")
                 extraction_manifest = job_dir / "document-extraction.json"
-                if extraction_manifest.is_file():
+                if extraction_manifest.is_file() and result["summary"].get("agent_runtime") != "jev-state-machine":
                     self.workspaces.ensure_source_evidence(
                         tenant["id"],
                         message["external_message_id"],

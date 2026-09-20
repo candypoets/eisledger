@@ -18,6 +18,9 @@ class AgentRuntime(Protocol):
 
 
 class LocalAgentRuntime:
+    def __init__(self, engine: str = "deterministic"):
+        self.engine = engine
+
     def run(
         self,
         job_path: Path,
@@ -25,7 +28,7 @@ class LocalAgentRuntime:
         host_workspace: Path,
         host_odoo_secret: Path | None = None,
     ) -> dict:
-        return run_job(job_path)
+        return run_job(job_path, engine=self.engine)
 
 
 class DockerAgentRuntime:
@@ -38,6 +41,7 @@ class DockerAgentRuntime:
         timeout_seconds: int,
         codex_home: Path,
         host_codex_home: Path,
+        host_typesafe_key_file: Path | None = None,
     ):
         self.image = image
         self.engine = engine
@@ -46,6 +50,7 @@ class DockerAgentRuntime:
         self.timeout_seconds = timeout_seconds
         self.codex_home = codex_home
         self.host_codex_home = host_codex_home
+        self.host_typesafe_key_file = host_typesafe_key_file
 
     def run(
         self,
@@ -64,7 +69,7 @@ class DockerAgentRuntime:
             "EISLEDGER_WORKSPACE": "/workspace",
             "EISLEDGER_AGENT_ENGINE": self.engine,
         }
-        if self.engine == "codex":
+        if self.engine in {"codex", "jev"}:
             if not self.codex_home.is_dir():
                 raise RuntimeError(
                     "Codex profile directory is not initialized; run the boundary setup"
@@ -74,6 +79,10 @@ class DockerAgentRuntime:
                 "mode": "rw",
             }
             environment["CODEX_HOME"] = "/run/codex"
+            if self.host_typesafe_key_file is None:
+                raise RuntimeError("Configure EISLEDGER_HOST_TYPESAFE_KEY_FILE for the tenant workflow engine")
+            volumes[str(self.host_typesafe_key_file)] = {"bind": "/run/secrets/typesafe.key", "mode": "ro"}
+            environment["EISLEDGER_TYPESAFE_KEY_FILE"] = "/run/secrets/typesafe.key"
         if host_odoo_secret is not None:
             volumes[str(host_odoo_secret)] = {
                 "bind": "/run/secrets/odoo.json",
@@ -144,9 +153,10 @@ def build_runtime(
     timeout_seconds: int,
     codex_home: Path,
     host_codex_home: Path,
+    host_typesafe_key_file: Path | None = None,
 ) -> AgentRuntime:
     if kind == "local":
-        return LocalAgentRuntime()
+        return LocalAgentRuntime(engine)
     if kind == "docker":
         return DockerAgentRuntime(
             image,
@@ -156,5 +166,6 @@ def build_runtime(
             timeout_seconds,
             codex_home,
             host_codex_home,
+            host_typesafe_key_file,
         )
     raise ValueError(f"Unknown agent runtime: {kind}")

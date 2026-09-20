@@ -5,6 +5,9 @@ description: Discover and use the assigned Odoo instance's accounting knowledge,
 
 # Odoo accounting
 
+This is execution-layer guidance for accounting workflows and their adapters.
+The final client correspondent does not invoke this skill or operate Odoo.
+
 Odoo owns the ledger, tax/rate application and all accounting calculations. The
 agent supplies evidenced facts and classifications, invokes Odoo operations and
 reads their outputs. No independent arithmetic, calculation scripts, spreadsheets

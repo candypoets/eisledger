@@ -44,7 +44,7 @@ export async function runWorkflow(
 ) {
   const r = registry;
   if (!actor) throw Error("Execution actor required");
-  r.acquire();
+  const lease = await r.enterCase(caseId);
   let executionId;
   try {
     const current = r.case(caseId);
@@ -97,6 +97,7 @@ export async function runWorkflow(
       for (const e of r.all(
         "SELECT * FROM executions WHERE status='running'",
       )) {
+        if (lease.job?.executions.has(e.id)) continue;
         r.run("UPDATE executions SET status='interrupted' WHERE id=?", e.id);
         r.event(e.case_id, "execution_interrupted", {}, { executionId: e.id });
         r.run(
@@ -142,6 +143,7 @@ export async function runWorkflow(
       );
       r.bump(caseId);
     });
+    lease.job?.executions.add(executionId);
     for (const node of workflow.nodes) {
       if (!selected.has(node.id)) continue;
       const dependencies = node.requires.map((d) =>
@@ -276,7 +278,7 @@ export async function runWorkflow(
             producerCase,
             producerNode,
           );
-          if (!producer || producer.status !== "completed")
+          if (lease.job?.cases.has(producerCase) || !producer || producer.status !== "completed")
             throw new Blocked("dependency_unavailable", {
               producerCase,
               producerNode,
@@ -297,10 +299,10 @@ export async function runWorkflow(
       };
       try {
         const context = node.buildContext
-          ? await node.buildContext(ctx)
+          ? await r.caseContext.run(caseId, () => node.buildContext(ctx))
           : { case: ctx.case.data, evidence: ctx.evidence, inputs: ctx.inputs };
         emit("context_built", { context });
-        const output = await node.run(ctx, context);
+        const output = await r.caseContext.run(caseId, () => node.run(ctx, context));
         json(output);
         r.atomic(() => {
           const old = r.get(
@@ -391,7 +393,8 @@ export async function runWorkflow(
       });
     throw error;
   } finally {
-    r.release();
+    lease.job?.executions.delete(executionId);
+    lease.release();
   }
 }
 

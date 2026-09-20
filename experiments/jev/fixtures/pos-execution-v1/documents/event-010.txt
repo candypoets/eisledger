@@ -1,0 +1,9 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-010
+Booking date: 2025-05-11
+Reserve release notice: processor releases the previously withheld reserve from OP-003. No fee, FX or new sale.
+
+Component | Related reference | Amount | Currency
+Previously withheld reserve now released | OP-003 | 10.00 | EUR
+Actual bank remittance into SIM-EUR | RELEASE | 10.00 | EUR

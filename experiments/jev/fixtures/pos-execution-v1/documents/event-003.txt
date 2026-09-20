@@ -1,0 +1,11 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-003
+Booking date: 2025-05-10
+Acquirer remittance for one receipt. An explicitly withheld reserve remains payable to merchant; not a loss. Account SIM-EUR.
+
+Component | Related reference | Amount | Currency
+Gross allocation to original sale | EX-RESERVE | 117.00 | EUR
+Processor fee expense | PROCESSOR | 2.00 | EUR
+Reserve withheld, still owed by acquirer | RESERVE-CLAIM | 10.00 | EUR
+Net bank remittance into SIM-EUR | TRANSFER | 105.00 | EUR

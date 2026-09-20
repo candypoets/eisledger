@@ -1,0 +1,8 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-013
+Booking date: 2025-05-12
+Full cancellation of the original unpaid sale. No payment was ever received, so no payout occurs. Reverse and reconcile the original receivable.
+
+Component | Related reference | Amount | Currency
+Full original sale refund | EX-UNPAID | 117.00 | EUR

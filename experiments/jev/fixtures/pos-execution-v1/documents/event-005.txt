@@ -1,0 +1,9 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-005
+Booking date: 2025-05-10
+Acquirer chargeback after prior full settlement. Source confirms customer remains liable for the disputed original sale; create a disputed customer receivable. No merchant credit note, return or revenue cancellation. Account SIM-EUR.
+
+Component | Related reference | Amount | Currency
+Disputed amount still legally owed by original customer | EX-DISPUTE | 117.00 | EUR
+Actual chargeback bank debit from SIM-EUR | DISPUTE-TRANSFER | 117.00 | EUR

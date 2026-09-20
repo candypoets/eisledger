@@ -1,0 +1,11 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-002
+Booking date: 2025-05-10
+Acquirer settlement combines the two listed receipts. Both gross receipts fully settled; one explicit fee. Account SIM-EUR.
+
+Component | Related reference | Amount | Currency
+Gross allocation to original sale | EX-GROUP-A | 117.00 | EUR
+Gross allocation to original sale | EX-GROUP-B | 117.00 | EUR
+Processor fee expense | PROCESSOR | 4.00 | EUR
+Net bank remittance into SIM-EUR | TRANSFER | 230.00 | EUR

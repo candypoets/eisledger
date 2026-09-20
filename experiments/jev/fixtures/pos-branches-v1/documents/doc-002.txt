@@ -1,0 +1,4 @@
+TEST / SIMULATION — fictional evidence
+CUSTOMER RETURN R-102
+Merchant: Velo Moselle S.à r.l.
+Original sale S-101. Customer returned the item on 2025-04-03. Approved full refund EUR 117.00 to the original card. This reverses the original sale; no new goods sold.

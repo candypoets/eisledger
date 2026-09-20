@@ -1,0 +1,12 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-011
+Booking date: 2025-05-11
+Combined acquirer settlement of two USD sales converted to EUR. Each explicit allocation below includes its original USD collection and its actual EUR proceeds. No fee or withholding.
+
+Component | Related reference | Amount | Currency
+Gross collection allocated to original sale | EX-FX-G1 | 120.00 | USD
+Explicit converted proceeds for that sale | EX-FX-G1 | 110.00 | EUR
+Gross collection allocated to original sale | EX-FX-G2 | 120.00 | USD
+Explicit converted proceeds for that sale | EX-FX-G2 | 110.00 | EUR
+Actual net bank remittance into SIM-EUR | GROUP-FX | 220.00 | EUR

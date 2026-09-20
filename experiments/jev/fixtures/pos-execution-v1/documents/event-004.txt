@@ -1,0 +1,9 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-004
+Booking date: 2025-05-10
+Approved full customer return: reverse the original paid sale in full and record the already-executed bank refund. Not a new sale. Account SIM-EUR.
+
+Component | Related reference | Amount | Currency
+Full refund of original sale | EX-REFUND | 117.00 | EUR
+Actual customer refund bank outflow from SIM-EUR | REFUND-TRANSFER | 117.00 | EUR

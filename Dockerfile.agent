@@ -1,4 +1,10 @@
+FROM node:22.12.0-bookworm-slim AS node-runtime
 FROM python:3.11-slim-bookworm
+
+COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-runtime /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 ARG CODEX_VERSION=0.147.0
 
@@ -11,8 +17,6 @@ RUN apt-get update \
         file \
         git \
         jq \
-        nodejs \
-        npm \
         poppler-utils \
         ripgrep \
         tesseract-ocr \
@@ -32,6 +36,12 @@ COPY pyproject.toml ./
 COPY src ./src
 COPY skills ./skills
 COPY agent_context ./agent_context
+COPY packages/workflow-runtime ./packages/workflow-runtime
+COPY packages/tenant-workflows/package*.json ./packages/tenant-workflows/
+RUN npm ci --prefix packages/tenant-workflows --omit=dev --ignore-scripts --no-audit --no-fund \
+    && rm -rf /root/.npm
+COPY packages/tenant-workflows/*.mjs ./packages/tenant-workflows/
+COPY packages/tenant-workflows/accounting ./packages/tenant-workflows/accounting
 COPY odoo_addons ./odoo_addons
 COPY scripts/validate_agent_context.py ./scripts/validate_agent_context.py
 RUN python ./scripts/validate_agent_context.py .

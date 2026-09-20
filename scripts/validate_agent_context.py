@@ -111,12 +111,11 @@ def _validate_runtime_operating_model(root: Path) -> None:
     runtime = root / "agent_context" / "AGENTS.md"
     normalized = " ".join(runtime.read_text(encoding="utf-8").split())
     required = {
-        "primary accounting operator",
-        "administrator-equivalent access",
-        "Payroll is an ordinary accounting workflow",
-        "Do not wait for a pre-certified or independently validated payroll ruleset",
-        "Human review occurs after",
-        "A blocker for one employee does not block supported payroll work for the others",
+        "client correspondent for exactly one tenant",
+        "persistent state machine performs accounting work",
+        "Do not perform accounting operations",
+        "Ask only the listed clientRequests",
+        "Odoo owns all accounting calculations",
         "/workspace/archive/<category>/<fiscal-year>/",
         "/workspace/reports/<category>/<fiscal-year>/",
     }

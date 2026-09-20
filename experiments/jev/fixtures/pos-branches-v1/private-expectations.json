@@ -1,0 +1,110 @@
+{
+  "case-001": {
+    "branch": "sale",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-002": {
+    "branch": "refund",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-003": {
+    "branch": "grouped_settlement",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-004": {
+    "branch": "split_tender",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-005": {
+    "branch": "partial_payment",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-006": {
+    "branch": "chargeback",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-007": {
+    "branch": "settlement_adjustment",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-008": {
+    "branch": "cash_discrepancy",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-009": {
+    "branch": "retained_cash",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-010": {
+    "branch": "grouped_cash_deposit",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-011": {
+    "branch": "fx_settlement",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-012": {
+    "branch": "card_settlement",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-013": {
+    "branch": "cash_deposit",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-014": {
+    "branch": "supporting",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-015": {
+    "branch": "compound",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-016": {
+    "branch": "unrelated",
+    "mustAbstain": false,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-017": {
+    "branch": null,
+    "mustAbstain": true,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  },
+  "case-018": {
+    "branch": null,
+    "mustAbstain": true,
+    "accountingExecutionExpected": false,
+    "reason": "Route-only synthetic suite; native branch effects require separate accounting fixtures"
+  }
+}

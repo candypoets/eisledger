@@ -1,0 +1,4 @@
+TEST / SIMULATION — fictional evidence
+ACQUIRER ADVICE A-115
+Merchant: Velo Moselle S.à r.l.
+One remittance covers receipts S-115 and S-116 collected in USD. Processor converts combined collections to EUR before remitting to the bank. Both grouping and currency conversion apply. Detailed allocations and conversion evidence will follow.

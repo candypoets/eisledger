@@ -1,0 +1,8 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-015
+Booking date: 2025-05-12
+Partial customer refund requested against the original unpaid sale. The supporting return document does not identify returned items, quantities, tax components or price adjustment. Do not assume a full reversal.
+
+Component | Related reference | Amount | Currency
+Requested partial sale refund | EX-PARTIAL-REFUND | 58.50 | EUR

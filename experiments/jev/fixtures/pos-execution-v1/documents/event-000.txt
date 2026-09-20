@@ -1,0 +1,9 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-000
+Booking date: 2025-05-10
+Split-tender receipt: paid fully using cash and card. Gross card remittance is received without fees. Accounts are SIM-CASH and SIM-EUR.
+
+Component | Related reference | Amount | Currency
+Customer cash payment into SIM-CASH | EX-SPLIT | 50.00 | EUR
+Customer card payment remitted gross into SIM-EUR | EX-SPLIT | 67.00 | EUR

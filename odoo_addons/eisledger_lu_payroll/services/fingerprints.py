@@ -37,3 +37,12 @@ def canonical_json(value: Any) -> str:
 
 def canonical_digest(value: Any) -> str:
     return hashlib.sha256(canonical_json(value).encode("utf-8")).hexdigest()
+
+
+def canonical_snapshot(value: Any) -> Any:
+    """Use the immutable payload representation at RPC boundaries too.
+
+    In particular, Odoo's RPC encoder otherwise serializes datetime objects
+    differently from the ISO representation in a signed/digested package.
+    """
+    return json.loads(canonical_json(value))

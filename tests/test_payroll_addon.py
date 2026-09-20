@@ -57,7 +57,7 @@ def test_luxembourg_addon_uses_community_payroll_without_a_prevalidation_gate() 
         'odoo_run "eisledger_company_seed,l10n_lu_ecdf_base,l10n_lu_ecdf,'
         'l10n_lu_ecdf_annual_accounts,eisledger_authority_evidence,'
         'eisledger_lu_payroll,'
-        'eisledger_agent_access" "update"'
+        'eisledger_agent_access,currency_rate_update,eisledger_bank_reconcile" "update"'
     ) in bootstrap
     assert "l10n_lu_hr_payroll" not in bootstrap
     payslip_model = (

@@ -1,0 +1,4 @@
+TEST / SIMULATION — fictional evidence
+ACQUIRER RESERVE NOTICE A-108
+Merchant: Velo Moselle S.à r.l.
+One card sale S-108, collected EUR 117.00. Processing fee 2.00. Rolling reserve withheld 10.00, still owed to merchant. Net bank remittance 105.00. No FX or chargeback. Reference A-108.

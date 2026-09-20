@@ -1,0 +1,41 @@
+{
+  "scope": "Hand-authored synthetic Odoo input fixture; not retained post-run state",
+  "company": "Velo Moselle S.\u00e0 r.l.",
+  "seeds": [
+    {
+      "reference": "PART-PAID",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "2",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": "SIM-EUR",
+      "paymentAmount": "234.00"
+    },
+    {
+      "reference": "PART-UNPAID",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "2",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": null,
+      "paymentAmount": "234.00"
+    }
+  ],
+  "currencyEvidence": {
+    "currency": "USD",
+    "date": "2025-05-01",
+    "companyRate": "1.20",
+    "meaning": "1 EUR = 1.20 USD, authored test rate; native Odoo performs conversions"
+  },
+  "partner": "Synthetic Walk-in",
+  "journals": [
+    {
+      "name": "SIM-EUR",
+      "type": "bank"
+    }
+  ],
+  "standardTaxPercent": "17",
+  "accountingPolicy": "All processor and customer transactions in this synthetic pack are with non-affiliated parties. Use installed non-affiliated foreign-exchange gain and loss accounts. Approved cash-count losses use the cash journal loss account."
+}

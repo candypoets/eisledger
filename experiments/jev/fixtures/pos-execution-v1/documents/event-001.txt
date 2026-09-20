@@ -1,0 +1,8 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-001
+Booking date: 2025-05-10
+Partial customer payment: EUR 50.00 received; source states EUR 67.00 remains due. No write-off. Account SIM-EUR.
+
+Component | Related reference | Amount | Currency
+Partial customer payment into SIM-EUR | EX-PARTIAL | 50.00 | EUR

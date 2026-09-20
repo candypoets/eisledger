@@ -2,6 +2,13 @@
 
 Eisledger is an email-first automated accounting service for Luxembourg small businesses, with transparent annual pricing including professional review and submission for the agreed scope; see [approved pricing](COMMERCIAL_DECISIONS.md).
 
+The tenant runner now uses a persistent Jev/state-machine execution layer followed
+by one Codex client-correspondence invocation. Document classification and archive
+publication belong to that state machine; Codex explains persisted findings and
+client-owned gaps. The Odoo capabilities listed below remain available, but their
+automatic execution through the new entry point requires workflow adapter
+migration. See [the current integration boundary](TENANT_WORKFLOW_MIGRATION.md).
+
 ## Already implemented
 
 - Mock and IMAP/SMTP adapters authenticate client email, preserve messages and hashed attachments, follow verified threads, deduplicate by Message-ID, and retry exact outbound replies.

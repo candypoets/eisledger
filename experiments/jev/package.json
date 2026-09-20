@@ -1,0 +1,16 @@
+{
+  "name": "eisledger-jev-lab",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "plan": "node run.mjs plan",
+    "run": "node run.mjs run"
+  },
+  "dependencies": {
+    "@typesafe-ai/sdk": "0.6.0",
+    "@ai-sdk/gateway": "4.0.85",
+    "ai": "7.0.105"
+  }
+}

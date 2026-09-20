@@ -49,3 +49,31 @@ def test_credentials_reject_database_outside_tenant_namespace(tmp_path: Path) ->
     secret.write_text(json.dumps(values), encoding="utf-8")
     with pytest.raises(ValueError, match="outside the tenant namespace"):
         OdooCredentials.from_file(secret)
+
+@pytest.mark.parametrize("installed", [False, True])
+def test_company_context_reads_native_fiscal_configuration_only_when_available(installed):
+    from eisledger.odoo import OdooClient
+    from types import SimpleNamespace
+
+    client = OdooClient(SimpleNamespace(database="synthetic"))
+    client._uid = 7
+    calls = []
+
+    def execute(model, method, args, kwargs=None):
+        calls.append((model, method, args, kwargs))
+        if model == "res.users":
+            return [{"name": "Agent"}]
+        if method == "fields_get":
+            return {"fiscalyear_last_day": {}, "fiscalyear_last_month": {}} if installed else {}
+        if model == "ir.config_parameter":
+            return "ledger-incarnation"
+        fields = kwargs["fields"]
+        assert ("fiscalyear_last_month" in fields) == installed
+        return [{"id": 1, "name": "Synthetic", "fiscalyear_last_day": 31 if installed else None,
+                 "fiscalyear_last_month": "12" if installed else None}]
+
+    client.execute_kw = execute
+    context = client.company_context()
+    assert context["fiscal_year_end"] == {"day": 31 if installed else None, "month": 12 if installed else None}
+    assert context["company_id"] == 1
+    assert context["ledger_id"] == "ledger-incarnation"

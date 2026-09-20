@@ -132,12 +132,14 @@ class OdooClient:
             "read",
             [[uid], ["name", "login", "company_id", "company_ids"]],
         )
+        company_fields = self.execute_kw("res.company", "fields_get", [["fiscalyear_last_day", "fiscalyear_last_month"]], {"attributes": ["type"]})
+        fiscal_fields = [key for key in ("fiscalyear_last_day", "fiscalyear_last_month") if key in company_fields]
         companies = self.execute_kw(
             "res.company",
             "search_read",
             [[]],
             {
-                "fields": ["name", "country_id", "currency_id", "vat"],
+                "fields": ["name", "country_id", "currency_id", "vat"] + fiscal_fields,
                 "limit": 2,
             },
         )
@@ -148,6 +150,8 @@ class OdooClient:
         user = users[0]
         return {
             "uid": uid,
+            "company_id": companies[0]["id"],
+            "ledger_id": self.execute_kw("ir.config_parameter", "get_param", ["database.uuid"]),
             "database": self.credentials.database,
             "user": user["name"],
             "company": companies[0]["name"],
@@ -155,6 +159,7 @@ class OdooClient:
             "currency": (companies[0].get("currency_id") or [None, None])[1],
             "vat": companies[0].get("vat") or None,
             "visible_company_count": len(companies),
+            "fiscal_year_end": {"day": companies[0].get("fiscalyear_last_day"), "month": int(companies[0]["fiscalyear_last_month"]) if companies[0].get("fiscalyear_last_month") else None},
         }
 
 

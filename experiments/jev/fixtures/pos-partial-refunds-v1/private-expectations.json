@@ -1,0 +1,20 @@
+{
+  "event-000": {
+    "branch": "refund",
+    "complete": true,
+    "original": "PART-PAID",
+    "originalResidual": 0,
+    "creditTotal": 117,
+    "creditTax": 17,
+    "returnedQuantity": 1
+  },
+  "event-001": {
+    "branch": "refund",
+    "complete": true,
+    "original": "PART-UNPAID",
+    "originalResidual": 117,
+    "creditTotal": 117,
+    "creditTax": 17,
+    "returnedQuantity": 1
+  }
+}

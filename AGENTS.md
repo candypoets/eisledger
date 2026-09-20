@@ -4,12 +4,24 @@ Eisledger is a multi-tenant Luxembourg accounting orchestration service. Odoo is
 
 ## Tenant agent operating model
 
+- The tenant runner now uses Python -> persistent Jev/state-machine execution ->
+  one Codex correspondence invocation. Document classification is a state-machine
+  workflow, not a preliminary Codex prompt. The correspondent reads persisted
+  findings and client-owned blockers; it does not execute accounting or file
+  documents. The following accounting mandates apply to the workflow execution
+  layer and its model/adapters, not to the correspondence role.
+- The shipped workflow engine currently handles mail routing, document intake,
+  archive publication and persistent blocker snapshots. Accounting adapters must
+  be migrated at recoverable Odoo-operation boundaries. Unmigrated operations are
+  explicit internal gaps, never fabricated completion or missing-client requests.
+
 - The agent establishes evidence-backed facts and classifications, fills Odoo inputs, invokes Odoo operations, and verifies their outputs against source documents. Odoo owns all accounting calculations, rate application, rounding, payroll calculations, and report totals. The agent must not calculate independently in reasoning, scripts, spreadsheets, or ad hoc formulas, including when an Odoo capability is missing. An unsupported calculation is a localization/configuration gap: preserve supported inputs, record the precise exception, and continue unaffected work.
 
 - The accounting agent is the primary accounting operator for exactly one tenant. Give it the best available company records, prior work, official and effective-dated references, calculation tools, and document templates needed to complete the requested work.
 - Administrator-equivalent access inside the tenant's isolated Odoo database is intentional. The agent may inspect and configure Odoo, determine supported accounting treatments, calculate payroll, create and post records, generate complete accounting and filing artifacts, and correct its work when the available evidence supports those actions.
 - Tenant isolation, durable evidence, auditability, and the absence of external credentials are the authority boundary. Do not replace that model with artificial Odoo permission restrictions, narrow command allowlists, or a separately privileged deterministic service.
 - Payroll follows the same workflow as every other accounting task. The agent must be able to prepare complete payroll for every supported employee from the available company, employee, period, regulatory, and historical context. Payroll must not require a pre-certified or independently validated ruleset before the agent can calculate or complete draft work.
+  Prior validation evidence informs that work; it is not an activation gate.
 - Human review is required before an external filing, authority submission, salary payment, or other externally authoritative act. Review supports and checks the agent's completed work; it is not a prerequisite for calculation or preparation inside the tenant ledger.
 - When information is missing, ambiguous, or contradictory, complete all unaffected work, record the precise exception in `needs_review` or `needs_client_input`, and request the blocking fact or document in the next client email. Never invent the missing input. A blocker for one employee must not prevent supported work for other employees.
 

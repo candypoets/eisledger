@@ -1,0 +1,10 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: OP-007
+Booking date: 2025-05-10
+Signed cash count with confirmed loss from damaged cash bag. Management approves recognizing the explicitly stated shortage using the configured cash-loss account. No employee claim and no outstanding investigation. Account COUNT-CASH.
+
+Component | Related reference | Amount | Currency
+Expected cashbook balance COUNT-CASH | COUNT | 117.00 | EUR
+Counted physical cash COUNT-CASH | COUNT | 112.00 | EUR
+Explicit approved cash shortage COUNT-CASH | LOSS | 5.00 | EUR

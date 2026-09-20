@@ -1,0 +1,1035 @@
+{
+  "version": 1,
+  "model": "typesafe-ai/jev",
+  "sdk": {
+    "ai": "7.0.105",
+    "@ai-sdk/gateway": "4.0.85"
+  },
+  "scope": "Synthetic offline-source classifier lab; no Odoo or full accounting workflow execution.",
+  "retention": "Explicit standard retention on fictional and retained simulation sources.",
+  "credentialMaterialIncluded": false,
+  "before": {
+    "checkedAt": "2026-09-17T10:18:17.258Z",
+    "balance": "15",
+    "totalUsed": "0"
+  },
+  "after": {
+    "checkedAt": "2026-09-17T10:29:10.648Z",
+    "balance": "14.987623734",
+    "totalUsed": "0.012376266",
+    "successfulCalls": 444
+  },
+  "comparisonEvidence": {
+    "path": "runs/comparison-final-v1.json",
+    "sha256": "b0486befd21844ade06beb8486555b48c8a37636341ebdd35eb0ab130f0ab8f9"
+  },
+  "datasets": {
+    "base": "069a20b0598ab4f434b3c8fc78276eb5e3c8e1d43dfcda5ad3bd751566324c66",
+    "retained": "f5d4e431ab97fe777af9fbf48151e82df369e52cfa61ddb25aa72d522be35584",
+    "context": "074d852414f7fff72e97b0eb57d114007beb1c121eeda95d7fe27925c8409e60",
+    "occurrences": "233f4983585881ab3911fae9255c7230e5542d1641cf6a640e2735fc82121c3a"
+  },
+  "runs": [
+    {
+      "run": "smoke-funded-01",
+      "corpusSha256": "069a20b0598ab4f434b3c8fc78276eb5e3c8e1d43dfcda5ad3bd751566324c66",
+      "sourceHashes": {
+        "run.mjs": "a93a2d26c744408776f1f2c0ed42744aa15055af1eb8333522b121a9e33add58",
+        "core.mjs": "fc696ef1eaf6e8a44c9fe7f6206f4df99059cd8c25504361f52233192690c285",
+        "questions.mjs": "22b6d11a8a1251f482a59d7208b3e14d4ee2d65fec5387d905ef1c6020c77133"
+      },
+      "mode": "batched",
+      "strategy": "whole",
+      "spanMode": "token",
+      "zeroDataRetention": false,
+      "maxRequestBytes": 12000,
+      "startedAt": "2026-09-17T10:18:17.386Z",
+      "finishedAt": "2026-09-17T10:18:18.773Z",
+      "state": "finished",
+      "cases": 1,
+      "evaluatedCases": 1,
+      "calls": 1,
+      "errors": 0,
+      "totals": {
+        "labels": 6,
+        "answered": 6,
+        "correct": 6,
+        "accepted": 5,
+        "acceptedWrong": 0
+      },
+      "candidateHints": 0,
+      "fallbackCases": 1,
+      "campaignElapsedMs": 1379.6835740000001,
+      "callLatencyMs": {
+        "p50": 1361.836142,
+        "p95": 1361.836142
+      },
+      "caseCallLatencyMs": {
+        "p50": 1361.836142,
+        "p95": 1361.836142
+      },
+      "inputTokens": 841,
+      "inputTokenUsageComplete": true,
+      "costs": {
+        "reportedUsd": "0.000035322",
+        "knownCalls": 1,
+        "complete": true
+      },
+      "sourceSpans": {
+        "labeled": 0,
+        "correct": 0,
+        "accepted": 0,
+        "acceptedWrong": 0
+      },
+      "byTask": {
+        "development/email": {
+          "cases": 1,
+          "labels": 6,
+          "answered": 6,
+          "correct": 6,
+          "accepted": 5,
+          "acceptedWrong": 0
+        }
+      },
+      "evidence": {
+        "directory": "runs/smoke-funded-01",
+        "manifestSha256": "da5ab43b27dbf9a8d7956ad0550fd8a43570320257bf6255437e469a2edebcb6",
+        "reportSha256": "92047f5485a8aca7a3e4aeed7f6dba197666ec7155ccb849d4cd62a51b744b62"
+      }
+    },
+    {
+      "run": "batched-01",
+      "corpusSha256": "069a20b0598ab4f434b3c8fc78276eb5e3c8e1d43dfcda5ad3bd751566324c66",
+      "sourceHashes": {
+        "run.mjs": "a93a2d26c744408776f1f2c0ed42744aa15055af1eb8333522b121a9e33add58",
+        "core.mjs": "4a9eb61ceb1a0405055554fa7aa63946488ca7b5e8fa5720056483c09ea1e8e6",
+        "questions.mjs": "22b6d11a8a1251f482a59d7208b3e14d4ee2d65fec5387d905ef1c6020c77133"
+      },
+      "mode": "batched",
+      "strategy": "whole",
+      "spanMode": "token",
+      "zeroDataRetention": false,
+      "maxRequestBytes": 12000,
+      "startedAt": "2026-09-17T10:18:54.793Z",
+      "finishedAt": "2026-09-17T10:19:06.470Z",
+      "state": "finished",
+      "cases": 40,
+      "evaluatedCases": 40,
+      "calls": 39,
+      "errors": 0,
+      "totals": {
+        "labels": 92,
+        "answered": 91,
+        "correct": 91,
+        "accepted": 78,
+        "acceptedWrong": 0
+      },
+      "candidateHints": 25,
+      "fallbackCases": 15,
+      "campaignElapsedMs": 11668.419993,
+      "callLatencyMs": {
+        "p50": 264.0131850000007,
+        "p95": 386.39708699999994
+      },
+      "caseCallLatencyMs": {
+        "p50": 264.0131850000007,
+        "p95": 386.39708699999994
+      },
+      "inputTokens": 29946,
+      "inputTokenUsageComplete": true,
+      "costs": {
+        "reportedUsd": "0.001257732",
+        "knownCalls": 39,
+        "complete": true
+      },
+      "sourceSpans": {
+        "labeled": 0,
+        "correct": 0,
+        "accepted": 0,
+        "acceptedWrong": 0
+      },
+      "byTask": {
+        "development/email": {
+          "cases": 7,
+          "labels": 31,
+          "answered": 31,
+          "correct": 31,
+          "accepted": 29,
+          "acceptedWrong": 0
+        },
+        "holdout/email": {
+          "cases": 5,
+          "labels": 17,
+          "answered": 17,
+          "correct": 17,
+          "accepted": 16,
+          "acceptedWrong": 0
+        },
+        "development/document": {
+          "cases": 8,
+          "labels": 19,
+          "answered": 19,
+          "correct": 19,
+          "accepted": 19,
+          "acceptedWrong": 0
+        },
+        "holdout/document": {
+          "cases": 6,
+          "labels": 11,
+          "answered": 10,
+          "correct": 10,
+          "accepted": 6,
+          "acceptedWrong": 0
+        },
+        "development/issue": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 3,
+          "acceptedWrong": 0
+        },
+        "holdout/issue": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 3,
+          "acceptedWrong": 0
+        },
+        "development/span": {
+          "cases": 2,
+          "labels": 2,
+          "answered": 2,
+          "correct": 2,
+          "accepted": 1,
+          "acceptedWrong": 0
+        },
+        "holdout/span": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 1,
+          "acceptedWrong": 0
+        }
+      },
+      "evidence": {
+        "directory": "runs/batched-01",
+        "manifestSha256": "d5caedc449e3cbb04bbfcaada9ccb1f8538a23ff84f2ce88ba54ce5b307e6141",
+        "reportSha256": "bb1e0df58103e6f6362baa1d093a9fcebeb8bd55b821207fcb7c8d296b988edb"
+      }
+    },
+    {
+      "run": "separate-01",
+      "corpusSha256": "069a20b0598ab4f434b3c8fc78276eb5e3c8e1d43dfcda5ad3bd751566324c66",
+      "sourceHashes": {
+        "run.mjs": "a93a2d26c744408776f1f2c0ed42744aa15055af1eb8333522b121a9e33add58",
+        "core.mjs": "4a9eb61ceb1a0405055554fa7aa63946488ca7b5e8fa5720056483c09ea1e8e6",
+        "questions.mjs": "22b6d11a8a1251f482a59d7208b3e14d4ee2d65fec5387d905ef1c6020c77133"
+      },
+      "mode": "separate",
+      "strategy": "whole",
+      "spanMode": "token",
+      "zeroDataRetention": false,
+      "maxRequestBytes": 12000,
+      "startedAt": "2026-09-17T10:19:36.313Z",
+      "finishedAt": "2026-09-17T10:20:18.236Z",
+      "state": "finished",
+      "cases": 40,
+      "evaluatedCases": 40,
+      "calls": 138,
+      "errors": 0,
+      "totals": {
+        "labels": 92,
+        "answered": 91,
+        "correct": 91,
+        "accepted": 77,
+        "acceptedWrong": 0
+      },
+      "candidateHints": 24,
+      "fallbackCases": 16,
+      "campaignElapsedMs": 41911.47266,
+      "callLatencyMs": {
+        "p50": 270.86257899999873,
+        "p95": 419.6213489999973
+      },
+      "caseCallLatencyMs": {
+        "p50": 1087.7151460000023,
+        "p95": 2008.3681649999999
+      },
+      "inputTokens": 59630,
+      "inputTokenUsageComplete": true,
+      "costs": {
+        "reportedUsd": "0.00250446",
+        "knownCalls": 138,
+        "complete": true
+      },
+      "sourceSpans": {
+        "labeled": 0,
+        "correct": 0,
+        "accepted": 0,
+        "acceptedWrong": 0
+      },
+      "byTask": {
+        "development/email": {
+          "cases": 7,
+          "labels": 31,
+          "answered": 31,
+          "correct": 31,
+          "accepted": 29,
+          "acceptedWrong": 0
+        },
+        "holdout/email": {
+          "cases": 5,
+          "labels": 17,
+          "answered": 17,
+          "correct": 17,
+          "accepted": 15,
+          "acceptedWrong": 0
+        },
+        "development/document": {
+          "cases": 8,
+          "labels": 19,
+          "answered": 19,
+          "correct": 19,
+          "accepted": 19,
+          "acceptedWrong": 0
+        },
+        "holdout/document": {
+          "cases": 6,
+          "labels": 11,
+          "answered": 10,
+          "correct": 10,
+          "accepted": 6,
+          "acceptedWrong": 0
+        },
+        "development/issue": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 3,
+          "acceptedWrong": 0
+        },
+        "holdout/issue": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 3,
+          "acceptedWrong": 0
+        },
+        "development/span": {
+          "cases": 2,
+          "labels": 2,
+          "answered": 2,
+          "correct": 2,
+          "accepted": 1,
+          "acceptedWrong": 0
+        },
+        "holdout/span": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 1,
+          "acceptedWrong": 0
+        }
+      },
+      "evidence": {
+        "directory": "runs/separate-01",
+        "manifestSha256": "4641b047132120be32d84a84529541f84487b2ca4ddf41bfbacbc95d9a239181",
+        "reportSha256": "ba570217af8fd7fad0cfe960e025aa8d010405a566521a247ee276d8b4a6453c"
+      }
+    },
+    {
+      "run": "separate-02",
+      "corpusSha256": "069a20b0598ab4f434b3c8fc78276eb5e3c8e1d43dfcda5ad3bd751566324c66",
+      "sourceHashes": {
+        "run.mjs": "a93a2d26c744408776f1f2c0ed42744aa15055af1eb8333522b121a9e33add58",
+        "core.mjs": "4a9eb61ceb1a0405055554fa7aa63946488ca7b5e8fa5720056483c09ea1e8e6",
+        "questions.mjs": "22b6d11a8a1251f482a59d7208b3e14d4ee2d65fec5387d905ef1c6020c77133"
+      },
+      "mode": "separate",
+      "strategy": "whole",
+      "spanMode": "token",
+      "zeroDataRetention": false,
+      "maxRequestBytes": 12000,
+      "startedAt": "2026-09-17T10:22:24.151Z",
+      "finishedAt": "2026-09-17T10:23:05.161Z",
+      "state": "finished",
+      "cases": 40,
+      "evaluatedCases": 40,
+      "calls": 138,
+      "errors": 0,
+      "totals": {
+        "labels": 92,
+        "answered": 91,
+        "correct": 91,
+        "accepted": 78,
+        "acceptedWrong": 0
+      },
+      "candidateHints": 25,
+      "fallbackCases": 15,
+      "campaignElapsedMs": 41001.598031,
+      "callLatencyMs": {
+        "p50": 265.50555399999985,
+        "p95": 431.83614099999977
+      },
+      "caseCallLatencyMs": {
+        "p50": 1119.7282320000013,
+        "p95": 1918.8324870000006
+      },
+      "inputTokens": 59630,
+      "inputTokenUsageComplete": true,
+      "costs": {
+        "reportedUsd": "0.00250446",
+        "knownCalls": 138,
+        "complete": true
+      },
+      "sourceSpans": {
+        "labeled": 0,
+        "correct": 0,
+        "accepted": 0,
+        "acceptedWrong": 0
+      },
+      "byTask": {
+        "development/email": {
+          "cases": 7,
+          "labels": 31,
+          "answered": 31,
+          "correct": 31,
+          "accepted": 29,
+          "acceptedWrong": 0
+        },
+        "holdout/email": {
+          "cases": 5,
+          "labels": 17,
+          "answered": 17,
+          "correct": 17,
+          "accepted": 16,
+          "acceptedWrong": 0
+        },
+        "development/document": {
+          "cases": 8,
+          "labels": 19,
+          "answered": 19,
+          "correct": 19,
+          "accepted": 19,
+          "acceptedWrong": 0
+        },
+        "holdout/document": {
+          "cases": 6,
+          "labels": 11,
+          "answered": 10,
+          "correct": 10,
+          "accepted": 6,
+          "acceptedWrong": 0
+        },
+        "development/issue": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 3,
+          "acceptedWrong": 0
+        },
+        "holdout/issue": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 3,
+          "acceptedWrong": 0
+        },
+        "development/span": {
+          "cases": 2,
+          "labels": 2,
+          "answered": 2,
+          "correct": 2,
+          "accepted": 1,
+          "acceptedWrong": 0
+        },
+        "holdout/span": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 1,
+          "acceptedWrong": 0
+        }
+      },
+      "evidence": {
+        "directory": "runs/separate-02",
+        "manifestSha256": "7f05ce1ccf030e8d58870b8df2bdda6600955e0d19ec4d1ae3daa2a9ecf20353",
+        "reportSha256": "d22c22c5228eeae92a27af758f2677e94180499fe5207b1ca293857a23a7988c"
+      }
+    },
+    {
+      "run": "batched-02",
+      "corpusSha256": "069a20b0598ab4f434b3c8fc78276eb5e3c8e1d43dfcda5ad3bd751566324c66",
+      "sourceHashes": {
+        "run.mjs": "a93a2d26c744408776f1f2c0ed42744aa15055af1eb8333522b121a9e33add58",
+        "core.mjs": "4a9eb61ceb1a0405055554fa7aa63946488ca7b5e8fa5720056483c09ea1e8e6",
+        "questions.mjs": "22b6d11a8a1251f482a59d7208b3e14d4ee2d65fec5387d905ef1c6020c77133"
+      },
+      "mode": "batched",
+      "strategy": "whole",
+      "spanMode": "token",
+      "zeroDataRetention": false,
+      "maxRequestBytes": 12000,
+      "startedAt": "2026-09-17T10:23:05.334Z",
+      "finishedAt": "2026-09-17T10:23:17.037Z",
+      "state": "finished",
+      "cases": 40,
+      "evaluatedCases": 40,
+      "calls": 39,
+      "errors": 0,
+      "totals": {
+        "labels": 92,
+        "answered": 91,
+        "correct": 91,
+        "accepted": 78,
+        "acceptedWrong": 0
+      },
+      "candidateHints": 24,
+      "fallbackCases": 16,
+      "campaignElapsedMs": 11694.36877,
+      "callLatencyMs": {
+        "p50": 263.0203769999998,
+        "p95": 385.159191
+      },
+      "caseCallLatencyMs": {
+        "p50": 263.0203769999998,
+        "p95": 385.159191
+      },
+      "inputTokens": 29946,
+      "inputTokenUsageComplete": true,
+      "costs": {
+        "reportedUsd": "0.001257732",
+        "knownCalls": 39,
+        "complete": true
+      },
+      "sourceSpans": {
+        "labeled": 0,
+        "correct": 0,
+        "accepted": 0,
+        "acceptedWrong": 0
+      },
+      "byTask": {
+        "development/email": {
+          "cases": 7,
+          "labels": 31,
+          "answered": 31,
+          "correct": 31,
+          "accepted": 29,
+          "acceptedWrong": 0
+        },
+        "holdout/email": {
+          "cases": 5,
+          "labels": 17,
+          "answered": 17,
+          "correct": 17,
+          "accepted": 16,
+          "acceptedWrong": 0
+        },
+        "development/document": {
+          "cases": 8,
+          "labels": 19,
+          "answered": 19,
+          "correct": 19,
+          "accepted": 19,
+          "acceptedWrong": 0
+        },
+        "holdout/document": {
+          "cases": 6,
+          "labels": 11,
+          "answered": 10,
+          "correct": 10,
+          "accepted": 6,
+          "acceptedWrong": 0
+        },
+        "development/issue": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 3,
+          "acceptedWrong": 0
+        },
+        "holdout/issue": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 3,
+          "acceptedWrong": 0
+        },
+        "development/span": {
+          "cases": 2,
+          "labels": 2,
+          "answered": 2,
+          "correct": 2,
+          "accepted": 1,
+          "acceptedWrong": 0
+        },
+        "holdout/span": {
+          "cases": 4,
+          "labels": 4,
+          "answered": 4,
+          "correct": 4,
+          "accepted": 1,
+          "acceptedWrong": 0
+        }
+      },
+      "evidence": {
+        "directory": "runs/batched-02",
+        "manifestSha256": "5509aa40e287fc5c2f2500330216adaf3d2aa2edc7ec7e7a9da9822d6417ff53",
+        "reportSha256": "976cb795252cfbeb088b05341c6f14381203bba5a7bfa45d4d566ed936536c60"
+      }
+    },
+    {
+      "run": "retained-01",
+      "corpusSha256": "f5d4e431ab97fe777af9fbf48151e82df369e52cfa61ddb25aa72d522be35584",
+      "sourceHashes": {
+        "run.mjs": "a93a2d26c744408776f1f2c0ed42744aa15055af1eb8333522b121a9e33add58",
+        "core.mjs": "4a9eb61ceb1a0405055554fa7aa63946488ca7b5e8fa5720056483c09ea1e8e6",
+        "questions.mjs": "22b6d11a8a1251f482a59d7208b3e14d4ee2d65fec5387d905ef1c6020c77133"
+      },
+      "mode": "batched",
+      "strategy": "whole",
+      "spanMode": "token",
+      "zeroDataRetention": false,
+      "maxRequestBytes": 12000,
+      "startedAt": "2026-09-17T10:20:18.360Z",
+      "finishedAt": "2026-09-17T10:20:22.736Z",
+      "state": "finished",
+      "cases": 14,
+      "evaluatedCases": 14,
+      "calls": 14,
+      "errors": 0,
+      "totals": {
+        "labels": 45,
+        "answered": 45,
+        "correct": 45,
+        "accepted": 22,
+        "acceptedWrong": 0
+      },
+      "candidateHints": 5,
+      "fallbackCases": 9,
+      "campaignElapsedMs": 4370.087393000001,
+      "callLatencyMs": {
+        "p50": 274.10782199999994,
+        "p95": 377.846546
+      },
+      "caseCallLatencyMs": {
+        "p50": 274.10782199999994,
+        "p95": 377.846546
+      },
+      "inputTokens": 14970,
+      "inputTokenUsageComplete": true,
+      "costs": {
+        "reportedUsd": "0.00062874",
+        "knownCalls": 14,
+        "complete": true
+      },
+      "sourceSpans": {
+        "labeled": 0,
+        "correct": 0,
+        "accepted": 0,
+        "acceptedWrong": 0
+      },
+      "byTask": {
+        "retained-payroll/email": {
+          "cases": 1,
+          "labels": 2,
+          "answered": 2,
+          "correct": 2,
+          "accepted": 2,
+          "acceptedWrong": 0
+        },
+        "retained-payroll/document": {
+          "cases": 10,
+          "labels": 40,
+          "answered": 40,
+          "correct": 40,
+          "accepted": 19,
+          "acceptedWrong": 0
+        },
+        "retained-payroll/span": {
+          "cases": 3,
+          "labels": 3,
+          "answered": 3,
+          "correct": 3,
+          "accepted": 1,
+          "acceptedWrong": 0
+        }
+      },
+      "evidence": {
+        "directory": "runs/retained-01",
+        "manifestSha256": "64e59f2150c588d25f434f937e78aa41b11eb9af02f1648817544154391c60e5",
+        "reportSha256": "a8ee900c0a6e88d6673a4c73d39562a92e05f2cf77540f8ea9655fc1d67ca4d5"
+      }
+    },
+    {
+      "run": "context-whole-01",
+      "corpusSha256": "074d852414f7fff72e97b0eb57d114007beb1c121eeda95d7fe27925c8409e60",
+      "sourceHashes": {
+        "run.mjs": "a93a2d26c744408776f1f2c0ed42744aa15055af1eb8333522b121a9e33add58",
+        "core.mjs": "4a9eb61ceb1a0405055554fa7aa63946488ca7b5e8fa5720056483c09ea1e8e6",
+        "questions.mjs": "22b6d11a8a1251f482a59d7208b3e14d4ee2d65fec5387d905ef1c6020c77133"
+      },
+      "mode": "batched",
+      "strategy": "whole",
+      "spanMode": "token",
+      "zeroDataRetention": false,
+      "maxRequestBytes": 24000,
+      "startedAt": "2026-09-17T10:20:22.866Z",
+      "finishedAt": "2026-09-17T10:20:24.170Z",
+      "state": "finished",
+      "cases": 4,
+      "evaluatedCases": 4,
+      "calls": 3,
+      "errors": 0,
+      "totals": {
+        "labels": 16,
+        "answered": 12,
+        "correct": 12,
+        "accepted": 11,
+        "acceptedWrong": 0
+      },
+      "candidateHints": 2,
+      "fallbackCases": 2,
+      "campaignElapsedMs": 1294.621532,
+      "callLatencyMs": {
+        "p50": 422.644005,
+        "p95": 464.19541200000003
+      },
+      "caseCallLatencyMs": {
+        "p50": 422.644005,
+        "p95": 464.19541200000003
+      },
+      "inputTokens": 8639,
+      "inputTokenUsageComplete": true,
+      "costs": {
+        "reportedUsd": "0.000362838",
+        "knownCalls": 3,
+        "complete": true
+      },
+      "sourceSpans": {
+        "labeled": 0,
+        "correct": 0,
+        "accepted": 0,
+        "acceptedWrong": 0
+      },
+      "byTask": {
+        "context-stress/document": {
+          "cases": 4,
+          "labels": 16,
+          "answered": 12,
+          "correct": 12,
+          "accepted": 11,
+          "acceptedWrong": 0
+        }
+      },
+      "evidence": {
+        "directory": "runs/context-whole-01",
+        "manifestSha256": "22ed9a58fe2bd0cd2b00eeb18851102e4a61cd1eab17916f642fc96ab01efac0",
+        "reportSha256": "1cddaafaa905c2dd0fa5167b2d91d6dd4adb1d108563dbe275f689d1628f5d4a"
+      }
+    },
+    {
+      "run": "context-windows-01",
+      "corpusSha256": "074d852414f7fff72e97b0eb57d114007beb1c121eeda95d7fe27925c8409e60",
+      "sourceHashes": {
+        "run.mjs": "a93a2d26c744408776f1f2c0ed42744aa15055af1eb8333522b121a9e33add58",
+        "core.mjs": "4a9eb61ceb1a0405055554fa7aa63946488ca7b5e8fa5720056483c09ea1e8e6",
+        "questions.mjs": "22b6d11a8a1251f482a59d7208b3e14d4ee2d65fec5387d905ef1c6020c77133"
+      },
+      "mode": "batched",
+      "strategy": "windows",
+      "spanMode": "token",
+      "zeroDataRetention": false,
+      "maxRequestBytes": 6000,
+      "startedAt": "2026-09-17T10:20:24.337Z",
+      "finishedAt": "2026-09-17T10:20:33.314Z",
+      "state": "finished",
+      "cases": 4,
+      "evaluatedCases": 4,
+      "calls": 30,
+      "errors": 0,
+      "totals": {
+        "labels": 16,
+        "answered": 16,
+        "correct": 13,
+        "accepted": 8,
+        "acceptedWrong": 0
+      },
+      "candidateHints": 1,
+      "fallbackCases": 3,
+      "campaignElapsedMs": 8970.208927,
+      "callLatencyMs": {
+        "p50": 276.4453639999997,
+        "p95": 376.93924700000025
+      },
+      "caseCallLatencyMs": {
+        "p50": 1684.3335840000002,
+        "p95": 4826.717082
+      },
+      "inputTokens": 42867,
+      "inputTokenUsageComplete": true,
+      "costs": {
+        "reportedUsd": "0.001800414",
+        "knownCalls": 30,
+        "complete": true
+      },
+      "sourceSpans": {
+        "labeled": 0,
+        "correct": 0,
+        "accepted": 0,
+        "acceptedWrong": 0
+      },
+      "byTask": {
+        "context-stress/document": {
+          "cases": 4,
+          "labels": 16,
+          "answered": 16,
+          "correct": 13,
+          "accepted": 8,
+          "acceptedWrong": 0
+        }
+      },
+      "evidence": {
+        "directory": "runs/context-windows-01",
+        "manifestSha256": "e6ce3feb91755fa140fb08872b0669953bd31351daa63cd4100275fc8b3a724b",
+        "reportSha256": "a7ecc5ae24fe07a749edfcb9b326b12db730f07484cdf17d8dcdb880738c2141"
+      }
+    },
+    {
+      "run": "span-token-01",
+      "corpusSha256": "233f4983585881ab3911fae9255c7230e5542d1641cf6a640e2735fc82121c3a",
+      "sourceHashes": {
+        "run.mjs": "659909e63d4f0be036a0bb180ca39fc2b2707358908f23a82574ed3a80bd72af",
+        "core.mjs": "534fdb819cacc3f22b9b48bce75c80447aae9f10d82515df20d3c1cbf987ceb2",
+        "questions.mjs": "683ad0f0bf7fc7f5ace2f0e3156036cc26485644fec607c6213844612e6ac957"
+      },
+      "mode": "batched",
+      "strategy": "whole",
+      "spanMode": "token",
+      "zeroDataRetention": false,
+      "maxRequestBytes": 12000,
+      "startedAt": "2026-09-17T10:26:30.218Z",
+      "finishedAt": "2026-09-17T10:26:36.613Z",
+      "state": "finished",
+      "cases": 19,
+      "evaluatedCases": 19,
+      "calls": 19,
+      "errors": 0,
+      "totals": {
+        "labels": 19,
+        "answered": 19,
+        "correct": 19,
+        "accepted": 9,
+        "acceptedWrong": 0
+      },
+      "candidateHints": 9,
+      "fallbackCases": 10,
+      "campaignElapsedMs": 6385.77833,
+      "callLatencyMs": {
+        "p50": 272.5530060000001,
+        "p95": 759.6327390000006
+      },
+      "caseCallLatencyMs": {
+        "p50": 272.5530060000001,
+        "p95": 759.6327390000006
+      },
+      "inputTokens": 12012,
+      "inputTokenUsageComplete": true,
+      "costs": {
+        "reportedUsd": "0.000504504",
+        "knownCalls": 19,
+        "complete": true
+      },
+      "sourceSpans": {
+        "labeled": 19,
+        "correct": 16,
+        "accepted": 9,
+        "acceptedWrong": 0
+      },
+      "byTask": {
+        "followup-occurrence/span": {
+          "cases": 16,
+          "labels": 16,
+          "answered": 16,
+          "correct": 16,
+          "accepted": 8,
+          "acceptedWrong": 0
+        },
+        "retained-occurrence/span": {
+          "cases": 3,
+          "labels": 3,
+          "answered": 3,
+          "correct": 3,
+          "accepted": 1,
+          "acceptedWrong": 0
+        }
+      },
+      "evidence": {
+        "directory": "runs/span-token-01",
+        "manifestSha256": "279817d17d1979e71c7ff1a214f0953b204060c6af8a306d96ae0a9011673cf5",
+        "reportSha256": "4ae8f9b2c5eb6ac8d5f31a2a89ac720a174cee5b3e664f41fd864e7b00e0f245"
+      }
+    },
+    {
+      "run": "span-context-01",
+      "corpusSha256": "233f4983585881ab3911fae9255c7230e5542d1641cf6a640e2735fc82121c3a",
+      "sourceHashes": {
+        "run.mjs": "659909e63d4f0be036a0bb180ca39fc2b2707358908f23a82574ed3a80bd72af",
+        "core.mjs": "534fdb819cacc3f22b9b48bce75c80447aae9f10d82515df20d3c1cbf987ceb2",
+        "questions.mjs": "683ad0f0bf7fc7f5ace2f0e3156036cc26485644fec607c6213844612e6ac957"
+      },
+      "mode": "batched",
+      "strategy": "whole",
+      "spanMode": "context",
+      "zeroDataRetention": false,
+      "maxRequestBytes": 12000,
+      "startedAt": "2026-09-17T10:26:36.749Z",
+      "finishedAt": "2026-09-17T10:26:43.122Z",
+      "state": "finished",
+      "cases": 19,
+      "evaluatedCases": 19,
+      "calls": 19,
+      "errors": 0,
+      "totals": {
+        "labels": 19,
+        "answered": 19,
+        "correct": 19,
+        "accepted": 17,
+        "acceptedWrong": 0
+      },
+      "candidateHints": 17,
+      "fallbackCases": 2,
+      "campaignElapsedMs": 6365.455011,
+      "callLatencyMs": {
+        "p50": 283.735959,
+        "p95": 551.8006370000003
+      },
+      "caseCallLatencyMs": {
+        "p50": 283.735959,
+        "p95": 551.8006370000003
+      },
+      "inputTokens": 17884,
+      "inputTokenUsageComplete": true,
+      "costs": {
+        "reportedUsd": "0.000751128",
+        "knownCalls": 19,
+        "complete": true
+      },
+      "sourceSpans": {
+        "labeled": 19,
+        "correct": 19,
+        "accepted": 17,
+        "acceptedWrong": 0
+      },
+      "byTask": {
+        "followup-occurrence/span": {
+          "cases": 16,
+          "labels": 16,
+          "answered": 16,
+          "correct": 16,
+          "accepted": 14,
+          "acceptedWrong": 0
+        },
+        "retained-occurrence/span": {
+          "cases": 3,
+          "labels": 3,
+          "answered": 3,
+          "correct": 3,
+          "accepted": 3,
+          "acceptedWrong": 0
+        }
+      },
+      "evidence": {
+        "directory": "runs/span-context-01",
+        "manifestSha256": "e1fe254b43d3ec5c037b63efe2a958ebd68948237235b8d006d54dd61b85fb47",
+        "reportSha256": "24e31fd80cd4fe012ff9a0c02d1f8d3c3a06bf9311f773e917437f5b450a985c"
+      }
+    },
+    {
+      "run": "context-whole-wide-01",
+      "corpusSha256": "074d852414f7fff72e97b0eb57d114007beb1c121eeda95d7fe27925c8409e60",
+      "sourceHashes": {
+        "run.mjs": "659909e63d4f0be036a0bb180ca39fc2b2707358908f23a82574ed3a80bd72af",
+        "core.mjs": "8604eddb02854afa622f6668fbaf8e9a486700c2a02d6edc5eafdc15970699c2",
+        "questions.mjs": "683ad0f0bf7fc7f5ace2f0e3156036cc26485644fec607c6213844612e6ac957"
+      },
+      "mode": "batched",
+      "strategy": "whole",
+      "spanMode": "token",
+      "zeroDataRetention": false,
+      "maxRequestBytes": 60000,
+      "startedAt": "2026-09-17T10:27:50.970Z",
+      "finishedAt": "2026-09-17T10:27:53.056Z",
+      "state": "finished",
+      "cases": 4,
+      "evaluatedCases": 4,
+      "calls": 4,
+      "errors": 0,
+      "totals": {
+        "labels": 16,
+        "answered": 16,
+        "correct": 16,
+        "accepted": 14,
+        "acceptedWrong": 0
+      },
+      "candidateHints": 2,
+      "fallbackCases": 2,
+      "campaignElapsedMs": 2078.959751,
+      "callLatencyMs": {
+        "p50": 424.56516299999976,
+        "p95": 591.393277
+      },
+      "caseCallLatencyMs": {
+        "p50": 424.56516299999976,
+        "p95": 591.393277
+      },
+      "inputTokens": 18308,
+      "inputTokenUsageComplete": true,
+      "costs": {
+        "reportedUsd": "0.000768936",
+        "knownCalls": 4,
+        "complete": true
+      },
+      "sourceSpans": {
+        "labeled": 0,
+        "correct": 0,
+        "accepted": 0,
+        "acceptedWrong": 0
+      },
+      "byTask": {
+        "context-stress/document": {
+          "cases": 4,
+          "labels": 16,
+          "answered": 16,
+          "correct": 16,
+          "accepted": 14,
+          "acceptedWrong": 0
+        }
+      },
+      "evidence": {
+        "directory": "runs/context-whole-wide-01",
+        "manifestSha256": "af4267df4e5adf806e0e030f5db26f5d4f1d62bf1f8e375673395a407432eb46",
+        "reportSha256": "f5192884e8ed9dc346dae52c99d8702b5a7d8f79f86c8a4ee0b2e0c9eeca0ee1"
+      }
+    }
+  ],
+  "notes": [
+    "The smoke predates the Boolean boundary correction. Both batching rounds share the corrected source-code hashes.",
+    "Original span metrics score string values only. The occurrence follow-up also checks manually labelled source byte ranges.",
+    "Repeated requests and OCR views do not add independent documents. The corpus has some partially labelled cases.",
+    "Case-level fallback applies even where an individual decision passes its exploratory threshold.",
+    "Three windowed document-kind abstentions count as unmatched labels; none became accepted wrong kinds.",
+    "Native model version behind the Gateway alias was not pinned. No end-to-end pipeline savings are asserted."
+  ]
+}

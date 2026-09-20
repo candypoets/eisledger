@@ -1,0 +1,11 @@
+TEST / SIMULATION — fictional
+Company: Velo Moselle S.à r.l.
+Operation reference: RETURN-001
+Booking date: 2025-05-12
+Partial merchandise return: the original single invoice line sold two identical accessories; exactly one accessory is returned at its original unit price and tax treatment. This is a refund, not a partial customer payment.
+Returned quantity: 1
+Requested credit total: EUR 117.00, including explicit VAT EUR 17.00.
+The original sale was unpaid; issue a credit against the receivable. No bank payout occurs. Source states the remaining amount owed is EUR 117.00.
+
+Component | Related reference | Amount | Currency
+Refund for returned original item | PART-UNPAID | 117.00 | EUR

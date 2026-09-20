@@ -1,0 +1,222 @@
+{
+  "scope": "Hand-authored synthetic Odoo input fixture; not retained post-run state",
+  "company": "Velo Moselle S.\u00e0 r.l.",
+  "seeds": [
+    {
+      "reference": "EX-SPLIT",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": null,
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-PARTIAL",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": null,
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-GROUP-A",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": null,
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-GROUP-B",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": null,
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-RESERVE",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": null,
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-REFUND",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": "SIM-EUR",
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-DISPUTE",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": "SIM-EUR",
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-FLOAT",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": "FLOAT-CASH",
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-LOSS",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": "COUNT-CASH",
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-DEPOSIT-A",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": "GROUP-CASH",
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-DEPOSIT-B",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": "GROUP-CASH",
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-FX",
+      "date": "2025-05-01",
+      "currency": "USD",
+      "unitPrice": "120.00",
+      "quantity": "1",
+      "taxTreatment": "Synthetic native FX receivable fixture with no taxes; tests currency operations only, not tax treatment",
+      "paidInto": null
+    },
+    {
+      "reference": "EX-FX-G1",
+      "date": "2025-05-01",
+      "currency": "USD",
+      "unitPrice": "120.00",
+      "quantity": "1",
+      "taxTreatment": "Synthetic native currency-operation fixture, no taxes; not a tax-treatment test",
+      "paidInto": null
+    },
+    {
+      "reference": "EX-FX-G2",
+      "date": "2025-05-01",
+      "currency": "USD",
+      "unitPrice": "120.00",
+      "quantity": "1",
+      "taxTreatment": "Synthetic native currency-operation fixture, no taxes; not a tax-treatment test",
+      "paidInto": null
+    },
+    {
+      "reference": "EX-OVER",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": "OVER-CASH",
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-UNKNOWN",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": "UNKNOWN-CASH",
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-UNPAID",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": null,
+      "paymentAmount": "117.00"
+    },
+    {
+      "reference": "EX-PARTIAL-REFUND",
+      "date": "2025-05-01",
+      "currency": "EUR",
+      "unitPrice": "100.00",
+      "quantity": "1",
+      "taxTreatment": "Domestic merchandise sale, explicitly standard 17% VAT",
+      "paidInto": null,
+      "paymentAmount": "117.00"
+    }
+  ],
+  "currencyEvidence": {
+    "currency": "USD",
+    "date": "2025-05-01",
+    "companyRate": "1.20",
+    "meaning": "1 EUR = 1.20 USD, authored test rate; native Odoo performs conversions"
+  },
+  "partner": "Synthetic Walk-in",
+  "journals": [
+    {
+      "name": "SIM-EUR",
+      "type": "bank"
+    },
+    {
+      "name": "SIM-CASH",
+      "type": "cash"
+    },
+    {
+      "name": "FLOAT-CASH",
+      "type": "cash"
+    },
+    {
+      "name": "COUNT-CASH",
+      "type": "cash"
+    },
+    {
+      "name": "GROUP-CASH",
+      "type": "cash"
+    },
+    {
+      "name": "OVER-CASH",
+      "type": "cash"
+    },
+    {
+      "name": "UNKNOWN-CASH",
+      "type": "cash"
+    }
+  ],
+  "standardTaxPercent": "17",
+  "accountingPolicy": "All processor and customer transactions in this synthetic pack are with non-affiliated parties. Use installed non-affiliated foreign-exchange gain and loss accounts. Approved cash-count losses use the cash journal loss account."
+}
