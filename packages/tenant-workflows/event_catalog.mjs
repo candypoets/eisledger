@@ -1,0 +1,29 @@
+import {administrativeCorrespondenceCatalog} from './administrative_correspondence.mjs';
+import {defineEventCatalog} from '../workflow-runtime/index.mjs';
+import {emailReceived,accountingRequested,evidenceImport} from './mail_events.mjs';
+import {documentReceived,documentClassified,documentReview,documentPeriod} from './document_events.mjs';
+import {handlers} from './accounting_events.mjs';
+import {payrollCatalog} from './payroll_events.mjs';
+import {posCatalog} from './pos_events.mjs';
+import {bankCatalog} from './bank_events.mjs';
+import {vaultCatalog} from './vault_events.mjs';
+import {correspondenceCatalog} from './correspondence_events.mjs';
+const stageChain=prefix=>({
+ [`${prefix}.received`]:{version:'3',handler:handlers.invoiceReceived},
+ [`${prefix}.extracted`]:{version:'2',handler:handlers.invoiceCounterpartyStage},
+ [`${prefix}.counterparty_resolved`]:{version:'2',handler:handlers.invoiceTreatmentStage},
+ [`${prefix}.treatment_selected`]:{version:'2',handler:handlers.invoiceRecordStage},
+ [`${prefix}.recorded`]:{version:'2',handler:handlers.invoicePostStage},
+ [`${prefix}.posted`]:{terminal:true},[`${prefix}.draft_approved`]:{terminal:true},[`${prefix}.source_verified`]:{terminal:true},
+ ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'2'},[`${prefix}.reconciled`]:{terminal:true}}),
+});
+export const eventCatalog=defineEventCatalog({
+ 'email.received':{handler:emailReceived,version:'2'},'email.routed':{terminal:true},'email.spam':{terminal:true},
+ 'email.accounting_requested':{handler:accountingRequested,version:'2'},'email.evidence_import':{handler:evidenceImport,version:'2'},
+ 'document.received':{handler:documentReceived,version:'9'},'document.classified':{handler:documentClassified,version:'3'},
+ 'document.archived':{terminal:true},'document.review_required':{handler:documentReview,version:'1'},
+ 'document.period_required':{handler:documentPeriod,version:'1'},'document.period_resolved':{terminal:true},
+ 'tenant.context_verified':{terminal:true},
+ ...stageChain('invoice'),...stageChain('credit_note'),...stageChain('pos_receipt'),
+ ...administrativeCorrespondenceCatalog,...posCatalog,...bankCatalog,...payrollCatalog,...vaultCatalog,...correspondenceCatalog,
+});

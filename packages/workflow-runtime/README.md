@@ -1,13 +1,96 @@
 # Durable workflow registry
 
-A tenant-local execution registry, **not a work queue**. It retains successful,
-blocked, failed and skipped branches, their evidence, decisions and native effects.
-Operators query cases and explicitly select a replay boundary. Nothing automatically
-retries a case because it is blocked.
+The production JS runner uses `events.mjs` as its sole execution engine. It
+supervises accounting and vault loops, then final correspondence outside both.
+The outer coordinator owns verified email, tenant isolation, workspaces and delivery.
 
-This package is an opt-in migration foundation. It does **not** replace the current
-Jev executor or change production. It has no dependency on Typesafe, Vercel, the
-Python orchestrator or a particular Odoo RPC implementation.
+The legacy case/node runtime (`runtime.mjs`) remains for historical adapters and
+regression tests. Its API documentation below does not authorize introducing a
+nested scheduler into production accounting handlers. Dossiers retain evidence
+and audit links; events own scheduling, dependencies, replay and completion.
+
+## Event execution
+
+Every domain event has the same JSON envelope:
+
+```json
+{
+  "id": "deterministic identity for deduplication",
+  "timestamp": "occurrence time",
+  "kind": "document.received",
+  "content": { "task": "parameters, JSON-compatible" },
+  "dependencies": ["payments.updated"],
+  "tags": { "run_id": "creation-run" }
+}
+```
+
+`dependencies` are immutable event **kind** names that may wake this event for another
+attempt. Parking cannot override them. The SQL subscription view projects exactly
+these names; no independently mutable subscription list exists. All envelope fields,
+including tags, are immutable. Everything else — bucket, attempt history, stop reasons/details,
+parent/root correlation, dossier link, revision, wake watermark, claim marker
+— is execution bookkeeping in separate columns/tables, not a second domain
+model. The catalog (`defineEventCatalog`) maps each kind to a handler or
+declares it explicitly terminal; terminal kinds are accepted into FINALIZED at
+insert. Kinds with no handler and no terminal declaration fail as
+`unknown_event_kind` — they never silently finalize.
+
+Handlers compose ordinary code, classifiers, LLM calls and Odoo operations.
+Each completed attempt is triaged into exactly three buckets:
+
+| bucket | meaning |
+| --- | --- |
+| `failed` | technical failure, unknown kind, or interpretation needing intervention; reason and attempts preserved |
+| `replayable` | missing information; reason + dependency kinds preserved; wakes on a newly finalized subscribed kind |
+| `finalized` | processing and successor publication complete (one transaction), or terminal acceptance; never automatically re-enters |
+
+Semantics that hold by construction:
+
+- Wake-ups: finalizing an event appends one signal row; parked subscribers of
+  that kind wake in the same transaction. A parked event records a watermark,
+  so only signals newer than its park wake it — re-parking never self-wakes
+  and never spins; there is no busy retry of missing information.
+- Dedup: re-delivering the same id with an identical envelope is a no-op.
+  Conflicting content, dependencies, tags or an explicit different timestamp are
+  rejected. Corrected information requires a new event. Children receive stable
+  hierarchical IDs. Successor publication is atomic with parent finalization;
+  `durable: true` emissions additionally survive a park/failure.
+- Handlers call `enqueue`, `finalize`, `park` or `fail` directly. Returned values
+  are ignored; a handler that exits without disposition fails visibly. Outputs
+  belong in successor content, diagnostics and reasons in attempts/bookkeeping.
+- The bounded asynchronous runner waits for admitted handlers and awaited bucket
+  operations. A dispatch budget stops an incomplete run. `phase` filters the same
+  engine for accounting, vault and correspondence. `enqueueAtFixedPoint` combines
+  the final wake/ready check with settlement insertion in one intake-serialized
+  SQLite transaction, while the caller retains the tenant job lock.
+- Attempts retain reason, emitted IDs, actor and handler version. A process killed
+  mid-attempt leaves an interrupted attempt on restart; native writes require
+  handler-owned recovery before retry.
+- Replay preserves the exact envelope and prior history. An older resolved event
+  keeps its original run tag; a successor can carry the current run,
+  `resolved_event_id` and actual `unblocked_by` evidence.
+
+```js
+import { Registry, defineEventCatalog, upsertEvent, runEventLoop } from "./packages/workflow-runtime/index.mjs";
+
+const catalog = defineEventCatalog({
+  "payment.received": { version: "1", handler: async (ctx) => {
+    if (!ctx.services.ledger.has(ctx.event.content.ref))
+      ctx.park("no_matching_invoice");
+    ctx.enqueue("payment.reconciled", { ref: ctx.event.content.ref });
+    ctx.finalize();
+  } },
+  "invoice.recorded": { terminal: true },
+  "payment.reconciled": { terminal: true },
+});
+await upsertEvent(registry, { id: "payment:1", kind: "payment.received",
+  content: { ref: "INV-1" }, dependencies: ["invoice.recorded"] }, { catalog });
+await runEventLoop(registry, catalog, { actor: "job:1", services });
+```
+
+Legacy case/node state is upgraded additively (schema version 2); the
+application catalog projects it into events once — see the tenant-workflows
+package for the shipped projection.
 
 ## Run the tests
 
@@ -28,7 +111,13 @@ after a native posting, and performs restart/replay. It establishes the legacy
 executor's recovery baseline; it does not claim that executor has been migrated
 to this runtime. It is never run by `npm test`.
 
-## Ownership and identities
+## Legacy case/node API reference
+
+The remaining sections document the retained historical case/node API and its
+native-effect protocol. They are not the production event scheduling architecture
+and must not be embedded as another engine inside accounting handlers.
+
+### Ownership and identities
 
 ```mermaid
 flowchart TD
@@ -386,7 +475,7 @@ HTTP administration endpoint. Query results contain sensitive tenant evidence.
   death and lost responses. They do not certify Odoo recovery predicates or live
   accounting behavior. No production migration or live Odoo call is made by this package.
 
-## Concurrent cases within one job
+## Legacy case/node compatibility (not the production scheduler)
 
 `await registry.withJob(async () => { await Promise.all(caseRuns); }, {concurrency: 32})`
 keeps the tenant's process-safe lock for the entire job while admitting at most 32
@@ -410,14 +499,14 @@ held for review. Corrected physical files need an explicitly retained logical
 `documentId`; source hashes alone cannot establish that relationship. This API
 does not perform fuzzy matching or automatically correct posted accounting.
 
-The Jev year driver now uses this registry for bank-row cases, with one fixed
+The historical Jev year driver uses this registry for bank-row cases, with one fixed
 `bank.import-reconcile` node. Its row import marker survives OCR reordering.
 Standalone legacy probes without a supplied registry retain their original mode.
 The driver accepts `registryPath` to reopen the same tenant/ledger registry; its
 default is `workflow.sqlite` in the run directory. Node 22.12 needs
 `--experimental-sqlite` (the Python year launcher supplies it).
 
-**TODO — deferred crash recovery:** split legacy executor mutations into durable
+**Historical legacy-driver limitation:** split legacy executor mutations into durable
 native effects, particularly posting and source-evidence attachment. The coarse
 bank-row wrapper records attempts and outcome but does not make every internal
 RPC crash-recoverable. Do not claim recovery between posting and attachment, or

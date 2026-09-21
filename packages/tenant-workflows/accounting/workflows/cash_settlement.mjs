@@ -1,3 +1,4 @@
+import {allocateImportedMovement} from './imported_movement.mjs';
 import {detectTable,referenceAnchor} from './source_table.mjs';
 import {numericInput,dateInput} from './values.mjs';
 import {extractSpans} from './extraction.mjs';
@@ -11,7 +12,7 @@ const issue=reason=>({status:'unresolved',complete:false,reason});
 
 // Supported: a full cash receipt and an explicitly paired same-currency deposit.
 // Each amount is copied from one source row. Odoo owns balancing/reconciliation.
-export async function cashSettlementFlow({documents,saleId,rpc,jev,companyId,save}){
+export async function cashSettlementPlan({documents,saleId,rpc,jev,companyId,save}){
  const company=(await rpc('res.company','read',[[companyId],['name','currency_id','partner_id','transfer_account_id']]))[0];
  const sources=documents.map(clean);
  async function ask(node,context,questions){
@@ -76,18 +77,29 @@ export async function cashSettlementFlow({documents,saleId,rpc,jev,companyId,sav
   plan(cash[0],withdrawal,journal,outgoing,dates[1],[line(rid(journal.default_account_id),false,0,magnitude,withdrawal.reference.value),line(transferId,false,magnitude,0,ref.text)]),
   plan(banks[0],deposit,bankJournal,bankAmount,dates[2],[line(rid(bankJournal.default_account_id),false,bankAmount,0,deposit.reference.value),line(transferId,false,0,bankAmount,ref.text)])];
  save('cash-plan.json',{sale,target,receipt,withdrawal,deposit,reference:ref,cashIdentity:account,journal,bankIdentity,transfer,plans,arithmeticValidation:'Native Odoo balance constraints only; no computed balances or totals'});
+ return {status:'planned',checkpoint:{companyId,sale,target,incoming,transferId,plans,sourceHashes:sources.map(source=>source.sourceSha256)}};
+}
+
+export async function cashSettlementRecord({checkpoint,rpc,save,registry}){
+ const {companyId,sale,target,incoming,transferId,plans}=checkpoint;
  // Preflight all duplicates before creating any financial movement.
- const existing=[];
- for(const p of plans){const found=await rpc('account.bank.statement.line','search_read',[[['company_id','=',companyId],['journal_id','=',p.journal_id],['date','=',p.date],['payment_ref','=',p.payment_ref]]],{fields:['ref','amount'],limit:3});if(found.length&&(found.length!==1||found[0].ref!==p.ref||found[0].amount!==p.amount))return issue('cash_possible_duplicate_movement');existing.push(found[0]);}
+ const existing=[],allocations=[];
+ for(const p of plans){const found=await rpc('account.bank.statement.line','search_read',[[['company_id','=',companyId],['journal_id','=',p.journal_id],['date','=',p.date],['payment_ref','=',p.payment_ref]]],{fields:['ref','amount'],limit:3});if(found.length&&(found.length!==1||found[0].amount!==p.amount))return issue('cash_possible_duplicate_movement');if(found.length&&found[0].ref!==p.ref){const allocated=await allocateImportedMovement({registry,rpc,companyId,id:found[0].id,plan:p,sourceHashes:checkpoint.sourceHashes??[],validateOnly:true});if(allocated.status!=='validated')return allocated;allocations.push(allocated);}existing.push(found[0]);}
  if(!existing[0]&&(target.reconciled||target.amount_residual!==incoming))return issue('cash_sale_already_paid_or_partial');
- const movements=[];let mutationPerformed=false;
+ for(const allocation of allocations)await rpc('account.bank.statement.line','write',[[allocation.id],allocation.values]);
+ const movements=[];let mutationPerformed=allocations.length>0;
  for(let i=0;i<plans.length;i++){
-  const p=plans[i],id=existing[i]?.id??await rpc('account.bank.statement.line','create',[p]);if(!existing[i])mutationPerformed=true;
+  const p=plans[i],id=existing[i]?.id??await rpc('account.bank.statement.line','create',[p],{context:{eisledger_defer_rules:true}});if(!existing[i])mutationPerformed=true;
   const b=(await rpc('account.bank.statement.line','read',[[id],['company_id','journal_id','date','payment_ref','amount','ref','move_id','is_reconciled']]))[0];
   if(rid(b.company_id)!==companyId||rid(b.journal_id)!==p.journal_id||b.amount!==p.amount||b.date!==p.date||b.ref!==p.ref||b.payment_ref!==p.payment_ref)throw Error('Cash movement read-back mismatch');
   const lines=await rpc('account.move.line','search_read',[[['move_id','=',rid(b.move_id)]]],{fields:['company_id','account_id','partner_id','debit','credit','parent_state','tax_ids'],limit:4});
   if(lines.length!==2||p.line_ids.some(([, ,v])=>lines.filter(l=>rid(l.company_id)===companyId&&l.parent_state==='posted'&&rid(l.account_id)===v.account_id&&(rid(l.partner_id)||false)===(v.partner_id||false)&&l.debit===v.debit&&l.credit===v.credit&&l.tax_ids.length===0).length!==1))throw Error('Cash posting split mismatch');movements.push({id,lines});
  }
+ return {status:'recorded',checkpoint:{...checkpoint,movements,mutationPerformed}};
+}
+
+export async function cashSettlementReconcile({checkpoint,rpc,save}){
+ const {companyId,sale,target,transferId,movements,mutationPerformed}=checkpoint;
  const receiptReconciliation=await reconcileItems({rpc,companyId,itemIds:[target.id,movements[0].lines.find(l=>rid(l.account_id)===rid(target.account_id)).id]});
  const transferReconciliation=await reconcileItems({rpc,companyId,itemIds:movements.slice(1).map(m=>m.lines.find(l=>rid(l.account_id)===transferId).id)});
  const finalMovements=await rpc('account.bank.statement.line','read',[movements.map(m=>m.id),['company_id','journal_id','amount','is_reconciled','amount_residual','move_id','ref']]);
@@ -96,3 +108,10 @@ export async function cashSettlementFlow({documents,saleId,rpc,jev,companyId,sav
  const result={status:complete?'cash_receipt_and_deposit_reconciled':'needs_review',complete,saleId:sale.id,movements,finalMovements,finalSale,receiptReconciliation,transferReconciliation,mutationPerformed:mutationPerformed||receiptReconciliation.mutationPerformed||transferReconciliation.mutationPerformed,limitations:['One full cash receipt and one paired same-currency deposit.','No opening ledger, whole-statement balance or aggregated/partial cash allocation certified.']};save('cash-result.json',result);return result;
 }
 
+
+// Compatibility wrapper for laboratory callers; production dispatches each stage.
+export async function cashSettlementFlow(options){
+ const planned=await cashSettlementPlan(options);if(planned.status!=='planned')return planned;
+ const recorded=await cashSettlementRecord({...options,checkpoint:planned.checkpoint});if(recorded.status!=='recorded')return recorded;
+ return cashSettlementReconcile({...options,checkpoint:recorded.checkpoint});
+}

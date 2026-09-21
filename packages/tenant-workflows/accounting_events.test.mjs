@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {Registry} from '../workflow-runtime/index.mjs';
+import {Registry, replayEvent} from '../workflow-runtime/index.mjs';
 import {runTenantJob} from './engine.mjs';
 import {digest} from './document_intake.mjs';
 
@@ -27,10 +27,15 @@ function fixture(t,{losePostingReply=false}={}){
   if(model==='res.partner.bank')return [{id:31,acc_number:'SAV-X',partner_id:[30,'Example SARL'],currency_id:[2,'EUR']}];
   if(model==='account.journal')return [{id:32,company_id:[1,'Example'],bank_account_id:[31,'SAV-X'],type:'bank',currency_id:false,name:'Bank',default_account_id:[33,'Bank']}];
   if(model==='account.bank.statement.line'){
-   if(method==='search_read')return bankLine?[bankLine]:[];
-   if(method==='create'){bankLine={...args[0],id:34,company_id:[1,'Example'],journal_id:[32,'Bank'],move_id:[35,'Bank movement'],is_reconciled:false,state:'posted'};return 34;}
+   if(method==='search_read'){
+    if(!bankLine)return [];
+    const unreconciledOnly=(args[0]??[]).some(d=>d[0]==='is_reconciled'&&d[2]===false);
+    return unreconciledOnly&&bankLine.is_reconciled?[]:[bankLine];
+   }
+   if(method==='create'){bankLine={...args[0],id:34,company_id:[1,'Example'],journal_id:[32,'Bank'],move_id:[35,'Bank movement'],is_reconciled:false,state:'posted',currency_id:[2,'EUR']};return 34;}
    if(method==='read')return [bankLine];
-   if(method==='eisledger_apply_reconcile_rules'){assert.equal(move?.state,'posted');bankLine.is_reconciled=true;return [{id:34,status:'reconciled_native'}];}
+   if(method==='eisledger_apply_reconcile_rules'){assert.equal(move?.state,'posted');bankLine.is_reconciled=true;move.payment_state='paid';move.amount_residual=0;return [{id:34,status:'reconciled_native'}];}
+   if(method==='eisledger_reconcile_selected'){assert.equal(move?.state,'posted');bankLine.is_reconciled=true;move.payment_state='paid';move.amount_residual=0;return {partial:false};}
   }
   if(model==='res.currency')return [{id:2,name:'EUR'}];
   if(model==='res.partner')return [{id:3,name:'Acme SARL',company_id:[1,'Example']}];
@@ -41,13 +46,16 @@ function fixture(t,{losePostingReply=false}={}){
   if(model==='account.move'){
    if(method==='search_read')return move?[move]:[];
    if(method==='create'){
-    const v=args[0];move={...v,id:7,company_id:[1,'Example'],partner_id:[3,'Acme'],currency_id:[2,'EUR'],invoice_line_ids:[8],state:'draft',amount_untaxed:100,amount_tax:17,amount_total:117};
-    const l=v.invoice_line_ids[0][2];moveLine={...l,id:8,company_id:[1,'Example'],move_id:[7,'Invoice'],account_id:[l.account_id,'Services'],tax_ids:l.tax_ids[0][2]};return 7;
+    const v=args[0];move={...v,id:7,company_id:[1,'Example'],partner_id:[3,'Acme'],currency_id:[2,'EUR'],invoice_line_ids:[8],state:'draft',amount_untaxed:100,amount_tax:17,amount_total:117,amount_residual:117,payment_state:'not_paid'};
+    const l=v.invoice_line_ids[0][2];moveLine={...l,id:8,company_id:[1,'Example'],move_id:[7,'Invoice'],account_id:[l.account_id,'Services'],tax_ids:l.tax_ids[0][2],amount_residual:117};return 7;
    }
    if(method==='action_post'){move.state='posted';if(losePostingReply)throw Error('lost reply after commit');return true;}
    if(method==='read')return [move];
   }
-  if(model==='account.move.line'&&method==='read')return [moveLine];
+  if(model==='account.move.line'){
+   if(method==='search_read')return moveLine&&move?[moveLine]:[];
+   if(method==='read')return [moveLine];
+  }
   if(model==='ir.attachment'){
    if(method==='search_read')return attachments;
    if(method==='create'){const row={...args[0],id:20+attachments.length};attachments.push(row);return row.id;}
@@ -79,7 +87,7 @@ function fixture(t,{losePostingReply=false}={}){
 test('mail executes shared invoice flow, attaches original, exposes native records and reuses completed postings after restart',async t=>{
  const f=fixture(t);let result=await runTenantJob(f);
  const execution=result.snapshot.cases.find(c=>c.workflow==='accounting-invoice');assert.ok(execution,JSON.stringify(f.registry.all('SELECT * FROM cases')));
- assert.equal(execution.nodes.find(n=>n.id==='execute').status,'completed',JSON.stringify(f.registry.history(execution.id).slice(-12)));
+ assert.equal(execution.nodes.find(n=>n.branch==='invoice.received').status,'completed',JSON.stringify(f.registry.history(execution.id).slice(-12)));
  assert.deepEqual(result.snapshot.accounting.records,[{model:'account.move',id:7,state:'posted'}]);
  assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,1);
  assert.equal(f.calls.filter(c=>c.model==='ir.attachment'&&c.method==='create').length,1);
@@ -89,13 +97,24 @@ test('mail executes shared invoice flow, attaches original, exposes native recor
  assert.equal(result.snapshot.accounting.records[0].state,'posted');
 });
 
-test('a lost posting reply leaves an explicit unresolved mutation and never reposts on restart',async t=>{
+test('a lost posting reply recovers verified native state on explicit retry without reposting',async t=>{
  const f=fixture(t,{losePostingReply:true});let result=await runTenantJob(f);
  assert.ok(result.snapshot.internalBlockers.some(b=>b.status==='failed'));
  f.reopen();result=await runTenantJob(f);
- assert.ok(result.snapshot.internalBlockers.some(b=>b.reason==='prior_accounting_mutations_require_reconciliation'));
+ // Failed work is held visibly; a later job neither hides nor re-executes it.
+ assert.ok(result.snapshot.internalBlockers.some(b=>b.status==='failed'));
  assert.equal(f.calls.filter(c=>c.method==='action_post').length,1);
- assert.deepEqual(result.snapshot.accounting.records,[]);
+ // The draft recorded by the earlier stage stays visible; the uncertain
+ // posting is never presented as posted.
+ assert.deepEqual(result.snapshot.accounting.records,[{model:'account.move',id:7,state:'draft'}]);
+ // Explicit reprocessing verifies the posted native record and resumes
+ // from that outcome without issuing a second posting operation.
+ const failed=f.registry.get("SELECT id FROM domain_events WHERE kind='invoice.recorded'");
+ replayEvent(f.registry,failed.id,{actor:'operator:test',reason:'retry after crash investigation'});
+ result=await runTenantJob(f);
+ assert.ok(!result.snapshot.internalBlockers.some(b=>b.reason==='prior_accounting_mutations_require_reconciliation'));
+ assert.equal(f.calls.filter(c=>c.method==='action_post').length,1);
+ assert.deepEqual(result.snapshot.accounting.records,[{model:'account.move',id:7,state:'posted'}]);
 });
 
 test('a later bank email uses native reconciliation against the earlier invoice without rerunning its posting',async t=>{
@@ -108,10 +127,21 @@ test('a later bank email uses native reconciliation against the earlier invoice 
  writeFileSync(join(root,'document-extraction.json'),JSON.stringify({version:2,attachments:[{source_path:sourcePath,sha256:digest(text),status:'processed',detected_content_type:'text/csv',visual_review_status:'not_applicable',warnings:[],page_count:0,page_images:[],ocr_text_paths:[],embedded_text_path:textPath}]}));
  f.reopen();const result=await runTenantJob(f);
  const bank=result.snapshot.accounting.records.find(r=>r.model==='account.bank.statement.line');
- assert.deepEqual(bank,{model:'account.bank.statement.line',id:34,state:'reconciled_native'},JSON.stringify(result.snapshot.internalBlockers));
+ assert.deepEqual(bank,{model:'account.bank.statement.line',id:34,state:'imported_source_verified'},JSON.stringify(result.snapshot.internalBlockers));
  assert.equal(f.calls.filter(c=>c.method==='action_post').length,1);
- assert.equal(f.calls.filter(c=>c.method==='eisledger_apply_reconcile_rules').length,1);
- assert.ok(result.snapshot.internalBlockers.some(b=>b.nodeId==='deliverables'));
+ assert.equal(f.calls.filter(c=>c.method==='eisledger_apply_reconcile_rules').length,0);
+ assert.ok(!result.snapshot.internalBlockers.some(b=>b.nodeId==='imported'));
+ const statement=f.registry.get("SELECT bucket,reason FROM domain_events WHERE kind='bank_statement.imported'");
+ assert.equal(statement.bucket,'replayable');
+ assert.equal(statement.reason,'statement_source_balances_missing');
+ // The bank import's payments.updated signal woke the parked invoice
+ // reconciliation, which found the invoice already natively reconciled.
+ const reconciliation=f.registry.get("SELECT bucket,result FROM domain_events WHERE kind='invoice.reconciliation'");
+ assert.equal(reconciliation.bucket,'finalized');
+ assert.equal(reconciliation.result,null);
+ const outcome=f.registry.get("SELECT content FROM domain_events WHERE kind='invoice.reconciled'");
+ assert.equal(JSON.parse(outcome.content).status,'reconciled_native');
+ assert.equal(f.calls.filter(c=>c.method==='eisledger_reconcile_selected').length,1);
  await runTenantJob(f);assert.equal(f.calls.filter(c=>c.model==='account.bank.statement.line'&&c.method==='create').length,1);
 });
 
@@ -124,3 +154,33 @@ test('historical invoice success does not complete a new body-only accounting in
  assert.equal(result.snapshot.accountingComplete,false);
  assert.equal(f.calls.filter(c=>c.method==='action_post').length,1);
 });
+
+for (const [choice,bucket] of [['NONE','replayable'],['AMBIGUOUS','failed']]) {
+ test(`real invoice extraction keeps ${choice} source facts ${bucket}`,async t=>{
+  const f=fixture(t),ask=f.ask;
+  f.ask=async(packet,options)=>{
+   const response=await ask(packet,options);
+   if(options?.node==='invoice_source_inputs')response.answers.due={choice,confidence:1,probabilities:{[choice]:1}};
+   return response;
+  };
+  await runTenantJob(f);
+  const event=f.registry.get("SELECT bucket FROM domain_events WHERE kind='invoice.received'");
+  assert.equal(event.bucket,bucket);
+  assert.equal(f.calls.filter(c=>c.method==='create'&&c.model==='account.move').length,0);
+ });
+}
+
+for(const [field,value] of [['company_id',[999,'Other tenant']],['amount_total',999]]) {
+ test(`posting stage verifies ${field} again before any posting`,async t=>{
+  const f=fixture(t),rpc=f.rpc;
+  f.rpc=async(model,method,...args)=>{
+   const response=await rpc(model,method,...args);
+   if(model==='account.move'&&method==='read'&&f.calls.some(c=>c.model==='ir.attachment'&&c.method==='create'))
+    return response.map(row=>({...row,[field]:value}));
+   return response;
+  };
+  const result=await runTenantJob(f);
+  assert.equal(f.calls.filter(c=>c.method==='action_post').length,0);
+  assert.ok(result.snapshot.internalBlockers.some(b=>b.reason==='pre_post_invoice_verification_failed'));
+ });
+}

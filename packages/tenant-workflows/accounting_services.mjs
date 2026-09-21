@@ -1,0 +1,211 @@
+import {mkdirSync,writeFileSync,readFileSync,existsSync} from 'node:fs';
+import {join} from 'node:path';
+import {getEvent} from '../workflow-runtime/index.mjs';
+import {hash} from '../workflow-runtime/registry.mjs';
+export const EVIDENCE_DEPENDENCIES=['document.classified','document.archived'];
+const reads = new Set(["read", "search", "search_read", "fields_get", "search_count", "read_group", "inspect", "get_param", "describe_application"]);
+export const clean = (x) => JSON.parse(JSON.stringify(x));
+export const rid = (v) => (Array.isArray(v) ? v[0] : v);
+
+// Accounting dossiers remain the evidence/audit containers the shared
+// executors already write to; the event envelope references them by id.
+export function ensureAccountingCase(registry, { kind, caseId, sourceIds, intakeCaseId }) {
+  if (!registry.get("SELECT id FROM cases WHERE id=?", caseId))
+    registry.createCase({ caseId, workflow: `accounting-${kind}`, version: "1", data: { sourceIds } });
+  if (intakeCaseId) registry.linkCases(intakeCaseId, caseId, "accounting_source");
+  return caseId;
+}
+
+// Every tenant source with a durable archive publication: the same candidate
+// set the former coordinator derived from intake node states (classification
+// completed, tenant scope, archive completed; fiscal-period readiness never
+// gated accounting candidacy). Uncapped by construction: a truncated query
+// would silently drop accounting work.
+export function tenantDocuments(registry) {
+  const archived = registry.all(
+    "SELECT * FROM domain_events WHERE kind='document.archived' AND bucket='finalized' ORDER BY rowid");
+  const documents = new Map();
+  for (const row of archived) {
+    const content = JSON.parse(row.content);
+    const classified = getEvent(registry, row.parent_id);
+    const classification = classified?.content?.classification ?? (classified ? getEvent(registry, classified.parentId)?.result : null);
+    if (!classification || classification.scope !== "tenant" || classification.reason) continue;
+    // An archive publication attests to one exact extraction/classification.
+    // Re-extraction replaces current case evidence, but historical archives
+    // and conclusions remain immutable audit records, not current inputs.
+    const extraction = registry.evidence(row.case_id).find((e) =>
+      e.role === "document" && e.id === classification.sourceId);
+    if (!extraction || extraction.source_hash !== classification.sourceHash ||
+        content.documentId !== extraction.document_id || content.category !== classification.category) continue;
+    documents.set(extraction.document_id, {
+      id: extraction.document_id, intakeCaseId: row.case_id, text: extraction.text,
+      sourceSha256: extraction.source_hash, textSha256: extraction.text_hash,
+      sourcePath: extraction.provenance.sourcePath, archivePath: content.path ?? null,
+      messageId: extraction.provenance.messageId, receivedAt: extraction.provenance.receivedAt,
+      kind: classification.kind, classification,
+    });
+  }
+  return [...documents.values()];
+}
+
+// Mutations have durable intent/result checkpoints. Recovery verifies known
+// native outcomes before continuing; an unknown outcome never causes a blind
+// retry. Readbacks run through ctx.read so the recovery evidence is durable too.
+export function executionServices(ctx, rpc, withLock, node = "execute") {
+  const { registry } = ctx;
+  const workspace = ctx.services.workspace;
+  const folder = join(workspace, "internal/accounting", hash(ctx.case.id), String(ctx.case.revision), node);
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const prior = new Map();
+  for (const e of registry.history(ctx.case.id)) {
+    if (e.type === "accounting_rpc_intent" && e.payload.node === node && !reads.has(e.payload.method))
+      prior.set(e.payload.operation, { intent: e.payload });
+    if (e.type === "accounting_rpc_result" && prior.has(e.payload.operation)) {
+      prior.get(e.payload.operation).result = e.payload.result;
+      prior.get(e.payload.operation).uncertain = false;
+    }
+    if (e.type === "accounting_rpc_uncertain" && prior.has(e.payload.operation))
+      prior.get(e.payload.operation).uncertain = true;
+  }
+  const emit = (type, payload) => registry.atomic(() => registry.event(ctx.case.id, type, clean(payload)));
+  const read = (model, method, args, kwargs = {}) =>
+    ctx.read({ model, method, args, kwargs }, () => rpc(model, method, args, kwargs));
+  let recovery;
+  const recover = async () => {
+    for (const op of prior.values()) {
+      if (!op.uncertain && "result" in op) continue;
+      const { operation, model, method, args } = op.intent;
+      let result;
+      if (model === "account.move" && method === "action_post" && args[0]?.length) {
+        const moves = await read(model, "read", [args[0], ["state", "company_id"]]);
+        if (args[0].every(id => moves.some(m => m.id === id && m.state === "posted" && rid(m.company_id) === registry.identity.companyId)))
+          result = true;
+      } else if (model === "account.bank.statement.line" && method === "eisledger_reconcile_selected" && args[0]?.length === 1) {
+        const [line] = await read(model, "read", [args[0], ["is_reconciled", "company_id", "move_id"]]);
+        if (line?.is_reconciled && rid(line.company_id) === registry.identity.companyId && rid(line.move_id)) {
+          // A reconciled bank line alone is insufficient: native links must
+          // prove that it was reconciled to the originally selected item.
+          const links = await read("account.partial.reconcile", "search_read", [[
+            ["company_id", "=", registry.identity.companyId], "|", "&",
+            ["debit_move_id", "=", args[1]], ["credit_move_id.move_id", "=", rid(line.move_id)], "&",
+            ["credit_move_id", "=", args[1]], ["debit_move_id.move_id", "=", rid(line.move_id)],
+          ]], { fields: ["debit_move_id", "credit_move_id"], limit: 1 });
+          if (links.length) result = { status: "recovered_native", is_reconciled: true, item_id: args[1] };
+        }
+      }
+      if (result === undefined)
+        ctx.review("prior_accounting_mutations_require_reconciliation", { owner: "internal_review", operations: [operation] });
+      emit("accounting_rpc_result", { operation, model, method, result, recovered: true });
+      op.result = result;
+      op.uncertain = false;
+    }
+  };
+  const auditedRpc = async (model, method, args = [], kwargs = {}) => {
+    await (recovery ??= recover());
+    if (reads.has(method)) return read(model, method, args, kwargs);
+    const operation = hash({ model, method, args, kwargs });
+    const completed = prior.get(operation);
+    // Stable creation/posting operations resume from their local checkpoint.
+    // Rule application deliberately runs again as new counterparties arrive.
+    if (["create", "action_post"].includes(method) && completed && !completed.uncertain && "result" in completed) {
+      prior.delete(operation);
+      return clean(completed.result);
+    }
+    emit("accounting_rpc_intent", { node, operation, model, method, args, kwargs });
+    try {
+      const result = await rpc(model, method, args, kwargs);
+      emit("accounting_rpc_result", { operation, model, method, result });
+      return result;
+    } catch (error) {
+      emit("accounting_rpc_uncertain", { operation, model, method });
+      throw error;
+    }
+  };
+  let sequence = 0;
+  return {
+    confirmedResult: (model,method,args=[],kwargs={})=>{
+      const op=prior.get(hash({model,method,args,kwargs}));
+      return op&&!op.uncertain&&Object.hasOwn(op,'result')?{known:true,value:clean(op.result)}:{known:false};
+    },
+    rpc: auditedRpc, jev: { ask: (packet, options) => ctx.ask(clean(packet), options) }, companyId: registry.identity.companyId,
+    audit: { append: (event) => emit("accounting_audit", event) }, withLock,
+    save: (name, value) => {
+      const base = join(folder, `${sequence++}-${name}`);
+      const content = JSON.stringify(clean(value), null, 2);
+      // Replay-safe artifacts: identical content is kept; an evolved audit
+      // artifact is appended as a new variant, never overwritten.
+      let file = base, variant = 1;
+      while (existsSync(file)) {
+        if (readFileSync(file, "utf8") === content) return;
+        variant++;
+        file = base.replace(/(\.json)?$/, `-${variant}$1`);
+      }
+      writeFileSync(file, content, { mode: 0o600, flag: "wx" });
+    },
+    decisionDirectory: join(workspace, "internal/accounting/pos-decisions"),
+  };
+}
+
+async function attachSource({ rpc, document, model, id, workspace }) {
+  const bytes = readFileSync(join(workspace, document.sourcePath));
+  const { createHash } = await import("node:crypto");
+  if (createHash("sha256").update(bytes).digest("hex") !== document.sourceSha256) throw Error("Attachment source hash mismatch");
+  const name = `evidence-${document.sourceSha256}`;
+  const existing = await rpc("ir.attachment", "search_read", [[["res_model", "=", model], ["res_id", "=", id], ["name", "=", name]]], { fields: ["res_model", "res_id", "datas"], context: { bin_size: false }, limit: 2 });
+  if (existing.length > 1) throw Error("Duplicate source attachment requires review");
+  const attachmentId = existing[0]?.id ?? await rpc("ir.attachment", "create", [{ name, res_model: model, res_id: id, type: "binary", datas: bytes.toString("base64") }]);
+  const row = (await rpc("ir.attachment", "read", [[attachmentId], ["res_model", "res_id", "datas"]], { context: { bin_size: false } }))[0];
+  if (row?.res_model !== model || row.res_id !== id || !Buffer.from(row.datas ?? "", "base64").equals(bytes)) throw Error("Source attachment readback mismatch");
+  return { id: attachmentId, sourceHash: document.sourceSha256 };
+}
+
+export function resultRecords(kind, result) {
+  if (kind === "payroll") return (result.continuation?.finalInspection?.cases ?? result.continuation?.inspection?.cases ?? []).flatMap((c) => (c.payslip ? [{ model: "hr.payslip", id: c.payslip.id, state: c.payslip.state }, { model: "eisledger.lu.payroll.case", id: c.id, state: c.preparation_state }] : []));
+  if (kind === "bank_statement") return (result.rows ?? []).filter((r) => r.id).map((r) => ({ model: "account.bank.statement.line", id: r.id, state: r.status }));
+  if (result.movements || result.creditNote) return [...(result.movements ?? []).map((m) => ({ model: "account.bank.statement.line", id: m.id, state: m.row?.is_reconciled ? "reconciled" : "posted" })), ...(result.creditNote ? [{ model: "account.move", id: result.creditNote.id, state: result.creditNote.state }] : [])];
+  if (result.id) return [{ model: "account.move", id: result.id, state: result.posted?.state ?? result.readback?.state ?? result.status }];
+  return [];
+}
+
+export function sourceDocument(ctx) {
+  const primary = tenantDocuments(ctx.registry).find((d) => d.id === ctx.event.content.documentId);
+  if (!primary) ctx.review("accounting_source_unavailable", { owner: "internal_review" });
+  return primary;
+}
+
+export function requireRpc(ctx) {
+  if (!ctx.services.rpc) ctx.block("tenant_odoo_connection_unavailable", { owner: "internal_workflow" });
+  return ctx.services.rpc;
+}
+
+export async function attachSources(ctx, records, inputs) {
+  const rpc = requireRpc(ctx);
+  const attachments = [];
+  for (const record of records.filter((r) => r.model === "account.move"))
+    for (const d of inputs) attachments.push(await attachSource({ rpc, document: d, model: record.model, id: record.id, workspace: ctx.services.workspace }));
+  return attachments;
+}
+
+// Audited services scoped to one stage node; the mutation guard holds only
+// that stage's own uncertain intents.
+export function stageServices(ctx, node) {
+  return executionServices(ctx, requireRpc(ctx), ctx.services.withLock, node);
+}
+
+export const readCompany = async (services, fields) =>
+  (await services.rpc("res.company", "read", [[services.companyId], fields]))[0];
+
+
+import {selectInvoiceContext} from './accounting/workflows/invoice_context.mjs';
+import {selectPosContext} from './accounting/workflows/pos_context.mjs';
+export async function selectStageContext(ctx, services, primary) {
+  const prefix = ctx.event.kind.split(".")[0];
+  const candidates = tenantDocuments(ctx.registry)
+    .filter((d) => d.id !== primary.id)
+    .map((d) => ({ ...d, primary: true, origin: "tenant source" }));
+  if (!candidates.length) return [];
+  const company = await readCompany(services, ["name", "vat", "currency_id"]);
+  const select = prefix.startsWith("pos_") ? selectPosContext : selectInvoiceContext;
+  return select({ document: primary, company, candidates, jev: services.jev });
+}
+

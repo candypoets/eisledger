@@ -1,0 +1,79 @@
+import { extname } from "node:path";
+import { getEvent } from "../workflow-runtime/index.mjs";
+import { hash } from "../workflow-runtime/registry.mjs";
+import { classifyDocument } from "./document_intake.mjs";
+import { payrollDependencies } from "./payroll_events.mjs";
+import { ensureAccountingCase } from "./accounting_services.mjs";
+
+// document.received: register-derived classification of one source
+// occurrence (the former document-intake classify node). Always emits
+// document.classified carrying the outcome; the classification itself is the
+// finalized result. The envelope references the current extraction so a
+// re-extracted source earns a new dispatch.
+export async function documentReceived(ctx) {
+  const classification = await classifyDocument(ctx);
+  ctx.enqueue("document.classified", { documentId: ctx.event.content.documentId, sourceId: classification.sourceId, classification },
+    { id: `${ctx.event.id}:classified`, caseId: ctx.event.caseId });
+  ctx.finalize();
+}
+
+const ACCOUNTING_SOURCE_KINDS = new Set(["invoice", "credit_note", "pos_receipt", "pos_exception", "bank_statement"]);
+
+// document.classified: archive publication and the accounting admission gate
+// (the former archive and readiness nodes). The archived copy is a durable
+// emission: it is the record of a file side effect and survives a later
+// park/failure of this same event. Admitted sources fan out to the typed
+// accounting event for their economic kind.
+export async function documentClassified(ctx) {
+  const classification = ctx.event.content.classification ?? getEvent(ctx.registry, ctx.event.parentId)?.result;
+  if (!classification) ctx.fail("classification_unavailable", { owner: "internal_review" });
+  if (classification.kind !== "correspondence" && classification.scope === "unrelated") ctx.skip("unrelated_document_retained_privately");
+  const source = ctx.evidence.find((e) => e.id === classification.sourceId);
+  const extension = extname(source.provenance.sourcePath).toLowerCase();
+  if (!/^\.[a-z0-9]{1,10}$/.test(extension)) ctx.fail("unsupported_source_extension");
+  const period = classification.category === "payroll_social" ? `/${classification.period ?? "undated"}` : "";
+  const plan = { documentId: source.document_id, sourcePath: source.provenance.sourcePath, sourceHash: source.source_hash,
+    archivePath: `archive/${classification.category}/${classification.fiscalYear ?? "undated"}${period}/${source.document_id}${extension}` };
+  // Native effects require real Odoo record identities. File publication
+  // instead owns an immutable private intent and exact hash recovery.
+  let archive;
+  try {
+    archive = await ctx.services.archive.copy(plan);
+  } catch (error) {
+    ctx.fail("archive_publication_requires_review", { owner: "internal_review", message: error.message, plan });
+  }
+  ctx.enqueue("document.archived", { documentId: plan.documentId, category: classification.category, ...archive },
+    { caseId: ctx.event.caseId, durable: true });
+  if (classification.reason) {
+    ctx.enqueue("document.review_required", {reason:classification.reason,classification});
+    ctx.finalize();return;
+  }
+  const kind = classification.kind;
+  if(kind==='correspondence'){
+    ctx.enqueue('administrative_correspondence.received',{documentId:source.document_id,sourceId:source.id,sourceHash:source.source_hash});
+    ctx.finalize();return;
+  }
+  if (ctx.services.admitAccounting !== false && (ACCOUNTING_SOURCE_KINDS.has(kind) || kind === "payroll_inputs")) {
+    const caseKind = kind === "payroll_inputs" ? "payroll" : kind;
+    const caseId = `accounting:${caseKind}:${hash([source.source_hash])}`;
+    ensureAccountingCase(ctx.registry, { kind: caseKind, caseId, sourceIds: [source.document_id], intakeCaseId: ctx.event.caseId });
+    // Durable: accounting candidacy does not depend on fiscal-period dating.
+    // The envelope pins the business identity (source file), not the
+    // extraction, so re-classification deduplicates instead of conflicting.
+    ctx.enqueue(`${kind}.received`, { documentId: source.document_id, sourceHash: source.source_hash },
+      { id: caseId, caseId, dependencies: kind === "payroll_inputs" ? payrollDependencies : ["document.classified", "document.archived"], durable: true });
+  }
+  // Dating and economic-case linking are subsequent workflows. Never use
+  // a filename, current year, or email date as a fiscal-year assignment.
+  if (!classification.fiscalYear || (classification.category === "payroll_social" && !classification.period))
+    ctx.enqueue("document.period_required", {documentId:source.document_id}, {dependencies:["document.classified","document.archived"]});
+  ctx.finalize();
+}
+export async function documentReview(ctx){ctx.fail(ctx.event.content.reason,{owner:'internal_review',classification:ctx.event.content.classification});}
+export async function documentPeriod(ctx){
+ const rows=ctx.registry.all("SELECT content FROM domain_events WHERE case_id=? AND kind='document.classified' ORDER BY rowid DESC",ctx.event.caseId);
+ const classification=rows.map(r=>JSON.parse(r.content).classification).find(Boolean);
+ if(!classification?.fiscalYear||(classification.category==='payroll_social'&&!classification.period))ctx.park('fiscal_period_resolution_required',{owner:'internal_workflow'});
+ ctx.enqueue('document.period_resolved',{documentId:ctx.event.content.documentId,classification},{tags:{run_id:ctx.services.runId,resolved_event_id:ctx.event.id,unblocked_by:[{extraction_id:classification.sourceId}]}});
+ ctx.finalize();
+}

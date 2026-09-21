@@ -19,6 +19,8 @@ export async function createSourceStatement({document,rpc,ask,save,companyId,jou
   opening:{type:'choice',instructions:'Select the explicitly stated opening balance for this entire statement, preserving its original sign. Do not derive it from movements.',criteria},
   closing:{type:'choice',instructions:'Select the explicitly stated closing balance for this entire statement, preserving its original sign. Do not derive it from movements.',criteria}
  });
+ if(['opening','closing'].some(key=>answers[key].choice==='AMBIGUOUS'))return {status:'needs_review',reason:'statement_source_balances_ambiguous'};
+ if(['opening','closing'].some(key=>answers[key].choice==='NONE'))return {status:'needs_client_input',reason:'statement_source_balances_missing'};
  const facts={};
  for(const key of ['opening','closing']){
   const s=complete.find(s=>s.id===answers[key].choice);

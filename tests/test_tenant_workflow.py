@@ -11,25 +11,19 @@ from eisledger.service import EisledgerService
 from test_service import settings, mail
 
 
-def test_python_runner_calls_workflow_before_one_correspondent(monkeypatch, tmp_path):
-    order = []
+def test_python_coordinator_consumes_final_handler_artifact(monkeypatch, tmp_path):
     state = {'status': 'bookkeeping_in_progress', 'delivery': 'reply', 'clientRequests': [],
              'archived': [], 'internalBlockers': [{'owner': 'internal_workflow', 'reason': 'unsupported', 'caseId': 'c', 'nodeId': 'n'}]}
-    def machine(*args):
-        order.append('state-machine')
-        return state
-    def correspondent(*args):
-        assert order == ['state-machine']
-        order.append('correspondent')
-        return {'subject': 'Update', 'body': 'Your documents remain under review.', 'addressed_requests': []}
-    monkeypatch.setattr(tenant_workflow, 'run_state_machine', machine)
-    monkeypatch.setattr(tenant_workflow, 'run_correspondence', correspondent)
-    monkeypatch.setattr(tenant_workflow, '_retain_correspondence', lambda *args: None)
+    calls = []
+    def runner(*args):
+        calls.append('js-runner')
+        return {'snapshot': state, 'reply': {'subject': 'Update', 'body': 'Your documents remain under review.'}}
+    monkeypatch.setattr(tenant_workflow, 'run_event_job', runner)
+    monkeypatch.setattr(tenant_workflow, 'run_correspondence', lambda *args: pytest.fail('Outer coordinator must not invoke final handler'))
     result = tenant_workflow.run_workflow_job({}, tmp_path / 'job.json', tmp_path, None)
-    assert order == ['state-machine', 'correspondent']
+    assert calls == ['js-runner']
     assert result['status'] == state['status']
     assert result['summary']['odoo_records'] == []
-    assert result['summary']['missing_information'] == []
     assert 'unsupported' in result['summary']['risks'][0]
 
 
@@ -44,10 +38,8 @@ def test_native_records_and_exported_payroll_artifacts_survive_correspondence(mo
                                                            'state': 'ready_for_expert_review', 'payload_sha256': 'a' * 64}}],
                  'artifacts': [{'path': 'reports/payroll_social/2025/2025-03/payslip.pdf',
                                 'sha256': 'b' * 64, 'model': 'hr.payslip', 'id': 6, 'contentType': 'application/pdf'}]}}
-    monkeypatch.setattr(tenant_workflow, 'run_state_machine', lambda *args: state)
-    monkeypatch.setattr(tenant_workflow, 'run_correspondence', lambda *args: {
-        'subject': 'Payroll', 'body': 'Your payslip has been prepared.', 'addressed_requests': []})
-    monkeypatch.setattr(tenant_workflow, '_retain_correspondence', lambda *args: None)
+    monkeypatch.setattr(tenant_workflow, 'run_event_job', lambda *args: {'snapshot': state, 'reply': {
+        'subject': 'Payroll', 'body': 'Your payslip has been prepared.', 'addressed_requests': []}})
     result = tenant_workflow.run_workflow_job({}, tmp_path / 'job.json', tmp_path, None)
     assert result['summary']['odoo_records'] == [{'model': 'hr.payslip', 'reference': '6', 'action': 'done'}]
     assert result['summary']['payroll_work'] is True
@@ -101,19 +93,25 @@ def test_orchestrator_records_spam_without_outbound_email(tmp_path):
     assert service.store.list_outbound(job['tenant_id']) == []
 
 
-def test_correspondence_draft_rejects_changed_persistent_state(tmp_path):
-    path = tmp_path / 'internal/workflows/registry.sqlite'
-    path.parent.mkdir(parents=True)
-    with sqlite3.connect(path) as db:
-        db.executescript((tenant_workflow.ROOT / 'packages/workflow-runtime/schema.sql').read_text())
-        db.execute("INSERT INTO cases VALUES ('mail','mail-intake','1','{}',2,'today')")
-    snapshot = {'mailCaseId': 'mail', 'jobId': 'job', 'clientRequests': [], 'cases': [{'id': 'mail', 'revision': 1}]}
-    reply = {'subject': 'Hello', 'body': 'Update', 'addressed_requests': []}
-    with pytest.raises(ValueError, match='state changed'):
-        tenant_workflow._retain_correspondence(tmp_path, snapshot, reply)
-    with sqlite3.connect(path) as db:
-        assert db.execute('SELECT COUNT(*) FROM events').fetchone()[0] == 0
-    snapshot['cases'][0]['revision'] = 2
-    tenant_workflow._retain_correspondence(tmp_path, snapshot, reply)
-    with sqlite3.connect(path) as db:
-        assert db.execute('SELECT type FROM events').fetchone()[0] == 'correspondence_drafted'
+def test_outer_coordinator_rejects_incomplete_run_without_final_artifact(tmp_path, monkeypatch):
+    import hashlib
+    workspace = tmp_path / 'workspace'
+    (workspace / 'company').mkdir(parents=True)
+    (workspace / 'company/profile.json').write_text(json.dumps({'legal_name': 'Example'}))
+    job = {'id': 'job', 'tenant': {'id': 'tenant'}}
+    job_path = tmp_path / 'job.json'
+    snapshot = {'tenantId': 'tenant', 'jobId': 'job', 'status': 'bookkeeping_in_progress', 'delivery': 'reply'}
+    monkeypatch.setattr(tenant_workflow, 'prepare_document_inputs', lambda *args: None)
+    complete = False
+    def execute(command, **kwargs):
+        destination = workspace / 'internal/correspondence'
+        destination.mkdir(parents=True, exist_ok=True)
+        (destination / (hashlib.sha256(b'job').hexdigest() + '.state.json')).write_text(json.dumps(snapshot))
+        (tmp_path / 'workflow-result.json').write_text(json.dumps({'snapshot': snapshot, 'execution': {'complete': complete}, 'replyPath': None}))
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(tenant_workflow.subprocess, 'run', execute)
+    with pytest.raises(RuntimeError, match='unfinished scheduling'):
+        tenant_workflow.run_event_job(job, job_path, workspace, None)
+    complete = True
+    with pytest.raises(RuntimeError, match='not finalized'):
+        tenant_workflow.run_event_job(job, job_path, workspace, None)

@@ -23,7 +23,7 @@ test('signed source balances remain exact; verification uses the native result w
 test('absent source totals do not cause an invented statement opening',async()=>{
  let writes=0;
  const result=await createSourceStatement({document,rpc:async()=>writes++,ask:async()=>({opening:{choice:'NONE'},closing:{choice:'NONE'}}),save:()=>{}});
- assert.equal(result.status,'unresolved');assert.equal(writes,0);
+ assert.equal(result.status,'needs_client_input');assert.equal(writes,0);
 });
 
 test('concurrent delivery of one source reuses its statement identity',async()=>{
@@ -37,4 +37,10 @@ test('concurrent delivery of one source reuses its statement identity',async()=>
  const withLock=mutexes();
  const results=await Promise.all(Array.from({length:2},()=>createSourceStatement({document,rpc,ask,save:()=>{},companyId:1,journalId:4,withLock})));
  assert.equal(creates,1);assert.deepEqual(results.map(s=>s.id),[7,7]);
+});
+
+test('ambiguous source totals require review without creating a statement',async()=>{
+ let writes=0;
+ const result=await createSourceStatement({document,rpc:async()=>writes++,ask:async()=>({opening:{choice:'NONE'},closing:{choice:'AMBIGUOUS'}}),save:()=>{}});
+ assert.equal(result.status,'needs_review');assert.equal(writes,0);
 });

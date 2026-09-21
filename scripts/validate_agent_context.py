@@ -112,7 +112,7 @@ def _validate_runtime_operating_model(root: Path) -> None:
     normalized = " ".join(runtime.read_text(encoding="utf-8").split())
     required = {
         "client correspondent for exactly one tenant",
-        "persistent state machine performs accounting work",
+        "event-driven workflow engine performs accounting work",
         "Do not perform accounting operations",
         "Ask only the listed clientRequests",
         "Odoo owns all accounting calculations",

@@ -1015,7 +1015,7 @@ class EisledgerService:
                     else None,
                 )
                 result = _validate_codex_result(result)
-                if result["summary"].get("agent_runtime") == "jev-state-machine-spam":
+                if result["summary"].get("agent_runtime") in {"jev-state-machine-spam", "jev-event-runner-spam"}:
                     self.store.finish_job(job_id, result)
                     self.store.set_tenant_status(tenant["id"], result["status"])
                     self.store.audit("mail.spam_suppressed", {"job_id": job_id}, tenant["id"])
@@ -1054,7 +1054,7 @@ class EisledgerService:
                         result["status"] = "bookkeeping_in_progress"
                     result["summary"]["risks"].append("Orchestrator filing-package verification failed; see scoped preparation blockers.")
                 extraction_manifest = job_dir / "document-extraction.json"
-                if extraction_manifest.is_file() and result["summary"].get("agent_runtime") != "jev-state-machine":
+                if extraction_manifest.is_file() and result["summary"].get("agent_runtime") not in {"jev-state-machine", "jev-event-runner"}:
                     self.workspaces.ensure_source_evidence(
                         tenant["id"],
                         message["external_message_id"],

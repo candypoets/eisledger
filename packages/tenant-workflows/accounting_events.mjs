@@ -1,0 +1,188 @@
+import {getEvent} from '../workflow-runtime/index.mjs';
+import {invoiceExtraction,invoiceCounterparty,invoiceTreatment,invoiceRecord,invoicePost} from './accounting/workflows/invoice.mjs';
+import {referenceAnchor} from './accounting/workflows/source_table.mjs';
+import {sourceDocument,requireRpc,stageServices,executionServices,readCompany,selectStageContext,attachSources,clean,rid,EVIDENCE_DEPENDENCIES} from './accounting_services.mjs';
+export {tenantDocuments,ensureAccountingCase} from './accounting_services.mjs';
+function stopStage(ctx,result){
+ const detail={owner:'internal_review',diagnostic:clean(result)};
+ if(result.status==='needs_client_input')ctx.park(result.reason??result.unresolved?.join('; ')??'awaiting_client_evidence',{...detail,owner:'internal_workflow'});
+ ctx.fail(result.reason??result.unresolved?.join('; ')??'accounting_unresolved',detail);
+}
+function resolutionTags(ctx,evidence){return {run_id:ctx.services.runId,resolved_event_id:ctx.event.id,unblocked_by:evidence};}
+function enqueueMatching(ctx,prefix,documentId,moveId,result){
+ if(prefix==='pos_receipt')ctx.enqueue('pos_receipt.settlement',{documentId,saleId:moveId,result},{dependencies:[...EVIDENCE_DEPENDENCIES,'payments.updated']});
+ else ctx.enqueue(`${prefix}.reconciliation`,{documentId,moveId},{dependencies:['payments.updated',...EVIDENCE_DEPENDENCIES]});
+}
+const posSaleResult = ({ id, pos, facts, readback }) => ({
+  id, pos: pos ?? null, tenderEvidence: pos?.tenderEvidence ?? null, facts: facts ?? null, readback: readback ?? null,
+});
+
+// p.received (p ∈ {invoice, credit_note}): extraction stage — classification
+// reuse, company role, source fact selection and one-line coverage. No Odoo
+// mutation; the extracted facts travel in the next event's immutable content.
+async function invoiceReceived(ctx) {
+  const prefix = ctx.event.kind.split(".")[0];
+  const primary = sourceDocument(ctx);
+  requireRpc(ctx);
+  const services = stageServices(ctx, "extract");
+  const contextDocuments = await selectStageContext(ctx, services, primary);
+  const extraction = await invoiceExtraction({
+    documents: [primary], contextDocuments, rpc: services.rpc, jev: services.jev,
+    companyId: services.companyId, save: services.save,
+    receiptMode: ctx.event.content.receiptMode === true, initialClassification: primary.classification,
+  });
+  if (extraction.status !== "extracted") stopStage(ctx, extraction);
+  ctx.enqueue(`${prefix}.extracted`, {
+    documentId: primary.id, sourceHash: ctx.event.content.sourceHash ?? primary.sourceSha256,
+    facts: extraction.facts, moveType: extraction.moveType, direction: extraction.direction,
+    currencyId: extraction.currencies[0].id, quantity: extraction.quantity,
+    receiptMode: ctx.event.content.receiptMode === true, pos: ctx.event.content.pos ?? null,
+  }, {dependencies:EVIDENCE_DEPENDENCIES});
+  ctx.finalize();
+}
+
+export const invoiceReceivedHandler = invoiceReceived;
+
+// p.extracted: counterparty stage — partner match and duplicate
+// business-identity detection, including the identical-move short-circuit.
+async function invoiceCounterpartyStage(ctx) {
+  const prefix = ctx.event.kind.split(".")[0];
+  const content = ctx.event.content;
+  const primary = sourceDocument(ctx);
+  const services = stageServices(ctx, "counterparty");
+  const company = await readCompany(services, ["name", "vat", "company_registry", "country_id", "currency_id"]);
+  const contextDocuments = await selectStageContext(ctx, services, primary);
+  const result = await invoiceCounterparty({
+    document: primary, facts: content.facts, moveType: content.moveType, currencyId: content.currencyId,
+    rpc: services.rpc, jev: services.jev, companyId: services.companyId, company,
+    sources: [primary], contextDocuments, classificationContext: content.classificationContext ?? null,
+  });
+  if (result.status === "existing_source_verified") {
+    const records = [{ model: "account.move", id: result.readback.id, state: result.readback.state }];
+    const attachments = await attachSources(ctx, records, [primary]);
+    const sale=posSaleResult({id:result.readback.id,pos:content.pos,facts:content.facts,readback:result.readback});
+    ctx.enqueue(`${prefix}.source_verified`, {documentId:primary.id,records,attachments,result:clean(result)});
+    if(result.readback.state==='posted') enqueueMatching(ctx,prefix,primary.id,result.readback.id,sale);
+    ctx.finalize();
+    return;
+  }
+  if (result.status !== "resolved") stopStage(ctx, result);
+  ctx.enqueue(`${prefix}.counterparty_resolved`, { ...content, partnerId: result.partnerId, newPartner: result.newPartner }, {dependencies:EVIDENCE_DEPENDENCIES});
+  ctx.finalize();
+}
+
+// p.counterparty_resolved: treatment stage — chart-of-accounts hierarchy and
+// tax selection. No Odoo mutation.
+async function invoiceTreatmentStage(ctx) {
+  const prefix = ctx.event.kind.split(".")[0];
+  const content = ctx.event.content;
+  const primary = sourceDocument(ctx);
+  const services = stageServices(ctx, "treatment");
+  const company = await readCompany(services, ["name", "vat", "company_registry", "country_id", "currency_id"]);
+  const contextDocuments = await selectStageContext(ctx, services, primary);
+  const result = await invoiceTreatment({
+    document: primary, facts: content.facts, moveType: content.moveType, direction: content.direction,
+    rpc: services.rpc, jev: services.jev, companyId: services.companyId, company,
+    sources: [primary], contextDocuments, classificationContext: content.classificationContext ?? null,
+  });
+  if (result.status !== "selected") stopStage(ctx, result);
+  ctx.enqueue(`${prefix}.treatment_selected`, { ...content, accountId: result.account.id, taxId: result.tax.id, treatment: result.treatment }, {dependencies:EVIDENCE_DEPENDENCIES});
+  ctx.finalize();
+}
+
+// p.treatment_selected: draft recording stage — ledger section with fresh
+// identity recheck, partner creation and move creation with read-back
+// verification. The prior-mutation guard is scoped to node "record".
+async function invoiceRecordStage(ctx) {
+  const prefix = ctx.event.kind.split(".")[0];
+  const content = ctx.event.content;
+  const primary = sourceDocument(ctx);
+  const services = stageServices(ctx, "record");
+  const result = await invoiceRecord({
+    document: primary, facts: content.facts, moveType: content.moveType,
+    partnerId: content.partnerId ?? null, newPartner: content.newPartner === true,
+    account: { id: content.accountId }, tax: { id: content.taxId },
+    currencyId: content.currencyId, quantity: content.quantity,
+    rpc: services.rpc, companyId: services.companyId, withLock: ctx.services.withLock,
+    recoverCreate:values=>services.confirmedResult("account.move","create",[values]).value??null,
+  });
+  if (result.status !== "draft_recorded") stopStage(ctx, result);
+  const records = [{ model: "account.move", id: result.id, state: "draft" }];
+  const attachments = await attachSources(ctx, records, [primary]);
+  ctx.enqueue(`${prefix}.recorded`, {
+    documentId: primary.id, sourceHash: content.sourceHash ?? primary.sourceSha256,
+    moveId: result.id, values: result.values, facts: content.facts,
+    receiptMode: content.receiptMode === true, pos: content.pos ?? null,
+    classificationContext: content.classificationContext ?? null, records, attachments,
+  }, {dependencies:EVIDENCE_DEPENDENCIES});
+  ctx.finalize();
+}
+
+// p.recorded: posting stage — posting mandate and post with read-back
+// verification (guard scoped to node "post"). A posted invoice/credit note
+// hands payment matching to p.reconciliation; a posted POS sale hands its
+// settlement to the durable pos_receipt.settlement event.
+async function invoicePostStage(ctx) {
+  const prefix = ctx.event.kind.split(".")[0];
+  const content = ctx.event.content;
+  const primary = sourceDocument(ctx);
+  const services = stageServices(ctx, "post");
+  const fields = ["company_id", "move_type", "partner_id", "ref", "invoice_date", "invoice_date_due", "currency_id", "amount_untaxed", "amount_tax", "amount_total", "state", "invoice_line_ids"];
+  const readback = (await services.rpc("account.move", "read", [[content.moveId], fields]))[0];
+  const company = await readCompany(services, ["name", "vat", "company_registry", "country_id", "currency_id"]);
+  const contextDocuments = await selectStageContext(ctx, services, primary);
+  const root = getEvent(ctx.registry, ctx.event.rootId);
+  const result = await invoicePost({
+    id: content.moveId, values: content.values, verifiedInvoice: readback, facts: content.facts,
+    request: { currentMessage: root?.content?.message?.body ?? "", receivedHistory: ctx.services.receivedHistory ?? [] },
+    rpc: services.rpc, jev: services.jev, company, sources: [primary], contextDocuments, companyId: services.companyId,
+    classificationContext: content.classificationContext ?? null,
+  });
+  if (!["posted_verified", "draft_verified"].includes(result.status)) stopStage(ctx, result);
+  const records=[{model:'account.move',id:content.moveId,state:result.status==='posted_verified'?'posted':'draft'}];
+  const sale=posSaleResult({id:content.moveId,pos:content.pos,facts:content.facts,readback:result.posted??readback});
+  ctx.enqueue(`${prefix}.${result.status==='posted_verified'?'posted':'draft_approved'}`, {
+    documentId:primary.id,records,result:clean(result),sourceHash:primary.sourceSha256,
+  }, {tags:resolutionTags(ctx,[{document_id:primary.id,sha256:primary.sourceSha256}])});
+  if(result.status==='posted_verified')enqueueMatching(ctx,prefix,primary.id,content.moveId,sale);
+  ctx.finalize();
+}
+async function invoiceReconciliation(ctx) {
+  const { registry } = ctx;
+  const rpc = requireRpc(ctx);
+  const companyId = registry.identity.companyId;
+  const services = executionServices(ctx, rpc, ctx.services.withLock, "reconciliation");
+  const { moveId } = ctx.event.content;
+  const move = (await services.rpc("account.move", "read", [[moveId], ["state", "ref", "partner_id", "move_type", "amount_residual", "payment_state", "currency_id", "company_id"]]))[0];
+  if (!move || rid(move.company_id) !== companyId) ctx.fail("invoice_move_missing", { owner: "internal_review" });
+  if (move.state !== "posted") ctx.park("invoice_not_posted");
+  if (["paid", "reversed"].includes(move.payment_state) || move.amount_residual === 0)
+    {ctx.enqueue(`${ctx.event.kind.split('.')[0]}.reconciled`,{moveId,records:[{model:'account.move',id:moveId,state:move.state}],status:'already_reconciled',readback:move},{tags:resolutionTags(ctx,[{model:'account.move',id:moveId,payment_state:move.payment_state,residual:move.amount_residual}])});ctx.finalize();return;}
+  const items = await services.rpc("account.move.line", "search_read",
+    [[["company_id", "=", companyId], ["move_id", "=", moveId], ["account_id.account_type", "in", ["asset_receivable", "liability_payable"]], ["reconciled", "=", false]]],
+    { fields: ["account_id", "partner_id", "amount_residual"], limit: 3 });
+  if (items.length !== 1) ctx.fail("invoice_open_item_unresolved", { owner: "internal_review" });
+  const item = items[0];
+  const lines = await services.rpc("account.bank.statement.line", "search_read",
+    [[["company_id", "=", companyId], ["is_reconciled", "=", false]]],
+    { fields: ["amount", "payment_ref", "date", "journal_id", "currency_id"], limit: 500 });
+  if (lines.length >= 500) ctx.fail("payment_candidate_limit_requires_review", { owner: "internal_review" });
+  const candidates = lines.filter((line) => move.ref && referenceAnchor(line.payment_ref, move.ref) &&
+    rid(line.currency_id) === rid(move.currency_id) && (line.amount < 0) === (item.amount_residual < 0));
+  if (!candidates.length) ctx.park("no_matching_payment", {});
+  if (candidates.length > 1) ctx.fail("ambiguous_payment_candidates", { owner: "internal_review", candidates: candidates.map((c) => c.id) });
+  const line = candidates[0];
+  const reconciliation = await services.rpc("account.bank.statement.line", "eisledger_reconcile_selected", [[line.id], item.id]);
+  const readback = (await services.rpc("account.bank.statement.line", "read", [[line.id], ["amount", "payment_ref", "is_reconciled", "state"]]))[0];
+  if (!readback.is_reconciled) ctx.fail("reconciliation_incomplete", { owner: "internal_review", readback });
+  // A partial reconcile is progress, not completion: the outstanding
+  // remainder keeps the invoice replayable on the next payments.updated.
+  const settled = (await services.rpc("account.move", "read", [[moveId], ["state", "amount_residual", "payment_state"]]))[0];
+  if (reconciliation?.partial === true || (settled && settled.amount_residual !== 0 && !["paid", "reversed"].includes(settled.payment_state)))
+    ctx.park("partially_reconciled_awaiting_remainder", { bankLineId: line.id, reconciliation, residual: settled?.amount_residual ?? null });
+  ctx.enqueue(`${ctx.event.kind.split('.')[0]}.reconciled`,{status:'reconciled_native',moveId,bankLineId:line.id,reconciliation,readback,settled,records:[{model:'account.move',id:moveId,state:settled.state}]},{tags:resolutionTags(ctx,[{model:'account.bank.statement.line',id:line.id},{model:'account.move.line',id:item.id}])});
+  ctx.finalize();
+}
+
+
+export const handlers={invoiceReceived,invoiceCounterpartyStage,invoiceTreatmentStage,invoiceRecordStage,invoicePostStage,invoiceReconciliation};

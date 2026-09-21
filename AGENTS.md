@@ -4,16 +4,33 @@ Eisledger is a multi-tenant Luxembourg accounting orchestration service. Odoo is
 
 ## Tenant agent operating model
 
-- The tenant runner now uses Python -> persistent Jev/state-machine execution ->
-  one Codex correspondence invocation. Document classification is a state-machine
-  workflow, not a preliminary Codex prompt. The correspondent reads persisted
-  findings and client-owned blockers; it does not execute accounting or file
-  documents. The following accounting mandates apply to the workflow execution
-  layer and its model/adapters, not to the correspondence role.
-- The shipped workflow engine currently handles mail routing, document intake,
-  archive publication and persistent blocker snapshots. Accounting adapters must
-  be migrated at recoverable Odoo-operation boundaries. Unmigrated operations are
-  explicit internal gaps, never fabricated completion or missing-client requests.
+- The outer COORDINATOR handles verified email, accounts, tenant workspaces and
+  delivery. The JS RUNNER is the sole production scheduler: it drains the accounting
+  loop, emits `accounting.settled` at a genuine fixed point, drains the vault loop,
+  then invokes final Codex correspondence outside both loops. Vault ledger changes
+  return through accounting events before affected artifacts publish. Dispatch and
+  handoff budgets mean incomplete execution, never settlement.
+- Events are immutable `{id, timestamp, kind, content, dependencies, tags}`.
+  Dependencies are broad KIND names fixed at creation; parking never sets, replaces
+  or extends them. No mutable effective-subscription list is permitted. Tags retain
+  creation `run_id`; resolved older work produces a new outcome with current-run
+  provenance and actual evidence references, without rewriting the older envelope.
+- Kind handlers use durable enqueue/finalize/park/fail APIs directly. Enqueuing
+  successors and finalizing the parent is atomic; children enter ordinary dispatch.
+  Outputs belong in successor content, not returned handler results. Reasons,
+  claims, attempts and diagnostics are bookkeeping. Pending, failed and finalized
+  account buckets survive sessions. Bounded async execution drains in-flight work
+  and notifications before settlement; re-parking does not signal or spin.
+- `packages/tenant-workflows/event_catalog.mjs` owns kind dispatch. Production
+  payroll, POS and settlement use independently meaningful event stages, not nested
+  schedulers. Bank import records/verifies source data and emits a payment batch;
+  invoice/POS handlers own matching. Vault review publishes the current consolidated
+  unmatched-bank finding without treating every unmatched line as a missing invoice.
+- Final correspondence reads persisted buckets, provenance, attempts and artifacts,
+  persists a reply artifact and finalizes. The outer coordinator sends it; drafting
+  retries do not rerun completed accounting. The model does no accounting or filing.
+  Unmigrated operations are explicit internal gaps, never fabricated completion or
+  missing-client requests. Accounting mandates below apply to handlers/adapters.
 
 - The agent establishes evidence-backed facts and classifications, fills Odoo inputs, invokes Odoo operations, and verifies their outputs against source documents. Odoo owns all accounting calculations, rate application, rounding, payroll calculations, and report totals. The agent must not calculate independently in reasoning, scripts, spreadsheets, or ad hoc formulas, including when an Odoo capability is missing. An unsupported calculation is a localization/configuration gap: preserve supported inputs, record the precise exception, and continue unaffected work.
 

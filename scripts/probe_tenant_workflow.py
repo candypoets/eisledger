@@ -77,7 +77,7 @@ def main():
             result = runtime.run(job_path, job_dir, workspace)
     else:
         result = run_job(job_path, engine='jev')
-    assert result['summary']['agent_runtime'] == 'jev-state-machine'
+    assert result['summary']['agent_runtime'] == 'jev-event-runner'
     assert result['summary']['odoo_records'] == []
     assert (job_dir / 'correspondence/reply.json').is_file()
     authored = json.loads((job_dir / 'correspondence/reply.json').read_text())

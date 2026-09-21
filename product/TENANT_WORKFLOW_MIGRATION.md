@@ -1,4 +1,98 @@
-# Tenant runner migration — 2026-09-19
+# Tenant event architecture — 2026-09-21
+
+The current production path is:
+
+```text
+outer coordinator: verified intake, tenant claim, workspace and delivery
+  Python tenant runner: prepare preserved evidence and trusted tenant context
+    JS engine.runTenantJob (one tenant job lock)
+      accounting loop: intake, originals, invoices/POS/payroll/bank and dependency replays
+      atomic fixed point -> accounting.settled (once per run)
+      vault loop: current unmatched findings and relevant native report/artifact preparation
+        ledger work required -> accounting loop -> resume vault
+      vault fixed point -> vault.settled
+      outside both loops: correspondence.requested -> durable reply artifact
+  outer coordinator: validate/pick up reply artifact and apply delivery policy
+```
+
+`packages/tenant-workflows/event_catalog.mjs` and its imported catalogs select
+handlers by kind. The [current kind graph](../packages/tenant-workflows/README.md#kind-catalog)
+includes independent payroll native-input, payslip, preparation and review-package
+boundaries; POS route, record and reconciliation boundaries; and bank import
+verification. There is no production nested payroll/POS workflow scheduler.
+
+Events are immutable `{id, timestamp, kind, content, dependencies, tags}`. Broad
+kind dependencies are fixed at creation. The read-only subscription view derives
+only from those dependencies; parking cannot replace them. Creation-run tags remain
+unchanged when old work resumes. Resolution outcomes carry current-run tags and
+references to the old event and actual evidence, not merely the triggering wake.
+
+Handlers enqueue successors and finalize/park/fail through the durable bucket API.
+Successors and finalization commit atomically; outputs belong in successor content.
+No returned-result registration or summary handler mediates completion. Claims,
+reasons, attempts and diagnostic logs are bookkeeping. The tenant's pending, failed
+and finalized buckets persist across emails. Bounded asynchronous execution waits
+for in-flight handlers/operations; signal watermarks and atomic idle transitions
+prevent lost notifications. Dispatch or handoff budgets leave execution incomplete.
+
+Bank import records/verifies statement data, publishes a batch `payments.updated`
+and never reconciles. Invoice/POS handlers query candidate payment data and own
+matching. The vault emits one consolidated current unmatched-bank finding with
+source/native references; historical findings remain but resolved entries do not
+keep generating requests. Unmatched does not imply a missing invoice.
+
+The vault prepares relevant requested/due/stale native artifacts, reusing stable
+identities and ledger fingerprints. Ledger changes pass back through accounting
+before affected publication. Native configuration/capability gaps fail visibly;
+Odoo remains the calculation engine. The final correspondence handler directly
+reads buckets, immutable tags, attempts and artifacts, persists a reply and finalizes.
+It sends no mail. Its failures retry independently of finalized accounting, with
+spam/no-reply policy preserved by the outer coordinator.
+
+Legacy case/node records are projected once. Completed work becomes immutable
+finalized admission/outcome events with original outputs in content, including
+`document.classified.content.classification`. Missing intermediate inputs are not
+invented. Existing mutation intents and native read-back/recovery guards remain.
+
+This implementation is verified with temporary registries, mock adapters and
+production-handler regression tests. It does not claim new live Odoo coverage,
+deployment, external filing, payment or delivery. Historical probes below establish
+only their explicitly recorded scope, not live validation of this new graph.
+
+## Verification of this implementation
+
+Offline verification on 2026-09-21:
+
+- Runtime, production tenant-handler and shared workflow suites: 219 tests passed
+  (`node --experimental-sqlite --test packages/workflow-runtime/test/*.test.mjs packages/tenant-workflows/*.test.mjs experiments/jev/workflows/*.test.mjs`).
+- Python application suite: 1,188 tests passed (`uv run pytest -o addopts='' -q`).
+  An extraction-warning compatibility projection regression discovered in the
+  initial run was corrected before this final full pass.
+- Agent-context validation and `git diff --check` passed.
+- Additional historical branching/lab suites: 69 passed; two failed because the
+  checkout lacks `experiments/jev/runs/mapping-frozen-v5/fixtures.json` and
+  `experiments/jev/runs/branching-jev-live-v1/5-request.json`. No live runs were
+  used to manufacture those recordings.
+
+The production-handler regressions cover source-bound immutable dependencies,
+atomic completion and crash recovery, bounded concurrency and intake at the idle
+boundary, cross-email partial-payment resolution, decomposed payroll/POS stages,
+bank import without reconciliation, current unmatched findings, stale report
+refresh, finite vault/accounting handoff and independent correspondence retry.
+The catalog currently contains 85 kinds; the linked kind graph above groups
+conditional branches for readability.
+
+Remaining validation limits: native RPCs and Codex delivery are mocked in these
+checks. No new live Odoo/localization or external-delivery validation is claimed.
+Unrecoverable or ambiguous native mutation outcomes remain explicit review
+failures rather than being blindly retried. Report preparation requires an
+explicit supported scope/native draft and installed native report capabilities;
+unsupported configuration remains visible in account bookkeeping. No deployment,
+merge, external filing or payment was performed.
+
+---
+
+# Historical migration record — 2026-09-19
 
 The Python runner now invokes the persistent workflow engine before one Codex
 correspondence invocation. This branch's former runner was a single broad Codex

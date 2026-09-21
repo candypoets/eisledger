@@ -111,6 +111,11 @@ export class Registry {
       this.db.exec(
         "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;",
       );
+      if (this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='domain_events'").get() &&
+          !this.db.prepare("PRAGMA table_info(domain_events)").all().some((column) => column.name === "tags"))
+        this.db.exec("ALTER TABLE domain_events ADD COLUMN tags TEXT NOT NULL DEFAULT '{}'");
+      if (this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='event_dependencies'").get())
+        this.db.exec("DROP TABLE event_dependencies");
       this.db.exec(
         readFileSync(new URL("./schema.sql", import.meta.url), "utf8"),
       );
@@ -130,9 +135,17 @@ export class Registry {
           "SELECT value FROM metadata WHERE key=?",
           "schema",
         );
-        if (version && version.value !== "1")
+        // Version 1 registries predate event execution; schema.sql's additive
+        // CREATE TABLE IF NOT EXISTS above already upgraded the shape. Legacy
+        // case/node rows are projected into domain events separately by the
+        // application catalog (see events.mjs projectLegacyExecution).
+        if (version && !["1", "2"].includes(version.value))
           throw Error("Unsupported registry schema");
-        this.run("INSERT OR IGNORE INTO metadata VALUES (?,?)", "schema", "1");
+        this.run(
+          "INSERT OR REPLACE INTO metadata VALUES (?,?)",
+          "schema",
+          "2",
+        );
       });
     } catch (e) {
       this.db.close();

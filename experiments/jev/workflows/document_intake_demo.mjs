@@ -1,9 +1,11 @@
 import {mkdtempSync, mkdirSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
-import {Registry, runWorkflow} from '../../../packages/workflow-runtime/index.mjs';
-import {documentIntake, registerDocument, digest} from './document_intake.mjs';
+import {Registry, upsertEvent, runEventLoop} from '../../../packages/workflow-runtime/index.mjs';
+import {registerDocument, digest} from './document_intake.mjs';
 import {documentArchive} from './document_archive.mjs';
+import {eventCatalog} from '../../../packages/tenant-workflows/event_catalog.mjs';
+import {currentCase} from '../../../packages/tenant-workflows/correspondence.mjs';
 
 // Synthetic evidence only. --live enables one bounded paid Jev call, never Odoo
 // or email delivery. The output directory must be new.
@@ -41,12 +43,20 @@ try {
   }
   const caseId = registerDocument(registry, {messageId: '<synthetic-intake@example.invalid>',
     sourcePath, sourceHash: digest(text), text, company: {name: 'Example SARL'}, engine: 'synthetic-text-fixture-v1'});
-  const result = await runWorkflow(registry, documentIntake, {caseId, actor: 'synthetic-demo',
-    expectedRevision: registry.case(caseId).revision, services: {ask, archive: documentArchive(workspace)}});
+  await registry.withJob(async () => {
+    const actor = 'synthetic-demo';
+    const extraction = registry.evidence(caseId).find(e => e.role === 'document');
+    upsertEvent(registry, {id: `${caseId}:${extraction?.id ?? 'none'}`, kind: 'document.received', caseId,
+      content: {documentId: caseId.slice('document:'.length), extractionId: extraction?.id ?? null}},
+      {actor, catalog: eventCatalog});
+    await runEventLoop(registry, eventCatalog, {actor,
+      services: {ask, archive: documentArchive(workspace), workspace, rpc: null, admitAccounting: false}});
+  });
+  const projected = currentCase(registry, caseId);
   const summary = {output, tenantId, mode: args.includes('--live') ? 'live-jev-synthetic-source' : 'fake-judge',
-    caseId, nodes: result.nodes.map(({id, status, reason, output}) => ({id, status, reason, output})),
+    caseId, nodes: projected.nodes.map(({id, status, reason, output}) => ({id, status, reason, output})),
     budget: evaluator?.budget ?? null};
   writeFileSync(join(output, 'result.json'), JSON.stringify(summary, null, 2) + '\n', {mode: 0o600});
   console.log(JSON.stringify(summary, null, 2));
-  if (result.nodes.some(node => node.status === 'failed')) process.exitCode = 1;
+  if (summary.nodes.some(node => node.status === 'failed')) process.exitCode = 1;
 } finally { registry.close(); }

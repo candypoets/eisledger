@@ -1,0 +1,56 @@
+import {eventAttempts,getEvent} from '../workflow-runtime/index.mjs';
+import {hash} from '../workflow-runtime/registry.mjs';
+
+// A read view built inside the final correspondence handler. It is never an
+// execution state machine or a separately scheduled summary task.
+export function correspondenceSnapshot(registry,{job,mailCaseId,currentCaseIds=[]}){
+ const events=registry.all('SELECT id FROM domain_events ORDER BY rowid').map(r=>getEvent(registry,r.id));
+ const touched=new Set(registry.all('SELECT DISTINCT event_id FROM event_attempts WHERE actor=?',`job:${job.id}`).map(r=>r.event_id));
+ const current=events.filter(e=>e.tags?.run_id===job.id||touched.has(e.id));
+ const latest=new Map();
+ for(const e of events)if(['document.received','document.classified','email.evidence_import','bank.unmatched_finding'].includes(e.kind))latest.set(`${e.kind}:${e.kind==='bank.unmatched_finding'?'account':e.caseId}`,e.id);
+ const active=e=>(e.kind!=='document.review_required'||latest.get(`document.classified:${e.caseId}`)===e.parentId)&&(!latest.has(`${e.kind}:${e.kind==='bank.unmatched_finding'?'account':e.caseId}`)||latest.get(`${e.kind}:${e.kind==='bank.unmatched_finding'?'account':e.caseId}`)===e.id);
+ const pending=events.filter(e=>e.bucket==='replayable'&&active(e));
+ const failed=events.filter(e=>e.bucket==='failed'&&active(e)&&e.kind!=='correspondence.requested');
+ const clientRequests=pending.filter(e=>e.detail?.owner==='client'&&typeof e.detail.request==='string').map(e=>({caseId:e.caseId??e.id,nodeId:e.id,request:e.detail.request,eventId:e.id}));
+ // Historical findings remain evidence, but only this run's latest completed
+ // review may request documents. A failed refresh cannot reissue stale requests.
+ const review=events.filter(e=>e.kind==='vault.unmatched_review'&&e.tags.run_id===job.id).at(-1);
+ const unmatched=review?.bucket==='finalized'?events.filter(e=>e.kind==='bank.unmatched_finding'&&e.bucket==='finalized'&&e.parentId===review.id).at(-1):null;
+ if(unmatched?.content.findings?.length)clientRequests.push({caseId:unmatched.caseId??unmatched.id,nodeId:unmatched.id,eventId:unmatched.id,
+  request:'Please provide supporting documents or clarify the nature of the remaining unmatched bank transactions. They may include invoice payments, fees, transfers, or other items.',findings:unmatched.content.findings});
+ const records=[...new Map(current.flatMap(e=>e.content.records??e.content.output?.records??[]).map(r=>[`${r.model}:${r.id}`,r])).values()];
+ const payrollCases=current.filter(e=>e.kind==='payroll.prepared').flatMap(e=>e.content.result?.continuation?.finalInspection?.cases??[]);
+ const published=events.filter(e=>e.kind==='vault.artifact_published'&&e.bucket==='finalized');
+ const byScope=new Map();for(const e of published)byScope.set(e.content.preparedEventId??hash(e.content.request??{event:e.id}),e);
+ const artifacts=[...new Map([...byScope.values()].flatMap(e=>e.content.artifacts??[]).map(a=>[a.path,a])).values()];
+ const routing=events.find(e=>e.kind==='email.routed'&&e.content.messageId===mailCaseId)?.content??getEvent(registry,mailCaseId)?.result??null;
+ const internalBlockers=failed.map(e=>({caseId:e.caseId??e.id,nodeId:e.id,status:'failed',reason:e.reason,owner:e.detail?.owner??'internal_workflow',diagnosticEventId:e.id}));
+ const cases=registry.all('SELECT id,workflow,version,revision FROM cases ORDER BY created_at,id').map(c=>({...c,nodes:events.filter(e=>e.caseId===c.id&&active(e)).map(e=>({id:e.id,branch:e.kind,status:e.bucket==='finalized'?'completed':e.bucket==='replayable'?'blocked':e.bucket,reason:e.reason,output:e.bucket==='finalized'?e.content:null})),events:events.filter(e=>e.caseId===c.id).map(e=>({id:e.id,kind:e.kind,bucket:e.bucket,reason:e.reason,dependencies:e.dependencies,tags:e.tags}))}));
+ return {schemaVersion:2,tenantId:registry.identity.tenantId,jobId:job.id,mailCaseId,currentCaseIds,routing,cases,
+  events:events.map(e=>({id:e.id,kind:e.kind,content:e.content,dependencies:e.dependencies,tags:e.tags,bucket:e.bucket,reason:e.reason,parentId:e.parentId})),
+  attempts:current.flatMap(e=>eventAttempts(registry,e.id).map(a=>({...a,detail:a.detail?{diagnosticLog:`${e.id}/${a.id}`,reason:a.reason}:null}))),
+  resolvedEarlier:current.filter(e=>e.tags?.resolved_event_id&&getEvent(registry,e.tags.resolved_event_id)?.tags?.run_id!==job.id).map(e=>({eventId:e.id,resolvedEventId:e.tags.resolved_event_id,evidence:e.tags.unblocked_by??[]})),
+  administrativeCorrespondence:current.filter(e=>e.kind==='administrative_correspondence.interpreted'&&e.bucket==='finalized').map(e=>({eventId:e.id,...e.content})),
+  clientRequests,internalBlockers,replayable:pending.map(e=>({eventId:e.id,caseId:e.caseId,kind:e.kind,reason:e.reason,dependencies:e.dependencies,tags:e.tags})),
+  unmatchedFinding:unmatched?.content??null,accounting:{records,artifacts,payrollCases},
+  archived:current.filter(e=>e.kind==='document.archived'&&e.bucket==='finalized').map(e=>({caseId:e.caseId,...e.content})),
+  accountingComplete:!current.some(e=>['replayable','failed','ready'].includes(e.bucket)&&!e.kind.startsWith('correspondence.')),
+  conversation:{messageId:job.message.external_message_id,subject:job.message.subject??'',body:job.message.body??''},
+  previousCorrespondence:events.filter(e=>e.kind==='correspondence.drafted').map(e=>e.content),previousDeliveries:job.previous_correspondence??[],
+  delivery:routing?.route==='spam'?'suppress_spam':'reply',status:clientRequests.length?'needs_client_input':'bookkeeping_in_progress'};
+}
+export const SUPERSEDING_KINDS=new Set(['email.evidence_import','document.received','document.classified']);
+
+export function currentCase(registry,caseId){
+ const item=registry.case(caseId),events=registry.all('SELECT id FROM domain_events WHERE case_id=? ORDER BY rowid',caseId).map(r=>getEvent(registry,r.id));
+ const nodes=new Map();
+ for(const e of events){
+  const id=e.kind==='document.received'?'classify':e.kind==='document.archived'?'archive':['document.classified','document.review_required','document.period_required','document.period_resolved'].includes(e.kind)?'readiness':e.kind;
+  let output=e.content;
+  if(id==='classify')output=events.find(x=>x.parentId===e.id&&x.kind==='document.classified')?.content.classification??e.result;
+  nodes.set(id,{id,branch:e.kind,status:e.bucket==='finalized'?'completed':e.bucket==='replayable'?'blocked':e.detail?.statusHint??'failed',reason:e.reason,revision:item.revision,output:e.bucket==='finalized'?output:null,owner:e.detail?.owner??'internal_review',request:e.detail?.request??null});
+  if(e.kind==='document.review_required')nodes.set(e.kind,{...nodes.get(id),id:e.kind});
+ }
+ return {...item,nodes:[...nodes.values()]};
+}

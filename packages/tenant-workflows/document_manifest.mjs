@@ -1,8 +1,10 @@
 import {readFileSync, realpathSync, lstatSync} from 'node:fs';
 import {dirname, join, relative, resolve, sep} from 'node:path';
-import {runWorkflow} from '../workflow-runtime/index.mjs';
-import {documentIntake, registerDocument, digest} from './document_intake.mjs';
+import {upsertEvent, runEventLoop} from '../workflow-runtime/index.mjs';
+import {registerDocument, digest} from './document_intake.mjs';
 import {documentArchive} from './document_archive.mjs';
+import {eventCatalog} from './event_catalog.mjs';
+import {currentCase} from './correspondence.mjs';
 
 function contained(root, supplied) {
   const base = realpathSync(root), file = resolve(base, supplied);
@@ -87,13 +89,25 @@ export async function runManifestIntake({registry, jobPath, workspace, company, 
   const archive = documentArchive(workspace);
   // Hold one tenant registry lease across registration and execution. The host
   // orchestrator retains its existing job exclusivity against legacy jobs too.
+  // This standalone intake classifies and archives only; accounting admission
+  // stays with the tenant job engine.
   return registry.withJob(async () => {
-    const results = [];
+    const actor = `document-intake:${job.id}`;
+    const caseIds = [];
     for (const document of documents) {
       const caseId = registerDocument(registry, {...document, company});
-      results.push(await runWorkflow(registry, documentIntake, {caseId, actor: `document-intake:${job.id}`,
-        expectedRevision: registry.case(caseId).revision, services: {archive, ask}}));
+      caseIds.push(caseId);
+      const extraction = registry.evidence(caseId).find(e => e.role === 'document');
+      upsertEvent(registry, {id: `${caseId}:${extraction?.id ?? 'none'}`, kind: 'document.received', caseId,
+        content: {documentId: caseId.slice('document:'.length), extractionId: extraction?.id ?? null}},
+        {actor, catalog: eventCatalog});
     }
-    return results;
+    await runEventLoop(registry, eventCatalog, {actor,
+      services: {ask, archive, workspace, rpc: null, admitAccounting: false}});
+    return caseIds.map(caseId => ({
+      case: registry.case(caseId),
+      evidence: registry.evidence(caseId),
+      nodes: currentCase(registry, caseId).nodes,
+    }));
   });
 }

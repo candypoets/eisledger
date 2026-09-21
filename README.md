@@ -78,23 +78,32 @@ Runtime data lives under `/srv/eisledger` by default. A tenant's Odoo service se
 
 ## Tenant workflow lifecycle
 
-The Python tenant runner now calls the persistent state machine, then invokes
-Codex once to write correspondence from the resulting registry snapshot. The old
+The Python tenant runner drives a persistent event-based workflow engine, then
+invokes Codex once to write correspondence from the resulting snapshot. The old
 broad accounting prompt is no longer executed. `EISLEDGER_AGENT_ENGINE=jev` selects
 this path; the previous `codex` value is a compatibility alias for the same path.
 `deterministic` remains a local test/intake stub, not a bookkeeping engine.
 
 ```text
 verified mail -> Python job runner -> real extraction/OCR
-  -> packages/tenant-workflows engine
-     -> Jev mail routing
-     -> persistent document classification and archive publication
+  -> packages/tenant-workflows event engine
+     -> email.received triage and document fan-out
+     -> document classification and archive publication events
+     -> kind-dispatched accounting executors, parked/failed work
      -> current tenant cases and client-owned blockers
   -> one Codex correspondent -> existing result/Vault/outbound delivery
 ```
 
-State lives in `/workspace/internal/workflows/registry.sqlite`. Classification
-is a state-machine workflow, not a Codex prompt. The engine writes a revisioned
+Every unit of work is a durable domain event `{id, timestamp, content, kind,
+dependencies}` in `/workspace/internal/workflows/registry.sqlite`, dispatched by
+kind through the catalog in `packages/tenant-workflows/event_catalog.mjs`. Each
+attempt settles in one of three observable buckets — FAILED (technical failure,
+unknown kind, or interpretation needing intervention), REPLAYABLE (missing
+information; woken when a subscribed dependency kind finalizes, e.g. a bank
+import's `payments.updated` waking a parked `invoice.reconciliation`), or
+FINALIZED (processing and successor publication complete, or an explicit
+terminal kind such as `email.spam`). Classification is an event-handled
+workflow, not a Codex prompt. The engine writes a revisioned
 correspondence snapshot and owns the accounting summary; Codex returns only
 subject, body and addressed client-request IDs. The wrapper rejects missing or
 invented request IDs and stale snapshots. Spam is retained without a reply.

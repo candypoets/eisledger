@@ -2,8 +2,10 @@ import {hash} from '../mapping/packet.mjs';
 import {nativePos,rid,signed,PosGap} from './pos_native.mjs';import {selectAccount} from './account_selection.mjs';
 const must=(c,r)=>{if(!c)throw new PosGap(r);};
 const mag=r=>signed(r.value);
-export async function executePosException({input,rpc,company,ask,save,decisions={},remember=()=>{}}){
+export async function executePosException({input,rpc,company,ask,save,decisions={},remember=()=>{},deferReconciliation=false}){
  const n=nativePos({rpc,companyId:company.id,save}),rows=input.rows,key=input.sourceHash;
+ const reconciliationRequests=[];
+ if(deferReconciliation)n.reconcile=async(ids,options={})=>{reconciliationRequests.push({ids,options});return {status:"deferred"};};
  const of=role=>rows.filter(r=>r.role===role),one=role=>{const rs=of(role);must(rs.length===1,'required_single_'+role);return rs[0];};
  const line=(account,partner,debit,credit,name,extra={})=>({account_id:account,partner_id:partner||false,debit,credit,name,...extra});
  const same=rs=>must(rs.every(r=>r.currencyId===rid(company.currency_id)),'company_currency_required');
@@ -15,7 +17,7 @@ export async function executePosException({input,rpc,company,ask,save,decisions=
   const payments=rows.filter(r=>['cash_payment','bank_payment'].includes(r.role));must(payments.length>0&&(input.route!=='split_tender'||new Set(payments.map(r=>r.role)).size>1),'payment_components_missing');
   same(payments);must(payments.every(r=>r.value>0),'customer_payment_direction_or_zero');const targets=await allocations(payments);must(new Set(targets.map(t=>t.sale.id)).size===1,'payment_single_sale_required');
   for(const t of targets){const j=await n.journal(t.r.journalId,t.r.role==='cash_payment'?'cash':'bank');const amount=mag(t.r);const p=rid(t.sale.partner_id);const existing=await n.search('account.bank.statement.line',[['journal_id','=',j.id],['date','=',input.date],['payment_ref','=',input.reference+':'+t.r.index]],['ref'],2);const current=await n.sale(t.sale.id);must(existing.length||amount<=current.amount_residual,'payment_exceeds_native_open_amount');const movement=await n.statement({key:key+':payment:'+t.r.index,journalId:j.id,date:input.date,reference:input.reference+':'+t.r.index,amount,lines:[line(rid(j.default_account_id),p,amount,0,input.reference),line(rid(t.item.account_id),p,0,amount,t.sale.ref)]});outcomes.movements.push(movement);const counter=movement.lines.find(l=>rid(l.account_id)===rid(t.item.account_id));outcomes.reconciliations.push(await n.reconcile([t.item.id,counter.id],{partial:true}));}
-  const sale=await n.sale(targets[0].sale.id);must(input.route==='partial_payment'?sale.amount_residual>0:sale.amount_residual===0,'payment_native_residual_unexpected');outcomes.finalSale=sale;
+  const sale=await n.sale(targets[0].sale.id);if(!deferReconciliation)must(input.route==='partial_payment'?sale.amount_residual>0:sale.amount_residual===0,'payment_native_residual_unexpected');outcomes.finalSale=sale;
  }else if(input.route==='settlement_adjustment'&&of('release').length){
   const release=one('release'),collection=one('bank_in');same([release,collection]);must(mag(release)===mag(collection),'reserve_release_source_mismatch');
   const originalReference=release.source.related.value.trim();
@@ -68,6 +70,6 @@ export async function executePosException({input,rpc,company,ask,save,decisions=
    const m=await bankline(liquidity,[line(acc,false,short?mag(delta):0,short?0:mag(delta),input.reference)]);outcomes.movements.push(m);must(await n.cashBalance(j.id,input.date)===mag(count),'cash_count_native_after_mismatch');
   }
  }else throw new PosGap('exception_shape_requires_composed_operation');
- outcomes.complete=true;outcomes.status=outcomes.review?'completed_with_review':'completed';save('operation-result.json',outcomes);return outcomes;
+ outcomes.reconciliationRequests=reconciliationRequests;outcomes.complete=!deferReconciliation;outcomes.status=deferReconciliation?'recorded':outcomes.review?'completed_with_review':'completed';save('operation-result.json',outcomes);return outcomes;
 }
 

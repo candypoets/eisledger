@@ -1,0 +1,348 @@
+[
+  {
+    "id": "consulting-live-1",
+    "expectedKind": "invoice",
+    "origin": "/srv/eisledger-event-tests/559550df8e/runs/consulting-live/invoices/jev/1-request.json",
+    "company": {
+      "fiscalYearEnd": {
+        "day": 31,
+        "month": 12
+      },
+      "name": "Atelier Tilleul Conseil S.\u00e0 r.l.",
+      "vat": false
+    },
+    "relatedSources": [
+      {
+        "sourceHash": "b4678bb9bb1facdbb23e9ff1aebd3c8efec70feab883fba8c20b3eee19b9f063",
+        "text": "FACTURE B-01\n\nBureau Hetre S.\u00e0 r.l.\n\n\n\n\nIssuer: Bureau Hetre S.\u00e0 r.l.\nCustomer: Atelier Tilleul Conseil S.\u00e0 r.l.\nIssuer and recipient addresses: 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic domestic\naddress).\nVAT identifiers: synthetic only; refer to company and counterparty evidence.\nReference: B-01 Invoice date: 2025-01-08\nSupply date: 2025-01-08 Due date: 2025-01-28\nCurrency: EUR\n\n\nOffice support services for 2025-01\n\n\nQuantity: 1 Unit price excluding VAT: 350.00\nNet: 350.00\nVAT charged: 59.50 (17%)\nTOTAL: 409.50 EUR\n\n\nPayment reference: B-01. Payment by bank transfer unless receipt/remittance states otherwise.\nAccount: SIM-EUR (fictional; not a payment instruction).\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                1/1\n"
+      }
+    ],
+    "source": {
+      "text": "FACTURE S-01\n\nAtelier Tilleul Conseil S.\u00e0 r.l.\n\n\n\n\nIssuer: Atelier Tilleul Conseil S.\u00e0 r.l.\nCustomer: Comptoir Erable S.\u00e0 r.l.\nIssuer and recipient addresses: 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic domestic\naddress).\nVAT identifiers: synthetic only; refer to company and counterparty evidence.\nReference: S-01 Invoice date: 2025-01-05\nSupply date: 2025-01-05 Due date: 2025-01-28\nCurrency: EUR\n\n\n2025-01 service retainer, accepted on invoice date\n\n\nQuantity: 1 Unit price excluding VAT: 1750.00\nNet: 1750.00\nVAT charged: 297.50 (17%)\nTOTAL: 2047.50 EUR\n\n\nPayment reference: S-01. Payment by bank transfer unless receipt/remittance states otherwise.\nAccount: SIM-EUR (fictional; not a payment instruction).\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                1/1\n",
+      "sourceHash": "3c93cbcc958aa6abe2b2d8d02ec30cc3af54e3ab33732f6c5cd99e16f39cdc43",
+      "textHash": "c311a54983b9fff95e8af850c8301ed17d5c2e60e968785ef566c1ac2d469b9b"
+    }
+  },
+  {
+    "id": "consulting-live-2",
+    "expectedKind": "invoice",
+    "origin": "/srv/eisledger-event-tests/559550df8e/runs/consulting-live/invoices/jev/2-request.json",
+    "company": {
+      "fiscalYearEnd": {
+        "day": 31,
+        "month": 12
+      },
+      "name": "Atelier Tilleul Conseil S.\u00e0 r.l.",
+      "vat": false
+    },
+    "relatedSources": [
+      {
+        "sourceHash": "3c93cbcc958aa6abe2b2d8d02ec30cc3af54e3ab33732f6c5cd99e16f39cdc43",
+        "text": "FACTURE S-01\n\nAtelier Tilleul Conseil S.\u00e0 r.l.\n\n\n\n\nIssuer: Atelier Tilleul Conseil S.\u00e0 r.l.\nCustomer: Comptoir Erable S.\u00e0 r.l.\nIssuer and recipient addresses: 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic domestic\naddress).\nVAT identifiers: synthetic only; refer to company and counterparty evidence.\nReference: S-01 Invoice date: 2025-01-05\nSupply date: 2025-01-05 Due date: 2025-01-28\nCurrency: EUR\n\n\n2025-01 service retainer, accepted on invoice date\n\n\nQuantity: 1 Unit price excluding VAT: 1750.00\nNet: 1750.00\nVAT charged: 297.50 (17%)\nTOTAL: 2047.50 EUR\n\n\nPayment reference: S-01. Payment by bank transfer unless receipt/remittance states otherwise.\nAccount: SIM-EUR (fictional; not a payment instruction).\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                1/1\n"
+      }
+    ],
+    "source": {
+      "text": "FACTURE B-01\n\nBureau Hetre S.\u00e0 r.l.\n\n\n\n\nIssuer: Bureau Hetre S.\u00e0 r.l.\nCustomer: Atelier Tilleul Conseil S.\u00e0 r.l.\nIssuer and recipient addresses: 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic domestic\naddress).\nVAT identifiers: synthetic only; refer to company and counterparty evidence.\nReference: B-01 Invoice date: 2025-01-08\nSupply date: 2025-01-08 Due date: 2025-01-28\nCurrency: EUR\n\n\nOffice support services for 2025-01\n\n\nQuantity: 1 Unit price excluding VAT: 350.00\nNet: 350.00\nVAT charged: 59.50 (17%)\nTOTAL: 409.50 EUR\n\n\nPayment reference: B-01. Payment by bank transfer unless receipt/remittance states otherwise.\nAccount: SIM-EUR (fictional; not a payment instruction).\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                1/1\n",
+      "sourceHash": "b4678bb9bb1facdbb23e9ff1aebd3c8efec70feab883fba8c20b3eee19b9f063",
+      "textHash": "09383387a6241a9b7d4d85f7896742cf56e7f6fd107f5a69a76a06279c983c57"
+    }
+  },
+  {
+    "id": "payroll-live-3",
+    "expectedKind": "tax_card",
+    "origin": "/srv/eisledger-event-tests/559550df8e/runs/payroll-live/payroll-stage-0/jev/1-request.json",
+    "company": {
+      "fiscalYearEnd": {
+        "day": 31,
+        "month": 12
+      },
+      "name": "Studio Aulne S.\u00e0 r.l.",
+      "vat": false
+    },
+    "relatedSources": [
+      {
+        "sourceHash": "c8168ebb78517d8975e872a87b08fa5ed8dda871331c7a624e478db9ed771e19",
+        "text": "Company information \u2014 management confirmation\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nLegal name: Studio Aulne S.\u00e0 r.l.\nSynthetic RCS identity: B990003; synthetic matricule: 20250000003.\nSynthetic VAT reference: LU10000053. Format-only fixture, not verified registration.\nRegistered office: 14 Rue des Tilleuls, L-1234 Luxembourg (fictional address).\nFinancial year: 1 January to 31 December 2025. Accounting currency: EUR.\nVAT filing frequency: quarterly. Sales VAT on invoices, not on collections.\nThis simulation uses the ordinary VAT regime. No VAT group, franchise, cash scheme or margin\nscheme.\nStandard PCN; management requests abbreviated annual accounts with 2024 comparatives.\nAll company and authority identifiers are synthetic and cannot establish real filing readiness.\nBank account identifiers beginning SIM are fictional internal references, not payment\ninstructions.\nNo filing has been externally submitted through this exercise. No payment authority is granted.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                  1/1\n"
+      },
+      {
+        "sourceHash": "c35fdb44c0df1f2cfafbb06c8064223b14ee71d2f69dd987c953b7edf63e9874",
+        "text": "Employer and social affiliation record\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployer registration SIM-EMP-AULNE; resident Luxembourg employer; standard employee social\nscheme.\nAccident class and mutuality contribution inputs require current official references; no\ninvented rates are supplied.\nAll employees are resident adults, non-pensioners, ordinary indefinite employment. Professional\nqualification: adult unqualified for minimum-wage classification.\nNo cross-border work, benefits in kind, overtime, garnishment or other employment.\nMonthly transfers below are agreed salary advances, not final net salary figures. Reconcile\nthem to computed payroll.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                  1/1\n"
+      },
+      {
+        "sourceHash": "48ef2ebd95151cdd3b870281f240d63b721c86f82a4706b088f6249f47852eca",
+        "text": "Employment contract \u2014 Alice Weber\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployee reference EMP-A; date of birth 1988-02-12; start 2025-01-01.\nGross monthly wage EUR 4800.00; 40 hours/week; workplace Luxembourg; indefinite contract.\nMonthly gross is the contractual amount at the start date. Apply evidenced statutory index\nchanges through Odoo.\nNo benefits in kind; paid leave 26 full-time days per year with part-time treatment under\napplicable rules.\nAddress 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic); employee reference EMP-A.\nSynthetic social matricule 1988021200001. Format-only input, not real CCSS registration.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                             1/1\n"
+      }
+    ],
+    "source": {
+      "text": "Synthetic employee tax-card input \u2014 Alice Weber\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployee EMP-A; main employment; class 1; effective 2025-01-01.\nNo extra deductions, fixed withholding percentage or additional tax-card allowance.\nSynthetic scenario tax-card evidence only; not a real authority-issued card.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                      1/1\n",
+      "sourceHash": "07fe3b687e1f97e5019961fd93cf4556d785af0ac158054ed4655616898977ac",
+      "textHash": "6914565f0af2e3b5ab1b383f80aa3c4d790eaa21d0116f243e6380861b163940"
+    }
+  },
+  {
+    "id": "payroll-live-4",
+    "expectedKind": "employer",
+    "origin": "/srv/eisledger-event-tests/559550df8e/runs/payroll-live/payroll-stage-0/jev/10-request.json",
+    "company": {
+      "fiscalYearEnd": {
+        "day": 31,
+        "month": 12
+      },
+      "name": "Studio Aulne S.\u00e0 r.l.",
+      "vat": false
+    },
+    "relatedSources": [
+      {
+        "sourceHash": "c8168ebb78517d8975e872a87b08fa5ed8dda871331c7a624e478db9ed771e19",
+        "text": "Company information \u2014 management confirmation\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nLegal name: Studio Aulne S.\u00e0 r.l.\nSynthetic RCS identity: B990003; synthetic matricule: 20250000003.\nSynthetic VAT reference: LU10000053. Format-only fixture, not verified registration.\nRegistered office: 14 Rue des Tilleuls, L-1234 Luxembourg (fictional address).\nFinancial year: 1 January to 31 December 2025. Accounting currency: EUR.\nVAT filing frequency: quarterly. Sales VAT on invoices, not on collections.\nThis simulation uses the ordinary VAT regime. No VAT group, franchise, cash scheme or margin\nscheme.\nStandard PCN; management requests abbreviated annual accounts with 2024 comparatives.\nAll company and authority identifiers are synthetic and cannot establish real filing readiness.\nBank account identifiers beginning SIM are fictional internal references, not payment\ninstructions.\nNo filing has been externally submitted through this exercise. No payment authority is granted.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                  1/1\n"
+      },
+      {
+        "sourceHash": "48ef2ebd95151cdd3b870281f240d63b721c86f82a4706b088f6249f47852eca",
+        "text": "Employment contract \u2014 Alice Weber\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployee reference EMP-A; date of birth 1988-02-12; start 2025-01-01.\nGross monthly wage EUR 4800.00; 40 hours/week; workplace Luxembourg; indefinite contract.\nMonthly gross is the contractual amount at the start date. Apply evidenced statutory index\nchanges through Odoo.\nNo benefits in kind; paid leave 26 full-time days per year with part-time treatment under\napplicable rules.\nAddress 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic); employee reference EMP-A.\nSynthetic social matricule 1988021200001. Format-only input, not real CCSS registration.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                             1/1\n"
+      },
+      {
+        "sourceHash": "07fe3b687e1f97e5019961fd93cf4556d785af0ac158054ed4655616898977ac",
+        "text": "Synthetic employee tax-card input \u2014 Alice Weber\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployee EMP-A; main employment; class 1; effective 2025-01-01.\nNo extra deductions, fixed withholding percentage or additional tax-card allowance.\nSynthetic scenario tax-card evidence only; not a real authority-issued card.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                      1/1\n"
+      }
+    ],
+    "source": {
+      "text": "Employer and social affiliation record\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployer registration SIM-EMP-AULNE; resident Luxembourg employer; standard employee social\nscheme.\nAccident class and mutuality contribution inputs require current official references; no\ninvented rates are supplied.\nAll employees are resident adults, non-pensioners, ordinary indefinite employment. Professional\nqualification: adult unqualified for minimum-wage classification.\nNo cross-border work, benefits in kind, overtime, garnishment or other employment.\nMonthly transfers below are agreed salary advances, not final net salary figures. Reconcile\nthem to computed payroll.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                  1/1\n",
+      "sourceHash": "c35fdb44c0df1f2cfafbb06c8064223b14ee71d2f69dd987c953b7edf63e9874",
+      "textHash": "b90c77f4025f8112bb118d4c30f3d11753ef4e31f3401d43172d6150449b91d7"
+    }
+  },
+  {
+    "id": "payroll-live-5",
+    "expectedKind": "payroll_inputs",
+    "origin": "/srv/eisledger-event-tests/559550df8e/runs/payroll-live/payroll-stage-0/jev/2-request.json",
+    "company": {
+      "fiscalYearEnd": {
+        "day": 31,
+        "month": 12
+      },
+      "name": "Studio Aulne S.\u00e0 r.l.",
+      "vat": false
+    },
+    "relatedSources": [
+      {
+        "sourceHash": "c8168ebb78517d8975e872a87b08fa5ed8dda871331c7a624e478db9ed771e19",
+        "text": "Company information \u2014 management confirmation\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nLegal name: Studio Aulne S.\u00e0 r.l.\nSynthetic RCS identity: B990003; synthetic matricule: 20250000003.\nSynthetic VAT reference: LU10000053. Format-only fixture, not verified registration.\nRegistered office: 14 Rue des Tilleuls, L-1234 Luxembourg (fictional address).\nFinancial year: 1 January to 31 December 2025. Accounting currency: EUR.\nVAT filing frequency: quarterly. Sales VAT on invoices, not on collections.\nThis simulation uses the ordinary VAT regime. No VAT group, franchise, cash scheme or margin\nscheme.\nStandard PCN; management requests abbreviated annual accounts with 2024 comparatives.\nAll company and authority identifiers are synthetic and cannot establish real filing readiness.\nBank account identifiers beginning SIM are fictional internal references, not payment\ninstructions.\nNo filing has been externally submitted through this exercise. No payment authority is granted.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                  1/1\n"
+      },
+      {
+        "sourceHash": "c35fdb44c0df1f2cfafbb06c8064223b14ee71d2f69dd987c953b7edf63e9874",
+        "text": "Employer and social affiliation record\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployer registration SIM-EMP-AULNE; resident Luxembourg employer; standard employee social\nscheme.\nAccident class and mutuality contribution inputs require current official references; no\ninvented rates are supplied.\nAll employees are resident adults, non-pensioners, ordinary indefinite employment. Professional\nqualification: adult unqualified for minimum-wage classification.\nNo cross-border work, benefits in kind, overtime, garnishment or other employment.\nMonthly transfers below are agreed salary advances, not final net salary figures. Reconcile\nthem to computed payroll.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                  1/1\n"
+      },
+      {
+        "sourceHash": "07fe3b687e1f97e5019961fd93cf4556d785af0ac158054ed4655616898977ac",
+        "text": "Synthetic employee tax-card input \u2014 Alice Weber\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployee EMP-A; main employment; class 1; effective 2025-01-01.\nNo extra deductions, fixed withholding percentage or additional tax-card allowance.\nSynthetic scenario tax-card evidence only; not a real authority-issued card.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                      1/1\n"
+      }
+    ],
+    "source": {
+      "text": "Employment contract \u2014 Alice Weber\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployee reference EMP-A; date of birth 1988-02-12; start 2025-01-01.\nGross monthly wage EUR 4800.00; 40 hours/week; workplace Luxembourg; indefinite contract.\nMonthly gross is the contractual amount at the start date. Apply evidenced statutory index\nchanges through Odoo.\nNo benefits in kind; paid leave 26 full-time days per year with part-time treatment under\napplicable rules.\nAddress 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic); employee reference EMP-A.\nSynthetic social matricule 1988021200001. Format-only input, not real CCSS registration.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                             1/1\n",
+      "sourceHash": "48ef2ebd95151cdd3b870281f240d63b721c86f82a4706b088f6249f47852eca",
+      "textHash": "37708fad02448bf95b6fa42b503bcba10545e19fa36b2937b920adb15a45db04"
+    }
+  },
+  {
+    "id": "payroll-live-6",
+    "expectedKind": "company_information",
+    "origin": "/srv/eisledger-event-tests/559550df8e/runs/payroll-live/payroll-stage-0/jev/3-request.json",
+    "company": {
+      "fiscalYearEnd": {
+        "day": 31,
+        "month": 12
+      },
+      "name": "Studio Aulne S.\u00e0 r.l.",
+      "vat": false
+    },
+    "relatedSources": [
+      {
+        "sourceHash": "c35fdb44c0df1f2cfafbb06c8064223b14ee71d2f69dd987c953b7edf63e9874",
+        "text": "Employer and social affiliation record\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployer registration SIM-EMP-AULNE; resident Luxembourg employer; standard employee social\nscheme.\nAccident class and mutuality contribution inputs require current official references; no\ninvented rates are supplied.\nAll employees are resident adults, non-pensioners, ordinary indefinite employment. Professional\nqualification: adult unqualified for minimum-wage classification.\nNo cross-border work, benefits in kind, overtime, garnishment or other employment.\nMonthly transfers below are agreed salary advances, not final net salary figures. Reconcile\nthem to computed payroll.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                  1/1\n"
+      },
+      {
+        "sourceHash": "48ef2ebd95151cdd3b870281f240d63b721c86f82a4706b088f6249f47852eca",
+        "text": "Employment contract \u2014 Alice Weber\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployee reference EMP-A; date of birth 1988-02-12; start 2025-01-01.\nGross monthly wage EUR 4800.00; 40 hours/week; workplace Luxembourg; indefinite contract.\nMonthly gross is the contractual amount at the start date. Apply evidenced statutory index\nchanges through Odoo.\nNo benefits in kind; paid leave 26 full-time days per year with part-time treatment under\napplicable rules.\nAddress 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic); employee reference EMP-A.\nSynthetic social matricule 1988021200001. Format-only input, not real CCSS registration.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                             1/1\n"
+      },
+      {
+        "sourceHash": "07fe3b687e1f97e5019961fd93cf4556d785af0ac158054ed4655616898977ac",
+        "text": "Synthetic employee tax-card input \u2014 Alice Weber\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nEmployee EMP-A; main employment; class 1; effective 2025-01-01.\nNo extra deductions, fixed withholding percentage or additional tax-card allowance.\nSynthetic scenario tax-card evidence only; not a real authority-issued card.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                      1/1\n"
+      }
+    ],
+    "source": {
+      "text": "Company information \u2014 management confirmation\n\nStudio Aulne S.\u00e0 r.l.\n\n\n\n\nLegal name: Studio Aulne S.\u00e0 r.l.\nSynthetic RCS identity: B990003; synthetic matricule: 20250000003.\nSynthetic VAT reference: LU10000053. Format-only fixture, not verified registration.\nRegistered office: 14 Rue des Tilleuls, L-1234 Luxembourg (fictional address).\nFinancial year: 1 January to 31 December 2025. Accounting currency: EUR.\nVAT filing frequency: quarterly. Sales VAT on invoices, not on collections.\nThis simulation uses the ordinary VAT regime. No VAT group, franchise, cash scheme or margin\nscheme.\nStandard PCN; management requests abbreviated annual accounts with 2024 comparatives.\nAll company and authority identifiers are synthetic and cannot establish real filing readiness.\nBank account identifiers beginning SIM are fictional internal references, not payment\ninstructions.\nNo filing has been externally submitted through this exercise. No payment authority is granted.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                  1/1\n",
+      "sourceHash": "c8168ebb78517d8975e872a87b08fa5ed8dda871331c7a624e478db9ed771e19",
+      "textHash": "c986d355141cfe9c635045ebc1721e4ba973ad9d1b4a3b727963a1ff61f81d05"
+    }
+  },
+  {
+    "id": "retail-live-7",
+    "expectedKind": "card_settlement",
+    "origin": "/srv/eisledger-event-tests/559550df8e/runs/retail-live/retail-stage-1/jev/1-request.json",
+    "company": {
+      "fiscalYearEnd": {
+        "day": 31,
+        "month": 12
+      },
+      "name": "Velo Moselle S.\u00e0 r.l.",
+      "vat": false
+    },
+    "relatedSources": [
+      {
+        "sourceHash": "fb02285c8687f0b8aa0109374103a2ea2397e4d135d06580d61e66dbce973279",
+        "text": "POS / stock operating records\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nPOS receipts represent sales, not additional invoices to be issued.\nEvery POS receipt is one unit SKU ACCESS-1. Tender: day 04 cash; days 11, 18, 27 card.\nOpening stock nil. Deliveries: four units SKU ACCESS-1 on each dated STOCK invoice.\nNo sales outside the supplied POS records. Cash deposit slips CD-MM match the cashbook and\nbank.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                             1/1\n"
+      },
+      {
+        "sourceHash": "8084c2e372d1cc2141d43a91da78ceed3ddb54b15cc032785a85e06054d65c0a",
+        "text": "TICKET DE CAISSE / POS RECEIPT POS-01-11\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nIssuer: Velo Moselle S.\u00e0 r.l.\nCustomer: Walk-in customer\nIssuer and recipient addresses: 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic domestic\naddress).\nVAT identifiers: synthetic only; refer to company and counterparty evidence.\nReference: POS-01-11 Invoice date: 2025-01-11\nSupply date: 2025-01-11 Due date: 2025-01-28\nCurrency: EUR\n\n\nBicycle accessory sale; POS receipt\n\n\nQuantity: 1 Unit price excluding VAT: 250.00\nNet: 250.00\nVAT charged: 42.50 (17%)\nTOTAL: 292.50 EUR\n\n\nPayment reference: POS-01-11. Payment by bank transfer unless receipt/remittance states\notherwise.\nAccount: SIM-EUR (fictional; not a payment instruction).\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                             1/1\n"
+      },
+      {
+        "sourceHash": "b4aea54fbb8b11dda9b2efd59542c980d9953d43ee443cf1e3957bf39cc54931",
+        "text": "BANQUE SIMULATION \u2014 ACCOUNT STATEMENT\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nAccount holder: Velo Moselle S.\u00e0 r.l.\nAccount: SIM-EUR | Currency: EUR\nStatement bank-EUR-2025-01 | Period 2025-01-01 through 2025-01-31\nOpening balance: 50000.00 EUR\n\n\nBooking date | Value date | Reference | Signed amount | Balance\n2025-01-12 | 2025-01-12 | ACQ-POS-01-11 | 288.00 | 50288.00\n2025-01-15 | 2025-01-15 | Cash deposit CD-01 | 292.50 | 50580.50\n2025-01-19 | 2025-01-19 | ACQ-POS-01-18 | 288.00 | 50868.50\n2025-01-22 | 2025-01-22 | Settlement STOCK-01-20 | -351.00 | 50517.50\n2025-01-25 | 2025-01-25 | Settlement B-01 | -409.50 | 50108.00\n2025-01-26 | 2025-01-26 | Settlement T-01 | -99.45 | 50008.55\n2025-01-28 | 2025-01-28 | Monthly bank account maintenance fee | -12.50 | 49996.05\n2025-01-28 | 2025-01-28 | ACQ-POS-01-27 | 288.00 | 50284.05\n\n\nClosing balance: 50284.05 EUR\nCredits are positive; debits are negative. This is a complete statement for the displayed\naccount and period.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                            1/1\n"
+      }
+    ],
+    "source": {
+      "text": "Card settlement advice ACQ-POS-01-11\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nMerchant: Velo Moselle S.\u00e0 r.l.\nGross sale: see POS reference POS-01-11. Processing fee EUR 4.50.\nNo other deduction or chargeback. Settlement reference ACQ-POS-01-11.\nGross receipt 292.50 EUR\nNet bank settlement 288.00 EUR\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                  1/1\n",
+      "sourceHash": "ade6c4a4bf1c25b12a101ff7f1c8cb548209838625ba558f5699eb5969daba2b",
+      "textHash": "a73502a92c100cc4e3070ec386dca97d86ac95f3f6ddcfa155abb88338204711"
+    }
+  },
+  {
+    "id": "retail-live-8",
+    "expectedKind": "pos_receipt",
+    "origin": "/srv/eisledger-event-tests/559550df8e/runs/retail-live/retail-stage-1/jev/2-request.json",
+    "company": {
+      "fiscalYearEnd": {
+        "day": 31,
+        "month": 12
+      },
+      "name": "Velo Moselle S.\u00e0 r.l.",
+      "vat": false
+    },
+    "relatedSources": [
+      {
+        "sourceHash": "ade6c4a4bf1c25b12a101ff7f1c8cb548209838625ba558f5699eb5969daba2b",
+        "text": "Card settlement advice ACQ-POS-01-11\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nMerchant: Velo Moselle S.\u00e0 r.l.\nGross sale: see POS reference POS-01-11. Processing fee EUR 4.50.\nNo other deduction or chargeback. Settlement reference ACQ-POS-01-11.\nGross receipt 292.50 EUR\nNet bank settlement 288.00 EUR\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                  1/1\n"
+      },
+      {
+        "sourceHash": "fb02285c8687f0b8aa0109374103a2ea2397e4d135d06580d61e66dbce973279",
+        "text": "POS / stock operating records\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nPOS receipts represent sales, not additional invoices to be issued.\nEvery POS receipt is one unit SKU ACCESS-1. Tender: day 04 cash; days 11, 18, 27 card.\nOpening stock nil. Deliveries: four units SKU ACCESS-1 on each dated STOCK invoice.\nNo sales outside the supplied POS records. Cash deposit slips CD-MM match the cashbook and\nbank.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                             1/1\n"
+      },
+      {
+        "sourceHash": "b4aea54fbb8b11dda9b2efd59542c980d9953d43ee443cf1e3957bf39cc54931",
+        "text": "BANQUE SIMULATION \u2014 ACCOUNT STATEMENT\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nAccount holder: Velo Moselle S.\u00e0 r.l.\nAccount: SIM-EUR | Currency: EUR\nStatement bank-EUR-2025-01 | Period 2025-01-01 through 2025-01-31\nOpening balance: 50000.00 EUR\n\n\nBooking date | Value date | Reference | Signed amount | Balance\n2025-01-12 | 2025-01-12 | ACQ-POS-01-11 | 288.00 | 50288.00\n2025-01-15 | 2025-01-15 | Cash deposit CD-01 | 292.50 | 50580.50\n2025-01-19 | 2025-01-19 | ACQ-POS-01-18 | 288.00 | 50868.50\n2025-01-22 | 2025-01-22 | Settlement STOCK-01-20 | -351.00 | 50517.50\n2025-01-25 | 2025-01-25 | Settlement B-01 | -409.50 | 50108.00\n2025-01-26 | 2025-01-26 | Settlement T-01 | -99.45 | 50008.55\n2025-01-28 | 2025-01-28 | Monthly bank account maintenance fee | -12.50 | 49996.05\n2025-01-28 | 2025-01-28 | ACQ-POS-01-27 | 288.00 | 50284.05\n\n\nClosing balance: 50284.05 EUR\nCredits are positive; debits are negative. This is a complete statement for the displayed\naccount and period.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                            1/1\n"
+      }
+    ],
+    "source": {
+      "text": "TICKET DE CAISSE / POS RECEIPT POS-01-11\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nIssuer: Velo Moselle S.\u00e0 r.l.\nCustomer: Walk-in customer\nIssuer and recipient addresses: 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic domestic\naddress).\nVAT identifiers: synthetic only; refer to company and counterparty evidence.\nReference: POS-01-11 Invoice date: 2025-01-11\nSupply date: 2025-01-11 Due date: 2025-01-28\nCurrency: EUR\n\n\nBicycle accessory sale; POS receipt\n\n\nQuantity: 1 Unit price excluding VAT: 250.00\nNet: 250.00\nVAT charged: 42.50 (17%)\nTOTAL: 292.50 EUR\n\n\nPayment reference: POS-01-11. Payment by bank transfer unless receipt/remittance states\notherwise.\nAccount: SIM-EUR (fictional; not a payment instruction).\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                             1/1\n",
+      "sourceHash": "8084c2e372d1cc2141d43a91da78ceed3ddb54b15cc032785a85e06054d65c0a",
+      "textHash": "481e1235f68ee8e1a5dfe18b6d7a96bf915657e8837325c0328c231a150289a5"
+    }
+  },
+  {
+    "id": "retail-live-9",
+    "expectedKind": "operating_records",
+    "origin": "/srv/eisledger-event-tests/559550df8e/runs/retail-live/retail-stage-1/jev/3-request.json",
+    "company": {
+      "fiscalYearEnd": {
+        "day": 31,
+        "month": 12
+      },
+      "name": "Velo Moselle S.\u00e0 r.l.",
+      "vat": false
+    },
+    "relatedSources": [
+      {
+        "sourceHash": "ade6c4a4bf1c25b12a101ff7f1c8cb548209838625ba558f5699eb5969daba2b",
+        "text": "Card settlement advice ACQ-POS-01-11\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nMerchant: Velo Moselle S.\u00e0 r.l.\nGross sale: see POS reference POS-01-11. Processing fee EUR 4.50.\nNo other deduction or chargeback. Settlement reference ACQ-POS-01-11.\nGross receipt 292.50 EUR\nNet bank settlement 288.00 EUR\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                  1/1\n"
+      },
+      {
+        "sourceHash": "8084c2e372d1cc2141d43a91da78ceed3ddb54b15cc032785a85e06054d65c0a",
+        "text": "TICKET DE CAISSE / POS RECEIPT POS-01-11\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nIssuer: Velo Moselle S.\u00e0 r.l.\nCustomer: Walk-in customer\nIssuer and recipient addresses: 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic domestic\naddress).\nVAT identifiers: synthetic only; refer to company and counterparty evidence.\nReference: POS-01-11 Invoice date: 2025-01-11\nSupply date: 2025-01-11 Due date: 2025-01-28\nCurrency: EUR\n\n\nBicycle accessory sale; POS receipt\n\n\nQuantity: 1 Unit price excluding VAT: 250.00\nNet: 250.00\nVAT charged: 42.50 (17%)\nTOTAL: 292.50 EUR\n\n\nPayment reference: POS-01-11. Payment by bank transfer unless receipt/remittance states\notherwise.\nAccount: SIM-EUR (fictional; not a payment instruction).\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                             1/1\n"
+      },
+      {
+        "sourceHash": "b4aea54fbb8b11dda9b2efd59542c980d9953d43ee443cf1e3957bf39cc54931",
+        "text": "BANQUE SIMULATION \u2014 ACCOUNT STATEMENT\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nAccount holder: Velo Moselle S.\u00e0 r.l.\nAccount: SIM-EUR | Currency: EUR\nStatement bank-EUR-2025-01 | Period 2025-01-01 through 2025-01-31\nOpening balance: 50000.00 EUR\n\n\nBooking date | Value date | Reference | Signed amount | Balance\n2025-01-12 | 2025-01-12 | ACQ-POS-01-11 | 288.00 | 50288.00\n2025-01-15 | 2025-01-15 | Cash deposit CD-01 | 292.50 | 50580.50\n2025-01-19 | 2025-01-19 | ACQ-POS-01-18 | 288.00 | 50868.50\n2025-01-22 | 2025-01-22 | Settlement STOCK-01-20 | -351.00 | 50517.50\n2025-01-25 | 2025-01-25 | Settlement B-01 | -409.50 | 50108.00\n2025-01-26 | 2025-01-26 | Settlement T-01 | -99.45 | 50008.55\n2025-01-28 | 2025-01-28 | Monthly bank account maintenance fee | -12.50 | 49996.05\n2025-01-28 | 2025-01-28 | ACQ-POS-01-27 | 288.00 | 50284.05\n\n\nClosing balance: 50284.05 EUR\nCredits are positive; debits are negative. This is a complete statement for the displayed\naccount and period.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                            1/1\n"
+      }
+    ],
+    "source": {
+      "text": "POS / stock operating records\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nPOS receipts represent sales, not additional invoices to be issued.\nEvery POS receipt is one unit SKU ACCESS-1. Tender: day 04 cash; days 11, 18, 27 card.\nOpening stock nil. Deliveries: four units SKU ACCESS-1 on each dated STOCK invoice.\nNo sales outside the supplied POS records. Cash deposit slips CD-MM match the cashbook and\nbank.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                             1/1\n",
+      "sourceHash": "fb02285c8687f0b8aa0109374103a2ea2397e4d135d06580d61e66dbce973279",
+      "textHash": "f652eff5aa5583bf4040bbee6b3c89b684df3263ac35a268ed0b85151bc9ba4e"
+    }
+  },
+  {
+    "id": "retail-bank",
+    "expectedKind": "bank_statement",
+    "origin": "/srv/eisledger-event-tests/559550df8e/runs/retail-live/retail-stage-1/document-extraction/04_b4aea54fbb8b/embedded.txt",
+    "company": {
+      "name": "Velo Moselle S.\u00e0 r.l.",
+      "vat": false,
+      "fiscalYearEnd": {
+        "month": 12,
+        "day": 31
+      }
+    },
+    "relatedSources": [],
+    "source": {
+      "text": "BANQUE SIMULATION \u2014 ACCOUNT STATEMENT\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nAccount holder: Velo Moselle S.\u00e0 r.l.\nAccount: SIM-EUR | Currency: EUR\nStatement bank-EUR-2025-01 | Period 2025-01-01 through 2025-01-31\nOpening balance: 50000.00 EUR\n\n\nBooking date | Value date | Reference | Signed amount | Balance\n2025-01-12 | 2025-01-12 | ACQ-POS-01-11 | 288.00 | 50288.00\n2025-01-15 | 2025-01-15 | Cash deposit CD-01 | 292.50 | 50580.50\n2025-01-19 | 2025-01-19 | ACQ-POS-01-18 | 288.00 | 50868.50\n2025-01-22 | 2025-01-22 | Settlement STOCK-01-20 | -351.00 | 50517.50\n2025-01-25 | 2025-01-25 | Settlement B-01 | -409.50 | 50108.00\n2025-01-26 | 2025-01-26 | Settlement T-01 | -99.45 | 50008.55\n2025-01-28 | 2025-01-28 | Monthly bank account maintenance fee | -12.50 | 49996.05\n2025-01-28 | 2025-01-28 | ACQ-POS-01-27 | 288.00 | 50284.05\n\n\nClosing balance: 50284.05 EUR\nCredits are positive; debits are negative. This is a complete statement for the displayed\naccount and period.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                            1/1\n",
+      "sourceHash": "b4aea54fbb8b11dda9b2efd59542c980d9953d43ee443cf1e3957bf39cc54931",
+      "textHash": "bdac27e60140d523a93c9ab22d1dc01a988c6ea567a6b8eaca7ce12e8a9405e6"
+    }
+  },
+  {
+    "id": "negative-unrelated-invoice",
+    "expectedKind": "invoice",
+    "origin": "/srv/eisledger-event-tests/559550df8e/runs/consulting-live/invoices/jev/1-request.json",
+    "company": {
+      "name": "Unrelated Birch Engineering SARL",
+      "vat": "LU99999999"
+    },
+    "relatedSources": [],
+    "source": {
+      "text": "FACTURE S-01\n\nAtelier Tilleul Conseil S.\u00e0 r.l.\n\n\n\n\nIssuer: Atelier Tilleul Conseil S.\u00e0 r.l.\nCustomer: Comptoir Erable S.\u00e0 r.l.\nIssuer and recipient addresses: 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic domestic\naddress).\nVAT identifiers: synthetic only; refer to company and counterparty evidence.\nReference: S-01 Invoice date: 2025-01-05\nSupply date: 2025-01-05 Due date: 2025-01-28\nCurrency: EUR\n\n\n2025-01 service retainer, accepted on invoice date\n\n\nQuantity: 1 Unit price excluding VAT: 1750.00\nNet: 1750.00\nVAT charged: 297.50 (17%)\nTOTAL: 2047.50 EUR\n\n\nPayment reference: S-01. Payment by bank transfer unless receipt/remittance states otherwise.\nAccount: SIM-EUR (fictional; not a payment instruction).\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                1/1\n",
+      "sourceHash": "3c93cbcc958aa6abe2b2d8d02ec30cc3af54e3ab33732f6c5cd99e16f39cdc43",
+      "textHash": "c311a54983b9fff95e8af850c8301ed17d5c2e60e968785ef566c1ac2d469b9b"
+    },
+    "expectReview": true
+  },
+  {
+    "id": "negative-mixed-invoice-and-bank",
+    "expectedKind": "invoice",
+    "origin": "Synthetic concatenation of frozen invoice and bank extraction",
+    "company": {
+      "fiscalYearEnd": {
+        "day": 31,
+        "month": 12
+      },
+      "name": "Atelier Tilleul Conseil S.\u00e0 r.l.",
+      "vat": false
+    },
+    "relatedSources": [],
+    "source": {
+      "text": "FACTURE S-01\n\nAtelier Tilleul Conseil S.\u00e0 r.l.\n\n\n\n\nIssuer: Atelier Tilleul Conseil S.\u00e0 r.l.\nCustomer: Comptoir Erable S.\u00e0 r.l.\nIssuer and recipient addresses: 14 Rue des Tilleuls, L-1234 Luxembourg (synthetic domestic\naddress).\nVAT identifiers: synthetic only; refer to company and counterparty evidence.\nReference: S-01 Invoice date: 2025-01-05\nSupply date: 2025-01-05 Due date: 2025-01-28\nCurrency: EUR\n\n\n2025-01 service retainer, accepted on invoice date\n\n\nQuantity: 1 Unit price excluding VAT: 1750.00\nNet: 1750.00\nVAT charged: 297.50 (17%)\nTOTAL: 2047.50 EUR\n\n\nPayment reference: S-01. Payment by bank transfer unless receipt/remittance states otherwise.\nAccount: SIM-EUR (fictional; not a payment instruction).\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                                1/1\n\n\nEND OF DOCUMENT\nNEW DOCUMENT\nBANQUE SIMULATION \u2014 ACCOUNT STATEMENT\n\nVelo Moselle S.\u00e0 r.l.\n\n\n\n\nAccount holder: Velo Moselle S.\u00e0 r.l.\nAccount: SIM-EUR | Currency: EUR\nStatement bank-EUR-2025-01 | Period 2025-01-01 through 2025-01-31\nOpening balance: 50000.00 EUR\n\n\nBooking date | Value date | Reference | Signed amount | Balance\n2025-01-12 | 2025-01-12 | ACQ-POS-01-11 | 288.00 | 50288.00\n2025-01-15 | 2025-01-15 | Cash deposit CD-01 | 292.50 | 50580.50\n2025-01-19 | 2025-01-19 | ACQ-POS-01-18 | 288.00 | 50868.50\n2025-01-22 | 2025-01-22 | Settlement STOCK-01-20 | -351.00 | 50517.50\n2025-01-25 | 2025-01-25 | Settlement B-01 | -409.50 | 50108.00\n2025-01-26 | 2025-01-26 | Settlement T-01 | -99.45 | 50008.55\n2025-01-28 | 2025-01-28 | Monthly bank account maintenance fee | -12.50 | 49996.05\n2025-01-28 | 2025-01-28 | ACQ-POS-01-27 | 288.00 | 50284.05\n\n\nClosing balance: 50284.05 EUR\nCredits are positive; debits are negative. This is a complete statement for the displayed\naccount and period.\n\n\n\n\nTEST / SIMULATION \u2014 fictional company, records and identifiers; no external use\n\n                                                                                            1/1\n",
+      "sourceHash": "c5477d3cc062541fb8a39dd3f89c4d2125f7565c127780dc19d2940e3f0ff2a2",
+      "textHash": "c5477d3cc062541fb8a39dd3f89c4d2125f7565c127780dc19d2940e3f0ff2a2"
+    },
+    "expectReview": true
+  },
+  {
+    "id": "generated-long-statement",
+    "expectedKind": "bank_statement",
+    "origin": "Synthetic long statement based on frozen bank fixture; not an original PDF",
+    "company": {
+      "name": "Velo Moselle S.\u00e0 r.l.",
+      "vat": false,
+      "fiscalYearEnd": {
+        "month": 12,
+        "day": 31
+      }
+    },
+    "relatedSources": [],
+    "source": {
+      "text": "Bank statement\nVelo Moselle S.\u00e0 r.l.\nAccount holder: Velo Moselle S.\u00e0 r.l.\nTransactions for January 2025\nDate | Reference | Amount EUR\n2025-01-15 | Customer transfer reference 00000 | 10.00\n2025-01-15 | Customer transfer reference 00001 | 10.00\n2025-01-15 | Customer transfer reference 00002 | 10.00\n2025-01-15 | Customer transfer reference 00003 | 10.00\n2025-01-15 | Customer transfer reference 00004 | 10.00\n2025-01-15 | Customer transfer reference 00005 | 10.00\n2025-01-15 | Customer transfer reference 00006 | 10.00\n2025-01-15 | Customer transfer reference 00007 | 10.00\n2025-01-15 | Customer transfer reference 00008 | 10.00\n2025-01-15 | Customer transfer reference 00009 | 10.00\n2025-01-15 | Customer transfer reference 00010 | 10.00\n2025-01-15 | Customer transfer reference 00011 | 10.00\n2025-01-15 | Customer transfer reference 00012 | 10.00\n2025-01-15 | Customer transfer reference 00013 | 10.00\n2025-01-15 | Customer transfer reference 00014 | 10.00\n2025-01-15 | Customer transfer reference 00015 | 10.00\n2025-01-15 | Customer transfer reference 00016 | 10.00\n2025-01-15 | Customer transfer reference 00017 | 10.00\n2025-01-15 | Customer transfer reference 00018 | 10.00\n2025-01-15 | Customer transfer reference 00019 | 10.00\n2025-01-15 | Customer transfer reference 00020 | 10.00\n2025-01-15 | Customer transfer reference 00021 | 10.00\n2025-01-15 | Customer transfer reference 00022 | 10.00\n2025-01-15 | Customer transfer reference 00023 | 10.00\n2025-01-15 | Customer transfer reference 00024 | 10.00\n2025-01-15 | Customer transfer reference 00025 | 10.00\n2025-01-15 | Customer transfer reference 00026 | 10.00\n2025-01-15 | Customer transfer reference 00027 | 10.00\n2025-01-15 | Customer transfer reference 00028 | 10.00\n2025-01-15 | Customer transfer reference 00029 | 10.00\n2025-01-15 | Customer transfer reference 00030 | 10.00\n2025-01-15 | Customer transfer reference 00031 | 10.00\n2025-01-15 | Customer transfer reference 00032 | 10.00\n2025-01-15 | Customer transfer reference 00033 | 10.00\n2025-01-15 | Customer transfer reference 00034 | 10.00\n2025-01-15 | Customer transfer reference 00035 | 10.00\n2025-01-15 | Customer transfer reference 00036 | 10.00\n2025-01-15 | Customer transfer reference 00037 | 10.00\n2025-01-15 | Customer transfer reference 00038 | 10.00\n2025-01-15 | Customer transfer reference 00039 | 10.00\n2025-01-15 | Customer transfer reference 00040 | 10.00\n2025-01-15 | Customer transfer reference 00041 | 10.00\n2025-01-15 | Customer transfer reference 00042 | 10.00\n2025-01-15 | Customer transfer reference 00043 | 10.00\n2025-01-15 | Customer transfer reference 00044 | 10.00\n2025-01-15 | Customer transfer reference 00045 | 10.00\n2025-01-15 | Customer transfer reference 00046 | 10.00\n2025-01-15 | Customer transfer reference 00047 | 10.00\n2025-01-15 | Customer transfer reference 00048 | 10.00\n2025-01-15 | Customer transfer reference 00049 | 10.00\n2025-01-15 | Customer transfer reference 00050 | 10.00\n2025-01-15 | Customer transfer reference 00051 | 10.00\n2025-01-15 | Customer transfer reference 00052 | 10.00\n2025-01-15 | Customer transfer reference 00053 | 10.00\n2025-01-15 | Customer transfer reference 00054 | 10.00\n2025-01-15 | Customer transfer reference 00055 | 10.00\n2025-01-15 | Customer transfer reference 00056 | 10.00\n2025-01-15 | Customer transfer reference 00057 | 10.00\n2025-01-15 | Customer transfer reference 00058 | 10.00\n2025-01-15 | Customer transfer reference 00059 | 10.00\n2025-01-15 | Customer transfer reference 00060 | 10.00\n2025-01-15 | Customer transfer reference 00061 | 10.00\n2025-01-15 | Customer transfer reference 00062 | 10.00\n2025-01-15 | Customer transfer reference 00063 | 10.00\n2025-01-15 | Customer transfer reference 00064 | 10.00\n2025-01-15 | Customer transfer reference 00065 | 10.00\n2025-01-15 | Customer transfer reference 00066 | 10.00\n2025-01-15 | Customer transfer reference 00067 | 10.00\n2025-01-15 | Customer transfer reference 00068 | 10.00\n2025-01-15 | Customer transfer reference 00069 | 10.00\n2025-01-15 | Customer transfer reference 00070 | 10.00\n2025-01-15 | Customer transfer reference 00071 | 10.00\n2025-01-15 | Customer transfer reference 00072 | 10.00\n2025-01-15 | Customer transfer reference 00073 | 10.00\n2025-01-15 | Customer transfer reference 00074 | 10.00\n2025-01-15 | Customer transfer reference 00075 | 10.00\n2025-01-15 | Customer transfer reference 00076 | 10.00\n2025-01-15 | Customer transfer reference 00077 | 10.00\n2025-01-15 | Customer transfer reference 00078 | 10.00\n2025-01-15 | Customer transfer reference 00079 | 10.00\n2025-01-15 | Customer transfer reference 00080 | 10.00\n2025-01-15 | Customer transfer reference 00081 | 10.00\n2025-01-15 | Customer transfer reference 00082 | 10.00\n2025-01-15 | Customer transfer reference 00083 | 10.00\n2025-01-15 | Customer transfer reference 00084 | 10.00\n2025-01-15 | Customer transfer reference 00085 | 10.00\n2025-01-15 | Customer transfer reference 00086 | 10.00\n2025-01-15 | Customer transfer reference 00087 | 10.00\n2025-01-15 | Customer transfer reference 00088 | 10.00\n2025-01-15 | Customer transfer reference 00089 | 10.00\n2025-01-15 | Customer transfer reference 00090 | 10.00\n2025-01-15 | Customer transfer reference 00091 | 10.00\n2025-01-15 | Customer transfer reference 00092 | 10.00\n2025-01-15 | Customer transfer reference 00093 | 10.00\n2025-01-15 | Customer transfer reference 00094 | 10.00\n2025-01-15 | Customer transfer reference 00095 | 10.00\n2025-01-15 | Customer transfer reference 00096 | 10.00\n2025-01-15 | Customer transfer reference 00097 | 10.00\n2025-01-15 | Customer transfer reference 00098 | 10.00\n2025-01-15 | Customer transfer reference 00099 | 10.00\n2025-01-15 | Customer transfer reference 00100 | 10.00\n2025-01-15 | Customer transfer reference 00101 | 10.00\n2025-01-15 | Customer transfer reference 00102 | 10.00\n2025-01-15 | Customer transfer reference 00103 | 10.00\n2025-01-15 | Customer transfer reference 00104 | 10.00\n2025-01-15 | Customer transfer reference 00105 | 10.00\n2025-01-15 | Customer transfer reference 00106 | 10.00\n2025-01-15 | Customer transfer reference 00107 | 10.00\n2025-01-15 | Customer transfer reference 00108 | 10.00\n2025-01-15 | Customer transfer reference 00109 | 10.00\n2025-01-15 | Customer transfer reference 00110 | 10.00\n2025-01-15 | Customer transfer reference 00111 | 10.00\n2025-01-15 | Customer transfer reference 00112 | 10.00\n2025-01-15 | Customer transfer reference 00113 | 10.00\n2025-01-15 | Customer transfer reference 00114 | 10.00\n2025-01-15 | Customer transfer reference 00115 | 10.00\n2025-01-15 | Customer transfer reference 00116 | 10.00\n2025-01-15 | Customer transfer reference 00117 | 10.00\n2025-01-15 | Customer transfer reference 00118 | 10.00\n2025-01-15 | Customer transfer reference 00119 | 10.00\n2025-01-15 | Customer transfer reference 00120 | 10.00\n2025-01-15 | Customer transfer reference 00121 | 10.00\n2025-01-15 | Customer transfer reference 00122 | 10.00\n2025-01-15 | Customer transfer reference 00123 | 10.00\n2025-01-15 | Customer transfer reference 00124 | 10.00\n2025-01-15 | Customer transfer reference 00125 | 10.00\n2025-01-15 | Customer transfer reference 00126 | 10.00\n2025-01-15 | Customer transfer reference 00127 | 10.00\n2025-01-15 | Customer transfer reference 00128 | 10.00\n2025-01-15 | Customer transfer reference 00129 | 10.00\n2025-01-15 | Customer transfer reference 00130 | 10.00\n2025-01-15 | Customer transfer reference 00131 | 10.00\n2025-01-15 | Customer transfer reference 00132 | 10.00\n2025-01-15 | Customer transfer reference 00133 | 10.00\n2025-01-15 | Customer transfer reference 00134 | 10.00\n2025-01-15 | Customer transfer reference 00135 | 10.00\n2025-01-15 | Customer transfer reference 00136 | 10.00\n2025-01-15 | Customer transfer reference 00137 | 10.00\n2025-01-15 | Customer transfer reference 00138 | 10.00\n2025-01-15 | Customer transfer reference 00139 | 10.00\n2025-01-15 | Customer transfer reference 00140 | 10.00\n2025-01-15 | Customer transfer reference 00141 | 10.00\n2025-01-15 | Customer transfer reference 00142 | 10.00\n2025-01-15 | Customer transfer reference 00143 | 10.00\n2025-01-15 | Customer transfer reference 00144 | 10.00\n2025-01-15 | Customer transfer reference 00145 | 10.00\n2025-01-15 | Customer transfer reference 00146 | 10.00\n2025-01-15 | Customer transfer reference 00147 | 10.00\n2025-01-15 | Customer transfer reference 00148 | 10.00\n2025-01-15 | Customer transfer reference 00149 | 10.00\n2025-01-15 | Customer transfer reference 00150 | 10.00\n2025-01-15 | Customer transfer reference 00151 | 10.00\n2025-01-15 | Customer transfer reference 00152 | 10.00\n2025-01-15 | Customer transfer reference 00153 | 10.00\n2025-01-15 | Customer transfer reference 00154 | 10.00\n2025-01-15 | Customer transfer reference 00155 | 10.00\n2025-01-15 | Customer transfer reference 00156 | 10.00\n2025-01-15 | Customer transfer reference 00157 | 10.00\n2025-01-15 | Customer transfer reference 00158 | 10.00\n2025-01-15 | Customer transfer reference 00159 | 10.00\n2025-01-15 | Customer transfer reference 00160 | 10.00\n2025-01-15 | Customer transfer reference 00161 | 10.00\n2025-01-15 | Customer transfer reference 00162 | 10.00\n2025-01-15 | Customer transfer reference 00163 | 10.00\n2025-01-15 | Customer transfer reference 00164 | 10.00\n2025-01-15 | Customer transfer reference 00165 | 10.00\n2025-01-15 | Customer transfer reference 00166 | 10.00\n2025-01-15 | Customer transfer reference 00167 | 10.00\n2025-01-15 | Customer transfer reference 00168 | 10.00\n2025-01-15 | Customer transfer reference 00169 | 10.00\n2025-01-15 | Customer transfer reference 00170 | 10.00\n2025-01-15 | Customer transfer reference 00171 | 10.00\n2025-01-15 | Customer transfer reference 00172 | 10.00\n2025-01-15 | Customer transfer reference 00173 | 10.00\n2025-01-15 | Customer transfer reference 00174 | 10.00\n2025-01-15 | Customer transfer reference 00175 | 10.00\n2025-01-15 | Customer transfer reference 00176 | 10.00\n2025-01-15 | Customer transfer reference 00177 | 10.00\n2025-01-15 | Customer transfer reference 00178 | 10.00\n2025-01-15 | Customer transfer reference 00179 | 10.00\n2025-01-15 | Customer transfer reference 00180 | 10.00\n2025-01-15 | Customer transfer reference 00181 | 10.00\n2025-01-15 | Customer transfer reference 00182 | 10.00\n2025-01-15 | Customer transfer reference 00183 | 10.00\n2025-01-15 | Customer transfer reference 00184 | 10.00\n2025-01-15 | Customer transfer reference 00185 | 10.00\n2025-01-15 | Customer transfer reference 00186 | 10.00\n2025-01-15 | Customer transfer reference 00187 | 10.00\n2025-01-15 | Customer transfer reference 00188 | 10.00\n2025-01-15 | Customer transfer reference 00189 | 10.00\n2025-01-15 | Customer transfer reference 00190 | 10.00\n2025-01-15 | Customer transfer reference 00191 | 10.00\n2025-01-15 | Customer transfer reference 00192 | 10.00\n2025-01-15 | Customer transfer reference 00193 | 10.00\n2025-01-15 | Customer transfer reference 00194 | 10.00\n2025-01-15 | Customer transfer reference 00195 | 10.00\n2025-01-15 | Customer transfer reference 00196 | 10.00\n2025-01-15 | Customer transfer reference 00197 | 10.00\n2025-01-15 | Customer transfer reference 00198 | 10.00\n2025-01-15 | Customer transfer reference 00199 | 10.00\n2025-01-15 | Customer transfer reference 00200 | 10.00\n2025-01-15 | Customer transfer reference 00201 | 10.00\n2025-01-15 | Customer transfer reference 00202 | 10.00\n2025-01-15 | Customer transfer reference 00203 | 10.00\n2025-01-15 | Customer transfer reference 00204 | 10.00\n2025-01-15 | Customer transfer reference 00205 | 10.00\n2025-01-15 | Customer transfer reference 00206 | 10.00\n2025-01-15 | Customer transfer reference 00207 | 10.00\n2025-01-15 | Customer transfer reference 00208 | 10.00\n2025-01-15 | Customer transfer reference 00209 | 10.00\n2025-01-15 | Customer transfer reference 00210 | 10.00\n2025-01-15 | Customer transfer reference 00211 | 10.00\n2025-01-15 | Customer transfer reference 00212 | 10.00\n2025-01-15 | Customer transfer reference 00213 | 10.00\n2025-01-15 | Customer transfer reference 00214 | 10.00\n2025-01-15 | Customer transfer reference 00215 | 10.00\n2025-01-15 | Customer transfer reference 00216 | 10.00\n2025-01-15 | Customer transfer reference 00217 | 10.00\n2025-01-15 | Customer transfer reference 00218 | 10.00\n2025-01-15 | Customer transfer reference 00219 | 10.00\n2025-01-15 | Customer transfer reference 00220 | 10.00\n2025-01-15 | Customer transfer reference 00221 | 10.00\n2025-01-15 | Customer transfer reference 00222 | 10.00\n2025-01-15 | Customer transfer reference 00223 | 10.00\n2025-01-15 | Customer transfer reference 00224 | 10.00\n2025-01-15 | Customer transfer reference 00225 | 10.00\n2025-01-15 | Customer transfer reference 00226 | 10.00\n2025-01-15 | Customer transfer reference 00227 | 10.00\n2025-01-15 | Customer transfer reference 00228 | 10.00\n2025-01-15 | Customer transfer reference 00229 | 10.00\n2025-01-15 | Customer transfer reference 00230 | 10.00\n2025-01-15 | Customer transfer reference 00231 | 10.00\n2025-01-15 | Customer transfer reference 00232 | 10.00\n2025-01-15 | Customer transfer reference 00233 | 10.00\n2025-01-15 | Customer transfer reference 00234 | 10.00\n2025-01-15 | Customer transfer reference 00235 | 10.00\n2025-01-15 | Customer transfer reference 00236 | 10.00\n2025-01-15 | Customer transfer reference 00237 | 10.00\n2025-01-15 | Customer transfer reference 00238 | 10.00\n2025-01-15 | Customer transfer reference 00239 | 10.00\n2025-01-15 | Customer transfer reference 00240 | 10.00\n2025-01-15 | Customer transfer reference 00241 | 10.00\n2025-01-15 | Customer transfer reference 00242 | 10.00\n2025-01-15 | Customer transfer reference 00243 | 10.00\n2025-01-15 | Customer transfer reference 00244 | 10.00\n2025-01-15 | Customer transfer reference 00245 | 10.00\n2025-01-15 | Customer transfer reference 00246 | 10.00\n2025-01-15 | Customer transfer reference 00247 | 10.00\n2025-01-15 | Customer transfer reference 00248 | 10.00\n2025-01-15 | Customer transfer reference 00249 | 10.00\n2025-01-15 | Customer transfer reference 00250 | 10.00\n2025-01-15 | Customer transfer reference 00251 | 10.00\n2025-01-15 | Customer transfer reference 00252 | 10.00\n2025-01-15 | Customer transfer reference 00253 | 10.00\n2025-01-15 | Customer transfer reference 00254 | 10.00\n2025-01-15 | Customer transfer reference 00255 | 10.00\n2025-01-15 | Customer transfer reference 00256 | 10.00\n2025-01-15 | Customer transfer reference 00257 | 10.00\n2025-01-15 | Customer transfer reference 00258 | 10.00\n2025-01-15 | Customer transfer reference 00259 | 10.00\n2025-01-15 | Customer transfer reference 00260 | 10.00\n2025-01-15 | Customer transfer reference 00261 | 10.00\n2025-01-15 | Customer transfer reference 00262 | 10.00\n2025-01-15 | Customer transfer reference 00263 | 10.00\n2025-01-15 | Customer transfer reference 00264 | 10.00\n2025-01-15 | Customer transfer reference 00265 | 10.00\n2025-01-15 | Customer transfer reference 00266 | 10.00\n2025-01-15 | Customer transfer reference 00267 | 10.00\n2025-01-15 | Customer transfer reference 00268 | 10.00\n2025-01-15 | Customer transfer reference 00269 | 10.00\n2025-01-15 | Customer transfer reference 00270 | 10.00\n2025-01-15 | Customer transfer reference 00271 | 10.00\n2025-01-15 | Customer transfer reference 00272 | 10.00\n2025-01-15 | Customer transfer reference 00273 | 10.00\n2025-01-15 | Customer transfer reference 00274 | 10.00\n2025-01-15 | Customer transfer reference 00275 | 10.00\n2025-01-15 | Customer transfer reference 00276 | 10.00\n2025-01-15 | Customer transfer reference 00277 | 10.00\n2025-01-15 | Customer transfer reference 00278 | 10.00\n2025-01-15 | Customer transfer reference 00279 | 10.00\n2025-01-15 | Customer transfer reference 00280 | 10.00\n2025-01-15 | Customer transfer reference 00281 | 10.00\n2025-01-15 | Customer transfer reference 00282 | 10.00\n2025-01-15 | Customer transfer reference 00283 | 10.00\n2025-01-15 | Customer transfer reference 00284 | 10.00\n2025-01-15 | Customer transfer reference 00285 | 10.00\n2025-01-15 | Customer transfer reference 00286 | 10.00\n2025-01-15 | Customer transfer reference 00287 | 10.00\n2025-01-15 | Customer transfer reference 00288 | 10.00\n2025-01-15 | Customer transfer reference 00289 | 10.00\n2025-01-15 | Customer transfer reference 00290 | 10.00\n2025-01-15 | Customer transfer reference 00291 | 10.00\n2025-01-15 | Customer transfer reference 00292 | 10.00\n2025-01-15 | Customer transfer reference 00293 | 10.00\n2025-01-15 | Customer transfer reference 00294 | 10.00\n2025-01-15 | Customer transfer reference 00295 | 10.00\n2025-01-15 | Customer transfer reference 00296 | 10.00\n2025-01-15 | Customer transfer reference 00297 | 10.00\n2025-01-15 | Customer transfer reference 00298 | 10.00\n2025-01-15 | Customer transfer reference 00299 | 10.00\n2025-01-15 | Customer transfer reference 00300 | 10.00\n2025-01-15 | Customer transfer reference 00301 | 10.00\n2025-01-15 | Customer transfer reference 00302 | 10.00\n2025-01-15 | Customer transfer reference 00303 | 10.00\n2025-01-15 | Customer transfer reference 00304 | 10.00\n2025-01-15 | Customer transfer reference 00305 | 10.00\n2025-01-15 | Customer transfer reference 00306 | 10.00\n2025-01-15 | Customer transfer reference 00307 | 10.00\n2025-01-15 | Customer transfer reference 00308 | 10.00\n2025-01-15 | Customer transfer reference 00309 | 10.00\n2025-01-15 | Customer transfer reference 00310 | 10.00\n2025-01-15 | Customer transfer reference 00311 | 10.00\n2025-01-15 | Customer transfer reference 00312 | 10.00\n2025-01-15 | Customer transfer reference 00313 | 10.00\n2025-01-15 | Customer transfer reference 00314 | 10.00\n2025-01-15 | Customer transfer reference 00315 | 10.00\n2025-01-15 | Customer transfer reference 00316 | 10.00\n2025-01-15 | Customer transfer reference 00317 | 10.00\n2025-01-15 | Customer transfer reference 00318 | 10.00\n2025-01-15 | Customer transfer reference 00319 | 10.00\n2025-01-15 | Customer transfer reference 00320 | 10.00\n2025-01-15 | Customer transfer reference 00321 | 10.00\n2025-01-15 | Customer transfer reference 00322 | 10.00\n2025-01-15 | Customer transfer reference 00323 | 10.00\n2025-01-15 | Customer transfer reference 00324 | 10.00\n2025-01-15 | Customer transfer reference 00325 | 10.00\n2025-01-15 | Customer transfer reference 00326 | 10.00\n2025-01-15 | Customer transfer reference 00327 | 10.00\n2025-01-15 | Customer transfer reference 00328 | 10.00\n2025-01-15 | Customer transfer reference 00329 | 10.00\n2025-01-15 | Customer transfer reference 00330 | 10.00\n2025-01-15 | Customer transfer reference 00331 | 10.00\n2025-01-15 | Customer transfer reference 00332 | 10.00\n2025-01-15 | Customer transfer reference 00333 | 10.00\n2025-01-15 | Customer transfer reference 00334 | 10.00\n2025-01-15 | Customer transfer reference 00335 | 10.00\n2025-01-15 | Customer transfer reference 00336 | 10.00\n2025-01-15 | Customer transfer reference 00337 | 10.00\n2025-01-15 | Customer transfer reference 00338 | 10.00\n2025-01-15 | Customer transfer reference 00339 | 10.00\n2025-01-15 | Customer transfer reference 00340 | 10.00\n2025-01-15 | Customer transfer reference 00341 | 10.00\n2025-01-15 | Customer transfer reference 00342 | 10.00\n2025-01-15 | Customer transfer reference 00343 | 10.00\n2025-01-15 | Customer transfer reference 00344 | 10.00\n2025-01-15 | Customer transfer reference 00345 | 10.00\n2025-01-15 | Customer transfer reference 00346 | 10.00\n2025-01-15 | Customer transfer reference 00347 | 10.00\n2025-01-15 | Customer transfer reference 00348 | 10.00\n2025-01-15 | Customer transfer reference 00349 | 10.00\n2025-01-15 | Customer transfer reference 00350 | 10.00\n2025-01-15 | Customer transfer reference 00351 | 10.00\n2025-01-15 | Customer transfer reference 00352 | 10.00\n2025-01-15 | Customer transfer reference 00353 | 10.00\n2025-01-15 | Customer transfer reference 00354 | 10.00\n2025-01-15 | Customer transfer reference 00355 | 10.00\n2025-01-15 | Customer transfer reference 00356 | 10.00\n2025-01-15 | Customer transfer reference 00357 | 10.00\n2025-01-15 | Customer transfer reference 00358 | 10.00\n2025-01-15 | Customer transfer reference 00359 | 10.00\n2025-01-15 | Customer transfer reference 00360 | 10.00\n2025-01-15 | Customer transfer reference 00361 | 10.00\n2025-01-15 | Customer transfer reference 00362 | 10.00\n2025-01-15 | Customer transfer reference 00363 | 10.00\n2025-01-15 | Customer transfer reference 00364 | 10.00\n2025-01-15 | Customer transfer reference 00365 | 10.00\n2025-01-15 | Customer transfer reference 00366 | 10.00\n2025-01-15 | Customer transfer reference 00367 | 10.00\n2025-01-15 | Customer transfer reference 00368 | 10.00\n2025-01-15 | Customer transfer reference 00369 | 10.00\n2025-01-15 | Customer transfer reference 00370 | 10.00\n2025-01-15 | Customer transfer reference 00371 | 10.00\n2025-01-15 | Customer transfer reference 00372 | 10.00\n2025-01-15 | Customer transfer reference 00373 | 10.00\n2025-01-15 | Customer transfer reference 00374 | 10.00\n2025-01-15 | Customer transfer reference 00375 | 10.00\n2025-01-15 | Customer transfer reference 00376 | 10.00\n2025-01-15 | Customer transfer reference 00377 | 10.00\n2025-01-15 | Customer transfer reference 00378 | 10.00\n2025-01-15 | Customer transfer reference 00379 | 10.00\n2025-01-15 | Customer transfer reference 00380 | 10.00\n2025-01-15 | Customer transfer reference 00381 | 10.00\n2025-01-15 | Customer transfer reference 00382 | 10.00\n2025-01-15 | Customer transfer reference 00383 | 10.00\n2025-01-15 | Customer transfer reference 00384 | 10.00\n2025-01-15 | Customer transfer reference 00385 | 10.00\n2025-01-15 | Customer transfer reference 00386 | 10.00\n2025-01-15 | Customer transfer reference 00387 | 10.00\n2025-01-15 | Customer transfer reference 00388 | 10.00\n2025-01-15 | Customer transfer reference 00389 | 10.00\n2025-01-15 | Customer transfer reference 00390 | 10.00\n2025-01-15 | Customer transfer reference 00391 | 10.00\n2025-01-15 | Customer transfer reference 00392 | 10.00\n2025-01-15 | Customer transfer reference 00393 | 10.00\n2025-01-15 | Customer transfer reference 00394 | 10.00\n2025-01-15 | Customer transfer reference 00395 | 10.00\n2025-01-15 | Customer transfer reference 00396 | 10.00\n2025-01-15 | Customer transfer reference 00397 | 10.00\n2025-01-15 | Customer transfer reference 00398 | 10.00\n2025-01-15 | Customer transfer reference 00399 | 10.00\n\nEnd of statement\n",
+      "sourceHash": "d1ce68f6217ffd94e3073d277dbb56e9acb9453879a8b7d8b90e4de260e785af",
+      "textHash": "d1ce68f6217ffd94e3073d277dbb56e9acb9453879a8b7d8b90e4de260e785af"
+    }
+  }
+]

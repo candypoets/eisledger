@@ -1,3 +1,4 @@
+import {allocateImportedMovement} from './imported_movement.mjs';
 import {extractSpans} from './extraction.mjs';
 import {detectTable,referenceAnchor} from './source_table.mjs';
 import {numericInput,dateInput} from './values.mjs';
@@ -12,7 +13,7 @@ const issue=reason=>({status:'unresolved',reason,complete:false});
 
 // Supported operation: one positive domestic-currency bank credit settles one
 // posted sale, with one explicitly stated processor fee. No amounts are derived.
-export async function settlementFlow({documents,rpc,jev,companyId,save}){
+export async function settlementPlan({documents,rpc,jev,companyId,save}){
  const company=(await rpc('res.company','read',[[companyId],['name','currency_id','partner_id']]))[0];
  const sources=documents.map(clean);
  async function ask(node,context,questions){
@@ -68,22 +69,43 @@ export async function settlementFlow({documents,rpc,jev,companyId,save}){
    [0,0,{name:facts.receiptReference.text,account_id:rid(target.account_id),partner_id:rid(sale.partner_id),debit:0,credit:amounts.gross}],
    [0,0,{name:facts.settlementReference.text,account_id:feeAccount.id,partner_id:false,debit:amounts.fee,credit:0,tax_ids:[[6,0,[]]]}]]};
  save('settlement-plan.json',{facts,bankRow:row.source,sale,target,feeAccount,bankIdentity:identity,plan,arithmeticValidation:'Odoo balance constraint only; no agent sum or difference',feeVat:'Not established; no input VAT claimed',scope:'One movement only; no statement-total or opening-ledger claim'});
+ return {status:'planned',checkpoint:{companyId,sources,facts,row,sale,target,feeAccount,identity,journal,plan,importRef,date,net,amounts}};
+}
+
+export async function settlementRecord({checkpoint,rpc,save,registry}){
+ const {companyId,sources,facts,row,sale,target,feeAccount,identity,journal,plan,importRef,date,net,amounts}=checkpoint;
  const existing=await rpc('account.bank.statement.line','search_read',[[['company_id','=',companyId],['journal_id','=',journal.id],['date','=',date],['payment_ref','=',plan.payment_ref]]],{fields:['ref','amount','move_id'],limit:3});
- if(existing.length&&(existing.length!==1||existing[0].ref!==importRef||existing[0].amount!==net))return issue('settlement_possible_duplicate_bank_movement');
+ if(existing.length&&(existing.length!==1||existing[0].amount!==net))return issue('settlement_possible_duplicate_bank_movement');
+ if(existing.length&&existing[0].ref!==importRef){
+  const allocated=await allocateImportedMovement({registry,rpc,companyId,id:existing[0].id,plan,sourceHashes:sources.map(source=>source.sourceSha256)});
+  if(allocated.status!=='allocated')return allocated;
+ }
  if(!existing.length&&(target.reconciled||target.amount_residual!==amounts.gross))return issue('settlement_sale_already_partly_or_fully_reconciled');
  // All three amounts are source literals. Native create/post validates balance.
- const id=existing[0]?.id??await rpc('account.bank.statement.line','create',[plan]);
+ const id=existing[0]?.id??await rpc('account.bank.statement.line','create',[plan],{context:{eisledger_defer_rules:true}});
  const bankFields=['company_id','journal_id','date','payment_ref','amount','move_id','ref','is_reconciled','amount_residual'];
  const readback=(await rpc('account.bank.statement.line','read',[[id],bankFields]))[0];
  if(rid(readback.company_id)!==companyId||rid(readback.journal_id)!==journal.id||readback.date!==date||readback.payment_ref!==plan.payment_ref||readback.amount!==net||readback.ref!==importRef)throw Error('Settlement bank read-back mismatch');
  const lines=await rpc('account.move.line','search_read',[[['move_id','=',rid(readback.move_id)]]],{fields:['company_id','move_id','account_id','partner_id','debit','credit','tax_ids','parent_state','amount_residual','reconciled'],limit:5});
  if(lines.length!==3||plan.line_ids.some(([, ,v])=>lines.filter(l=>rid(l.company_id)===companyId&&l.parent_state==='posted'&&rid(l.account_id)===v.account_id&&l.debit===v.debit&&l.credit===v.credit&&(rid(l.partner_id)||false)===(v.partner_id||false)&&l.tax_ids.length===0).length!==1))throw Error('Settlement split read-back mismatch');
  const counterpart=lines.find(l=>rid(l.account_id)===rid(target.account_id));
+ return {status:'recorded',checkpoint:{...checkpoint,id,lines,counterpart,bankFields,created:!existing.length}};
+}
+
+export async function settlementReconcile({checkpoint,rpc,save}){
+ const {companyId,sources,facts,row,sale,target,feeAccount,plan,id,lines,counterpart,bankFields,created}=checkpoint;
  const reconciliation=await reconcileItems({rpc,companyId,itemIds:[target.id,counterpart.id]});
  const finalBank=(await rpc('account.bank.statement.line','read',[[id],bankFields]))[0];
  const finalSale=(await rpc('account.move','read',[[sale.id],['company_id','ref','move_type','state','amount_total','amount_residual','payment_state']]))[0];
  const complete=['fully_reconciled_native','existing_full_reconciliation'].includes(reconciliation.status)&&finalBank.is_reconciled&&finalBank.amount_residual===0&&finalSale.amount_residual===0;
- const result={status:complete?'settlement_reconciled_verified':'needs_review',complete,id,saleId:sale.id,sourceHashes:sources.map(s=>s.sourceSha256),facts,bankRow:row.source,feeAccount,plan,lines,reconciliation,finalBank,finalSale,mutationPerformed:!existing.length||reconciliation.mutationPerformed,feeVat:'Not established; gross fee recorded without claiming input VAT',limitations:['One sale/one settlement in company currency only.','Statement totals, opening ledger, stock and fee VAT entitlement not certified.']};
+ const result={status:complete?'settlement_reconciled_verified':'needs_review',complete,id,saleId:sale.id,sourceHashes:sources.map(s=>s.sourceSha256),facts,bankRow:row.source,feeAccount,plan,lines,reconciliation,finalBank,finalSale,mutationPerformed:created||reconciliation.mutationPerformed,feeVat:'Not established; gross fee recorded without claiming input VAT',limitations:['One sale/one settlement in company currency only.','Statement totals, opening ledger, stock and fee VAT entitlement not certified.']};
  save('settlement-result.json',result);return result;
 }
 
+
+// Compatibility wrapper for laboratory callers; production dispatches each stage.
+export async function settlementFlow(options){
+ const planned=await settlementPlan(options);if(planned.status!=='planned')return planned;
+ const recorded=await settlementRecord({...options,checkpoint:planned.checkpoint});if(recorded.status!=='recorded')return recorded;
+ return settlementReconcile({...options,checkpoint:recorded.checkpoint});
+}

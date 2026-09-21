@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {Registry,upsertEvent,runEventLoop,listEvents,getEvent,replayEvent} from '../workflow-runtime/index.mjs';
+import {eventCatalog} from './event_catalog.mjs';
+import {registerDocument,digest} from './document_intake.mjs';
+import {documentArchive} from './document_archive.mjs';
+function fixture(t,{authority='AED',relationship='tenant',accounting=false}={}){
+ const workspace=mkdtempSync(join(tmpdir(),'letter-handler-'));mkdirSync(join(workspace,'inbox'));
+ const text=`${authority}\nTo: Example SARL\nReference: ABC-123\nPlease provide the missing supporting invoice.\nDeadline: 15 October 2026\n${accounting?'Please prepare a corrected VAT return.':'Your dossier is under review.'}`;
+ writeFileSync(join(workspace,'inbox/letter.txt'),text);
+ const options={path:join(workspace,'registry.sqlite'),tenantId:'test-tenant',ledgerId:'test-ledger',companyId:1};
+ let registry=new Registry(options);t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ const caseId=registerDocument(registry,{messageId:'letter-test',sourcePath:'inbox/letter.txt',sourceHash:digest(text),text,company:{name:'Example SARL'}});
+ const source=registry.evidence(caseId)[0];upsertEvent(registry,{id:'document-root',kind:'document.received',caseId,content:{documentId:source.document_id,extractionId:source.id},tags:{run_id:'letter-run'}});
+ let breakInterpretation=false;
+ const services={workspace,runId:'letter-run',archive:documentArchive(workspace),ask:async(packet,options)=>{
+  const interpret=options?.node==='administrative_correspondence.interpret.v1';
+  if(interpret)for(const p of packet.state.passages)assert.ok(packet.questions[p.id].instructions.includes(JSON.stringify(p.quote)));
+  if(interpret&&breakInterpretation)throw Error('Injected provider outage');
+  const values=interpret?{sender:authority,purpose:'information_request',relationship}:{kind:'correspondence',category:'correspondence',companyRole:'other',scope:'tenant',completeness:'single',documentDate:'NONE',accountingPeriod:'NONE',periodBasis:'NONE'};
+  if(interpret)for(const p of packet.state.passages)values[p.id]=p.quote.startsWith('Please provide')?'client_action':p.quote.startsWith('Please prepare')?'accounting_action':p.quote.startsWith('Deadline')?'deadline':p.quote.startsWith('Reference')?'reference':'fact';
+  return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:values[k],confidence:1,probabilities:{[values[k]]:1}}]))};
+ }};
+ return {get registry(){return registry;},caseId,source,text,services,set outage(v){breakInterpretation=v;},
+  run:()=>runEventLoop(registry,eventCatalog,{actor:'job:letter-run',services}),
+  reopen(){registry.close();registry=new Registry(options);}};
+}
+for(const authority of ['AED','ACD','CCSS'])test(`${authority} letter passes actual intake, interpretation, persistent client action and final drafting without Odoo`,async t=>{
+ const f=fixture(t,{authority});await f.run();
+ const interpreted=listEvents(f.registry,{kind:'administrative_correspondence.interpreted'});assert.equal(interpreted.length,1);
+ const event=interpreted[0];assert.equal(event.bucket,'finalized');assert.equal(event.content.sender,authority);
+ assert.equal(event.content.deadlines[0].quote,'Deadline: 15 October 2026');assert.equal(event.content.clientActions.length,1);
+ for(const p of event.content.passages)assert.equal(Buffer.from(f.text).subarray(p.startByte,p.endByte).toString(),p.quote);
+ assert.equal(listEvents(f.registry,{kind:'document.period_required'}).length,0);
+ const action=listEvents(f.registry,{kind:'administrative_correspondence.action_required'})[0];assert.equal(action.bucket,'replayable');assert.equal(action.detail.owner,'client');
+ const original=JSON.stringify(event);f.reopen();assert.equal(JSON.stringify(getEvent(f.registry,event.id)),original);
+ const job={id:'letter-run',message:{external_message_id:'letter-test',body:'Please explain this letter.',subject:'Authority letter'}};
+ let drafts=0;f.services.draftReply=async({snapshot})=>{
+  drafts++;assert.equal(snapshot.administrativeCorrespondence[0].sender,authority);
+  assert.equal(snapshot.clientRequests.length,1);assert.match(snapshot.clientRequests[0].request,/missing supporting invoice/);
+  return {outcome:'drafted',subject:'Your letter',body:'The authority requests a supporting invoice. Interpretation does not complete that request.',addressed_requests:snapshot.clientRequests.map(r=>`${r.caseId}/${r.nodeId}`)};
+ };
+ upsertEvent(f.registry,{id:'final-reply',kind:'correspondence.requested',content:{job,mailCaseId:f.caseId,currentCaseIds:[f.caseId]},tags:{run_id:job.id}});
+ await f.run();assert.equal(drafts,1);assert.equal(getEvent(f.registry,'final-reply').bucket,'finalized');
+ await f.run();assert.equal(drafts,1);assert.equal(listEvents(f.registry,{kind:'administrative_correspondence.interpreted'}).length,1);
+});
+test('unsupported accounting request is not misrepresented as completed or missing client evidence',async t=>{
+ const f=fixture(t,{accounting:true});await f.run();
+ const action=listEvents(f.registry,{kind:'administrative_correspondence.action_required'}).find(e=>e.content.actionOwner==='accounting_action');
+ assert.equal(action.bucket,'failed');assert.equal(action.reason,'letter_accounting_action_requires_mapping');assert.equal(action.detail.owner,'internal_workflow');
+ assert.equal(listEvents(f.registry,{kind:'administrative_correspondence.interpreted'})[0].content.followUps.length,2);
+});
+test('provider failure publishes no interpretation or actions; retry completes once',async t=>{
+ const f=fixture(t);f.outage=true;await f.run();const received=listEvents(f.registry,{kind:'administrative_correspondence.received'})[0];assert.equal(received.bucket,'failed');
+ assert.equal(listEvents(f.registry,{kind:'administrative_correspondence.interpreted'}).length,0);
+ assert.equal(listEvents(f.registry,{kind:'administrative_correspondence.action_required'}).length,0);
+ f.outage=false;replayEvent(f.registry,received.id,{actor:'job:letter-run',reason:'Retry provider'});await f.run();assert.equal(listEvents(f.registry,{kind:'administrative_correspondence.interpreted'}).length,1);
+});
+test('unrelated letter cannot issue client requests',async t=>{
+ const f=fixture(t,{relationship:'unrelated'});await f.run();assert.equal(listEvents(f.registry,{kind:'administrative_correspondence.received'})[0].reason,'letter_unrelated');
+ assert.equal(listEvents(f.registry,{kind:'administrative_correspondence.action_required'}).length,0);
+});

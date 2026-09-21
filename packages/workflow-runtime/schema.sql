@@ -57,6 +57,61 @@ CREATE TABLE IF NOT EXISTS effects (
 );
 CREATE INDEX IF NOT EXISTS effects_case ON effects(case_id,status);
 
+-- Event-based execution (schema version 2). The domain event envelope is
+-- {id, timestamp, content, kind, dependencies}; everything else on
+-- domain_events is execution bookkeeping (bucket, attempts, reasons,
+-- parent/root correlation, dossier link, revisions, claim marker).
+CREATE TABLE IF NOT EXISTS domain_events (
+ id TEXT PRIMARY KEY,
+ kind TEXT NOT NULL,
+ timestamp TEXT NOT NULL,
+ content TEXT NOT NULL,
+ dependencies TEXT NOT NULL,
+ tags TEXT NOT NULL DEFAULT '{}',
+ bucket TEXT NOT NULL,
+ reason TEXT,
+ result TEXT,
+ detail TEXT,
+ parent_id TEXT REFERENCES domain_events(id),
+ root_id TEXT NOT NULL,
+ case_id TEXT REFERENCES cases(id),
+ revision INTEGER NOT NULL DEFAULT 0,
+ wake_seq INTEGER NOT NULL DEFAULT 0,
+ claim TEXT,
+ created_at TEXT NOT NULL,
+ updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS domain_events_bucket ON domain_events(bucket,created_at,id);
+CREATE INDEX IF NOT EXISTS domain_events_kind ON domain_events(kind,bucket);
+CREATE INDEX IF NOT EXISTS domain_events_root ON domain_events(root_id);
+-- This projection cannot acquire meaning independent of the immutable envelope.
+CREATE VIEW IF NOT EXISTS event_dependencies AS
+ SELECT domain_events.id AS event_id, dependency.value AS kind
+ FROM domain_events, json_each(domain_events.dependencies) AS dependency;
+CREATE TABLE IF NOT EXISTS event_attempts (
+ id TEXT PRIMARY KEY,
+ event_id TEXT NOT NULL REFERENCES domain_events(id),
+ actor TEXT NOT NULL,
+ outcome TEXT,
+ reason TEXT,
+ result TEXT,
+ emitted TEXT NOT NULL DEFAULT '[]',
+ detail TEXT,
+ handler_version TEXT,
+ started_at TEXT NOT NULL,
+ finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS event_attempts_event ON event_attempts(event_id,started_at);
+-- One row per newly recorded kind occurrence. Only inserts (never re-parks)
+-- create signals, and parked subscribers wake in the same transaction.
+CREATE TABLE IF NOT EXISTS event_signals (
+ sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+ kind TEXT NOT NULL,
+ event_id TEXT NOT NULL,
+ created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS event_signals_kind ON event_signals(kind);
+
 -- Audit facts are immutable. Status tables above are query projections.
 CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT,'immutable event'); END;
 CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT,'immutable event'); END;
@@ -66,3 +121,13 @@ CREATE TRIGGER IF NOT EXISTS extractions_no_update BEFORE UPDATE ON extractions 
 CREATE TRIGGER IF NOT EXISTS extractions_no_delete BEFORE DELETE ON extractions BEGIN SELECT RAISE(ABORT,'immutable extraction'); END;
 CREATE TRIGGER IF NOT EXISTS effects_plan_immutable BEFORE UPDATE OF plan,plan_hash,logical_key,case_id,owner_node ON effects BEGIN SELECT RAISE(ABORT,'immutable effect plan'); END;
 CREATE TRIGGER IF NOT EXISTS effects_no_delete BEFORE DELETE ON effects BEGIN SELECT RAISE(ABORT,'immutable effect identity'); END;
+
+-- Scheduling updates may never rewrite a published domain envelope.
+DROP TRIGGER IF EXISTS domain_events_envelope_immutable;
+CREATE TRIGGER domain_events_envelope_immutable
+BEFORE UPDATE OF id,kind,timestamp,content,dependencies,tags ON domain_events
+WHEN NEW.id IS NOT OLD.id OR NEW.kind IS NOT OLD.kind OR NEW.timestamp IS NOT OLD.timestamp
+ OR NEW.content IS NOT OLD.content OR NEW.dependencies IS NOT OLD.dependencies OR NEW.tags IS NOT OLD.tags
+BEGIN SELECT RAISE(ABORT,'immutable domain event envelope'); END;
+CREATE TRIGGER IF NOT EXISTS domain_events_no_delete BEFORE DELETE ON domain_events
+BEGIN SELECT RAISE(ABORT,'immutable domain event'); END;
