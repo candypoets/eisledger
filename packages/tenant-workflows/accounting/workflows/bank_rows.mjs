@@ -46,9 +46,17 @@ export async function bankMapping({document,rpc,jev,companyId,save,withLock=mute
   if(!span)return {...result,status:'unresolved',reason:'statement_currency_missing'};
   sharedCurrency={value:span.text,raw:span.text,startByte:span.startByte,endByte:span.endByte,sourceSha256:document.sourceSha256,textSha256:document.textSha256};
  }
- if(table.rows.some(cells=>(sharedCurrency?.value??cells[indices.currency].value)!==company.currency_id[1]))return {...result,status:'unresolved',reason:'foreign_or_mixed_currency_rate_evidence_adapter_required'};
+ const currencyCodes=[...new Set(table.rows.map(cells=>sharedCurrency?.value??cells[indices.currency].value))];
+ if(currencyCodes.length!==1)return {...result,status:'unresolved',reason:'mixed_currency_bank_statement_adapter_required'};
+ let accountCurrencyId=rid(company.currency_id);
+ if(currencyCodes[0]!==company.currency_id[1]){
+  const currencies=await rpc('res.currency','search_read',[[['name','=',currencyCodes[0]]]],{fields:['id','name'],limit:2,context:{active_test:false}});
+  if(currencies.length!==1)return {...result,status:'unresolved',reason:'bank_statement_currency_not_installed'};
+  accountCurrencyId=currencies[0].id;
+ }
+
  const identityExcludedSpans=table.rows.flatMap(cells=>Object.values(indices).map(col=>cells[col]));
- const identity=await resolveBankJournal({document,company,companyId,rpc,ask,withLock,excludedSpans:identityExcludedSpans});
+ const identity=await resolveBankJournal({document,company,companyId,rpc,ask,withLock,accountCurrencyId,excludedSpans:identityExcludedSpans});
  if(identity.status!=='resolved')return {...result,...identity};
  result.bankIdentity=identity;save('bank-identity.json',identity);
  const rows=table.rows.map((cells,index)=>{
@@ -106,6 +114,18 @@ export async function bankImport({document,journal,rows,company,rpc,jev,companyI
    if(executionError)throw executionError;
   });
  }
+ // Foreign account amounts remain in the bank journal currency. Native Odoo
+ // creates and converts the move lines; no amount_currency or rate is invented.
+ let foreignCurrency=null;
+ const foreignRows=rows.filter(({source})=>source.currency.value!==company.currency_id[1]);
+ if(foreignRows.length){
+  const [nativeJournal]=await rpc('account.journal','read',[[journal.id],['company_id','currency_id']]);
+  if(rid(nativeJournal?.company_id)!==companyId||!nativeJournal.currency_id||rows.some(({source})=>source.currency.value!==nativeJournal.currency_id[1]))
+   throw Error('foreign_bank_journal_currency_mismatch');
+  foreignCurrency=nativeJournal.currency_id;
+  const coverage=await rpc('eisledger.currency.rates','inspect_coverage',[companyId,rows.map(({source})=>({currency:source.currency.value,date_from:dateInput(source.date.value)}))]);
+  if(coverage.status!=='covered'||coverage.company_id!==companyId)throw Error('foreign_bank_currency_coverage_missing');
+ }
  const statement=await createSourceStatement({document,rpc,ask,save,companyId,journalId:journal.id,withLock});result.statement=statement;
  try{await transactionPool(rows,rowConcurrency,({index,source},_i)=>runBankRow(index,async()=>{
   if(rowFailure)throw rowFailure;
@@ -115,7 +135,7 @@ export async function bankImport({document,journal,rows,company,rpc,jev,companyI
   try{amount=numericInput(source.amount.value);}catch{result.rows[index]={...entry,status:'unresolved',reason:'bank_amount_representation'};return;}
   if(!date||!source.reference.value||!source.currency.value){result.rows[index]={...entry,status:'unresolved',reason:'bank_source_input'};return;}
   // A foreign-currency rate dependency must be established before native effects.
-  if(source.currency.value!==company.currency_id[1]){result.rows[index]={...entry,status:'unresolved',reason:'foreign_currency_rate_evidence_adapter_required'};return;}
+  if(source.currency.value!==company.currency_id[1]&&!foreignCurrency){result.rows[index]={...entry,status:'unresolved',reason:'foreign_bank_journal_currency_mismatch'};return;}
   await withLock(`bank-row:${companyId}:${journal.id}:${hash([date,source.reference.value])}`,async()=>{
   const importRef=identities?.[index].operationKey??('jev:bank:'+hash([document.sourceSha256,index]).slice(0,32));
   const existing=await rpc('account.bank.statement.line','search_read',[[['company_id','=',companyId],['journal_id','=',journal.id],['date','=',date],['payment_ref','=',source.reference.value]]],{fields:['eisledger_import_key','amount','date','payment_ref','journal_id','statement_id','is_reconciled'],limit:3});
@@ -126,8 +146,9 @@ export async function bankImport({document,journal,rows,company,rpc,jev,companyI
   const id=existing[0]?.id??await withLock(`bank-import:${companyId}:${journal.id}`,()=>rpc('account.bank.statement.line','create',[values],{context:{eisledger_defer_rules:true}}));
   if(importOnly&&existing.length&&statement.id&&!rid(existing[0].statement_id))
    await rpc('account.bank.statement.line','write',[[id],{statement_id:statement.id}]);
-  const row=(await rpc('account.bank.statement.line','read',[[id],['company_id','date','payment_ref','amount','journal_id','statement_id','move_id','eisledger_import_key','is_reconciled']]))[0];
+  const row=(await rpc('account.bank.statement.line','read',[[id],['company_id','date','payment_ref','amount','journal_id','statement_id','move_id','eisledger_import_key','is_reconciled',...(foreignCurrency?['currency_id']:[])]]))[0];
   if(rid(row.company_id)!==companyId||row.date!==date||row.payment_ref!==source.reference.value||row.amount!==amount||rid(row.journal_id)!==journal.id||row.eisledger_import_key!==importRef||(statement.id&&rid(row.statement_id)!==statement.id))throw Error('Bank row read-back mismatch');
+  if(foreignCurrency&&rid(row.currency_id)!==rid(foreignCurrency))throw Error('Foreign bank currency read-back mismatch');
   if(importOnly){
    result.rows[index]={...entry,id,status:'imported_source_verified',readback:row};save(`bank-row-${index}.json`,result.rows[index]);return;
   }

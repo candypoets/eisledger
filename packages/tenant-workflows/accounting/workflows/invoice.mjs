@@ -65,7 +65,7 @@ export async function invoiceExtraction({documents,contextDocuments=[],rpc,jev,c
  result.facts=facts;save('invoice-source-selection.json',result);
  if(result.unresolved.length)return {...result,status:result.unresolved.every(key=>selected[key]?.choice==='NONE')?'needs_client_input':'needs_review',sourceSelection:selected};
  if(!dateInput(facts.date.value)||!dateInput(facts.due.value))return {...result,status:'unresolved',unresolved:['invalid_explicit_date']};
- const currencies=await rpc('res.currency','search_read',[[['name','=',facts.currency.value]]],{fields:['id','name'],limit:2});if(currencies.length!==1)return {...result,status:'unresolved',unresolved:['currency']};
+ const currencies=await rpc('res.currency','search_read',[[['name','=',facts.currency.value]]],{fields:['id','name'],limit:2,context:{active_test:false}});if(currencies.length!==1)return {...result,status:'unresolved',unresolved:['currency']};
  const quantity=numeralLiteral(facts.quantity.value);
  const scope=await ask('invoice_line_scope',{documentId:document.id,selected:facts},{coverage:q('Considering ONLY the primary document identified by documentId, can exactly one line with the selected description, unit price and quantity represent every sale line, discount and charge ON THAT DOCUMENT? Separate bank/acquirer fees and settlement deductions in supporting documents belong to separate operations, not additional sale lines. Do not infer missing quantities.',{covered:'Source explicitly supports this one-line representation',more_inputs:'Additional lines/quantities/discounts/charges require another extraction branch'})});
  if(scope.coverage?.choice!=='covered'||quantity===null)return {...result,status:'unresolved',unresolved:['invoice_line_coverage']};
@@ -161,7 +161,7 @@ export async function invoiceRecord({document,facts,moveType,partnerId,newPartne
   }
  }
  if(!partnerId){partnerId=await rpc('res.partner','create',[{name:facts.partner.value,company_id:companyId}]);const p=(await rpc('res.partner','read',[[partnerId],['name','company_id']]))[0];if(p?.name!==facts.partner.value||rid(p.company_id)!==companyId)throw Error('Partner read-back mismatch');}
- const values={company_id:companyId,move_type:moveType,partner_id:partnerId,ref:facts.reference.value,invoice_date:dateInput(facts.date.value),invoice_date_due:dateInput(facts.due.value),currency_id:currencyId,
+ const values={company_id:companyId,move_type:moveType,partner_id:partnerId,ref:facts.reference.value,date:dateInput(facts.date.value),invoice_date:dateInput(facts.date.value),invoice_date_due:dateInput(facts.due.value),currency_id:currencyId,
   invoice_line_ids:[[0,0,{name:facts.description.value,account_id:account.id,quantity:numericInput(quantity),price_unit:numericInput(facts.unit_price.value),tax_ids:[[6,0,[tax.id]]]}]]};
  if(freshDuplicates.length){
   const recoveredId=recoverCreate?.(values);

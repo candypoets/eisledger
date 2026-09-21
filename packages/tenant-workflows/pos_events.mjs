@@ -1,3 +1,4 @@
+import {CURRENCY_RATE_DEPENDENCIES} from './currency_rates.mjs';
 import {invoiceExtraction} from './accounting/workflows/invoice.mjs';
 import {classifyPos} from './accounting/workflows/pos_classification.mjs';
 import {classifyPosRoute} from './accounting/workflows/pos_routes.mjs';
@@ -12,7 +13,7 @@ import {cashSettlementPlan, cashSettlementRecord, cashSettlementReconcile} from 
 import {stageServices, sourceDocument, tenantDocuments, readCompany, clean, selectStageContext,
   attachSources, resultRecords} from './accounting_services.mjs';
 
-export const POS_DEPENDENCIES = ['document.archived', 'document.classified', 'payments.updated',
+export const POS_DEPENDENCIES = [...CURRENCY_RATE_DEPENDENCIES, 'document.archived', 'document.classified', 'payments.updated',
   'invoice.posted', 'invoice.source_verified', 'credit_note.posted', 'credit_note.source_verified', 'pos_receipt.posted', 'pos_receipt.source_verified', 'accounting.configuration_updated'];
 const enqueue = (ctx, kind, content, dependencies = POS_DEPENDENCIES) => {
   const evidence = [

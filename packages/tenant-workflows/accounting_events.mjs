@@ -1,3 +1,5 @@
+import {requireCurrencyRates} from './currency_rates.mjs';
+import {dateInput} from './accounting/workflows/values.mjs';
 import {getEvent} from '../workflow-runtime/index.mjs';
 import {invoiceExtraction,invoiceCounterparty,invoiceTreatment,invoiceRecord,invoicePost} from './accounting/workflows/invoice.mjs';
 import {referenceAnchor} from './accounting/workflows/source_table.mjs';
@@ -98,6 +100,7 @@ async function invoiceRecordStage(ctx) {
   const content = ctx.event.content;
   const primary = sourceDocument(ctx);
   const services = stageServices(ctx, "record");
+  await requireCurrencyRates(ctx,[{currency:content.facts.currency.value,date_from:dateInput(content.facts.date.value)}]);
   const result = await invoiceRecord({
     document: primary, facts: content.facts, moveType: content.moveType,
     partnerId: content.partnerId ?? null, newPartner: content.newPartner === true,
@@ -127,11 +130,12 @@ async function invoicePostStage(ctx) {
   const content = ctx.event.content;
   const primary = sourceDocument(ctx);
   const services = stageServices(ctx, "post");
-  const fields = ["company_id", "move_type", "partner_id", "ref", "invoice_date", "invoice_date_due", "currency_id", "amount_untaxed", "amount_tax", "amount_total", "state", "invoice_line_ids"];
+  const fields = ["company_id", "move_type", "partner_id", "ref", "date", "invoice_date", "invoice_date_due", "currency_id", "amount_untaxed", "amount_tax", "amount_total", "state", "invoice_line_ids"];
   const readback = (await services.rpc("account.move", "read", [[content.moveId], fields]))[0];
   const company = await readCompany(services, ["name", "vat", "company_registry", "country_id", "currency_id"]);
   const contextDocuments = await selectStageContext(ctx, services, primary);
   const root = getEvent(ctx.registry, ctx.event.rootId);
+  await requireCurrencyRates(ctx,[{currency:content.facts.currency.value,date_from:readback.date??dateInput(content.facts.date.value)}],company);
   const result = await invoicePost({
     id: content.moveId, values: content.values, verifiedInvoice: readback, facts: content.facts,
     request: { currentMessage: root?.content?.message?.body ?? "", receivedHistory: ctx.services.receivedHistory ?? [] },

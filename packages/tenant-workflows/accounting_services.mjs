@@ -1,9 +1,10 @@
+import {CURRENCY_RATE_DEPENDENCIES} from './currency_rates.mjs';
 import {mkdirSync,writeFileSync,readFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {getEvent} from '../workflow-runtime/index.mjs';
 import {hash} from '../workflow-runtime/registry.mjs';
-export const EVIDENCE_DEPENDENCIES=['document.classified','document.archived'];
-const reads = new Set(["read", "search", "search_read", "fields_get", "search_count", "read_group", "inspect", "get_param", "describe_application"]);
+export const EVIDENCE_DEPENDENCIES=['document.classified','document.archived',...CURRENCY_RATE_DEPENDENCIES];
+const reads = new Set(["read", "search", "search_read", "fields_get", "search_count", "read_group", "inspect", "get_param", "describe_application", "inspect_coverage"]);
 export const clean = (x) => JSON.parse(JSON.stringify(x));
 export const rid = (v) => (Array.isArray(v) ? v[0] : v);
 
@@ -92,6 +93,11 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
           ]], { fields: ["debit_move_id", "credit_move_id"], limit: 1 });
           if (links.length) result = { status: "recovered_native", is_reconciled: true, item_id: args[1] };
         }
+      }
+      if (result === undefined && method === "create" && model === "account.bank.statement.line" && args[0]?.eisledger_import_key) {
+        const values=args[0];
+        const candidates=await read(model,"search_read",[[["company_id","=",registry.identity.companyId],["journal_id","=",values.journal_id],["eisledger_import_key","=",values.eisledger_import_key]]],{fields:["company_id",...Object.keys(values)],limit:2});
+        if(candidates.length===1 && Object.entries(values).every(([key,value])=>rid(candidates[0][key])===value))result=candidates[0].id;
       }
       if (result === undefined)
         ctx.review("prior_accounting_mutations_require_reconciliation", { owner: "internal_review", operations: [operation] });

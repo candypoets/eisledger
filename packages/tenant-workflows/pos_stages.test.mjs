@@ -30,7 +30,7 @@ test('a POS receipt classifies, records and posts through the stage chain, then 
  const settlement=listEvents(f.registry,{kind:'pos_receipt.settlement'})[0];
  assert.equal(settlement.bucket,'replayable');
  assert.equal(settlement.reason,'settlement_source_dependencies_unresolved');
- assert.deepEqual(settlement.dependencies,['document.archived','document.classified','payments.updated']);
+ assert.deepEqual(settlement.dependencies,['currency_rates.updated','document.archived','document.classified','payments.updated']);
  assert.equal(settlement.content.saleId,7);
  const sale=settlement.content.result;
  assert.equal(sale.id,7);
