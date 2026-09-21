@@ -95,4 +95,3 @@ export function fixture(t,{nativeRulesReconcile=true}={}){
    writeFileSync(join(root,'document-extraction.json'),JSON.stringify({version:2,attachments:[{source_path:p,sha256:digest(text2),status:'processed',detected_content_type:'text/csv',visual_review_status:'not_applicable',warnings:[],page_count:0,page_images:[],ocr_text_paths:[],embedded_text_path:tp}]}));
   }};
 }
-

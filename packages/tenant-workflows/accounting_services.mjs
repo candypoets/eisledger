@@ -208,4 +208,3 @@ export async function selectStageContext(ctx, services, primary) {
   const select = prefix.startsWith("pos_") ? selectPosContext : selectInvoiceContext;
   return select({ document: primary, company, candidates, jev: services.jev });
 }
-

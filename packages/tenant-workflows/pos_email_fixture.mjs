@@ -63,4 +63,3 @@ export function fixture(t) {
  t.after(()=>{registry.close();rmSync(root,{recursive:true,force:true});});
  return {registry,jobPath,workspace,company:{name:'Example SARL',fiscalYearEnd:{month:12,day:31}},ask,rpc};
 }
-
