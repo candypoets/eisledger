@@ -1,8 +1,10 @@
+import {requireCurrencyRates,CURRENCY_RATE_DEPENDENCIES} from './currency_rates.mjs';
+import {dateInput} from './accounting/workflows/values.mjs';
 import {verifySourceStatement} from './accounting/workflows/bank_statement.mjs';
 import {bankMapping, bankImport} from './accounting/workflows/bank_rows.mjs';
 import {stageServices, sourceDocument, readCompany, clean} from './accounting_services.mjs';
 
-export const BANK_DEPENDENCIES = ['document.archived', 'document.classified'];
+export const BANK_DEPENDENCIES = ['document.archived', 'document.classified',...CURRENCY_RATE_DEPENDENCIES];
 
 async function received(ctx) {
   const document = sourceDocument(ctx);
@@ -21,6 +23,7 @@ async function mapped(ctx) {
   const document = sourceDocument(ctx);
   const services = stageServices(ctx, 'bank.import');
   const company = await readCompany(services, ['name', 'currency_id', 'partner_id']);
+  await requireCurrencyRates(ctx, ctx.event.content.rows.map(({source})=>({currency:source.currency.value,date_from:dateInput(source.date.value)})),company);
   const result = await bankImport({...services, document, company,
     journal: {id: ctx.event.content.journalId}, rows: ctx.event.content.rows,
     registry: ctx.registry, manageRowCases: false, importOnly: true,
@@ -67,8 +70,8 @@ async function imported(ctx) {
 }
 
 export const bankCatalog = {
-  'bank_statement.received': {version: '3', handler: received, description: 'Map source statement columns and bank identity.'},
-  'bank_statement.mapped': {version: '2', handler: mapped, description: 'Import and read back source rows without reconciliation.'},
+  'bank_statement.received': {version: '4', handler: received, description: 'Map source statement columns and bank identity.'},
+  'bank_statement.mapped': {version: '3', handler: mapped, description: 'Import and read back source rows without reconciliation.'},
   'bank_statement.imported': {version: '1', handler: imported, description: 'Verify recorded row and statement outcomes; publish one payment batch.'},
   'bank_statement.completed': {terminal: true, description: 'Verified bank source import and native statement evidence.'},
   'payments.updated': {terminal: true, description: 'A verified batch of imported payment lines is available for consumers.'},

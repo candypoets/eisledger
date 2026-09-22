@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "source_url": "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml",
+  "sha256": "ffb02cb93c620acbd42ddca507a9e7c6f8f0e5fdd64a9166dab8ff1fce426c35",
+  "archive": "ffb02cb93c620acbd42ddca507a9e7c6f8f0e5fdd64a9166dab8ff1fce426c35.xml.gz",
+  "fetched_at": "2026-09-21 14:03:16",
+  "requested": [
+    {
+      "currency": "CHF",
+      "date_from": "2025-01-01",
+      "date_to": "2026-03-31"
+    },
+    {
+      "currency": "GBP",
+      "date_from": "2025-01-01",
+      "date_to": "2026-03-31"
+    },
+    {
+      "currency": "USD",
+      "date_from": "2025-01-01",
+      "date_to": "2026-03-31"
+    }
+  ],
+  "earliest_required_publication": "2024-12-31",
+  "bytes": 8181772
+}

@@ -1,4 +1,5 @@
 from odoo import api, fields, models
+from odoo.exceptions import UserError
 
 
 class BankStatementLine(models.Model):
@@ -12,6 +13,18 @@ class BankStatementLine(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        for values in vals_list:
+            if not values.get('eisledger_import_key'):
+                continue
+            journal = self.env['account.journal'].browse(values.get('journal_id')).exists()
+            currency = journal.currency_id or journal.company_id.currency_id
+            if currency != journal.company_id.currency_id:
+                if not values.get('date'):
+                    raise UserError('foreign_bank_booking_date_required')
+                proof = self.env['eisledger.currency.rates'].inspect_coverage(journal.company_id.id, [{
+                    'currency': currency.name, 'date_from': values['date']}])
+                if proof['status'] != 'covered':
+                    raise UserError('foreign_bank_currency_coverage_missing')
         # Replace upstream's unconditional application of suggested matches.
         lines = super(BankStatementLine, self.with_context(
             eisledger_defer_oca_import_rules=True,

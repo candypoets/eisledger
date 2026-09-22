@@ -12,7 +12,7 @@ from eisledger.config import Settings
 from eisledger.odoo import OdooClient,OdooCredentials,OdooProvisioner
 OWNER='eisledger-event-test-controller-v1'
 LABEL='com.eisledger.event-test-owner'
-MODULES=['account','l10n_lu','l10n_lu_ecdf','l10n_lu_ecdf_annual_accounts','eisledger_lu_payroll','eisledger_bank_reconcile','eisledger_authority_evidence','eisledger_agent_access']
+MODULES=['account','l10n_lu','l10n_lu_ecdf','l10n_lu_ecdf_annual_accounts','eisledger_lu_payroll','eisledger_bank_reconcile','currency_rate_update','eisledger_currency_rates','eisledger_authority_evidence','eisledger_agent_access']
 
 def save(path,data):
  path.parent.mkdir(parents=True,exist_ok=True)

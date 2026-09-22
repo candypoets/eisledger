@@ -1,4 +1,5 @@
 import {workforceCatalog} from './workforce_events.mjs';
+import {currencyRatesCatalog} from './currency_rates.mjs';
 import {administrativeCorrespondenceCatalog} from './administrative_correspondence.mjs';
 import {defineEventCatalog} from '../workflow-runtime/index.mjs';
 import {emailReceived,accountingRequested,evidenceImport} from './mail_events.mjs';
@@ -13,8 +14,8 @@ const stageChain=prefix=>({
  [`${prefix}.received`]:{version:'3',handler:handlers.invoiceReceived},
  [`${prefix}.extracted`]:{version:'2',handler:handlers.invoiceCounterpartyStage},
  [`${prefix}.counterparty_resolved`]:{version:'2',handler:handlers.invoiceTreatmentStage},
- [`${prefix}.treatment_selected`]:{version:'2',handler:handlers.invoiceRecordStage},
- [`${prefix}.recorded`]:{version:'2',handler:handlers.invoicePostStage},
+ [`${prefix}.treatment_selected`]:{version:'3',handler:handlers.invoiceRecordStage},
+ [`${prefix}.recorded`]:{version:'3',handler:handlers.invoicePostStage},
  [`${prefix}.posted`]:{terminal:true},[`${prefix}.draft_approved`]:{terminal:true},[`${prefix}.source_verified`]:{terminal:true},
  ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'2'},[`${prefix}.reconciled`]:{terminal:true}}),
 });
@@ -26,5 +27,5 @@ export const eventCatalog=defineEventCatalog({
  'document.period_required':{handler:documentPeriod,version:'1'},'document.period_resolved':{terminal:true},
  'tenant.context_verified':{terminal:true},
  ...stageChain('invoice'),...stageChain('credit_note'),...stageChain('pos_receipt'),
- ...workforceCatalog,...administrativeCorrespondenceCatalog,...posCatalog,...bankCatalog,...payrollCatalog,...vaultCatalog,...correspondenceCatalog,
+ ...workforceCatalog,...currencyRatesCatalog,...administrativeCorrespondenceCatalog,...posCatalog,...bankCatalog,...payrollCatalog,...vaultCatalog,...correspondenceCatalog,
 });

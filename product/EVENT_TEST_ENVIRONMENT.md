@@ -90,3 +90,11 @@ and secrets. Control-plane reports remain. The warm Odoo/PostgreSQL services rem
 running for subsequent tests. These are integration commands, not part of ordinary
 unit tests; `tests/test_odoo_test_env.py` checks controller boundaries without Docker
 or native database connections.
+
+## Historical foreign-currency fixtures
+
+[Historical FX support](HISTORICAL_FX_SUPPORT.md) documents frozen ECB source
+bytes, the native preload command, event-driven acquisition and the foreign
+bank-account adapter. Its native harness requires a separate FX environment
+root and port; it refuses the reserved port 18089. Preload only an explicitly
+acquired test tenant before scenario execution. It never clones a client database.

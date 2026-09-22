@@ -44,9 +44,9 @@ export async function unmatchedReview(ctx){
  const rpc=stageServices(ctx,'vault.unmatched').rpc;
  const lines=await allRows(rpc,'account.bank.statement.line',[
   ['company_id','=',ctx.registry.identity.companyId],['is_reconciled','=',false],
- ],['date','amount','payment_ref','journal_id','statement_id','partner_id','eisledger_import_key']);
+ ],['date','amount','payment_ref','journal_id','statement_id','partner_id','eisledger_import_key','currency_id','foreign_currency_id','amount_currency']);
  const findings=lines.map(line=>({model:'account.bank.statement.line',id:line.id,date:line.date??null,
-  amount:line.amount??null,reference:line.payment_ref??null,journalId:rid(line.journal_id)??null,
+  amount:line.amount??null,currencyId:rid(line.currency_id)??null,currency:line.currency_id?.[1]??null,foreignCurrencyId:rid(line.foreign_currency_id)??null,amountCurrency:line.amount_currency??null,reference:line.payment_ref??null,journalId:rid(line.journal_id)??null,
   statementId:rid(line.statement_id)??null,sourceReference:line.eisledger_import_key??null,
   explanation:'Not yet matched in Odoo. This may be an invoice payment, a fee, a transfer, or another transaction requiring clarification.'}));
  const path=`reports/review/unmatched-${hash(ctx.services.runId)}-${hash(findings)}.json`;
