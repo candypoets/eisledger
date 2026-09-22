@@ -756,7 +756,7 @@ class HrPayslip(models.Model):
             return _("Only a recorded tax-card version may drive payroll.")
         if self.date_from and card.valid_from > self.date_from:
             return _("The selected tax card starts after the payslip period begins.")
-        if self.date_to and card.valid_to < self.date_to:
+        if self.date_to and card.valid_to and card.valid_to < self.date_to:
             return _("The selected tax card ends before the payslip period finishes.")
         if not historical_reversal and self.date_from and self.date_to:
             authority_document = card.authority_document_id
@@ -899,7 +899,7 @@ class HrPayslip(models.Model):
                 ("company_id", "=", self.company_id.id),
                 ("state", "in", ("recorded", "superseded")),
                 ("valid_from", "<=", self.date_from),
-                ("valid_to", ">=", self.date_to),
+                "|", ("valid_to", "=", False), ("valid_to", ">=", self.date_to),
             ],
             order="recorded_at desc, valid_from desc, id desc",
             limit=1,

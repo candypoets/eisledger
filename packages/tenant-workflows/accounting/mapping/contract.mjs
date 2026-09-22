@@ -9,7 +9,7 @@ company_declarant|employer|identifier|res.company.l10n_lu_ecdf_matricule|Declara
 company_vat|employer|identifier|res.company.vat|VAT identifier
 company_year|employer|number|evidence.financial_year|Calendar financial year
 company_currency|employer|identifier|evidence.currency|Currency code
-company_chart|employer|phrase|evidence.chart|Chart of accounts statement
+company_chart|employer|phrase|evidence.chart|Explicit company chart-of-accounts name/reference, including PCN (plan comptable normalisé); not a payroll account, certification or filing readiness
 employer_from|employer|date|evidence.employer.effective_from|Employer record effective start
 employer_to|employer|date|evidence.employer.effective_to|Employer record effective end
 company_ccss|employer|identifier|res.company.lu_ccss_employer_matricule|CCSS employer matricule

@@ -12,6 +12,6 @@ export function planBuilder(fixture,metadata){return state=>{
   // This is a deterministic projection of already-routed choices, not a model confidence claim.
   answers[key]={choice,probabilities:{[choice]:1}};
  }
- const out=construct(p,answers,metadata,1);return {...out,decisionMetadata:'Compiler projection uses 1 only as a transport sentinel; original Jev distributions belong to the branch trace. No confidence inference.',dispatchAllowed:false};
+ const out=construct(p,answers,{...metadata,sourceRoutes:state.sourceRoutes},1);return {...out,decisionMetadata:'Compiler projection uses 1 only as a transport sentinel; original Jev distributions belong to the branch trace. No confidence inference.',dispatchAllowed:false};
 };}
 

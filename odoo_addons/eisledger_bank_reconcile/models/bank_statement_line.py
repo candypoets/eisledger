@@ -6,8 +6,10 @@ class BankStatementLine(models.Model):
     _inherit = 'account.bank.statement.line'
 
     eisledger_import_key = fields.Char(index=True, copy=False, readonly=True)
+    eisledger_import_journal_id = fields.Many2one(
+        'account.journal', related='journal_id', store=True, index=True, readonly=True)
     _sql_constraints = [('eisledger_bank_import_unique',
-                         'unique(journal_id, eisledger_import_key)',
+                         'unique(eisledger_import_journal_id, eisledger_import_key)',
                          'This source movement has already been imported.')]
 
     @api.constrains('statement_id')

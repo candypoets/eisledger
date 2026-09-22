@@ -4,10 +4,11 @@ const ref=(id,path)=>({$ref:id,...(path?{path}:{})});
 // No RPC client exists in this module. These are inert review artifacts.
 export function construct(packet,answers,metadata,threshold=.8) {
  const decoded=selected(packet,answers,threshold),v=decoded.values,state=JSON.parse(packet.request.state),issues=[...decoded.errors],steps=[],evidence=[],inputs={},filePreconditions=[];
+ const openCard=metadata.fields?.['eisledger.lu.tax.card']?.valid_to?.required===false&&metadata.sourceRoutes?.some(r=>r.node==='tax_card_open_end'&&r.owner==='odoo');
  const value=k=>v[k]?.accepted?v[k].value:undefined;
  const record=k=>v['record_'+k]?.accepted?v['record_'+k].record:undefined;
  const issue=(s)=>{if(!issues.includes(s))issues.push(s);};
- for(const f of FIELDS){const d=v[f.id];if(!d?.accepted)issue(`${f.id}:unresolved`);if(d?.source){const doc=state.sources.find(s=>s.id===d.source.doc);if(hash(doc.text)!==doc.textSha256||Buffer.from(doc.text).subarray(d.source.startByte,d.source.endByte).toString()!==d.value)issue(`${f.id}:source_integrity`);else if(d.accepted)inputs[f.id]={target:f.target,value:d.value,source:d.source};}}
+ for(const f of FIELDS){const d=v[f.id];if(!d?.accepted&&!(f.id==='card_to'&&openCard))issue(`${f.id}:unresolved`);if(d?.source){const doc=state.sources.find(s=>s.id===d.source.doc);if(hash(doc.text)!==doc.textSha256||Buffer.from(doc.text).subarray(d.source.startByte,d.source.endByte).toString()!==d.value)issue(`${f.id}:source_integrity`);else if(d.accepted)inputs[f.id]={target:f.target,value:d.value,source:d.source};}}
  const company=record('company');if(!company||company.tenant!==state.tenant||company.id!==state.recordScope.company)issue('company:scope');
  const companyId=company?.id;
  for(const [k,d] of Object.entries(v).filter(([k])=>k.startsWith('record_'))){const r=d.record;if(r&&(r.tenant!==state.tenant||(r.company_id&&(Array.isArray(r.company_id)?r.company_id[0]:r.company_id)!==companyId)))issue(`${k}:wrong_company_or_tenant`);}
@@ -55,10 +56,10 @@ export function construct(packet,answers,metadata,threshold=.8) {
  }
  if(!contractId)issue('contract:unresolved_dependency');
  let cardId=record('tax_card')?.id;
- if(v.record_tax_card?.accepted&&v.record_tax_card.choice==='NEW'&&employeeId&&need(['card_from','card_to','card_mode','card_class','card_deduction','card_credits','card_exclusions'])){
+ if(v.record_tax_card?.accepted&&v.record_tax_card.choice==='NEW'&&employeeId&&need(['card_from',...(openCard?[]:['card_to']),'card_mode','card_class','card_deduction','card_credits','card_exclusions'])){
   if(value('card_mode')!=='main employment'||!['1','1a','2'].includes(value('card_class'))||value('card_credits')!=='CIS, CO2 credit and CISSM eligibility: yes.'||value('card_exclusions')!=='No CIM, no AMVP, no additional allowances or fixed withholding percentage.')issue('card:unsupported_semantics');
   else{const e=ingest('card_evidence','tax-card','acd','electronic_tax_card','direct_tax',['card_employee','card_ccss','card_mode','card_class','card_deduction','card_credits','card_exclusions'],['card_from','card_to'],employeeId);
-   if(e){apply('card_apply',e,'eisledger.lu.tax.card',{company_id:companyId,employee_id:employeeId,authority_document_id:e,valid_from:value('card_from'),valid_to:value('card_to'),mode:'main',tax_class:value('card_class'),monthly_deduction:value('card_deduction'),cis_eligible:true,co2_credit_eligible:true,cissm_eligible:true,cim_amount:0,amvp_amount:0,additional_rate:0,source_reference:evidence.at(-1).payload.archive_path,source_sha256:inputs.card_deduction.source.sourceSha256});cardId=ref('card_apply',['ids',0]);add('card_record','eisledger.lu.tax.card','action_record',[[cardId]]);add('card_check','eisledger.lu.tax.card','read',[[cardId],['state','employee_id','company_id','authority_document_id','valid_from','valid_to']]);}
+   if(e){apply('card_apply',e,'eisledger.lu.tax.card',{company_id:companyId,employee_id:employeeId,authority_document_id:e,valid_from:value('card_from'),valid_to:value('card_to')??false,mode:'main',tax_class:value('card_class'),monthly_deduction:value('card_deduction'),cis_eligible:true,co2_credit_eligible:true,cissm_eligible:true,cim_amount:0,amvp_amount:0,additional_rate:0,source_reference:evidence.at(-1).payload.archive_path,source_sha256:inputs.card_deduction.source.sourceSha256});cardId=ref('card_apply',['ids',0]);add('card_record','eisledger.lu.tax.card','action_record',[[cardId]]);add('card_check','eisledger.lu.tax.card','read',[[cardId],['state','employee_id','company_id','authority_document_id','valid_from','valid_to']]);}
   }
  }
  if(!cardId)issue('card:unresolved_dependency');
@@ -68,7 +69,8 @@ export function construct(packet,answers,metadata,threshold=.8) {
  // Deliberately no invented payslip ID or unverified create payload.
  issue('payslip:native_get_payslip_vals_and_returned_id_required');
  issue('identity:legal_name_parts_and_native_address_mapping_unverified');
- const requiredCoverage={fields:FIELDS.length,mapped:FIELDS.filter(f=>inputs[f.id]).length,missing:FIELDS.filter(f=>!inputs[f.id]).map(f=>f.id)};
+ const requiredFields=FIELDS.filter(f=>!(f.id==='card_to'&&openCard));
+ const requiredCoverage={fields:requiredFields.length,mapped:requiredFields.filter(f=>inputs[f.id]).length,missing:requiredFields.filter(f=>!inputs[f.id]).map(f=>f.id)};
  return {version:VERSION,mode:'DRY-RUN ONLY',inputs,evidence,filePreconditions,rpcPlan:{steps},periodInputs,requiredCoverage,issues,complete:false,arithmeticValidation:'unavailable — Odoo owns all calculations; no arithmetic executed',deferred:[{dependency:'Resolve journal and account configuration from authorized tenant configuration; ledger labels alone do not establish intended accounts',owner:'configuration or semantic resolver'},{dependency:'Odoo get_payslip_vals then deterministic structural copying of returned input/worked-day defaults into payslip.create; apply separate source period hours, link returned payslip ID to case and validate relationships',owner:'Odoo runtime/code; cannot be established by another Jev request'},{dependency:'Resolve source gaps or conflicts; re-extract missing candidates before a new selection request',owner:'source extraction, source clarification or Sol for unresolved semantics'}],assertions:['All created/read IDs must be same tenant and company','Tax card state recorded after its own action_record','Period and employee relationships match source facts','No computation, posting, payment or filing is authorized by this plan'],scalarConversions:'Decimal and hour literals remain strings. Explicit no-CIM/no-AMVP/no-fixed-percentage statements map to zero by contract, without arithmetic.'};
 }
 export function validateReferences(plan){const seen=new Set();function walk(x){if(!x||typeof x!=='object')return;if('$ref'in x){if(!seen.has(x.$ref)||Object.keys(x).some(k=>!['$ref','path'].includes(k)))throw Error('invalid reference');if(x.path&&!x.path.every(k=>typeof k==='string'||Number.isInteger(k)&&k>=0))throw Error('invalid reference path');}else Object.values(x).forEach(walk);}

@@ -23,8 +23,8 @@ function restore({checkpoint,rpc,jev,tenant,companyId}){
  const evidence=new PayrollEvidence({tenant,companyId,documents:structuredClone(checkpoint.state.documents),metadata:structuredClone(checkpoint.metadata),context,evaluate:jev.ask});
  evidence.state=structuredClone(checkpoint.state);return {evidence,context};
 }
-async function refreshSources(evidence,documents){
- if(JSON.stringify(evidence.documents.map(d=>[d.sourceOccurrenceId,d.sourceSha256,d.textSha256]))===JSON.stringify(documents.map(d=>[d.id,d.sourceSha256,d.textSha256])))return;
+async function refreshSources(evidence,documents,{force=false}={}){
+ if(!force&&JSON.stringify(evidence.documents.map(d=>[d.sourceOccurrenceId,d.sourceSha256,d.textSha256]))===JSON.stringify(documents.map(d=>[d.id,d.sourceSha256,d.textSha256])))return;
  evidence.documents=sourceInputs(documents);evidence.state.documents=evidence.documents;evidence.state.facts={};evidence.state.handoffs=[];evidence.state.sourceRoutes=[];evidence.state.stopped=false;await evidence.extractFacts();
 }
 export async function payrollIdentity({documents,rpc,jev,save,tenant,companyId}){
@@ -56,7 +56,10 @@ export async function payrollConfiguration(args){
   const scoped=await payrollPeriodSources({documents,scope:args.payrollScope,employee:evidence.state.records.employee,jev:args.jev});
   if(!scoped.documents)return {status:'unresolved',...scoped};documents=scoped.documents;evidence.state.payrollScope=args.payrollScope;
  }
- await refreshSources(evidence,documents);
+ const cardFields=await args.rpc('eisledger.lu.tax.card','fields_get',[],{attributes:['type','required','relation','selection','help']});
+ const cardSchemaChanged=JSON.stringify(evidence.metadata.fields['eisledger.lu.tax.card'])!==JSON.stringify(cardFields);
+ evidence.metadata.fields['eisledger.lu.tax.card']=cardFields;
+ await refreshSources(evidence,documents,{force:cardSchemaChanged});
  if(args.payrollScope){applyPayrollPeriodScope(evidence,args.payrollScope);evidence.state.selectedSourceIds=documents.map(d=>d.id);}
  // A contract alone is not a payroll-period instruction. Defer period-specific
  // tax-card/configuration selection until its period is evidenced.
@@ -109,7 +112,10 @@ export function periodInputs(state,fields){
 export async function payrollPeriod(args){
  const {evidence,context}=restore(args),{rpc,companyId}=args;
  const documents=args.payrollScope?args.documents.filter(d=>evidence.state.selectedSourceIds?.includes(d.id)):args.documents;
- await refreshSources(evidence,documents);if(args.payrollScope)applyPayrollPeriodScope(evidence,args.payrollScope);
+ const cardFields=await args.rpc('eisledger.lu.tax.card','fields_get',[],{attributes:['type','required','relation','selection','help']});
+ const cardSchemaChanged=JSON.stringify(evidence.metadata.fields['eisledger.lu.tax.card'])!==JSON.stringify(cardFields);
+ evidence.metadata.fields['eisledger.lu.tax.card']=cardFields;
+ await refreshSources(evidence,documents,{force:cardSchemaChanged});if(args.payrollScope)applyPayrollPeriodScope(evidence,args.payrollScope);
  const state=evidence.state,employeeId=state.records.employee.id;
  const [current]=await rpc('res.company','read',[[companyId],['resource_calendar_id',...Object.values(CONFIG_ROLES).map(r=>r.field)]]);
  const finalContext={};for(const kind of ['contract','tax_card']){finalContext[kind]=await context.fetch(kind,{tenant:args.tenant,companyId,employeeId});const selected=state.records[kind]?.id;if(selected)finalContext[kind].records=finalContext[kind].records.filter(r=>r.id===selected);}

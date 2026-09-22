@@ -331,3 +331,30 @@ test('missing tax source parks durably and later evidence resolves with immutabl
  assert.ok(selected.tags.unblocked_by.some(e=>e.quote===statusText));
  assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,1);
 });
+
+test('production treatment waits through provider timeout recovery before native writes and settlement',async t=>{
+ const {createAccountInterpreter}=await import('./account_interpreter.mjs');
+ const f=fixture(t);f.mailJob('timeout-recovery','<timeout-recovery@test.invalid>',{invoice:true});
+ let release,entered,calls=0,drafts=0;
+ const admitted=new Promise(resolve=>{entered=resolve;});const pending=new Promise(resolve=>{release=resolve;});
+ const interpretAccount=createAccountInterpreter({out:join(f.workspace,'internal/interpretation-test'),maxCalls:2,execute:async({input})=>{
+  if(++calls===1)throw Object.assign(Error('deadline'),{code:'interpretation_timeout'});
+  entered();await pending;
+  return {decision:'selected',account_id:5,blocker:null,rationale:'Primary consulting services source supports services account.',evidence:[{document_id:input.primaryInvoice.id,passage_id:input.sourcePassages[0].id}]};
+ }});
+ const ask=async(packet,options)=>options.node==='invoice_account_selection'?{answers:{account:{choice:'id_5',confidence:.3,probabilities:{id_5:.4,NONE:.6}}}}:f.ask(packet,options);
+ const draftReply=async({snapshot})=>{drafts++;return {outcome:'drafted',subject:'Recorded work',body:'Invoice recorded.',addressed_requests:snapshot.clientRequests.map(r=>`${r.caseId}/${r.nodeId}`)};};
+ const running=runTenantJob({...f,ask,interpretAccount,draftReply,concurrency:3});
+ await admitted;
+ assert.equal(f.move,undefined);assert.equal(drafts,0);
+ assert.equal(f.registry.get("SELECT count(*) n FROM domain_events WHERE kind='accounting.settled'").n,0);
+ assert.equal(f.registry.get("SELECT count(*) n FROM domain_events WHERE kind='invoice.counterparty_resolved' AND claim IS NOT NULL").n,1);
+ release();const completed=await running;
+ assert.equal(completed.execution.complete,true);assert.ok(completed.replyPath);
+ assert.equal(interpretAccount.budget.calls,2);assert.equal(interpretAccount.budget.failed,1);assert.equal(interpretAccount.budget.selected,1);
+ assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,1);
+ assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='action_post').length,1);
+ f.reopen();await runTenantJob({...f,ask,interpretAccount,draftReply});
+ assert.equal(calls,2);assert.equal(drafts,1);
+ assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,1);
+});

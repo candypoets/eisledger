@@ -1,6 +1,7 @@
 """One tenant-bound RPC over stdin/stdout. No retries; credential values never output."""
 import argparse
 import json
+import math
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'src'))
@@ -10,11 +11,14 @@ def main():
     parser.add_argument('--secret', required=True)
     parser.add_argument('--tenant', required=True)
     parser.add_argument('--database', required=True)
+    parser.add_argument('--timeout', type=float, default=60)
     args = parser.parse_args()
+    if not math.isfinite(args.timeout) or not 0 < args.timeout <= 300:
+        parser.error('timeout must be between zero and 300 seconds')
     from eisledger.odoo import OdooCredentials, OdooClient
     credentials = OdooCredentials.from_file(Path(args.secret), expected_tenant_id=args.tenant, expected_database=args.database)
     request = json.load(sys.stdin)
-    client = OdooClient(credentials)
+    client = OdooClient(credentials, timeout=args.timeout)
     try:
         result = client.execute_kw(request['model'], request['method'], request.get('args', []), request.get('kwargs', {}))
     except Exception as error:

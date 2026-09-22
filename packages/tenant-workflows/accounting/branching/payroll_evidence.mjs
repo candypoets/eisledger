@@ -64,6 +64,10 @@ export class PayrollEvidence {
    const fact={usable:!['conflicting','unsupported'].includes(r.answers.evidence_status.choice),value:c.text,source:{...c,sourceSha256:d.sourceSha256,textSha256:d.textSha256,sourcePath:d.sourcePath},target:f.target,decision:a};
    this.state.facts[f.id]=fact;
   }
+  if(group.id==='tax_card_inputs'&&r.answers.card_to?.choice==='NONE'&&(r.answers.card_to.probabilities?.NONE??r.answers.card_to.probability??0)>=.8&&this.metadata.fields['eisledger.lu.tax.card']?.valid_to?.required===false&& !['conflicting','unsupported'].includes(r.answers.evidence_status.choice)){
+   this.state.sourceRoutes.push({node:'tax_card_open_end',owner:'odoo',reason:'native_optional_end_and_no_source_expiry'});
+   const index=nodeIssues.findIndex(i=>i.field==='card_to'&&i.reason==='NONE');if(index>=0)nodeIssues.splice(index,1);
+  }
   if(group.id==='period_inputs'&&nodeIssues.some(i=>i.field==='period_scheduled'&&i.reason==='NONE')){const route=scheduledHoursRoute({field:this.metadata.fields['hr.payslip']?.lu_contract_scheduled_hours});if(route.owner==='odoo'){this.state.sourceRoutes.push({node:'odoo_scheduled_hours',...route});nodeIssues.splice(nodeIssues.findIndex(i=>i.field==='period_scheduled'),1);}}
   if(group.id==='period_inputs'&&nodeIssues.some(i=>i.field==='period_theoretical'&&i.reason==='NONE')){const route=theoreticalHoursRoute({field:this.metadata.fields['hr.payslip']?.lu_theoretical_hours});if(route.owner==='odoo'){this.state.sourceRoutes.push({node:'odoo_theoretical_hours',...route});nodeIssues.splice(nodeIssues.findIndex(i=>i.field==='period_theoretical'),1);}}
   if(r.answers.evidence_status.choice!=='sufficient'||nodeIssues.length){this.handoff(group.id,'unresolved_source_inputs',r.packet,{issues:nodeIssues,evidenceStatus:r.answers.evidence_status.choice});}
@@ -74,7 +78,7 @@ export class PayrollEvidence {
   const employee=this.state.records.employee;
   const scope={tenant:this.tenant,companyId:this.companyId,employeeId:employee?.id,employeeNew:employee?.choice==='NEW'};
   let slice;try{slice=await this.context.fetch(kind,scope);}catch{return this.handoff(`match:${kind}`,'context_query_failed',{state:{scope,kind},questions:{}});}
-  const keys={company:['company_name','company_rcs','company_vat'],employee:['employee_name','employee_ccss','employee_birth'],contract:['contract_start','contract_salary','period_start','period_end'],tax_card:['card_ccss','card_from','card_to','card_mode','card_class'],structure:['company_chart'],calendar:['contract_weekly'],journal:[]}[kind];
+  const keys={company:['company_name','company_rcs','company_vat'],employee:['employee_name','employee_ccss','employee_birth'],contract:['contract_start','contract_salary','period_start','period_end'],tax_card:['card_ccss','card_from',...(this.state.sourceRoutes.some(r=>r.node==='tax_card_open_end')?[]:['card_to']),'card_mode','card_class'],structure:['company_chart'],calendar:['contract_weekly'],journal:[]}[kind];
   const relevant=Object.fromEntries(keys.filter(k=>this.state.facts[k]).map(k=>[k,{value:this.state.facts[k].value,source:this.state.facts[k].source}]));
   if(keys.length&&keys.some(k=>!this.state.facts[k]?.usable))return this.handoff(`match:${kind}`,'required_identity_or_scope_facts_missing',{state:{slice,facts:relevant},questions:{}});
   const choices={...sourceChoice,...Object.fromEntries(slice.records.map(r=>[r.key,JSON.stringify(r)]))};

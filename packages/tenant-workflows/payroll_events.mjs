@@ -77,12 +77,12 @@ export async function payrollReviewPackageRequested(ctx){
  await ctx.enqueue('payroll.prepared',{documentId:ctx.event.content.documentId,sourceHash:ctx.event.content.sourceHash,result,records,artifactRequirements:['payslip','payroll_review_package'],evidence:usedEvidence(ctx.event.content.checkpoint)},{dependencies:[]});await ctx.finalize();
 }
 export const payrollCatalog={
- 'payroll.employee_period_requested':{version:'1',handler:payrollEmployeePeriodRequested,dependencies:payrollDependencies,description:'Prepare one register month for one previously verified employee.'},
+ 'payroll.employee_period_requested':{version:'2',handler:payrollEmployeePeriodRequested,dependencies:payrollDependencies,description:'Prepare one register month for one previously verified employee.'},
  'payroll.register_routed':{terminal:true,description:'Register scope resolved into independently scheduled employee periods; not a payroll calculation outcome.'},
  'payroll.employee_evidence_recorded':{terminal:true,description:'Retained employee identity is linked to separate period work.'},
- 'payroll_inputs.received':{version:'3',handler:payrollReceived,dependencies:payrollDependencies,description:'Resolve source-backed payroll company and employee identity.'},
+ 'payroll_inputs.received':{version:'4',handler:payrollReceived,dependencies:payrollDependencies,description:'Resolve source-backed payroll company and employee identity.'},
  'payroll.identity_resolved':{version:'2',handler:payrollIdentityResolved,dependencies:payrollDependencies,description:'Record and verify employee identity.'},
- 'payroll.employee_recorded':{version:'1',handler:payrollEmployeeRecorded,dependencies:payrollDependencies,description:'Resolve contract, tax card and source configuration.'},
+ 'payroll.employee_recorded':{version:'2',handler:payrollEmployeeRecorded,dependencies:payrollDependencies,description:'Resolve contract, tax card and source configuration.'},
  'payroll.configuration_resolved':{version:'2',handler:payrollConfigurationResolved,dependencies:payrollDependencies,description:'Publish the first source-backed native input operation.'},
  'payroll.input_requested':{version:'1',handler:payrollInputRequested,dependencies:payrollDependencies,description:'Execute one source-backed input mutation with durable recovery and native read-back.'},
  'payroll.posting_configuration_requested':{version:'1',handler:payrollPostingConfigurationRequested,dependencies:payrollDependencies,description:'Resolve and verify payroll posting accounts and journal.'},

@@ -101,7 +101,7 @@ class LuxembourgTaxCard(models.Model):
     co2_credit_eligible = fields.Boolean(string="CI-CO2 applicable", tracking=True)
     cissm_eligible = fields.Boolean(string="CISSM applicable", tracking=True)
     valid_from = fields.Date(required=True, index=True, tracking=True)
-    valid_to = fields.Date(required=True, index=True, tracking=True)
+    valid_to = fields.Date(index=True, tracking=True, help="Leave empty for an open-ended multiannual tax card; corrections remain effective-dated.")
     source_reference = fields.Text(
         required=True,
         tracking=True,
@@ -167,7 +167,7 @@ class LuxembourgTaxCard(models.Model):
         for card in self:
             employee = card.employee_id.name or "Employee"
             mode = mode_labels.get(card.mode, card.mode or "")
-            period = "%s – %s" % (card.valid_from or "?", card.valid_to or "?")
+            period = "%s – %s" % (card.valid_from or "?", card.valid_to or _("Open-ended"))
             card.name = "%s — %s (%s)" % (employee, mode, period)
 
     @api.model_create_multi
@@ -182,7 +182,7 @@ class LuxembourgTaxCard(models.Model):
     @api.constrains("valid_from", "valid_to")
     def _check_dates(self):
         for card in self:
-            if card.valid_to < card.valid_from:
+            if card.valid_to and card.valid_to < card.valid_from:
                 raise ValidationError(
                     _("The tax-card end date precedes its start date.")
                 )
@@ -259,7 +259,7 @@ class LuxembourgTaxCard(models.Model):
                 document.effective_from
                 and document.effective_from > card.valid_from
             ) or (
-                document.effective_to and document.effective_to < card.valid_to
+                document.effective_to and (not card.valid_to or document.effective_to < card.valid_to)
             ):
                 raise ValidationError(
                     _("The authority projection does not cover the tax-card validity.")
@@ -340,8 +340,8 @@ class LuxembourgTaxCard(models.Model):
                     ("id", "!=", card.id),
                     ("employee_id", "=", card.employee_id.id),
                     ("company_id", "=", card.company_id.id),
-                    ("valid_from", "<=", card.valid_to),
-                    ("valid_to", ">=", card.valid_from),
+                    *([("valid_from", "<=", card.valid_to)] if card.valid_to else []),
+                    "|", ("valid_to", "=", False), ("valid_to", ">=", card.valid_from),
                 ],
             )
             unrelated = overlap.filtered(lambda existing: existing.id not in ancestor_ids)

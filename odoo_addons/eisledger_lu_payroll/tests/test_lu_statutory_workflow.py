@@ -227,6 +227,7 @@ class TestLuxembourgStatutoryWorkflow(TransactionCase):
         valid_from="2025-01-01",
         valid_to="2025-12-31",
         source_sha256=None,
+        supersedes=None,
     ):
         digest = source_sha256 or "b" * 64
         suffix = "%s-%s-%s" % (
@@ -266,6 +267,7 @@ class TestLuxembourgStatutoryWorkflow(TransactionCase):
                 "cissm_eligible": True,
                 "valid_from": valid_from,
                 "valid_to": valid_to,
+                "supersedes_id": supersedes.id if supersedes else False,
                 "source_reference": document.archive_path,
                 "source_sha256": digest,
                 "authority_document_id": document.id,
@@ -1308,3 +1310,34 @@ class TestLuxembourgStatutoryWorkflow(TransactionCase):
             ]
         )
         self.assertEqual(blocked_originals, preexisting)
+
+    def test_multiannual_card_has_no_fabricated_expiry(self):
+        card = self._create_main_tax_card(self.employee, valid_from="2026-01-01", valid_to=False, source_sha256="e" * 64)
+        slip = self._new_payslip("open-ended-card", tax_card=card, date_from="2027-02-01", date_to="2027-02-28")
+        self.assertFalse(card.valid_to)
+        self.assertEqual(slip._lu_find_tax_card(), card)
+        self.assertFalse(slip._lu_tax_card_validation_message(card))
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self._create_main_tax_card(self.employee, valid_from="2027-01-01", valid_to="2027-12-31", source_sha256="f" * 64)
+
+    def test_multiannual_correction_preserves_historical_selection(self):
+        old = self._create_main_tax_card(self.employee, valid_from="2026-01-01", valid_to=False, source_sha256="e" * 64)
+        new = self._create_main_tax_card(self.employee, valid_from="2027-01-01", valid_to=False, source_sha256="f" * 64, supersedes=old)
+        self.assertEqual(old.state, "superseded")
+        before = self._new_payslip("before-open-correction", tax_card=old, date_from="2026-02-01", date_to="2026-02-28")
+        after = self._new_payslip("after-open-correction", tax_card=new, date_from="2027-02-01", date_to="2027-02-28")
+        self.assertEqual(before._lu_find_tax_card(), old)
+        self.assertFalse(before._lu_tax_card_validation_message(old))
+        self.assertEqual(after._lu_find_tax_card(), new)
+        self.assertTrue(after._lu_tax_card_validation_message(old))
+
+    def test_multiannual_card_cannot_outlive_finite_authority_evidence(self):
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.env["eisledger.lu.tax.card"].create({
+                "employee_id": self.employee.id, "company_id": self.company.id,
+                "mode": "main", "tax_class": "2", "valid_from": "2025-01-01", "valid_to": False,
+                "source_reference": self.tax_card.source_reference,
+                "source_sha256": self.tax_card.source_sha256,
+                "authority_document_id": self.tax_card.authority_document_id.id,
+                "supersedes_id": self.tax_card.id,
+            })

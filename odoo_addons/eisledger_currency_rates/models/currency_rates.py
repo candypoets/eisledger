@@ -148,11 +148,9 @@ class CurrencyEvidence(models.AbstractModel):
         normalized = self._normalized(company, requested)
         if not isinstance(request_key, str) or not 1 <= len(request_key) <= 200:
             raise UserError('currency_acquisition_key_invalid')
-        # Serialize provider setup and immutable receipts within this company.
-        # A serialization conflict is retried by the native RPC transaction.
+        # Check access before fetching; do not hold a company lock across network I/O.
         company.check_access_rights('write')
         company.check_access_rule('write')
-        self.env.cr.execute('SELECT id FROM res_company WHERE id=%s FOR UPDATE', [company.id])
         receipt = self.acquisition_status(company.id, requested, request_key)
         if receipt['status'] != 'not_found':
             return receipt
@@ -180,6 +178,12 @@ class CurrencyEvidence(models.AbstractModel):
         except Exception as exc:
             # Invalid sources never reach OCA's exception-swallowing updater.
             raise UserError('currency_download_invalid: ' + str(exc)) from exc
+        # Serialize native configuration and immutable receipts only after download.
+        # NO KEY UPDATE permits unrelated inserts referencing this company.
+        self.env.cr.execute('SELECT id FROM res_company WHERE id=%s FOR NO KEY UPDATE', [company.id])
+        receipt = self.acquisition_status(company.id, requested, request_key)
+        if receipt['status'] != 'not_found':
+            return receipt
         snapshot = self.env['eisledger.currency.snapshot'].search([('sha256', '=', digest)], limit=1)
         if not snapshot:
             snapshot = self.env['eisledger.currency.snapshot'].create({
