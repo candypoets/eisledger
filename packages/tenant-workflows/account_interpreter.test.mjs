@@ -158,3 +158,35 @@ test('context above the inline bound remains complete in the paged input file',a
   assert.deepEqual(modelInput.accounts,payload.accounts);return wireResult;
  }});assert.equal((await interpret(payload)).account_id,11);
 });
+
+test('read-only timeout retries once with shared budget and separate durable diagnostics',async t=>{
+ const out=mkdtempSync(join(tmpdir(),'account-timeout-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
+ let calls=0;
+ const interpret=createAccountInterpreter({out,maxCalls:2,execute:async()=>{
+  if(++calls===1)throw Object.assign(Error('deadline'),{code:'interpretation_timeout'});
+  return wireResult;
+ }});
+ assert.equal((await interpret(input)).account_id,11);
+ assert.equal(interpret.budget.calls,2);assert.equal(interpret.budget.failed,1);
+ assert.equal(interpret.budget.selected,1);assert.equal(interpret.budget.timeoutRetries,1);
+ assert.equal(interpret.budget.timeoutRecoveries,1);assert.equal(interpret.budget.inFlight,0);
+ const root=join(out,interpret.budget.attempt);
+ assert.equal(JSON.parse(readFileSync(join(root,'call-0','failure.json'))).code,'interpretation_timeout');
+ assert.equal(JSON.parse(readFileSync(join(root,'call-1','validated.json'))).result.account_id,11);
+});
+
+for(const mode of ['exhausted','repeated_timeout','invalid_evidence','unresolved'])test(`timeout recovery does not bypass ${mode}`,async t=>{
+ const out=mkdtempSync(join(tmpdir(),'account-retry-bound-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
+ let calls=0;
+ const interpret=createAccountInterpreter({out,maxCalls:mode==='exhausted'?1:4,execute:async()=>{
+  calls++;
+  if(mode==='exhausted'||mode==='repeated_timeout')throw Object.assign(Error('deadline'),{code:'interpretation_timeout'});
+  if(mode==='invalid_evidence')return {...wireResult,evidence:[{document_id:'source',passage_id:'invented'}]};
+  return {...wireResult,decision:'unresolved',account_id:null,blocker:{kind:'uncertain',request:null}};
+ }});
+ if(mode==='unresolved')assert.equal((await interpret(input)).decision,'unresolved');
+ else await assert.rejects(interpret(input),/interpretation unresolved/);
+ assert.equal(calls,mode==='repeated_timeout'?2:1);
+ assert.equal(interpret.budget.timeoutRecoveries,0);
+ assert.equal(interpret.budget.inFlight,0);
+});

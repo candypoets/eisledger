@@ -75,14 +75,15 @@ export const validateTaxInterpretation=(result,input)=>validateInterpretation(re
 // Compatibility for account-only callers; production shares one bounded adapter
 // and budget across both kinds of read-only accounting interpretation.
 export const createAccountInterpreter=options=>createAccountingInterpreter(options).account;
-export function createAccountingInterpreter({out,executable='codex',model='gpt-5.6-sol',maxCalls=128,concurrency=2,timeoutMs=120000,execute}={}){
+export function createAccountingInterpreter({out,executable='codex',model='gpt-5.6-sol',maxCalls=128,concurrency=2,timeoutMs=120000,maxTimeoutRetries=1,execute}={}){
  if(!Number.isSafeInteger(maxCalls)||maxCalls<1||!Number.isFinite(timeoutMs)||timeoutMs<=0)throw Error('Invalid account interpreter limits');
+ if(!Number.isSafeInteger(maxTimeoutRetries)||maxTimeoutRetries<0||maxTimeoutRetries>2)throw Error('Invalid timeout retry limit');
  if(typeof out!=='string'||!out)throw Error('Account interpreter log directory required');
  out=resolve(out);mkdirSync(out,{recursive:true,mode:0o700});
  const attemptRoot=mkdtempSync(join(out,'attempt-'));
  const admission=semaphore(concurrency);
- const budget={attempt:basename(attemptRoot),calls:0,byKind:{account:0,tax:0},maxCalls,model,selected:0,unresolved:0,failed:0,inFlight:0,peakInFlight:0,reportedUsage:{calls:0,inputTokens:0,cachedInputTokens:0,outputTokens:0}};
- const interpret=async function(input,kind){
+ const budget={attempt:basename(attemptRoot),calls:0,byKind:{account:0,tax:0},maxCalls,model,selected:0,unresolved:0,failed:0,timeoutRetries:0,timeoutRecoveries:0,inFlight:0,peakInFlight:0,reportedUsage:{calls:0,inputTokens:0,cachedInputTokens:0,outputTokens:0}};
+ const interpretOnce=async function(input,kind){
   if(budget.calls>=maxCalls)throw Error('Account interpretation dispatch budget reached');
   budget.byKind[kind]++;
   const index=budget.calls++,directory=join(attemptRoot,'call-'+index);mkdirSync(directory,{mode:0o700});
@@ -133,6 +134,15 @@ export function createAccountingInterpreter({out,executable='codex',model='gpt-5
    });
   }catch(error){budget.failed++;persist('failure.json',{reason:kind==='tax'?'tax_interpretation_failed':'account_interpretation_failed',...(['interpretation_timeout','interpretation_launch_failed','interpretation_process_failed'].includes(error.code)?{code:error.code}:{})});throw Object.assign(Error(`${kind==='tax'?'Tax':'Account'} interpretation unresolved; inspect private diagnostics`),{invocation:index,attempt:budget.attempt,cause:error});}
   finally{rmSync(scratch,{recursive:true,force:true});}
+ };
+ const interpret=async(input,kind)=>{
+  for(let retry=0;;retry++){
+   try{const result=await interpretOnce(input,kind);if(retry)budget.timeoutRecoveries++;return result;}
+   catch(error){
+    if(error.cause?.code!=='interpretation_timeout'||retry>=maxTimeoutRetries||budget.calls>=maxCalls)throw error;
+    budget.timeoutRetries++;
+   }
+  }
  };
  return {account:Object.assign(input=>interpret(input,'account'),{budget}),tax:Object.assign(input=>interpret(input,'tax'),{budget}),budget};
 }

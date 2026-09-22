@@ -19,7 +19,7 @@ test('actual CLI wrapper accepts completed source-bound output and records proce
 test('deadline kills launcher descendants and never accepts their late valid output',{skip:process.platform==='win32'},async t=>{
  const grandchild=`process.on('SIGTERM',()=>{});setTimeout(()=>require('node:fs').writeFileSync(process.argv[1],${JSON.stringify(JSON.stringify(output))}),500);setInterval(()=>{},100);`;
  const {root,executable}=setup(t,`import {spawn} from 'node:child_process';import {writeFileSync} from 'node:fs';import {dirname,join} from 'node:path';const args=process.argv.slice(2),out=args[args.indexOf('--output-last-message')+1];process.on('SIGTERM',()=>{});const child=spawn(process.execPath,['-e',${JSON.stringify(grandchild)},out],{stdio:'inherit'});writeFileSync(join(dirname(out),'pids.json'),JSON.stringify([process.pid,child.pid]));setInterval(()=>{},100);`);
- const interpret=createAccountInterpreter({out:root,executable,timeoutMs:300});const start=performance.now();
+ const interpret=createAccountInterpreter({out:root,executable,timeoutMs:300,maxTimeoutRetries:0});const start=performance.now();
  await assert.rejects(interpret(input),error=>error.cause?.code==='interpretation_timeout');assert.ok(performance.now()-start<5000);
  const directory=join(root,interpret.budget.attempt,'call-0');
  assert.equal(existsSync(join(directory,'validated.json')),false);assert.equal(interpret.budget.failed,1);assert.equal(interpret.budget.inFlight,0);
