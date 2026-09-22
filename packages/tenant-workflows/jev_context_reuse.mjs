@@ -1,8 +1,11 @@
 import {createHash} from 'node:crypto';
 
 // Deliberately limited to pure selection from the complete packet's source and
-// company snapshot. Native reads, accounting decisions and failures are not cached.
+// company snapshot, including exact payroll source-fact selections. Native reads,
+// accounting decisions and failures are not cached.
 const reusableNodes=new Set(['retrieve_invoice_context','pos_context_roles']);
+const payrollSourceNode=/^(company_identity|employer_notice|employee_identity|contract_terms|period_inputs|tax_card_inputs)(:part[12])*$/;
+const reusable=(packet,node)=>reusableNodes.has(node)||(payrollSourceNode.test(node??'')&&packet?.state?.task?.kind==='source_input_selection');
 function plainJson(value,ancestors=new Set()){
  if(value===null||typeof value==='string'||typeof value==='boolean')return true;
  if(typeof value==='number')return Number.isFinite(value);
@@ -13,7 +16,7 @@ export function reuseJobContext(ask,{onReuse=()=>{},maxEntries=512}={}){
  if(!Number.isInteger(maxEntries)||maxEntries<1)throw Error('Positive context reuse bound required');
  const entries=new Map(),stats={hits:0,misses:0,evictions:0};
  async function reused(packet,options={}){
-  if(!reusableNodes.has(options.node)||Object.keys(options).some(key=>key!=='node')||!plainJson(packet))return ask(packet,options);
+  if(!reusable(packet,options.node)||Object.keys(options).some(key=>key!=='node')||!plainJson(packet))return ask(packet,options);
   const serialized=JSON.stringify(packet),packetSha256=createHash('sha256').update(serialized).digest('hex'),key=options.node+':'+packetSha256;
   let entry=entries.get(key);
   if(entry){

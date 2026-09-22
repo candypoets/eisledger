@@ -107,12 +107,17 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
         if (line?.is_reconciled && rid(line.company_id) === registry.identity.companyId && rid(line.move_id)) {
           // A reconciled bank line alone is insufficient: native links must
           // prove that it was reconciled to the originally selected item.
-          const links = await read("account.partial.reconcile", "search_read", [[
-            ["company_id", "=", registry.identity.companyId], "|", "&",
-            ["debit_move_id", "=", args[1]], ["credit_move_id.move_id", "=", rid(line.move_id)], "&",
-            ["credit_move_id", "=", args[1]], ["debit_move_id.move_id", "=", rid(line.move_id)],
-          ]], { fields: ["debit_move_id", "credit_move_id"], limit: 1 });
-          if (links.length) result = { status: "recovered_native", is_reconciled: true, item_id: args[1] };
+          const selected=Array.isArray(args[1])?args[1]:[args[1]];
+          let allLinked=selected.length>0;
+          for(const itemId of selected){
+            const links = await read("account.partial.reconcile", "search_read", [[
+              ["company_id", "=", registry.identity.companyId], "|", "&",
+              ["debit_move_id", "=", itemId], ["credit_move_id.move_id", "=", rid(line.move_id)], "&",
+              ["credit_move_id", "=", itemId], ["debit_move_id.move_id", "=", rid(line.move_id)],
+            ]], { fields: ["debit_move_id", "credit_move_id"], limit: 1 });
+            if(!links.length)allLinked=false;
+          }
+          if(allLinked)result={status:"recovered_native",is_reconciled:true,item_ids:selected};
         }
       }
       if (result === undefined && method === "create" && model === "account.bank.statement.line" && args[0]?.eisledger_import_key) {

@@ -29,3 +29,14 @@ test('context cache is bounded and preserves independent request concurrency',as
  await Promise.all([0,1,2].map(i=>job.ask({state:{i}},{node:'pos_context_roles'})));assert.equal(peak,3);assert.equal(job.stats.evictions,1);
  await job.ask({state:{i:0}},{node:'pos_context_roles'});assert.equal(calls,4);
 });
+
+test('payroll reuses exact source selection while changed evidence and native matching remain fresh',async()=>{
+ let calls=0;const job=reuseJobContext(async()=>{calls++;return {answers:{employee_name:{choice:'source'}}};});
+ const packet={state:{task:{kind:'source_input_selection'},documents:[{id:'employee-A',text:'Alice',sourceSha256:'a'}]},questions:{employee_name:{criteria:{source:'Alice'}}}};
+ await Promise.all([job.ask(packet,{node:'employee_identity'}),job.ask(packet,{node:'employee_identity'})]);
+ assert.equal(calls,1);
+ await job.ask({...packet,state:{...packet.state,documents:[{id:'employee-B',text:'Marc',sourceSha256:'b'}]}},{node:'employee_identity'});assert.equal(calls,2);
+ await job.ask(packet,{node:'match:employee'});await job.ask(packet,{node:'match:employee'});assert.equal(calls,4);
+ await job.ask({...packet,state:{task:{kind:'native_match'}}},{node:'employee_identity'});
+ await job.ask({...packet,state:{task:{kind:'native_match'}}},{node:'employee_identity'});assert.equal(calls,6);
+});

@@ -1,3 +1,4 @@
+import {selectedBatchItems} from './invoice_batch_matching.mjs';
 import {requireCurrencyRates} from './currency_rates.mjs';
 import {dateInput} from './accounting/workflows/values.mjs';
 import {getEvent} from '../workflow-runtime/index.mjs';
@@ -13,7 +14,7 @@ function stopStage(ctx,result){
 function resolutionTags(ctx,evidence){return {run_id:ctx.services.runId,resolved_event_id:ctx.event.id,unblocked_by:evidence};}
 function enqueueMatching(ctx,prefix,documentId,moveId,result){
  if(prefix==='pos_receipt')ctx.enqueue('pos_receipt.settlement',{documentId,saleId:moveId,result},{dependencies:[...EVIDENCE_DEPENDENCIES,'payments.updated']});
- else ctx.enqueue(`${prefix}.reconciliation`,{documentId,moveId},{dependencies:['payments.updated',...EVIDENCE_DEPENDENCIES]});
+ else ctx.enqueue(`${prefix}.reconciliation`,{documentId,moveId},{dependencies:['payments.updated','invoice.posted','credit_note.posted',...EVIDENCE_DEPENDENCIES]});
 }
 const posSaleResult = ({ id, pos, facts, readback }) => ({
   id, pos: pos ?? null, tenderEvidence: pos?.tenderEvidence ?? null, facts: facts ?? null, readback: readback ?? null,
@@ -186,9 +187,13 @@ async function invoiceReconciliation(ctx) {
     // partial reconciliation; neither sums nor balancing amounts are derived here.
     settled=(await services.rpc("account.move", "read", [[moveId], ["state", "amount_residual", "payment_state"]]))[0];
     if(settled.amount_residual===0||["paid","reversed"].includes(settled.payment_state))break;
-    const reconciliation = await services.rpc("account.bank.statement.line", "eisledger_reconcile_selected", [[line.id], item.id]);
+    const selectedItems=await selectedBatchItems(ctx,services,line,move,item);
+    const reconciliation = await services.rpc("account.bank.statement.line", "eisledger_reconcile_selected", [[line.id], selectedItems]);
     const readback = (await services.rpc("account.bank.statement.line", "read", [[line.id], ["amount", "payment_ref", "is_reconciled", "state"]]))[0];
-    if (!readback?.is_reconciled) ctx.fail("reconciliation_incomplete", { owner: "internal_review", readback });
+    if (!readback?.is_reconciled) {
+      if(reconciliation?.reason==='native_plan_incomplete')ctx.park("payment_allocation_requires_more_evidence",{owner:"internal_review",reconciliation,readback});
+      ctx.fail("reconciliation_incomplete", { owner: "internal_review", reconciliation, readback });
+    }
     applied.push({bankLineId:line.id,reconciliation,readback});
   }
   settled = (await services.rpc("account.move", "read", [[moveId], ["state", "amount_residual", "payment_state"]]))[0];

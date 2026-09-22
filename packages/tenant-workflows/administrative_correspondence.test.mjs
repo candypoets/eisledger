@@ -75,3 +75,17 @@ test('uncertainty between informational roles does not create a spurious action'
  await f.run();const events=listEvents(f.registry,{kind:'administrative_correspondence.action_required'});
  assert.equal(events.length,1);assert.equal(events[0].content.actionOwner,'client_action');
 });
+
+test('uncertain letter relationship receives a focused interpretation without changing its source',async t=>{
+ const f=fixture(t),ask=f.services.ask;let focused=0;
+ f.services.ask=async(packet,options)=>{
+  if(options.node==='administrative_correspondence.relationship.v1'){
+   focused++;assert.equal(packet.state.company.name,'Example SARL');
+   return {answers:{relationship:{choice:'tenant',confidence:.95,probabilities:{tenant:.95}}}};
+  }
+  const result=await ask(packet,options);
+  if(options.node==='administrative_correspondence.interpret.v1')result.answers.relationship={choice:'unclear',confidence:.4,probabilities:{unclear:.4}};
+  return result;
+ };
+ await f.run();assert.equal(focused,1);assert.equal(listEvents(f.registry,{kind:'administrative_correspondence.interpreted'}).length,1);
+});

@@ -113,20 +113,33 @@ class BankStatementLine(models.Model):
         return results
 
     def eisledger_reconcile_selected(self, item_id):
-        """Apply one evidence-selected candidate; Odoo computes partial amounts."""
+        """Apply evidence-selected items together; Odoo computes all amounts."""
         self.ensure_one()
         self._eisledger_lock()
         if self.is_reconciled:
             return {'status': 'already_reconciled', 'is_reconciled': True}
-        item = self.env['account.move.line'].browse(item_id).exists()
-        self._eisledger_lock_items(item)
-        if (len(item) != 1 or item.company_id != self.company_id
+        ids = item_id if isinstance(item_id, list) else [item_id]
+        if not ids or len(ids) != len(set(ids)) or len(ids) > 50:
+            return {'status': 'unresolved', 'reason': 'invalid_selected_items'}
+        items = self.env['account.move.line'].browse(ids).exists()
+        self._eisledger_lock_items(items)
+        currency = self.foreign_currency_id or self.currency_id
+        if (len(items) != len(ids) or any(
+                item.company_id != self.company_id
                 or item.parent_state != 'posted' or item.reconciled
                 or item.account_id.account_type not in ('asset_receivable', 'liability_payable')
-                or (item.amount_residual < 0) != (self.amount < 0)):
+                or item.currency_id != currency
+                or (item.amount_residual < 0) != (self.amount < 0)
+                for item in items)):
             return {'status': 'unresolved', 'reason': 'selected_item_no_longer_eligible',
-                    'item_id': item_id}
-        result = self._eisledger_apply_match({'amls': item})
-        result['item_id'] = item.id
-        result['partial'] = not item.reconciled
+                    'item_ids': ids}
+        if len(items) > 1:
+            from .reconcile_model import reference_spans
+            references = items.mapped('move_id.ref')
+            if (len(set(references)) != len(items)
+                    or len(reference_spans(self.payment_ref or '', references)) != len(items)):
+                return {'status': 'unresolved', 'reason': 'batch_reference_conflict'}
+        result = self._eisledger_apply_match({'amls': items})
+        result['item_ids'] = items.ids
+        result['partial'] = any(not item.reconciled for item in items)
         return result

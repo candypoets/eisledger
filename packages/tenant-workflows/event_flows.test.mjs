@@ -35,7 +35,7 @@ test('email to invoice: the full chain fans out as events and settles in their b
  const reconciliation=byKind['invoice.reconciliation'];
  assert.equal(reconciliation.bucket,'replayable');
  assert.equal(reconciliation.reason,'no_matching_payment');
- assert.deepEqual(reconciliation.dependencies,['currency_rates.updated','document.archived','document.classified','payments.updated']);
+ assert.deepEqual(reconciliation.dependencies,['credit_note.posted','currency_rates.updated','document.archived','document.classified','invoice.posted','payments.updated']);
  await runTenantJob(f);
  assert.equal(eventAttempts(f.registry,reconciliation.id).length,1);
  assert.equal(getEvent(f.registry,reconciliation.id).bucket,'replayable');
