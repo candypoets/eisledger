@@ -10,6 +10,7 @@ ROOT=Path(__file__).resolve().parents[3]
 spec=importlib.util.spec_from_file_location('event_environment',ROOT/'scripts/odoo_test_env.py')
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 from verify_event_vault import verify_vault
+from verify_event_links import verify_reconciled_outcomes
 from evaluate_event_stage import evaluate_stage
 from report_request_assertions import missing_requested_reports
 parser=argparse.ArgumentParser(description=__doc__)
@@ -72,6 +73,10 @@ def scenario_run(scenario):
   module.save(out/'jev-request-profile.json',request_profile)
   row['jevRequestProfile']={key:request_profile[key] for key in ['dispatches','initialDecisions','retries','identicalInitialRepeats','contextReuseHits']}
   row['recordComparison']=evaluate_stage(manifest,PACK/scenario,index,out)
+  if (out/'result.json').exists():
+   links=verify_reconciled_outcomes(events,job,json.loads((out/'native-complete.json').read_text()))
+   module.save(out/'native-reconciliation-links.json',links)
+   row['nativeReconciliation']={key:value for key,value in links.items() if key!='links'}
   row['recordFailures']=any(row['recordComparison']['counts'][key] for key in ['missing','duplicate','mismatch'])
   if (out/'result.json').exists():
    row['vault']=verify_vault(module.Environment(args.root),manifest,d,out)

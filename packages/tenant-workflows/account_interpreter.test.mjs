@@ -106,7 +106,7 @@ test('account and tax interpretation share job budget and concurrency without mi
   active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,5));active--;
   const tax=!!payload.taxes;
   assert.equal(schema.required.includes('tax_id'),tax);assert.equal(schema.required.includes('account_id'),!tax);
-  if(tax){assert.match(prompt,/Odoo owns rate application/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:result.evidence};}
+  if(tax){assert.match(prompt,/Odoo owns rate application/);assert.match(prompt,/including active=false/);assert.match(prompt,/does not require activating/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:result.evidence};}
   return result;
  }});
  const taxInput={primaryInvoice:primary,supportingEvidence:[],taxes:[{id:20}]};

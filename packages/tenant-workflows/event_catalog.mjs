@@ -15,7 +15,7 @@ import {correspondenceCatalog} from './correspondence_events.mjs';
 const stageChain=prefix=>({
  [`${prefix}.received`]:{version:'3',handler:handlers.invoiceReceived},
  [`${prefix}.extracted`]:{version:'2',handler:handlers.invoiceCounterpartyStage},
- [`${prefix}.counterparty_resolved`]:{version:'7',handler:handlers.invoiceTreatmentStage},
+ [`${prefix}.counterparty_resolved`]:{version:'8',handler:handlers.invoiceTreatmentStage},
  [`${prefix}.treatment_selected`]:{version:'3',handler:handlers.invoiceRecordStage},
  [`${prefix}.recorded`]:{version:'4',handler:handlers.invoicePostStage},
  [`${prefix}.posted`]:{terminal:true},[`${prefix}.draft_approved`]:{terminal:true},[`${prefix}.source_verified`]:{terminal:true},
