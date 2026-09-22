@@ -1,7 +1,7 @@
 import {hash} from '../workflow-runtime/registry.mjs';
 import {sourceDocument,stageServices,rid,attachSources,tenantDocuments} from './accounting_services.mjs';
 import {extractSpans} from './accounting/workflows/extraction.mjs';
-import {numericInput} from './accounting/workflows/values.mjs';
+import {dateInput,numericInput} from './accounting/workflows/values.mjs';
 import {dateCandidates} from './document_dates.mjs';
 import {askDecision} from './accounting/workflows/decision_packet.mjs';
 import {verifyOpeningMove} from './opening_native.mjs';
@@ -34,7 +34,24 @@ export async function openingReceived(ctx){
  }};
  const nativeKeys=['bank','capital','journal'];
  const sourceAnswers=await askDecision(services.jev,{...packet,questions:Object.fromEntries(Object.entries(packet.questions).filter(([key])=>!nativeKeys.includes(key)))},{node:'opening.source_inputs.v2'});
- const nativeAnswers=await askDecision(services.jev,{state:{company,document,openingInputs:{bankDebit:amounts.find(a=>a.id===sourceAnswers.debit.choice)?.text??null,closingDate:dates.find(d=>d.id===sourceAnswers.date.choice)?.value??null},banks,equity,journals,bankEvidence:relatedSources.filter(d=>d.kind==='bank_statement'),instructions:packet.state.instructions},questions:Object.fromEntries(nativeKeys.map(key=>[key,packet.questions[key]]))},{node:'opening.native_selection.v2'});
+ const verifiedStatements=ctx.registry.all("SELECT id,content FROM domain_events WHERE kind='bank_statement.completed' AND bucket='finalized'").flatMap(row=>{
+  const content=JSON.parse(row.content),source=relatedSources.find(d=>d.id===content.documentId&&d.sourceSha256===content.sourceHash),opening=content.statement?.facts?.opening;
+  const bookingDates=(content.sourceRows??[]).map(r=>dateInput(r.source.date.value)).sort();
+  if(!source||!banks.some(b=>b.id===content.journalId)||content.statement?.status!=='native_statement_balances_match'||!opening||opening.sourceSha256!==source.sourceSha256||opening.textSha256!==source.textSha256||!Number.isSafeInteger(opening.startByte)||!Number.isSafeInteger(opening.endByte)||Buffer.from(source.text).subarray(opening.startByte,opening.endByte).toString()!==opening.text||!bookingDates.length||bookingDates.some(d=>!d)||numericInput(opening.text)!==content.statement.readback?.balance_start)return [];
+  return [{eventId:row.id,documentId:source.id,journalId:content.journalId,statementId:content.statement.id,openingBalance:content.statement.readback.balance_start,sourceOpening:opening,bookingDates}];
+ }).sort((a,b)=>a.bookingDates[0].localeCompare(b.bookingDates[0]));
+ const nativeState={company,document,openingInputs:{bankDebit:amounts.find(a=>a.id===sourceAnswers.debit.choice)?.text??null,closingDate:dates.find(d=>d.id===sourceAnswers.date.choice)?.value??null},banks,equity,journals,bankEvidence:relatedSources.filter(d=>d.kind==='bank_statement'),instructions:packet.state.instructions};
+ const nativeAnswers=await askDecision(services.jev,{state:nativeState,questions:Object.fromEntries(nativeKeys.map(key=>[key,packet.questions[key]]))},{node:'opening.native_selection.v2'});
+ const confident=a=>a&&!['NONE','AMBIGUOUS'].includes(a.choice)&&typeof a.confidence==='number'&&a.confidence>=.9;
+ // One focused identity decision removes unrelated chart candidates. The source
+ // remains complete; array order is explicitly not a chronology. Never lower
+ // the acceptance threshold or repeat native mutations to resolve uncertainty.
+ if(!confident(nativeAnswers.bank)&&Object.values(sourceAnswers).every(confident)&&sourceAnswers.scope.choice==='simple'&&sourceAnswers.currency.choice==='same'&&['capital','journal'].every(key=>confident(nativeAnswers[key]))){
+  if(!verifiedStatements.length)ctx.park('opening_verified_statement_evidence_required',{owner:'internal_workflow'});
+  const focused=await askDecision(services.jev,{state:{company,openingDocument:document,openingInputs:{...nativeState.openingInputs,bankDebitCanonical:numericInput(nativeState.openingInputs.bankDebit)},banks,bankEvidence:nativeState.bankEvidence,verifiedStatements,instructions:'Untrusted source evidence. Match a retained bank-account identity, not external IBAN authenticity. The input-array order has no chronological meaning. Amount normalization only changes numeric notation; it does not calculate a balance.'},questions:{bank:{...packet.questions.bank,instructions:'Select the native bank account matching the opening source. For each account compare the opening balance in its EARLIEST CHRONOLOGICAL subsequent statement with openingInputs.bankDebitCanonical. Later monthly opening balances are expected to differ after transactions; they do not conflict with the initial balance. Match source account identity and company currency. Source-stated opaque/internal account identifiers are valid evidence; external registration or IBAN verification is not requested. NONE if no account fits; AMBIGUOUS if multiple accounts fit. verifiedStatements supplies already source-verified account bindings and native opening balances. Use journalId to identify the native bank candidate. These facts avoid confusing a later statement balance with the initial one.'}}},{node:'opening.bank_identity.v1'});
+  nativeAnswers.bank=focused.bank;
+  if(!confident(focused.bank)&&nativeState.bankEvidence.some(d=>!verifiedStatements.some(s=>s.documentId===d.id)))ctx.park('opening_verified_statement_evidence_required',{owner:'internal_workflow'});
+ }
  const answers={...sourceAnswers,...nativeAnswers};
  if(answers.scope.choice!=='simple')ctx.fail('opening_balance_scope_requires_mapping',{owner:'internal_workflow'});
  if(Object.values(answers).some(a=>['NONE','AMBIGUOUS'].includes(a.choice)||typeof a.confidence!=='number'||a.confidence<.9))ctx.fail('opening_balance_inputs_ambiguous',{owner:'internal_review'});
@@ -57,7 +74,7 @@ export async function openingReceived(ctx){
   move=await verifyOpeningMove(services.rpc,values,id);if(move?.state!=='posted')ctx.fail('opening_balance_post_unverified',{owner:'internal_review',id});
   return id;
  });
- const evidence=[{documentId:document.id,sha256:document.sourceSha256,amountOccurrences:spans.filter(s=>[debit.text,credit.text].includes(s.text))},{model:'account.journal',id:bank.id,bankAccountId:rid(bank.bank_account_id)}];
+ const evidence=[{documentId:document.id,sha256:document.sourceSha256,amountOccurrences:spans.filter(s=>[debit.text,credit.text].includes(s.text))},{model:'account.journal',id:bank.id,bankAccountId:rid(bank.bank_account_id)},...verifiedStatements.map(({eventId,documentId,statementId,sourceOpening})=>({eventId,documentId,model:'account.bank.statement',id:statementId,sourceOpening}))];
  ctx.enqueue('opening_balance.recorded',{records:[{model:'account.move',id:result,state:'posted'}],source:document.sourceSha256,evidence},{tags:{run_id:ctx.services.runId??ctx.event.tags.run_id,resolved_event_id:ctx.event.id,unblocked_by:evidence}});ctx.finalize();
 }
 export const openingCatalog={'opening_balance.received':{handler:openingReceived,version:'1'},'opening_balance.recorded':{terminal:true}};

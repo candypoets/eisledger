@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {Registry,upsertEvent,runEventLoop,listEvents,replayEvent,getEvent} from '../workflow-runtime/index.mjs';
+import {Registry,defineEventCatalog,upsertEvent,runEventLoop,listEvents,replayEvent,getEvent} from '../workflow-runtime/index.mjs';
 import {eventCatalog} from './event_catalog.mjs';
 import {registerDocument,digest} from './document_intake.mjs';
 import {documentArchive} from './document_archive.mjs';
@@ -58,4 +58,40 @@ test('committed opening create with lost response recovers exact native lines on
 test('opening recovery refuses a changed native line instead of duplicating or posting it',async t=>{
  const f=fixture(t,{bank:true,crash:true});await f.run();const e=listEvents(f.registry,{kind:'opening_balance.received'})[0];f.lines[0].debit=500;
  replayEvent(f.registry,e.id,{actor:'retry',reason:'Check native drift'});await f.run();assert.equal(getEvent(f.registry,e.id).bucket,'failed');assert.equal(f.creates,1);assert.equal(f.posts,0);
+});
+
+function verifiedBank(f){
+ const text='Account: Account; opening balance 50000.00 EUR; booking date 2025-01-22.';
+ const caseId=registerDocument(f.registry,{messageId:'bank',sourcePath:'inbox/bank.txt',sourceHash:digest(text),text,company:{name:'Example SARL'}}),source=f.registry.evidence(caseId)[0];
+ const terminal=defineEventCatalog({'document.classified':{terminal:true},'document.archived':{terminal:true},'bank_statement.completed':{terminal:true}});
+ upsertEvent(f.registry,{id:'bank-classified',kind:'document.classified',caseId,content:{classification:{kind:'bank_statement',scope:'tenant',category:'bank_statements',sourceId:source.id,sourceHash:source.source_hash}}},{catalog:terminal});
+ upsertEvent(f.registry,{id:'bank-archived',kind:'document.archived',caseId,parentId:'bank-classified',content:{documentId:source.document_id,category:'bank_statements'}},{catalog:terminal});
+ const startByte=Buffer.byteLength(text.slice(0,text.indexOf('50000.00'))),opening={text:'50000.00',startByte,endByte:startByte+8,sourceSha256:source.source_hash,textSha256:source.text_hash};
+ upsertEvent(f.registry,{id:'verified-bank',kind:'bank_statement.completed',caseId,content:{documentId:source.document_id,sourceHash:source.source_hash,journalId:10,statement:{id:5,status:'native_statement_balances_match',facts:{opening},readback:{balance_start:50000}},sourceRows:[{source:{date:{value:'2025-01-22'}}}]}},{catalog:terminal});
+}
+
+for(const resolved of [true,false])test(`focused bank identity preserves confidence and write guards (resolved=${resolved})`,async t=>{
+ const f=fixture(t,{bank:true}),ask=f.services.ask;verifiedBank(f);let focused=0;
+ f.services.ask=async(packet,options)=>{
+  if(options.node==='opening.bank_identity.v1'){
+   focused++;assert.deepEqual(Object.keys(packet.questions),['bank']);assert.equal(packet.state.equity,undefined);
+   assert.equal(packet.state.verifiedStatements[0].eventId,'verified-bank');assert.equal(packet.state.openingInputs.bankDebitCanonical,50000);assert.match(packet.questions.bank.instructions,/EARLIEST CHRONOLOGICAL/);
+   return {answers:{bank:{choice:resolved?'bank_10':'AMBIGUOUS',confidence:resolved ? .94 : .99}}};
+  }
+  const answer=await ask(packet,options);if(options.node==='opening.native_selection.v2')answer.answers.bank.confidence=.61;return answer;
+ };
+ await f.run();const event=listEvents(f.registry,{kind:'opening_balance.received'})[0];
+ assert.equal(focused,1);assert.equal(event.bucket,resolved?'finalized':'failed');assert.equal(f.creates,resolved?1:0);assert.equal(f.posts,resolved?1:0);
+});
+
+
+test('uncertain opening waits for verified statement evidence and wakes without changing subscriptions',async t=>{
+ const f=fixture(t,{bank:true}),ask=f.services.ask;
+ f.services.ask=async(packet,options)=>{
+  if(options.node==='opening.bank_identity.v1')return {answers:{bank:{choice:'bank_10',confidence:.99}}};
+  const result=await ask(packet,options);if(options.node==='opening.native_selection.v2')result.answers.bank.confidence=.61;return result;
+ };
+ await f.run();const before=listEvents(f.registry,{kind:'opening_balance.received'})[0];assert.equal(before.bucket,'replayable');assert.equal(before.reason,'opening_verified_statement_evidence_required');assert.equal(f.creates,0);
+ verifiedBank(f);f.services.runId='later';await f.run();const after=getEvent(f.registry,before.id);assert.equal(after.bucket,'finalized');assert.deepEqual(after.dependencies,before.dependencies);assert.deepEqual(after.tags,before.tags);
+ const outcome=listEvents(f.registry,{kind:'opening_balance.recorded'})[0];assert.ok(outcome.tags.unblocked_by.some(e=>e.eventId==='verified-bank'));assert.equal(f.creates,1);
 });

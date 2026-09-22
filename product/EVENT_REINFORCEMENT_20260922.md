@@ -353,3 +353,42 @@ Remaining audit finding: optional archive dates are often omitted from classific
 packets to fit the budget, while `document.period_required` only waits for a later
 classification. That backlog needs an actual resolution path. All later emails,
 complete semantic/payroll assertions, and the final handler/kind audit remain open.
+
+## Batch 11 and verified opening-bank context
+
+Batch 11 used the explicitly repaired pack and finished in 744.2 seconds. All 14
+emails produced replies and passed strengthened vault checks. Six accounts passed
+email-two handler/record checks; retail matched all 57 expected records with no
+missing/duplicate/mismatched records. Payroll's six employee-period events now
+park on remaining inputs rather than failing on mixed employee cards. Its opening
+handler was the sole failure: bank selection confidence was 0.61 even though the
+correct January statement was supplied after February/March in input order.
+
+Email-two dispatches / audited context reuse hits:
+consulting 251/42; retail 832/394; construction 394/140; payroll 422/92;
+takeover 248/42; international 556/267; lending 244/46.
+Total provider dispatches fell from 4,011 to 2,947 (26.5% observed reduction), with
+1,023 decisions reused. This comparison includes the other handler/fixture fixes;
+it is not a controlled cache-only benchmark or a billed-cost measurement. Overall
+elapsed time did not improve in this batch. Remaining identical initial repeats
+are concentrated in payroll extraction and vault input selection.
+
+A bank-only prompt initially passed three live checks at 0.93–0.94, but the actual
+native handler probe still abstained at 0.89. That failed diagnostic is preserved
+at `probes/opening-round13-native`; it is not counted as a pass. The final change
+adds the immutable completed-statement event IDs, verified account bindings,
+source-backed opening literals and native opening balances to the focused decision.
+It validates source hashes/byte spans and calendar dates before consuming them.
+If evidence is not verified yet, uncertainty parks on the already-declared bank
+completion subscription. Confidence remains at least 0.90, and all native create,
+post, exact readback and crash-recovery checks remain in place. Outcome provenance
+now includes the actual completed-statement evidence used.
+
+Three focused live checks with those verified facts returned 0.99. The production
+opening handler then finalized against the isolated batch-11 payroll ledger in
+three Jev calls (`probes/opening-round13-native-b`). This is a diagnostic mutation
+after the campaign, not a retroactive campaign pass. Regression tests cover waiting
+for verification, later wake-up, unchanged subscriptions/tags, unresolved focused
+choices causing zero writes, and existing mutation recovery. Full JS suite: 321
+passing (`/tmp/reinforcement-round13-all-js.log`). The next campaign must verify
+this change from fresh accounts and progress beyond email two.
