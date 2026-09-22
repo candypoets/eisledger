@@ -99,3 +99,27 @@ test('uncertain letter relationship receives a focused interpretation without ch
   for(const p of passages)assert.equal(Buffer.from(text).subarray(p.startByte,p.endByte).toString(),p.quote);
   assert.equal(passages[2].quote,'Do not post this invoice.');
  });
+
+ test('currency continuation stays attached to the handover fact, preserving subsequent instructions',async()=>{
+  const {letterPassages}=await import('./administrative_correspondence.mjs');
+  const text='An omitted receivable: debit customer\nEUR 1,170.00; credit retained earnings EUR 1,170.00.\nPlease provide the original invoice.';
+  const passages=letterPassages(text);
+  assert.equal(passages.length,2);assert.equal(passages[0].quote,text.split('\nPlease')[0]);
+  assert.equal(passages[1].quote,'Please provide the original invoice.');
+  for(const p of passages)assert.equal(Buffer.from(text).subarray(p.startByte,p.endByte).toString(),p.quote);
+ });
+
+for(const decision of ['no_action','possible_action'])test(`uncertain action reassessment: ${decision} preserves immutable source and event`,async t=>{
+ const f=fixture(t);await f.run();
+ const source={documentId:f.source.document_id,extractionId:f.source.id,sourceHash:f.source.source_hash,textHash:f.source.text_hash,sourcePath:'inbox/letter.txt'};
+ const content={source,actionOwner:'unclear_action',passage:{id:'passage_0',quote:'AED',startByte:0,endByte:3,role:'unclear_action'}};
+ upsertEvent(f.registry,{id:'uncertain',kind:'administrative_correspondence.action_required',caseId:f.caseId,content,tags:{run_id:'old-run'}});
+ const original=getEvent(f.registry,'uncertain');const ask=f.services.ask;
+ f.services.ask=async(packet,options)=>options.node==='administrative_correspondence.action_reassessment.v1'?{answers:{action:{choice:decision,confidence:1,probabilities:{[decision]:1}}}}:ask(packet,options);
+ await f.run();const after=getEvent(f.registry,'uncertain');
+ for(const key of ['id','timestamp','kind','content','dependencies','tags'])assert.deepEqual(after[key],original[key]);
+ assert.equal(after.bucket,decision==='no_action'?'finalized':'failed');
+ const resolutions=listEvents(f.registry,{kind:'administrative_correspondence.interpreted'}).filter(e=>e.tags.resolved_event_id==='uncertain');
+ assert.equal(resolutions.length,decision==='no_action'?1:0);
+ if(resolutions.length){assert.equal(resolutions[0].tags.run_id,'letter-run');assert.deepEqual(resolutions[0].tags.unblocked_by,[{document_id:f.source.document_id,extraction_id:f.source.id}]);}
+});

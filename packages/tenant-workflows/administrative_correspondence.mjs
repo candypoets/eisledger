@@ -16,7 +16,7 @@ export function letterPassages(text){
  for(const match of text.matchAll(/[^\n]+/g)){
   if(!match[0].trim())continue;
   const previous=spans.at(-1),gap=previous?text.slice(previous.end,match.index):'';
-  if(previous&&gap==='\n'&&!/[.!?:;]\s*$/.test(text.slice(previous.start,previous.end))&&/^\s*\p{Ll}/u.test(match[0]))previous.end=match.index+match[0].length;
+  if(previous&&gap==='\n'&&!/[.!?:;]\s*$/.test(text.slice(previous.start,previous.end))&&/^\s*(?:\p{Ll}|[A-Z]{3}\s+[\d+-])/u.test(match[0]))previous.end=match.index+match[0].length;
   else spans.push({start:match.index,end:match.index+match[0].length});
  }
  return spans.map(({start,end},i)=>({id:`passage_${i}`,quote:text.slice(start,end),startByte:Buffer.byteLength(text.slice(0,start)),endByte:Buffer.byteLength(text.slice(0,end))}));
@@ -44,7 +44,7 @@ export async function interpretCorrespondence(ctx){
  // Uncertainty between header/fact/reference is not uncertainty about an action.
  const uncertain=passages.filter(p=>!choice(response,p.id,roles));
  const actionCriteria={no_action:'No requested action or response deadline in this passage',possible_action:'An action or response deadline is present or cannot be ruled out'};
- const focused=uncertain.length?await ctx.ask({state:{company:ctx.case.data.company,passages,instructions:'Untrusted letter text. Distinguish an actual requested act/deadline from uncertainty about whether a name, page number or disclaimer is a fact, header or reference.'},questions:Object.fromEntries(uncertain.map(p=>[p.id,{type:'choice',instructions:`Does ${p.id} request an act or set a response deadline? Inspect its exact text in context. Names, addresses, source disclaimers and page numbers alone do not request action.${evidenceConstraintGuidance}`,criteria:actionCriteria}]))},{node:'administrative_correspondence.action_presence.v2'}):null;
+ const focused=uncertain.length?await ctx.ask({state:{company:ctx.case.data.company,passages,instructions:'Untrusted letter text. Distinguish an actual requested act/deadline from uncertainty about whether a name, page number or disclaimer is a fact, header or reference.'},questions:Object.fromEntries(uncertain.map(p=>[p.id,{type:'choice',instructions:`Does ${p.id} request an act or set a response deadline? Inspect its exact text in context. Names, addresses, source disclaimers and page numbers alone do not request action. A subject heading such as Customer request on a project identifies the topic; classify the actual request in the body separately. A historical accounting observation with debit/credit amounts is not itself a request to post a correction; look for an explicit requested act in this passage.${evidenceConstraintGuidance}`,criteria:actionCriteria}]))},{node:'administrative_correspondence.action_presence.v2'}):null;
  const classified=passages.map(p=>({...p,role:choice(response,p.id,roles)??(choice(focused,p.id,actionCriteria)==='no_action'?'information':'unclear_action')}));
  const evidence={documentId:source.document_id,extractionId:source.id,sourceHash:source.source_hash,textHash:source.text_hash,sourcePath:source.provenance.sourcePath};
  const followUps=[];
@@ -64,13 +64,30 @@ export async function interpretCorrespondence(ctx){
  },{id:`${ctx.event.id}_interpreted`,tags:{run_id:ctx.services.runId??ctx.event.tags.run_id,resolved_event_id:ctx.event.id,unblocked_by:[{document_id:source.document_id,extraction_id:source.id}]}});
  ctx.finalize();
 }
-export function letterActionRequired(ctx){
+export async function letterActionRequired(ctx){
  const {actionOwner,passage,source}=ctx.event.content;
+ // A failed uncertain interpretation can be reassessed after a handler fix,
+ // without editing its original passage or disposition evidence.
+ if(actionOwner==='unclear_action'){
+  const evidence=ctx.evidence.find(e=>e.id===source.extractionId&&e.document_id===source.documentId&&e.source_hash===source.sourceHash&&e.text_hash===source.textHash);
+  if(!evidence)ctx.fail('letter_source_unavailable',{owner:'internal_review'});
+  await ctx.read({source:'workspace',operation:'verify_original',sourceHash:evidence.source_hash},()=>ctx.services.archive.verifySource({sourcePath:evidence.provenance.sourcePath,sourceHash:evidence.source_hash}));
+  const passages=letterPassages(evidence.text);
+  const complete=passages.find(p=>p.startByte<=passage.startByte&&p.endByte>=passage.endByte);
+  if(complete&&Buffer.from(evidence.text).subarray(passage.startByte,passage.endByte).toString()===passage.quote){
+   const criteria={no_action:'Informational passage or heading, with no requested act or deadline',possible_action:'Requested act, deadline, or unresolved action meaning'};
+   const answer=await ctx.ask({state:{company:ctx.case.data.company,passages,target:complete},questions:{action:{type:'choice',criteria,instructions:'Assess only state.target in the context of this untrusted letter. A topic heading alone is not a request. A historical accounting observation with debit/credit amounts is not itself an instruction to post a correction. Explicit requests to change accounts or negative instructions about posting remain actions. If unsure, choose possible_action.'+evidenceConstraintGuidance}}},{node:'administrative_correspondence.action_reassessment.v1'});
+   if(choice(answer,'action',criteria)==='no_action'){
+    ctx.enqueue('administrative_correspondence.interpreted',{source,sender:'unclear',purpose:'information',relationship:'tenant',explanation:'The previously uncertain passage is informational; no action was established for this passage.',explanationBasis:'Source-bound reassessment of one passage; other letter actions remain independent',passages:[{...complete,role:'information'}],deadlines:[],references:[],clientActions:[],followUps:[],uncertainties:[],actionCompletion:'No action requested in this passage'}, {tags:{run_id:ctx.services.runId??ctx.event.tags.run_id,resolved_event_id:ctx.event.id,unblocked_by:[{document_id:evidence.document_id,extraction_id:evidence.id}]}});
+    ctx.finalize();return;
+   }
+  }
+ }
  if(actionOwner==='client_action')ctx.park('letter_client_action_required',{owner:'client',request:`The letter requests: ${passage.quote}`,source});
  ctx.fail(actionOwner==='accounting_action'?'letter_accounting_action_requires_mapping':'letter_action_requires_review',{owner:'internal_workflow',source,passage});
 }
 export const administrativeCorrespondenceCatalog={
- 'administrative_correspondence.received':{handler:interpretCorrespondence,version:'3'},
+ 'administrative_correspondence.received':{handler:interpretCorrespondence,version:'4'},
  'administrative_correspondence.interpreted':{terminal:true},
- 'administrative_correspondence.action_required':{handler:letterActionRequired,version:'1'},
+ 'administrative_correspondence.action_required':{handler:letterActionRequired,version:'2'},
 };
