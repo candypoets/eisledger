@@ -184,8 +184,8 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
   return response.decision==='selected'?allTaxes.find(t=>t.id===response.tax_id):null;
  };
  const retained=[];
- for(let i=0;i<taxes.length;i+=6){
-  const batch=taxes.slice(i,i+6);
+ for(let i=0;i<taxes.length;i+=18){
+  const batch=taxes.slice(i,i+18);
   const screened=await ask('tax_applicability:'+i,{sourceInputs:facts,moveType,selectionRule,...focusTaxes(batch,repartitions,tags,fiscalPositions,fiscalMappings)},Object.fromEntries(batch.map(t=>[`tax_${t.id}`,q(`Does supplied tax ${t.id} (${taxLabel(t,repartitions,tags,repartitionField)}) match the source transaction's jurisdiction, supply type, charged tax, deductibility and regime?`,{yes:'Compatible with all supplied evidence',no:'Contradicts supplied evidence',unclear:'Insufficient information to exclude this candidate'})])));
   for(const t of batch)if(screened[`tax_${t.id}`]?.choice!=='no')retained.push(t);
  }

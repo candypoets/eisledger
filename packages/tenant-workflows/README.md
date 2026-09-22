@@ -34,7 +34,7 @@ incomplete run, never a settlement assertion.
 
 ## Kind catalog
 
-`event_catalog.mjs` and its imported catalogs are authoritative. Principal paths:
+`event_catalog.mjs` and its imported catalogs are authoritative (105 kinds). Principal paths:
 
 Document-period tasks subscribe at creation to the relevant extraction and payroll/opening kinds. They verify retained date occurrences and publish immutable period outcomes used by vault facets. They do not move originals or change dependencies. Reference-only documents need no mandatory fiscal-period task; broad wakes are never treated as date evidence.
 
@@ -59,11 +59,20 @@ pos_exception.received -> classified -> mapped -> recorded -> reconciled -> comp
 bank_statement.received -> mapped -> imported -> completed
                                   -> payments.updated (one batch, no reconciliation)
 
+currency_rates.requested -> currency_rates.updated -> subscribed invoice/bank work
+  successful acquisition also wakes other pending acquisition requests
+opening_balance.received -> opening_balance.recorded
+workforce.evidence_received -> workforce.evidence_recorded -> report input replay
+administrative_correspondence.received -> administrative_correspondence.interpreted
+                                      -> administrative_correspondence.action_required
+
+payroll register -> payroll.employee_period_requested (per employee/month)
 payroll_inputs.received -> payroll.identity_resolved -> payroll.employee_recorded
   -> payroll.configuration_resolved -> payroll.input_requested (one native input at a time)
   -> payroll.posting_configuration_requested -> payroll.period_requested
   -> payroll.payslip_requested -> payroll.preparation_requested
   -> payroll.review_package_requested -> payroll.prepared
+  register scope completion -> payroll.register_routed
 
 accounting fixed point -> accounting.settled
   -> vault.unmatched_review -> bank.unmatched_finding
@@ -75,6 +84,15 @@ accounting fixed point -> accounting.settled
 vault fixed point -> vault.settled
 outside both loops: correspondence.requested -> correspondence.drafted
 ```
+
+Payroll input/preparation successors reference a finalized immutable checkpoint
+owner instead of copying its evidence and native metadata into every event.
+Reference checks preserve case, document and source-hash identity. Legacy events
+with embedded checkpoints remain readable; no existing envelope is rewritten.
+
+Company-information documents are classified and archived for context consumers.
+The classified `expense_receipt` route currently lacks accounting admission; it
+must not be interpreted as completed receipt accounting.
 
 The graph abbreviates conditional routes. Original evidence is saved in the
 accounting loop. Invoice/POS handlers own matching against bank lines as candidate

@@ -58,7 +58,7 @@ def scenario_run(scenario):
   row={'email':index+1,'stage':stage['stage_key'],'attachments':len(stage['documents']),'exitCode':process.returncode,'seconds':round(time.monotonic()-start,2),'out':str(out)}
   if (out/'result.json').exists():
    d=json.loads((out/'result.json').read_text());snapshot=d['snapshot'];events=snapshot['events'];job=snapshot['jobId'];current=[e for e in events if e['tags'].get('run_id')==job]
-   envelopes={e['id']:{key:e[key] for key in ['id','kind','content','dependencies','tags']} for e in events}
+   envelopes={e['id']:{key:e[key] for key in ['id','timestamp','kind','content','dependencies','tags']} for e in events}
    assert all(envelopes.get(key)==value for key,value in prior_envelopes.items()), 'Persisted event envelope changed across emails'
    # All seven frozen onboarding emails explicitly request both preparations.
    # Record existence is insufficient if routing silently loses that request.
@@ -77,7 +77,7 @@ def scenario_run(scenario):
    links=verify_reconciled_outcomes(events,job,json.loads((out/'native-complete.json').read_text()))
    module.save(out/'native-reconciliation-links.json',links)
    row['nativeReconciliation']={key:value for key,value in links.items() if key!='links'}
-  row['recordFailures']=any(row['recordComparison']['counts'][key] for key in ['missing','duplicate','mismatch'])
+  row['recordFailures']=any(row['recordComparison']['counts'][key] for key in ['missing','duplicate','mismatch']) or bool(row.get('nativeReconciliation',{}).get('unverifiedOutcomes'))
   if (out/'result.json').exists():
    row['vault']=verify_vault(module.Environment(args.root),manifest,d,out)
    row['failedHandlers']=[{'id':e['id'],'kind':e['kind'],'reason':e['reason']} for e in events if e['bucket']=='failed']

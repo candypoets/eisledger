@@ -49,3 +49,16 @@ test('actual filing-input selection reuses identical evidence but rechecks chang
  assert.deepEqual(first,second);assert.equal(calls,1);
  await selectReportInputs({...input,current:{l10n_lu_ecdf_matricule:'20250000000'}});assert.equal(calls,2);
 });
+
+test('current company filing identity is shared across report periods; annual evidence remains period-specific',async()=>{
+ const {selectReportInputs}=await import('./report_inputs.mjs');let calls=0;
+ const jev=reuseJobContext(async packet=>{calls++;return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'NONE',confidence:1}]))};});
+ const input={sources:[{id:'company',text:'Company information',sourceSha256:'source',textSha256:'text'}],current:{name:'Tenant'},annual:false,jev};
+ await selectReportInputs({...input,request:{kind:'vat',values:{period_start:'2025-01-01',period_end:'2025-01-31'}}});
+ await selectReportInputs({...input,request:{kind:'vat',values:{period_start:'2025-02-01',period_end:'2025-02-28'}}});
+ await selectReportInputs({...input,request:{kind:'year_end',values:{period_start:'2025-01-01',period_end:'2025-12-31'}}});
+ assert.equal(calls,1);
+ await selectReportInputs({...input,current:{name:'Tenant',vat:'LU12345678'},request:{kind:'vat'}});assert.equal(calls,2);
+ for(const year of ['2024','2025'])await selectReportInputs({...input,annual:true,request:{values:{period_start:year+'-01-01',period_end:year+'-12-31'}}});
+ assert.equal(calls,4,'annual staff and eligibility must retain period context');
+});

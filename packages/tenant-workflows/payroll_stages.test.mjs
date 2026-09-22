@@ -64,6 +64,13 @@ test('actual payroll handlers replay a durable missing-card backlog in a new run
  assert.equal(prepared.content.result.status,'prepared');assert.equal(prepared.tags.run_id,'run-two');assert.equal(prepared.content.records[0].model,'hr.payslip');
  assert.equal(f.calls.filter(([model,method])=>model==='hr.employee'&&method==='create').length,1);
  assert.ok(listEvents(registry,{kind:'payroll.input_requested'}).length>5);
+ for(const kind of ['payroll.input_requested','payroll.posting_configuration_requested','payroll.period_requested','payroll.preparation_requested','payroll.review_package_requested'])for(const event of listEvents(registry,{kind})){
+  assert.equal(event.content.checkpoint,undefined,'Successors must not duplicate the immutable payroll checkpoint');
+  const owner=listEvents(registry).find(e=>e.id===event.content.checkpointEventId);
+  assert.ok(owner?.content.checkpoint);assert.equal(owner.bucket,'finalized');assert.equal(owner.caseId,event.caseId);
+  assert.equal(owner.content.documentId,event.content.documentId);
+ }
+
  for(const e of listEvents(registry))assert.equal(e.result,null,'No persisted handler-return result');
 });
 
@@ -107,4 +114,21 @@ test('theoretical hours remain Odoo-owned when the installed field documents cal
  const explicit=structuredClone(state);explicit.facts.period_theoretical={usable:true,value:'173.00',source:{id:'explicit'}};
  assert.equal(execution.periodInputs(explicit,fields).values.lu_theoretical_hours,'173.00');
  assert.equal(execution.periodInputs(explicit,fields).theoretical.owner,'source');
+});
+
+test('production payroll rejects missing, unfinished and cross-source checkpoint references before RPC',async t=>{
+ const {Registry,defineEventCatalog,upsertEvent}=await import('../workflow-runtime/index.mjs');
+ const {payrollInputRequested}=await import('./payroll_events.mjs');
+ const f=fixture(t),registry=new Registry({path:f.workspace+'/references.sqlite',tenantId:tenant,ledgerId:'mock',companyId});t.after(()=>registry.close());
+ for(const caseId of ['same','other'])registry.createCase({caseId,workflow:'payroll',version:'1'});
+ const content={documentId:'source',sourceHash:'sha',checkpoint:{state:{tenant,companyId}}};
+ for(const mode of ['missing','unfinished','case','document','hash','kind','both']){
+  const id='anchor-'+mode,kind=mode==='kind'?'other.kind':'payroll.configuration_resolved';
+  const catalog=defineEventCatalog({[kind]:mode==='unfinished'?{handler:async()=>{}}:{terminal:true}});
+  if(mode!=='missing')upsertEvent(registry,{id,kind,caseId:mode==='case'?'other':'same',content:{...content,...(mode==='document'?{documentId:'different'}:{}),...(mode==='hash'?{sourceHash:'different'}:{})}},{catalog,actor:'test'});
+  let calls=0;
+  const ctx={registry,event:{caseId:'same',content:{documentId:'source',sourceHash:'sha',checkpointEventId:id,index:0,...(mode==='both'?{checkpoint:content.checkpoint}:{})}},services:{rpc:async()=>{calls++;}},fail:reason=>{throw Error(reason);}};
+  await assert.rejects(payrollInputRequested(ctx),/payroll_checkpoint_reference_invalid/,mode);
+  assert.equal(calls,0);
+ }
 });

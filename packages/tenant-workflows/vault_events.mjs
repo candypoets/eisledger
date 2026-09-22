@@ -260,7 +260,7 @@ const stage=(handler)=>({handler,version:'1',phase:'vault'});
 export const vaultCatalog={
  'accounting.settled':stage(accountingSettled),'vault.plan':stage(vaultPlan),'vault.unmatched_review':stage(unmatchedReview),
  'bank.unmatched_finding':{terminal:true,phase:'vault'},'vault.scope_requested':stage(vaultScope),'vault.scope_resolved':{terminal:true,phase:'vault'},
- 'vault.report_requested':stage(reportRequested),'vault.report_inputs_requested':stage(reportInputs),'vault.filing_inputs_requested':stage(filingInputs),'vault.filing_package_requested':stage(filingPackage),'vault.report_computed':stage(reportComputed),'vault.report_export':stage(reportExport),
+ 'vault.report_requested':stage(reportRequested),'vault.report_inputs_requested':stage(reportInputs),'vault.filing_inputs_requested':{...stage(filingInputs),version:'2'},'vault.filing_package_requested':stage(filingPackage),'vault.report_computed':stage(reportComputed),'vault.report_export':stage(reportExport),
  'vault.payroll_export':stage(payrollExport),'vault.artifact_published':{terminal:true,phase:'vault'},'vault.ledger_work_required':stage(ledgerWorkRequired),
  'vault.settled':{terminal:true,phase:'vault'},'accounting.configuration_updated':{terminal:true},'accounting.ledger_adjusted':{terminal:true},
 };

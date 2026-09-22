@@ -161,3 +161,29 @@ for(const mode of ['selected','broader','screened_out','unresolved','missing_sou
  assert.equal(invocations,mode==='foreign'?0:1);
  assert.ok(calls.every(method=>['search_read','fields_get','read'].includes(method)));
 });
+
+test('production treatment screens a complete tax catalog in bounded larger batches',async()=>{
+ const taxes=Array.from({length:19},(_,i)=>({id:20+i,name:'Tax '+i,company_id:1,invoice_repartition_line_ids:[]}));
+ const batches=[];
+ const rpc=async(model,method)=>{
+  assert.ok(['search_read','fields_get','read'].includes(method));
+  if(method==='fields_get')return model==='account.account'?{company_id:{}}:{};
+  if(model==='account.group')return [{id:1,name:'Revenue',code_prefix_start:'7',parent_id:false}];
+  if(model==='account.account')return [{id:10,name:'Goods revenue',code:'700',company_id:1}];
+  if(model==='account.tax')return taxes;
+  if(model==='account.fiscal.position')return [];
+  throw Error(`${model}.${method}`);
+ };
+ const jev={ask:async(packet,{node})=>{
+  if(node.startsWith('line_account_hierarchy'))return {answers:{group:decision('id_1')}};
+  if(node==='invoice_account_selection')return {answers:{account:decision('id_10')}};
+  if(node==='invoice_tax_selection')return {answers:{tax:decision('id_20')}};
+  assert.ok(node.startsWith('tax_applicability'));
+  const keys=Object.keys(packet.questions);batches.push(keys);
+  return {answers:Object.fromEntries(keys.map(k=>[k,decision(k==='tax_20'?'yes':'no')]))};
+ }};
+ const result=await invoiceTreatment({document:{id:'receipt',text:'Ordinary paid goods sale'},facts:{description:{value:'Goods'}},moveType:'out_receipt',direction:'sale',companyId:1,company:{id:1},rpc,jev});
+ assert.equal(result.status,'selected');assert.equal(result.tax.id,20);
+ assert.deepEqual(batches.map(b=>b.length),[18,1]);
+ assert.deepEqual(batches.flat(),taxes.map(t=>'tax_'+t.id));
+});

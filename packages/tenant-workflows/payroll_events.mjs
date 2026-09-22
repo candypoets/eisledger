@@ -7,7 +7,16 @@ const supportKinds=new Set(['company_information','tax_card','employer','acd_emp
 function inputs(ctx){const primary=sourceDocument(ctx),all=tenantDocuments(ctx.registry),contractId=ctx.event.content.employeeEventId?getEvent(ctx.registry,ctx.event.content.employeeEventId)?.content.documentId:null;
  const documents=[primary,...all.filter(d=>d.id!==primary.id&&(d.id===contractId||supportKinds.has(d.kind)))];
  for(const d of documents)ctx.registry.linkCases(d.intakeCaseId,ctx.event.caseId,'accounting_source');return documents;}
-function args(ctx,node){requireRpc(ctx);return {...stageServices(ctx,node),...ctx.event.content,documents:inputs(ctx),tenant:ctx.registry.identity.tenantId,companyId:ctx.registry.identity.companyId,workspace:ctx.services.workspace};}
+const checkpointOwners=new Set(['payroll.configuration_resolved','payroll.payslip_requested']);
+function checkpoint(ctx){
+ const {checkpoint:direct,checkpointEventId}=ctx.event.content;
+ if(!checkpointEventId)return direct;
+ const owner=getEvent(ctx.registry,checkpointEventId);
+ if(direct||!owner||owner.bucket!=='finalized'||!checkpointOwners.has(owner.kind)||owner.caseId!==ctx.event.caseId||owner.content.documentId!==ctx.event.content.documentId||owner.content.sourceHash!==ctx.event.content.sourceHash||!owner.content.checkpoint)
+  ctx.fail('payroll_checkpoint_reference_invalid',{owner:'internal_review'});
+ return owner.content.checkpoint;
+}
+function args(ctx,node){requireRpc(ctx);const retained=checkpoint(ctx);return {...stageServices(ctx,node),...ctx.event.content,checkpoint:retained,documents:inputs(ctx),tenant:ctx.registry.identity.tenantId,companyId:ctx.registry.identity.companyId,workspace:ctx.services.workspace};}
 function stop(ctx,result){
  const reason=result.reason??'payroll_native_preparation_requires_resolution';
  if(result.review)ctx.fail(reason,{owner:'internal_review',diagnostic:result});
@@ -17,8 +26,18 @@ function stop(ctx,result){
  ctx.park(reason,{owner:'internal_workflow',details:result});
 }
 function usedEvidence(checkpoint){const selected=new Set(Object.values(checkpoint?.state?.facts??{}).filter(f=>f.usable).map(f=>f.source?.doc));return (checkpoint?.state?.documents??[]).filter(d=>selected.has(d.id)).map(d=>({documentId:d.sourceOccurrenceId,sha256:d.sourceSha256}));}
-function resolutionTags(ctx,content){const runId=ctx.services.runId;if(!runId||ctx.event.tags?.run_id===runId)return null;return {run_id:runId,resolved_event_id:ctx.event.id,unblocked_by:usedEvidence(content.checkpoint).map(d=>d.documentId)};}
-async function next(ctx,kind,content){const output={...ctx.event.content,...content};await ctx.enqueue(kind,output,{dependencies:payrollDependencies,...(resolutionTags(ctx,output)?{tags:resolutionTags(ctx,output)}:{})});await ctx.finalize();}
+function resolutionTags(ctx,content){const runId=ctx.services.runId;if(!runId||ctx.event.tags?.run_id===runId)return null;return {run_id:runId,resolved_event_id:ctx.event.id,unblocked_by:usedEvidence(content.checkpoint??checkpoint(ctx)).map(d=>d.documentId)};}
+async function next(ctx,kind,content){
+ const output={...ctx.event.content,...content};
+ const tags=resolutionTags(ctx,output);
+ if(Object.hasOwn(content,'checkpoint'))delete output.checkpointEventId;
+ else if(output.checkpoint&&checkpointOwners.has(ctx.event.kind)){
+  // The parent and child disposition is atomic; children can only resolve this
+  // immutable checkpoint after its owner has finalized. No mutable side store.
+  delete output.checkpoint;output.checkpointEventId=ctx.event.id;
+ }
+ await ctx.enqueue(kind,output,{dependencies:payrollDependencies,...(tags?{tags}:{})});await ctx.finalize();
+}
 export async function payrollReceived(ctx){
  const document=sourceDocument(ctx);
  if(payrollMonths(document).length){
@@ -59,13 +78,13 @@ export async function payrollEmployeePeriodRequested(ctx){
  await next(ctx,'payroll.configuration_resolved',{checkpoint:result.checkpoint,facts:result.facts,index:0});
 }
 export async function payrollConfigurationResolved(ctx){
- const {checkpoint,index=0}=ctx.event.content;
- if(!checkpoint?.compiled?.rpcPlan?.steps)ctx.fail('payroll_source_configuration_unavailable',{owner:'internal_review'});
- const kind=index<checkpoint.compiled.rpcPlan.steps.length?'payroll.input_requested':'payroll.posting_configuration_requested';await next(ctx,kind,{});
+ const retained=checkpoint(ctx),{index=0}=ctx.event.content;
+ if(!retained?.compiled?.rpcPlan?.steps)ctx.fail('payroll_source_configuration_unavailable',{owner:'internal_review'});
+ const kind=index<retained.compiled.rpcPlan.steps.length?'payroll.input_requested':'payroll.posting_configuration_requested';await next(ctx,kind,{});
 }
 export async function payrollInputRequested(ctx){
  const result=await execution.payrollInputOperation(args(ctx,`payroll_input_${ctx.event.content.index}`)),index=ctx.event.content.index+1;
- await next(ctx,index<ctx.event.content.checkpoint.compiled.rpcPlan.steps.length?'payroll.input_requested':'payroll.posting_configuration_requested',{facts:result.facts,index});
+ await next(ctx,index<checkpoint(ctx).compiled.rpcPlan.steps.length?'payroll.input_requested':'payroll.posting_configuration_requested',{facts:result.facts,index});
 }
 export async function payrollPostingConfigurationRequested(ctx){const postingConfiguration=await execution.payrollPostingConfiguration(args(ctx,'payroll_posting_configuration'));await next(ctx,'payroll.period_requested',{postingConfiguration});}
 export async function payrollPeriodRequested(ctx){const result=await execution.payrollPeriod(args(ctx,'payroll_period'));if(result.status!=='period_recorded')stop(ctx,result);await next(ctx,'payroll.payslip_requested',result);}
@@ -74,7 +93,7 @@ export async function payrollPreparationRequested(ctx){const result=await execut
 export async function payrollReviewPackageRequested(ctx){
  const result=await execution.payrollReviewPackage(args(ctx,'payroll_review_package'));if(result.status!=='prepared')stop(ctx,result);
  const records=(result.continuation.finalInspection?.cases??[]).flatMap(c=>c.payslip?[{model:'hr.payslip',id:c.payslip.id,state:c.payslip.state},{model:'eisledger.lu.payroll.case',id:c.id,state:c.preparation_state}]:[]);
- await ctx.enqueue('payroll.prepared',{documentId:ctx.event.content.documentId,sourceHash:ctx.event.content.sourceHash,result,records,artifactRequirements:['payslip','payroll_review_package'],evidence:usedEvidence(ctx.event.content.checkpoint)},{dependencies:[]});await ctx.finalize();
+ await ctx.enqueue('payroll.prepared',{documentId:ctx.event.content.documentId,sourceHash:ctx.event.content.sourceHash,result,records,artifactRequirements:['payslip','payroll_review_package'],evidence:usedEvidence(checkpoint(ctx))},{dependencies:[]});await ctx.finalize();
 }
 export const payrollCatalog={
  'payroll.employee_period_requested':{version:'2',handler:payrollEmployeePeriodRequested,dependencies:payrollDependencies,description:'Prepare one register month for one previously verified employee.'},
@@ -83,12 +102,12 @@ export const payrollCatalog={
  'payroll_inputs.received':{version:'4',handler:payrollReceived,dependencies:payrollDependencies,description:'Resolve source-backed payroll company and employee identity.'},
  'payroll.identity_resolved':{version:'2',handler:payrollIdentityResolved,dependencies:payrollDependencies,description:'Record and verify employee identity.'},
  'payroll.employee_recorded':{version:'2',handler:payrollEmployeeRecorded,dependencies:payrollDependencies,description:'Resolve contract, tax card and source configuration.'},
- 'payroll.configuration_resolved':{version:'2',handler:payrollConfigurationResolved,dependencies:payrollDependencies,description:'Publish the first source-backed native input operation.'},
- 'payroll.input_requested':{version:'1',handler:payrollInputRequested,dependencies:payrollDependencies,description:'Execute one source-backed input mutation with durable recovery and native read-back.'},
- 'payroll.posting_configuration_requested':{version:'2',handler:payrollPostingConfigurationRequested,dependencies:payrollDependencies,description:'Resolve and verify payroll posting accounts and journal.'},
- 'payroll.period_requested':{version:'1',handler:payrollPeriodRequested,dependencies:payrollDependencies,description:'Validate source period inputs and establish native payroll case identity.'},
- 'payroll.payslip_requested':{version:'1',handler:payrollPayslipRequested,dependencies:payrollDependencies,description:'Record or recover and verify native payslip source inputs.'},
- 'payroll.preparation_requested':{version:'1',handler:payrollPreparationRequested,dependencies:payrollDependencies,description:'Ask Odoo to calculate and verify the preparation attempt.'},
- 'payroll.review_package_requested':{version:'1',handler:payrollReviewPackageRequested,dependencies:payrollDependencies,description:'Build and verify the native payroll review package.'},
+ 'payroll.configuration_resolved':{version:'3',handler:payrollConfigurationResolved,dependencies:payrollDependencies,description:'Publish the first source-backed native input operation.'},
+ 'payroll.input_requested':{version:'2',handler:payrollInputRequested,dependencies:payrollDependencies,description:'Execute one source-backed input mutation with durable recovery and native read-back.'},
+ 'payroll.posting_configuration_requested':{version:'3',handler:payrollPostingConfigurationRequested,dependencies:payrollDependencies,description:'Resolve and verify payroll posting accounts and journal.'},
+ 'payroll.period_requested':{version:'2',handler:payrollPeriodRequested,dependencies:payrollDependencies,description:'Validate source period inputs and establish native payroll case identity.'},
+ 'payroll.payslip_requested':{version:'2',handler:payrollPayslipRequested,dependencies:payrollDependencies,description:'Record or recover and verify native payslip source inputs.'},
+ 'payroll.preparation_requested':{version:'2',handler:payrollPreparationRequested,dependencies:payrollDependencies,description:'Ask Odoo to calculate and verify the preparation attempt.'},
+ 'payroll.review_package_requested':{version:'2',handler:payrollReviewPackageRequested,dependencies:payrollDependencies,description:'Build and verify the native payroll review package.'},
  'payroll.prepared':{terminal:true,description:'Verified native payroll preparation; generated files are exported in the vault phase.'},
 };
