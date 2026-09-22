@@ -4,6 +4,12 @@ import {numericInput,dateInput} from './values.mjs';
 import {hash} from '../mapping/packet.mjs';
 import {focusTaxes} from './tax_context.mjs';
 const rid=v=>Array.isArray(v)?v[0]:v;
+const certain=answer=>answer?.confidence>=.8&&answer.confidence<=1&&(answer.probabilities?.[answer.choice]??0)>=.9&&(answer.probabilities?.[answer.choice]??0)<=1;
+export function accountLabel(account,groups,fallbackGroup){
+ const path=[],seen=new Set();let id=rid(account.group_id)||fallbackGroup;
+ while(id&&!seen.has(id)){seen.add(id);const group=groups.find(g=>g.id===id);if(!group)break;path.unshift(`${group.code_prefix_start} ${group.name}`);id=rid(group.parent_id);}
+ return `${account.code} ${account.name} (${account.account_type}; chart path: ${path.join(' > ')||'not supplied'})`;
+}
 const unresolved={NONE:'Required fact/candidate is absent',AMBIGUOUS:'Evidence or candidates do not resolve this choice'};
 const q=(instructions,criteria)=>({type:'choice',instructions,criteria:{...unresolved,...criteria}});
 const equal=(a,b)=>{try{return numericInput(String(a))===numericInput(String(b));}catch{return false;}};
@@ -97,7 +103,11 @@ export async function invoiceCounterparty({document,facts,moveType,currencyId,rp
 // No Odoo mutation.
 export async function invoiceTreatment({document,facts,moveType,direction,rpc,jev,companyId,company,sources,contextDocuments=[],classificationContext=null}){
  const result={status:'started',unresolved:[]};
- const ask=makeAsk({company,sources:sources??[document],contextDocuments,classificationContext,jev});
+ // Operational paths, intake IDs and classifier probability tables are not
+ // accounting evidence. Keep source text and content-addressed provenance;
+ // full immutable documents remain available in the registry and audit log.
+ const source=document=>Object.fromEntries(['id','text','kind','sourceSha256','textSha256'].filter(key=>document[key]!==undefined).map(key=>[key,document[key]]));
+ const ask=makeAsk({company,sources:(sources??[document]).map(source),contextDocuments:contextDocuments.map(source),classificationContext,jev});
  const groups=await rpc('account.group','search_read',[[]],{fields:['id','name','code_prefix_start','code_prefix_end','parent_id'],limit:2001});
  if(groups.length>2000)return {...result,status:'unresolved',unresolved:['chart_hierarchy_incomplete']};
  let parent=false,chosenGroup;const groupPath=[];
@@ -105,11 +115,12 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
   const children=groups.filter(g=>(rid(g.parent_id)||false)===parent);if(!children.length){chosenGroup=parent;break;}
   if(children.length>252)return {...result,status:'unresolved',unresolved:['chart_hierarchy_requires_narrower_context']};
   const answer=await ask('line_account_hierarchy:'+depth,{description:facts.description,moveType,parent:groups.find(g=>g.id===parent)??null,children}, {group:q(`Choose the chart group for primary invoice ${document.id}, whose source line is ${JSON.stringify(facts.description.value)}. Classify this supplied service or asset, not other transactions or the tenant's general business described in supporting documents. Follow the hierarchy; use CURRENT when its full group is appropriate and no narrower child fits.`,{...(parent?{CURRENT:'Inspect accounts in the current group'}:{}),...Object.fromEntries(children.map(g=>[`id_${g.id}`,`${g.code_prefix_start} ${g.name}`]))})});
-  if(answer.group?.choice==='CURRENT'){chosenGroup=parent;break;}const chosen=children.find(g=>`id_${g.id}`===answer.group?.choice);if(!chosen)return {...result,status:'unresolved',unresolved:['account_group']};parent=chosen.id;groupPath.push(parent);
+  const enoughToNarrow=answer.group?.confidence>=.65&&(answer.group?.probabilities?.[answer.group.choice]??0)>=.7;
+  if(parent&&(answer.group?.choice==='CURRENT'||!enoughToNarrow)){chosenGroup=parent;break;}const chosen=children.find(g=>`id_${g.id}`===answer.group?.choice);if(!chosen||!enoughToNarrow)return {...result,status:'unresolved',unresolved:['account_group']};parent=chosen.id;groupPath.push(parent);
  }
  if(!chosenGroup)return {...result,status:'unresolved',unresolved:['account_group_depth']};
  const accountSchema=await rpc('account.account','fields_get',[],{attributes:['type']});const companyField=accountSchema.company_id?'company_id':'company_ids';
- const accounts=await rpc('account.account','search_read',[[[companyField,companyField==='company_id'?'=':'in',companyField==='company_id'?companyId:[companyId]],['group_id','child_of',chosenGroup],['deprecated','=',false]]],{fields:['id','name','code','account_type',companyField],limit:251});
+ const accounts=await rpc('account.account','search_read',[[[companyField,companyField==='company_id'?'=':'in',companyField==='company_id'?companyId:[companyId]],['group_id','child_of',chosenGroup],['deprecated','=',false]]],{fields:['id','name','code','account_type','group_id',companyField],limit:251});
  if(accounts.length>250)return {...result,status:'unresolved',unresolved:['account_candidates_require_narrowing']};
  const taxSchema=await rpc('account.tax','fields_get',[],{attributes:['type']});
  const taxFields=['name','description','invoice_label','amount','amount_type','type_tax_use','tax_scope','company_id','price_include','tax_group_id','children_tax_ids','invoice_repartition_line_ids','refund_repartition_line_ids','tax_exigibility','country_id'].filter(k=>taxSchema[k]);
@@ -133,25 +144,32 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  }
  taxes=retained;
  if(!taxes.length)return {...result,status:'unresolved',unresolved:['no_supported_tax_candidate']};
- const treatment=await ask('invoice_account_and_tax',{sourceInputs:facts,accounts,moveType,selectionRule,...focusTaxes(taxes,repartitions,tags,fiscalPositions,fiscalMappings)}, {
-  account:q(`Select the exact account for primary invoice ${document.id}: ${JSON.stringify(facts.description.value)}. Supporting documents may clarify this line's use or treatment; they do not replace it with another transaction.`,Object.fromEntries(accounts.map(a=>[`id_${a.id}`,`${a.code} ${a.name} (${a.account_type})`]))),
+ // Account and tax choice have distinct candidate context. Repeating every
+ // account in both state and criteria alongside all tax repartitions exceeded
+ // the provider's token window on a real broad-chart recovery.
+ const accountAnswer=await ask('invoice_account_selection',{sourceInputs:facts,selectedGroup:groups.find(g=>g.id===chosenGroup),moveType}, {
+  account:q(`Select the exact account for primary invoice ${document.id}: ${JSON.stringify(facts.description.value)}. Supporting documents may clarify this line's use or treatment; they do not replace it with another transaction.`,Object.fromEntries(accounts.map(a=>[`id_${a.id}`,accountLabel(a,groups,chosenGroup)]))) });
+ const taxAnswer=await ask('invoice_tax_selection',{sourceInputs:facts,moveType,selectionRule,...focusTaxes(taxes,repartitions,tags,fiscalPositions,fiscalMappings)}, {
   tax:q('Select the configured tax matching ALL supplied transaction/regime/deductibility facts; a matching rate alone is insufficient.',Object.fromEntries(taxes.map(t=>[`id_${t.id}`,`${t.name}: ${t.description||t.invoice_label||''}`]))) });
+ const treatment={...accountAnswer,...taxAnswer};
  let account=accounts.find(a=>`id_${a.id}`===treatment.account?.choice);
  // A plausible hierarchy label may lead to a leaf containing only unrelated
  // assets/services. Expand to its ancestors rather than forcing an "Other"
  // account from the wrong branch. This is bounded candidate retrieval only.
+ let accountDecision=treatment.account;
  const accountRecovery=[],seenAccounts=new Set(accounts.map(a=>a.id));
  if(!account)for(const ancestor of groupPath.slice(0,-1).reverse().slice(0,2)){
-  const broader=await rpc('account.account','search_read',[[[companyField,companyField==='company_id'?'=':'in',companyField==='company_id'?companyId:[companyId]],['group_id','child_of',ancestor],['deprecated','=',false]]],{fields:['id','name','code','account_type',companyField],limit:251});
+  const broader=await rpc('account.account','search_read',[[[companyField,companyField==='company_id'?'=':'in',companyField==='company_id'?companyId:[companyId]],['group_id','child_of',ancestor],['deprecated','=',false]]],{fields:['id','name','code','account_type','group_id',companyField],limit:251});
   if(broader.length>250)continue;
   const candidates=broader.filter(a=>!seenAccounts.has(a.id));if(!candidates.length)continue;
   for(const candidate of candidates)seenAccounts.add(candidate.id);
-  const answer=await ask('invoice_account_recovery',{sourceInputs:facts,moveType,previousGroup:groups.find(g=>g.id===chosenGroup),expandedGroup:groups.find(g=>g.id===ancestor),accounts:candidates},
-   {account:q(`The earlier chart branch contained no resolved exact account for primary invoice ${document.id}: ${JSON.stringify(facts.description.value)}. Select an evidenced account from this broader native group. Match this actual service or asset, not unrelated transactions in supporting context or merely words such as rental or subscription. Never force a miscellaneous account when the evidence itself is ambiguous. NONE/AMBIGUOUS remain valid.`,Object.fromEntries(candidates.map(a=>[`id_${a.id}`,`${a.code} ${a.name} (${a.account_type})`])))});
-  accountRecovery.push({groupId:ancestor,answer:answer.account});account=candidates.find(a=>`id_${a.id}`===answer.account.choice);if(account)break;
+  const answer=await ask('invoice_account_recovery',{sourceInputs:facts,moveType,previousGroup:groups.find(g=>g.id===chosenGroup),expandedGroup:groups.find(g=>g.id===ancestor)},
+   {account:q(`The earlier chart branch contained no resolved exact account for primary invoice ${document.id}: ${JSON.stringify(facts.description.value)}. Select an evidenced account from this broader native group. Match this actual service or asset, not unrelated transactions in supporting context or merely words such as rental or subscription. Never force a miscellaneous account when the evidence itself is ambiguous. NONE/AMBIGUOUS remain valid.`,Object.fromEntries(candidates.map(a=>[`id_${a.id}`,accountLabel(a,groups,ancestor)])))});
+  accountRecovery.push({groupId:ancestor,answer:answer.account});account=candidates.find(a=>`id_${a.id}`===answer.account.choice);accountDecision=answer.account;if(account)break;
  }
  const tax=taxes.find(t=>`id_${t.id}`===treatment.tax?.choice);result.treatment={treatment,account,tax,...(accountRecovery.length?{accountRecovery}:{})};
  if(!account||!tax)return {...result,status:'unresolved',unresolved:['account_or_tax_treatment']};
+ if(!certain(accountDecision)||!certain(treatment.tax))return {...result,status:'needs_review',unresolved:['account_or_tax_treatment_uncertain']};
  return {...result,status:'selected',account,tax};
 }
 

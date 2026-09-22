@@ -238,7 +238,7 @@ export async function selectStageContext(ctx, services, primary) {
   const prefix = ctx.event.kind.split(".")[0];
   const candidates = tenantDocuments(ctx.registry)
     .filter((d) => d.id !== primary.id)
-    .map((d) => ({ ...d, primary: true, origin: "tenant source" }));
+    .map((d) => ({ ...d, primary: false, origin: "tenant source" }));
   if (!candidates.length) return [];
   const company = await readCompany(services, ["name", "vat", "currency_id"]);
   const select = prefix.startsWith("pos_") ? selectPosContext : selectInvoiceContext;
