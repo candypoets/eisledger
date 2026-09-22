@@ -32,9 +32,11 @@ export async function jevEvaluator({apiKey=process.env.TYPESAFE_API_KEY,keyFile=
   }catch(error){
    // Normalize status and retry headers without propagating provider messages,
    // which can contain source text or credentials.
+   const type=error?.body?.detail?.error_type;
    throw Object.assign(new Error('TypeSafe request failed'),{
     name:[400,422].includes(error?.status)?'AI_InvalidArgumentError':'TypeSafeError',
     statusCode:error?.status,responseHeaders:{'retry-after':error?.headers?.get('retry-after')},
+    ...(type==='max_tokens_exceeded'?{responseBody:JSON.stringify({error:{type}})}:{}),
    });
   }
   const invalid=()=>{throw Object.assign(new Error('Invalid TypeSafe response'),{name:'AI_InvalidResponseDataError',statusCode:502});};

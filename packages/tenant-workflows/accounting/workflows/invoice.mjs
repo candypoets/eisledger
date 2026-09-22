@@ -3,6 +3,7 @@ import {extractSpans,numeralLiteral} from './extraction.mjs';
 import {numericInput,dateInput} from './values.mjs';
 import {hash} from '../mapping/packet.mjs';
 import {focusTaxes} from './tax_context.mjs';
+import {describeInstalledTaxes} from './tax_semantics.mjs';
 const rid=v=>Array.isArray(v)?v[0]:v;
 const certain=answer=>answer?.confidence>=.8&&answer.confidence<=1&&(answer.probabilities?.[answer.choice]??0)>=.9&&(answer.probabilities?.[answer.choice]??0)<=1;
 export function accountLabel(account,groups,fallbackGroup){
@@ -126,6 +127,7 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  const taxFields=['name','description','invoice_label','amount','amount_type','type_tax_use','tax_scope','company_id','price_include','tax_group_id','children_tax_ids','invoice_repartition_line_ids','refund_repartition_line_ids','tax_exigibility','country_id'].filter(k=>taxSchema[k]);
  let taxes=await rpc('account.tax','search_read',[[['company_id','=',companyId],['type_tax_use','=',direction]]],{fields:taxFields,limit:251});
  if(taxes.length>250)return {...result,status:'unresolved',unresolved:['tax_candidates_require_narrowing']};
+ taxes=await describeInstalledTaxes({taxes,rpc,companyId});
  const repartitionField=moveType.endsWith('_refund')?'refund_repartition_line_ids':'invoice_repartition_line_ids';
  const repartitionIds=[...new Set(taxes.flatMap(t=>t[repartitionField]??[]))];
  const repartitions=repartitionIds.length?await rpc('account.tax.repartition.line','read',[repartitionIds,['factor_percent','repartition_type','account_id','tag_ids','document_type']]):[];
@@ -150,7 +152,7 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  const accountAnswer=await ask('invoice_account_selection',{sourceInputs:facts,selectedGroup:groups.find(g=>g.id===chosenGroup),moveType}, {
   account:q(`Select the exact account for primary invoice ${document.id}: ${JSON.stringify(facts.description.value)}. Supporting documents may clarify this line's use or treatment; they do not replace it with another transaction.`,Object.fromEntries(accounts.map(a=>[`id_${a.id}`,accountLabel(a,groups,chosenGroup)]))) });
  const taxAnswer=await ask('invoice_tax_selection',{sourceInputs:facts,moveType,selectionRule,...focusTaxes(taxes,repartitions,tags,fiscalPositions,fiscalMappings)}, {
-  tax:q('Select the configured tax matching ALL supplied transaction/regime/deductibility facts; a matching rate alone is insufficient.',Object.fromEntries(taxes.map(t=>[`id_${t.id}`,`${t.name}: ${t.description||t.invoice_label||''}`]))) });
+  tax:q('Select the configured tax matching ALL supplied transaction/regime/deductibility facts; a matching rate alone is insufficient.',Object.fromEntries(taxes.map(t=>[`id_${t.id}`,`${t.name}: ${t.description||t.invoice_label||''} ${t.templateMeaning??''}`]))) });
  const treatment={...accountAnswer,...taxAnswer};
  let account=accounts.find(a=>`id_${a.id}`===treatment.account?.choice);
  // A plausible hierarchy label may lead to a leaf containing only unrelated

@@ -69,7 +69,7 @@ export function createJevEvaluator({out,evaluate,model,costMode='reported',prior
    }catch(error){
     let errorType=null;
     try{const body=typeof error?.responseBody==='string'?JSON.parse(error.responseBody):null;const type=body?.error?.type??body?.error?.code;
-     if(['overloaded_error','rate_limit_error','api_error','provider_error','gateway_error','insufficient_credits','customer_verification_required'].includes(type))errorType=type;
+     if(['overloaded_error','rate_limit_error','api_error','provider_error','gateway_error','insufficient_credits','customer_verification_required','max_tokens_exceeded'].includes(type))errorType=type;
     }catch{}
     const delayMs=retryDelay(error,attempt,policy),retryAfter=error?.responseHeaders?.['retry-after'];
     const errorName=/^(?:AI_)?[A-Za-z]*Error$/.test(error?.name??'')?error.name:null;
