@@ -16,7 +16,7 @@ const stageChain=prefix=>({
  [`${prefix}.received`]:{version:'3',handler:handlers.invoiceReceived},
  [`${prefix}.extracted`]:{version:'2',handler:handlers.invoiceCounterpartyStage},
  [`${prefix}.counterparty_resolved`]:{version:'12',handler:handlers.invoiceTreatmentStage},
- [`${prefix}.treatment_selected`]:{version:'3',handler:handlers.invoiceRecordStage},
+ [`${prefix}.treatment_selected`]:{version:'4',handler:handlers.invoiceRecordStage},
  [`${prefix}.recorded`]:{version:'4',handler:handlers.invoicePostStage},
  [`${prefix}.posted`]:{terminal:true},[`${prefix}.draft_approved`]:{terminal:true},[`${prefix}.source_verified`]:{terminal:true},
  ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'5'},[`${prefix}.reconciled`]:{terminal:true}}),

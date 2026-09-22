@@ -358,3 +358,33 @@ test('production treatment waits through provider timeout recovery before native
  assert.equal(calls,2);assert.equal(drafts,1);
  assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,1);
 });
+
+for(const recovery of ['unique','duplicate','foreign','absent','archived'])test(`lost partner-create reply recovers only verified identity: ${recovery}`,async t=>{
+ const f=fixture(t);f.mailJob('partner-timeout','<partner-timeout@test.invalid>',{invoice:true});
+ let creates=0,committed=[];
+ const rpc=async(model,method,args=[],kwargs={})=>{
+  if(model==='res.partner'){
+   if(method==='search_read')return committed;
+   if(method==='create'){
+    creates++;
+    committed=recovery==='absent'?[]:[{id:3,name:args[0].name,company_id:[recovery==='foreign'?2:1,'Company'],active:recovery!=='archived'}];
+    if(recovery==='duplicate')committed.push({...committed[0],id:30});
+    throw Error('Lost partner-create response after native commit');
+   }
+   if(method==='read')return committed;
+  }
+  return f.rpc(model,method,args,kwargs);
+ };
+ await runTenantJob({...f,rpc});
+ const event=listEvents(f.registry,{kind:'invoice.treatment_selected'})[0];
+ assert.equal(event.bucket,'failed');assert.equal(creates,1);assert.equal(f.move,undefined);
+ f.reopen();replayEvent(f.registry,event.id,{actor:'test',reason:'Verify native partner outcome'});
+ await runTenantJob({...f,rpc});
+ assert.equal(creates,1,'Unknown outcomes never repeat the create');
+ if(recovery==='unique'){
+  assert.equal(getEvent(f.registry,event.id).bucket,'finalized');assert.equal(f.move.state,'posted');
+  assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,1);
+ }else{
+  assert.equal(getEvent(f.registry,event.id).reason,'prior_accounting_mutations_require_reconciliation');assert.equal(f.move,undefined);
+ }
+});

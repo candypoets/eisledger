@@ -83,7 +83,16 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
         ? ['l10n_lu_ecdf_interface','l10n_lu_ecdf_file_prefix','l10n_lu_ecdf_matricule','company_registry','vat']
         : model === 'lu.annual.accounts'
           ? ['average_staff','average_staff_confirmed','small_entity_confirmed','xml_source_evidence_json'] : [];
-      if(model==='account.move'&&method==='create'&&args[0]?.company_id===registry.identity.companyId&&args[0]?.ref?.startsWith('Eisledger opening ')){
+      if(model==='res.partner'&&method==='create'&&args.length===1&&args[0]?.company_id===registry.identity.companyId&&
+          typeof args[0].name==='string'&&args[0].name.trim()&&Object.keys(args[0]).every(key=>['name','company_id'].includes(key))){
+        // Recover only the exact minimal counterparty identity this handler
+        // creates. Missing, archived, foreign or duplicate matches remain
+        // uncertain; never repeat an unconfirmed create.
+        const found=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['name','=',args[0].name]]],
+          {fields:['name','company_id','active'],limit:2,context:{active_test:false}});
+        if(found.length===1&&Number.isSafeInteger(found[0].id)&&found[0].id>0&&found[0].active===true&&
+            found[0].name===args[0].name&&rid(found[0].company_id)===registry.identity.companyId)result=found[0].id;
+      } else if(model==='account.move'&&method==='create'&&args[0]?.company_id===registry.identity.companyId&&args[0]?.ref?.startsWith('Eisledger opening ')){
         const matches=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['ref','=',args[0].ref]]],{fields:['id'],limit:2});
         if(matches.length===1&&await verifyOpeningMove(read,args[0],matches[0].id))result=matches[0].id;
       } else if(model==='account.bank.statement'&&method==='create'&&args[0]?.eisledger_empty_source_hash&&args[0]?.eisledger_empty_journal_id){
