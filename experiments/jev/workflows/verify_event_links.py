@@ -18,7 +18,7 @@ def verify_reconciled_outcomes(events, job_id, native):
     items = {row['id']: row for row in native['journalItems']}
     banks = {row['id']: row for row in native['bank']}
     invoices = {row['id']: row for row in native.get('invoices', [])}
-    checked, unverified = [], []
+    checked, unverified, recovered = [], [], []
     for event in events:
         if event['kind'] not in {'invoice.reconciled', 'credit_note.reconciled'} or event['tags'].get('run_id') != job_id or event['bucket'] != 'finalized':
             continue
@@ -45,7 +45,14 @@ def verify_reconciled_outcomes(events, job_id, native):
                 checked.append({'eventId': event['id'], 'invoiceMoveId': selected_move, 'invoiceItemId': item_id,
                                 'bankLineId': bank['id'], 'nativePartialReconcileIds': matched,
                                 'reportedPartial': applied['reconciliation'].get('partial')})
-        if not content.get('applied'):
+        if not content.get('applied') and content.get('status') == 'already_reconciled':
+            recovered.append(event)
+        elif not content.get('applied'):
             unverified.append({'eventId': event['id'], 'reason': 'No applied links in outcome; not scored by this check'})
+    for event in recovered:
+        move = invoices.get(event['content'].get('moveId'))
+        links = [link for link in checked if link['invoiceMoveId'] == event['content'].get('moveId')]
+        if not (move and move.get('state') == 'posted' and move.get('amount_residual') == 0 and links):
+            unverified.append({'eventId': event['id'], 'reason': 'Already-reconciled outcome lacks a verified native settlement link and zero-residual posted move'})
     return {'verifiedLinks': len(checked), 'partialSteps': sum(row['reportedPartial'] is True for row in checked),
             'unverifiedOutcomes': unverified, 'links': checked}

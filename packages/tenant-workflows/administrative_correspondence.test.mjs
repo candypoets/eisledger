@@ -115,6 +115,10 @@ for(const decision of ['no_action','possible_action'])test(`uncertain action rea
  const content={source,actionOwner:'unclear_action',passage:{id:'passage_0',quote:'AED',startByte:0,endByte:3,role:'unclear_action'}};
  upsertEvent(f.registry,{id:'uncertain',kind:'administrative_correspondence.action_required',caseId:f.caseId,content,tags:{run_id:'old-run'}});
  const original=getEvent(f.registry,'uncertain');const ask=f.services.ask;
+ // Replace the case's current extraction while retaining the original by ID.
+ const revised=f.registry.addExtraction({documentId:f.source.document_id,sourceHash:f.source.source_hash,text:f.text,provenance:{sourcePath:'inbox/letter.txt',revision:'new extraction'}});
+ f.registry.attachEvidence(f.caseId,{extractionId:revised.extractionId,role:'document',expectedRevision:f.registry.case(f.caseId).revision});
+ assert.ok(!f.registry.evidence(f.caseId).some(e=>e.id===f.source.id));
  f.services.ask=async(packet,options)=>options.node==='administrative_correspondence.action_reassessment.v1'?{answers:{action:{choice:decision,confidence:1,probabilities:{[decision]:1}}}}:ask(packet,options);
  await f.run();const after=getEvent(f.registry,'uncertain');
  for(const key of ['id','timestamp','kind','content','dependencies','tags'])assert.deepEqual(after[key],original[key]);

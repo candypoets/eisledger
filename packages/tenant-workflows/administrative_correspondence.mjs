@@ -23,8 +23,8 @@ export function letterPassages(text){
 }
 const evidenceConstraintGuidance=' A promise that documents will follow is information, not a request to obtain them. A prohibition on inventing missing source details is an evidence constraint, not a request to change accounting. Keep actual prohibitions on accounting acts (for example do not post this invoice) and explicit requests as actions; do not discard negative instructions merely because they start with do not.';
 export async function interpretCorrespondence(ctx){
- const source=ctx.evidence.find(e=>e.id===ctx.event.content.sourceId&&e.document_id===ctx.event.content.documentId);
- if(!source)ctx.fail('letter_source_unavailable',{owner:'internal_review'});
+ const source=ctx.registry.extraction(ctx.event.content.sourceId);
+ if(!source||source.document_id!==ctx.event.content.documentId)ctx.fail('letter_source_unavailable',{owner:'internal_review'});
  await ctx.read({source:'workspace',operation:'verify_original',sourceHash:source.source_hash},()=>ctx.services.archive.verifySource({sourcePath:source.provenance.sourcePath,sourceHash:source.source_hash}));
  const passages=letterPassages(source.text);
  if(!passages.length||passages.length>80||Buffer.byteLength(source.text)>24000)ctx.fail('letter_interpretation_context_limit',{owner:'internal_workflow'});
@@ -69,8 +69,8 @@ export async function letterActionRequired(ctx){
  // A failed uncertain interpretation can be reassessed after a handler fix,
  // without editing its original passage or disposition evidence.
  if(actionOwner==='unclear_action'){
-  const evidence=ctx.evidence.find(e=>e.id===source.extractionId&&e.document_id===source.documentId&&e.source_hash===source.sourceHash&&e.text_hash===source.textHash);
-  if(!evidence)ctx.fail('letter_source_unavailable',{owner:'internal_review'});
+  const evidence=ctx.registry.extraction(source.extractionId);
+  if(!evidence||evidence.document_id!==source.documentId||evidence.source_hash!==source.sourceHash||evidence.text_hash!==source.textHash)ctx.fail('letter_source_unavailable',{owner:'internal_review'});
   await ctx.read({source:'workspace',operation:'verify_original',sourceHash:evidence.source_hash},()=>ctx.services.archive.verifySource({sourcePath:evidence.provenance.sourcePath,sourceHash:evidence.source_hash}));
   const passages=letterPassages(evidence.text);
   const complete=passages.find(p=>p.startByte<=passage.startByte&&p.endByte>=passage.endByte);

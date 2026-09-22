@@ -8,8 +8,8 @@ export const relationshipDependencies=['document.archived','invoice.extracted','
 // broad notification by itself never supplies that proof.
 export async function documentRelationship(ctx){
  const classification=ctx.event.content.classification;
- const source=ctx.evidence.find(e=>e.id===classification.sourceId&&e.source_hash===classification.sourceHash);
- if(!source)ctx.fail('document_relationship_source_unavailable',{owner:'internal_review'});
+ const source=ctx.registry.extraction(classification.sourceId);
+ if(!source||source.source_hash!==classification.sourceHash||!ctx.evidence.some(e=>e.document_id===source.document_id))ctx.fail('document_relationship_source_unavailable',{owner:'internal_review'});
  const docs=tenantDocuments(ctx.registry).filter(d=>d.id!==source.document_id);
  const refs=ctx.registry.all("SELECT id,content FROM domain_events WHERE kind IN ('invoice.extracted','credit_note.extracted') AND bucket='finalized' ORDER BY rowid");
  const candidates=[];

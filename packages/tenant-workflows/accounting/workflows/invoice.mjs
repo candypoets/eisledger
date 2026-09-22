@@ -134,7 +134,7 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
    if(candidates.length>2000)return null;
    if(candidates.some(a=>field==='company_id'?rid(a[field])!==companyId:!a[field]?.includes(companyId)))throw Error('Account interpretation candidate company mismatch');
    const fingerprint=hash(candidates);if(fingerprint===previousCandidates)continue;previousCandidates=fingerprint;
-   const input={company,transaction:{direction,moveType},primaryInvoice:source(document),supportingEvidence:contextDocuments.map(source),candidateScope:{completeCompanyChart:!groupId,group:groups.find(g=>g.id===groupId)??null},accounts:candidates.map(a=>({id:a.id,meaning:accountLabel(a,groups)}))};
+   const input={company,transaction:{direction,moveType},priorClassification:classificationContext,primaryInvoice:source(document),supportingEvidence:contextDocuments.map(source),candidateScope:{completeCompanyChart:!groupId,group:groups.find(g=>g.id===groupId)??null},accounts:candidates.map(a=>({id:a.id,meaning:accountLabel(a,groups)}))};
    const response=validateAccountInterpretation(await interpretAccount(input),input);
    // Reasons/provider logs remain in the interpreter's private operational log.
    accountInterpretation={decision:response.decision,evidence:response.evidence};
@@ -177,7 +177,7 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
   // Screening is advisory: fallback must see every installed candidate rather
   // than being forced to choose among a prematurely narrowed subset.
   if(allTaxes.some(t=>rid(t.company_id)!==companyId))throw Error('Tax interpretation candidate company mismatch');
-  const input={company,transaction:{direction,moveType},primaryInvoice:source(document),supportingEvidence:contextDocuments.map(source),candidateScope:{completeCompanyTaxes:true},
+  const input={company,transaction:{direction,moveType},priorClassification:classificationContext,primaryInvoice:source(document),supportingEvidence:contextDocuments.map(source),candidateScope:{completeCompanyTaxes:true},
    ...focusTaxes(allTaxes,repartitions,tags,fiscalPositions,fiscalMappings)};
   const response=validateTaxInterpretation(await interpretTax(input),input);
   taxInterpretation={decision:response.decision,evidence:response.evidence,...(response.blocker?{blocker:response.blocker,rationale:response.rationale}:{})};
