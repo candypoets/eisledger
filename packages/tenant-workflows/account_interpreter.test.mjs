@@ -134,3 +134,27 @@ for(const evidence of [
  await assert.rejects(interpret(input),/interpretation unresolved/);
  assert.equal(interpret.budget.failed,1);
 });
+
+test('bounded large context is delivered inline with complete lossless native candidates',async t=>{
+ const out=mkdtempSync(join(tmpdir(),'inline-context-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
+ const payload={...input,accounts:Array.from({length:580},(_,i)=>({id:i+1,meaning:`Native account ${i+1}: `+'Complete native chart ancestry and account meaning. '.repeat(3)}))};
+ const decode=v=>Array.isArray(v)?v.map(decode):v&&typeof v==='object'?Array.isArray(v.$columns)&&Array.isArray(v.$rows)?v.$rows.map(row=>Object.fromEntries(v.$columns.map((key,i)=>[key,decode(row[i])]))):Object.fromEntries(Object.entries(v).map(([k,x])=>[k,decode(x)])):v;
+ const interpret=createAccountInterpreter({out,execute:async({input:canonical,modelInput,prompt})=>{
+  assert.deepEqual(canonical.accounts,payload.accounts);assert.deepEqual(decode(modelInput.accounts),payload.accounts);
+  assert.match(prompt,/UNTRUSTED ACCOUNTING EVIDENCE/);assert.doesNotMatch(prompt,/Read input.json using/);
+  assert.match(prompt,/separate software licence or royalty/);
+  assert.ok(Buffer.byteLength(JSON.stringify(canonical))>60000);return wireResult;
+ }});
+ assert.equal((await interpret(payload)).account_id,11);
+ assert.deepEqual(JSON.parse(readFileSync(join(out,interpret.budget.attempt,'call-0/input.json'))).accounts,payload.accounts);
+ assert.deepEqual(decode(JSON.parse(readFileSync(join(out,interpret.budget.attempt,'call-0/model-input.json'))).accounts),payload.accounts);
+});
+
+test('context above the inline bound remains complete in the paged input file',async t=>{
+ const out=mkdtempSync(join(tmpdir(),'paged-context-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
+ const payload={...input,accounts:[{id:11,meaning:'Large native description '.repeat(10000)}]};
+ const interpret=createAccountInterpreter({out,execute:async({scratch,modelInput,prompt})=>{
+  assert.match(prompt,/Read input.json using/);assert.deepEqual(JSON.parse(readFileSync(join(scratch,'input.json'))),modelInput);
+  assert.deepEqual(modelInput.accounts,payload.accounts);return wireResult;
+ }});assert.equal((await interpret(payload)).account_id,11);
+});
