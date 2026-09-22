@@ -1,6 +1,7 @@
 """Seven isolated accounts in parallel; eight sequential fixture emails each.
 
 Host lab controller only. No mail delivery. Progress and evidence survive failure.
+Create OUT/STOP to drain active emails and prevent admission of the next stage.
 """
 import argparse, collections, concurrent.futures, datetime, hashlib, importlib.util, json, os, subprocess, sys, threading, time
 from pathlib import Path
@@ -10,6 +11,7 @@ spec=importlib.util.spec_from_file_location('event_environment',ROOT/'scripts/od
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 from verify_event_vault import verify_vault
 from evaluate_event_stage import evaluate_stage
+from report_request_assertions import missing_requested_reports
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--root',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--ocr-root',type=Path,required=True)
 parser.add_argument('--emails',type=int,choices=range(1,9),default=8)
@@ -45,6 +47,7 @@ gate=threading.Barrier(len(SCENARIOS)); stop=threading.Event()
 def scenario_run(scenario):
  manifest=manifests[scenario];rows=[];prior_envelopes={}
  for index in range(args.emails):
+  if (args.out/'STOP').exists():stop.set();gate.abort()
   if stop.is_set():break
   stage=release_stage(scenario,index);label=f'email-{index+1:02d}-{stage["stage_key"]}';out=args.root/'runs'/manifest['run']/label
   log(scenario,state='running',email=index+1,stage=stage['stage_key'],attachments=len(stage['documents']))
@@ -56,6 +59,9 @@ def scenario_run(scenario):
    d=json.loads((out/'result.json').read_text());snapshot=d['snapshot'];events=snapshot['events'];job=snapshot['jobId'];current=[e for e in events if e['tags'].get('run_id')==job]
    envelopes={e['id']:{key:e[key] for key in ['id','kind','content','dependencies','tags']} for e in events}
    assert all(envelopes.get(key)==value for key,value in prior_envelopes.items()), 'Persisted event envelope changed across emails'
+   # All seven frozen onboarding emails explicitly request both preparations.
+   # Record existence is insufficient if routing silently loses that request.
+   row['missingRequestedVaultKinds']=missing_requested_reports(events,['vat','year_end'])
    row['immutablePriorEventsVerified']=len(prior_envelopes);prior_envelopes=envelopes
    opening_hashes={doc['sha256'] for doc in stage['documents'] if Path(doc['name']).name=='opening.pdf'}
    row['missingOpeningRoutes']=[digest for digest in opening_hashes if not any(e['kind']=='opening_balance.received' and e['content'].get('sourceHash')==digest for e in events)]
@@ -76,9 +82,11 @@ def scenario_run(scenario):
   valid_reply=False
   if reply_path and reply_path.is_file():
    reply=json.loads(reply_path.read_text());valid_reply=bool(reply.get('subject','').strip() and reply.get('body','').strip())
-  if process.returncode or not row.get('engineComplete') or not valid_reply or row.get('failedHandlers') or row.get('recordFailures') or row.get('missingOpeningRoutes') or row.get('vault',{}).get('missingOriginals') or not row.get('vault',{}).get('correspondenceAvailable'):
+  if process.returncode or not row.get('engineComplete') or not valid_reply or row.get('failedHandlers') or row.get('recordFailures') or row.get('missingOpeningRoutes') or row.get('missingRequestedVaultKinds') or row.get('vault',{}).get('missingOriginals') or not row.get('vault',{}).get('correspondenceAvailable'):
    stop.set();gate.abort();log(scenario,state='stopped_for_inspection',email=index+1)
    break
+  if (args.out/'STOP').exists():
+   stop.set();gate.abort();log(scenario,state='stopped_for_inspection',email=index+1,reason='operator_stop_file');break
   try:gate.wait()
   except threading.BrokenBarrierError:break
  log(scenario,state='finished',emails=len(rows))
@@ -91,4 +99,4 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
   except Exception as error:stop.set();gate.abort();log(futures[f],state='harness_failed',errorType=type(error).__name__,error=str(error));results.append({'scenario':futures[f],'error':str(error)})
 module.save(args.out/'summary.json',{'elapsedSeconds':time.monotonic()-started,'results':results})
 
-if any(len(r.get('stages',[]))!=args.emails or r.get('error') or any(s.get('failedHandlers') or s.get('recordFailures') or s.get('missingOpeningRoutes') or s.get('exitCode') or not s.get('engineComplete') or not s.get('vault',{}).get('correspondenceAvailable') or s.get('vault',{}).get('missingOriginals') for s in r.get('stages',[])) for r in results):raise SystemExit(1)
+if any(len(r.get('stages',[]))!=args.emails or r.get('error') or any(s.get('failedHandlers') or s.get('recordFailures') or s.get('missingOpeningRoutes') or s.get('missingRequestedVaultKinds') or s.get('exitCode') or not s.get('engineComplete') or not s.get('vault',{}).get('correspondenceAvailable') or s.get('vault',{}).get('missingOriginals') for s in r.get('stages',[])) for r in results):raise SystemExit(1)

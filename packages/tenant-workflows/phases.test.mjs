@@ -30,6 +30,7 @@ function fixture(t){
   throw Error(`Unexpected mock RPC ${model}.${method}`);
  };
  const ask=async(packet,{node}={})=>{
+  if(node==='bank.unmatched_source_context.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'NONE',confidence:1}]))};
   if(node==='mail.routing.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='spam'&&job.spam?1:k==='accountingQuestion'&&!job.spam?1:0}]))};
   if(node==='vault.filing_inputs.v2')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'NONE'}]))};
   if(node==='vault.scope.v1')return {answers:{scope:{choice:'id_17'}}};
@@ -152,4 +153,18 @@ test('annual average from native workforce evidence is saved even while eligibil
  assert.ok(JSON.parse(native.xml_source_evidence_json).some(e=>e.sha256==='a'.repeat(64)));
  assert.ok(result.snapshot.clientRequests.some(r=>r.request.includes('eligibility')));
  assert.ok(!result.snapshot.clientRequests.some(r=>r.request.includes('average staff')));
+});
+
+test('actual vault review keeps an explicit bank fee out of missing-invoice requests',async t=>{
+ const f=fixture(t);f.bankLines=[{id:9,date:'2025-03-01',amount:-12.5,payment_ref:'Monthly bank account maintenance fee',currency_id:[1,'EUR']}];
+ const result=await f.run({ask:async(packet,{node})=>{
+  if(node==='mail.routing.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='accountingQuestion'?1:0}]))};
+  assert.equal(node,'bank.unmatched_source_context.v1');
+  return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:k.endsWith('_nature')?'bank_fee':'NONE',confidence:1}]))};
+ }});
+ assert.equal(result.snapshot.clientRequests.length,0);
+ assert.equal(result.snapshot.unmatchedFinding.findings[0].evidenceStatus,'statement_identifies_fee');
+ assert.ok(result.snapshot.internalBlockers.some(b=>b.reason==='unmatched_bank_accounting_followup'));
+ assert.ok(!f.calls.some(([,method])=>method.includes('reconcile')||method==='create'||method==='write'));
+ assert.ok(result.replyPath);
 });

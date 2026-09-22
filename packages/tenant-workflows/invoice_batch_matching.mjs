@@ -17,6 +17,6 @@ export async function selectedBatchItems(ctx,services,line,move,item){
  if(items.length!==moves.length||moves.some(m=>items.filter(i=>rid(i.move_id)===m.id).length!==1)||items.some(i=>(i.amount_residual<0)!==(line.amount<0)))ctx.fail('batch_invoice_open_items_unresolved',{owner:'internal_review'});
  const result=await ctx.ask({state:{payment:line,invoices:moves,instructions:'Interpret the unchanged bank reference only. The candidate invoices have exact reference anchors, a common currency and matching payment direction. Do not add amounts or assess numerical completeness; Odoo calculates it.'},questions:{relationship:{type:'choice',instructions:'Does this bank reference explicitly identify one combined payment for ALL listed invoice references?',criteria:{batch:'Explicit combined settlement of all listed invoices',ambiguous:'Unclear, conflicting or unrelated references'}}}},{node:'invoice.batch_relationship.v1'});
  const answer=result.answers?.relationship;
- if(answer?.choice!=='batch'||answer.confidence<.9||!(answer.confidence>=.9))ctx.fail('ambiguous_batch_payment',{owner:'internal_review'});
+ if(answer?.choice!=='batch'||!(answer.confidence>=.9)||(answer.probabilities?.batch??0)<.9)ctx.fail('ambiguous_batch_payment',{owner:'internal_review'});
  return items.map(i=>i.id).sort((a,b)=>a-b);
 }

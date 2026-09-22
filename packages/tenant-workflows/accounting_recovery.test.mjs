@@ -77,6 +77,7 @@ function fixture(t,{nativeRulesReconcile=false,partial=true}={}){
  const invoiceText='Invoice INV-840\nSeller: Example SARL\nCustomer: Acme SARL\nDate: 2025-01-02\nDue: 2025-01-31\nCurrency: EUR\nDescription: Consulting\nQuantity: 1\nUnit price: 100.00\nNet: 100.00\nTax: 17.00\nTotal: 117.00\n';
  const ask=async(packet,{node}={})=>{
   questions.push(node);
+  if(node==='bank.unmatched_source_context.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'NONE',confidence:1}]))};
   if(node==='mail.routing.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='accountingWork'?1:0}]))};
   if(node==='retrieve_invoice_context')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'exclude',confidence:1,probabilities:{exclude:1,include:0}}]))};
   const fixed={kind:'invoice',companyRole:'seller',category:'sales_invoices',scope:'tenant',completeness:'single',documentDate:'NONE',accountingPeriod:'NONE',periodBasis:'NONE',coverage:'covered',partner:'id_3',group:'id_4',tax_6:'yes',account:'id_5',tax:'id_6'};

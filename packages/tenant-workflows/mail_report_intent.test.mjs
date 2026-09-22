@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {resolveReportIntent} from './mail_report_intent.mjs';
+test('report intent separates conditional applicability from an explicit preparation request',async()=>{
+ const decisions={tvaPreparation:null,yearEndPreparation:true,financialReports:false};
+ const result=await resolveReportIntent({decisions,message:{body:'Prepare applicable VAT returns for review. Do not submit.'},company:{name:'Test'},ask:async packet=>{
+  assert.deepEqual(Object.keys(packet.questions),['tvaPreparation']);assert.match(packet.questions.tvaPreparation.instructions,/applicability/);
+  return {answers:{tvaPreparation:{choice:'requested',confidence:.99,probabilities:{requested:.99}}}};
+ }});
+ assert.equal(result.tvaPreparation,true);assert.equal(decisions.tvaPreparation,null);
+});
+test('report intent preserves uncertainty and does not reask known decisions',async()=>{
+ const ask=()=>assert.fail('unnecessary request');assert.deepEqual(await resolveReportIntent({decisions:{tvaPreparation:false},ask}),{tvaPreparation:false});
+ const result=await resolveReportIntent({decisions:{tvaPreparation:null},ask:async()=>({answers:{tvaPreparation:{choice:'requested',confidence:.6,probabilities:{requested:.6}}}})});
+ assert.equal(result.tvaPreparation,null);
+});
+
+test('actual mail handler persists a focused VAT request for the vault planner',async t=>{
+ const {fixture}=await import('./email_fixture.mjs');
+ const {runTenantJob}=await import('./engine.mjs');
+ const {listEvents}=await import('../workflow-runtime/index.mjs');
+ const f=fixture(t),ask=f.ask;let focused=0;
+ f.ask=async(packet,options)=>{
+  if(options.node==='mail.report_intent.v1'){
+   focused++;return {answers:Object.fromEntries(Object.keys(packet.questions).map(key=>[key,{choice:key==='tvaPreparation'?'requested':'not_requested',confidence:1,probabilities:{requested:key==='tvaPreparation'?1:0,not_requested:key==='tvaPreparation'?0:1}}]))};
+  }
+  const result=await ask(packet,options);
+  if(options.node==='mail.routing.v1')result.answers.tvaPreparation={probability:.6};
+  return result;
+ };
+ await runTenantJob(f);
+ assert.equal(focused,1);
+ assert.equal(listEvents(f.registry,{kind:'email.routed'})[0].content.decisions.tvaPreparation,true);
+ assert.ok(listEvents(f.registry,{kind:'vault.scope_requested'}).some(e=>e.content.request.kind==='vat'));
+});

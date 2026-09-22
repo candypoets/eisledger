@@ -1,3 +1,5 @@
+import {unmatchedEvidenceContext} from './bank_review_context.mjs';
+import {referenceAnchor} from './accounting/workflows/source_table.mjs';
 import {selectReportInputs} from './report_inputs.mjs';
 import {resolveReportScope} from './report_scope.mjs';
 import {createHash} from 'node:crypto';
@@ -41,14 +43,24 @@ export async function accountingSettled(ctx){
 }
 export async function unmatchedReview(ctx){
  if(!ctx.services.rpc){ctx.finalize();return;}
- const rpc=stageServices(ctx,'vault.unmatched').rpc;
+ const services=stageServices(ctx,'vault.unmatched'),rpc=services.rpc;
  const lines=await allRows(rpc,'account.bank.statement.line',[
   ['company_id','=',ctx.registry.identity.companyId],['is_reconciled','=',false],
  ],['date','amount','payment_ref','journal_id','statement_id','partner_id','eisledger_import_key','currency_id','foreign_currency_id','amount_currency']);
- const findings=lines.map(line=>({model:'account.bank.statement.line',id:line.id,date:line.date??null,
+ let findings=lines.map(line=>({model:'account.bank.statement.line',id:line.id,date:line.date??null,
   amount:line.amount??null,currencyId:rid(line.currency_id)??null,currency:line.currency_id?.[1]??null,foreignCurrencyId:rid(line.foreign_currency_id)??null,amountCurrency:line.amount_currency??null,reference:line.payment_ref??null,journalId:rid(line.journal_id)??null,
   statementId:rid(line.statement_id)??null,sourceReference:line.eisledger_import_key??null,
   explanation:'Not yet matched in Odoo. This may be an invoice payment, a fee, a transfer, or another transaction requiring clarification.'}));
+ if(findings.length){
+  const invoiceSources=new Set();
+  for(const row of ctx.registry.all("SELECT content FROM domain_events WHERE kind IN ('invoice.extracted','credit_note.extracted')")){
+   const value=JSON.parse(row.content),reference=value.facts?.reference?.value;
+   if(reference&&findings.some(f=>referenceAnchor(f.reference,reference)))invoiceSources.add(value.documentId);
+  }
+  const documents=tenantDocuments(ctx.registry).filter(d=>invoiceSources.has(d.id)||['supporting','company_information','correspondence','employer','payroll_inputs'].includes(d.kind));
+  const [company]=await rpc('res.company','read',[[ctx.registry.identity.companyId],['name','vat']]);
+  findings=await unmatchedEvidenceContext({findings,documents,company,jev:services.jev});
+ }
  const path=`reports/review/unmatched-${hash(ctx.services.runId)}-${hash(findings)}.json`;
  const bytes=Buffer.from(json({runId:ctx.services.runId,findings}));publishArtifact(ctx.services.workspace,path,bytes,bytesHash(bytes));
  ctx.enqueue('bank.unmatched_finding',{runId:ctx.services.runId,findings,artifact:{path,sha256:bytesHash(bytes),contentType:'application/json'}},{tags:{run_id:ctx.services.runId}});

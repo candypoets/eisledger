@@ -17,8 +17,9 @@ export function correspondenceSnapshot(registry,{job,mailCaseId,currentCaseIds=[
  // review may request documents. A failed refresh cannot reissue stale requests.
  const review=events.filter(e=>e.kind==='vault.unmatched_review'&&e.tags.run_id===job.id).at(-1);
  const unmatched=review?.bucket==='finalized'?events.filter(e=>e.kind==='bank.unmatched_finding'&&e.bucket==='finalized'&&e.parentId===review.id).at(-1):null;
- if(unmatched?.content.findings?.length)clientRequests.push({caseId:unmatched.caseId??unmatched.id,nodeId:unmatched.id,eventId:unmatched.id,
-  request:'Please provide supporting documents or clarify the nature of the remaining unmatched bank transactions. They may include invoice payments, fees, transfers, or other items.',findings:unmatched.content.findings});
+ const missingSupport=(unmatched?.content.findings??[]).filter(f=>!f.owner||f.owner==='client');
+ if(missingSupport.length)clientRequests.push({caseId:unmatched.caseId??unmatched.id,nodeId:unmatched.id,eventId:unmatched.id,
+  request:'Please provide supporting documents or clarify the nature of the remaining unmatched bank transactions. They may include invoice payments, fees, transfers, or other items.',findings:missingSupport});
  const records=[...new Map(current.flatMap(e=>e.content.records??e.content.output?.records??[]).map(r=>[`${r.model}:${r.id}`,r])).values()];
  const payrollCases=current.filter(e=>e.kind==='payroll.prepared').flatMap(e=>e.content.result?.continuation?.finalInspection?.cases??[]);
  const published=events.filter(e=>e.kind==='vault.artifact_published'&&e.bucket==='finalized');
@@ -26,6 +27,8 @@ export function correspondenceSnapshot(registry,{job,mailCaseId,currentCaseIds=[
  const artifacts=[...new Map([...byScope.values()].flatMap(e=>e.content.artifacts??[]).map(a=>[a.path,a])).values()];
  const routing=events.find(e=>e.kind==='email.routed'&&e.content.messageId===mailCaseId)?.content??getEvent(registry,mailCaseId)?.result??null;
  const internalBlockers=failed.map(e=>({caseId:e.caseId??e.id,nodeId:e.id,status:'failed',reason:e.reason,owner:e.detail?.owner??'internal_workflow',diagnosticEventId:e.id}));
+ const accountingFollowUp=(unmatched?.content.findings??[]).filter(f=>f.owner==='internal_workflow');
+ if(accountingFollowUp.length)internalBlockers.push({caseId:unmatched.caseId??unmatched.id,nodeId:unmatched.id,status:'pending',reason:'unmatched_bank_accounting_followup',owner:'internal_workflow',diagnosticEventId:unmatched.id,findings:accountingFollowUp});
  const cases=registry.all('SELECT id,workflow,version,revision FROM cases ORDER BY created_at,id').map(c=>({...c,nodes:events.filter(e=>e.caseId===c.id&&active(e)).map(e=>({id:e.id,branch:e.kind,status:e.bucket==='finalized'?'completed':e.bucket==='replayable'?'blocked':e.bucket,reason:e.reason,output:e.bucket==='finalized'?e.content:null})),events:events.filter(e=>e.caseId===c.id).map(e=>({id:e.id,kind:e.kind,bucket:e.bucket,reason:e.reason,dependencies:e.dependencies,tags:e.tags}))}));
  return {schemaVersion:2,tenantId:registry.identity.tenantId,jobId:job.id,mailCaseId,currentCaseIds,routing,cases,
   events:events.map(e=>({id:e.id,kind:e.kind,content:e.content,dependencies:e.dependencies,tags:e.tags,bucket:e.bucket,reason:e.reason,parentId:e.parentId})),

@@ -18,12 +18,12 @@ const stageChain=prefix=>({
  [`${prefix}.treatment_selected`]:{version:'3',handler:handlers.invoiceRecordStage},
  [`${prefix}.recorded`]:{version:'3',handler:handlers.invoicePostStage},
  [`${prefix}.posted`]:{terminal:true},[`${prefix}.draft_approved`]:{terminal:true},[`${prefix}.source_verified`]:{terminal:true},
- ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'2'},[`${prefix}.reconciled`]:{terminal:true}}),
+ ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'3'},[`${prefix}.reconciled`]:{terminal:true}}),
 });
 export const eventCatalog=defineEventCatalog({
- 'email.received':{handler:emailReceived,version:'2'},'email.routed':{terminal:true},'email.spam':{terminal:true},
- 'email.accounting_requested':{handler:accountingRequested,version:'2'},'email.evidence_import':{handler:evidenceImport,version:'2'},
- 'document.received':{handler:documentReceived,version:'9'},'document.classified':{handler:documentClassified,version:'3'},
+ 'email.received':{handler:emailReceived,version:'3'},'email.routed':{terminal:true},'email.spam':{terminal:true},
+ 'email.accounting_requested':{handler:accountingRequested,version:'3'},'email.evidence_import':{handler:evidenceImport,version:'2'},
+ 'document.received':{handler:documentReceived,version:'10'},'document.classified':{handler:documentClassified,version:'3'},
  'document.archived':{terminal:true},'document.review_required':{handler:documentReview,version:'1'},
  'document.period_required':{handler:documentPeriod,version:'1'},'document.period_resolved':{terminal:true},
  'tenant.context_verified':{terminal:true},
