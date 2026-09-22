@@ -342,7 +342,10 @@ export async function runEventLoop(registry, catalog, { actor, services = {}, ma
   const eligible = (kind) => (!phase || (catalog.spec(kind)?.phase ?? "accounting") === phase) &&
     (!allowedKinds || allowedKinds.includes(kind));
   const runningIds = new Set();
-  const ready = () => registry.all("SELECT id,kind FROM domain_events WHERE bucket='ready' AND claim IS NULL ORDER BY created_at,id").find((row) => eligible(row.kind) && (!eventIds || eventIds.includes(row.id)) && !runningIds.has(row.id));
+  // Drain new evidence before replaying old broad subscribers. Replay ordering
+  // uses the last ready transition so old creation timestamps cannot starve
+  // fresh work; immutable subscriptions and signal watermarks remain unchanged.
+  const ready = () => registry.all("SELECT id,kind FROM domain_events WHERE bucket='ready' AND claim IS NULL ORDER BY EXISTS (SELECT 1 FROM event_attempts a WHERE a.event_id=domain_events.id), updated_at, created_at,id").find((row) => eligible(row.kind) && (!eventIds || eventIds.includes(row.id)) && !runningIds.has(row.id));
   const running = new Set();
   try {
     registry.atomic(() => {

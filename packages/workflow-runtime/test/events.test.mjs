@@ -639,3 +639,19 @@ test('vault settlement atomically checks accounting intake as well as vault work
   assert.equal(enqueueAtFixedPoint(registry,catalog,input,options).complete,true);
   assert.equal(getEvent(registry,input.id).bucket,'finalized');
 });
+
+test('fresh evidence drains before broad subscribers replay, coalescing a notification burst', async t => {
+  const registry=fixture(t);
+  const catalog=defineEventCatalog({
+    waiter:{handler:ctx=>ctx.park('still_waiting')},
+    evidence:{handler:ctx=>ctx.finalize()},
+  });
+  for(let i=0;i<20;i++)await upsertEvent(registry,{id:`wait-${i}`,kind:'waiter',content:{},dependencies:['evidence']});
+  await loop(registry,catalog);
+  for(let i=0;i<40;i++)await upsertEvent(registry,{id:`fact-${i}`,kind:'evidence',content:{}});
+  const result=await loop(registry,catalog,{concurrency:4,maxDispatches:100});
+  assert.equal(result.complete,true);
+  assert.equal(result.finalized,40);
+  assert.equal(result.replayable,20);
+  for(let i=0;i<20;i++)assert.equal(eventAttempts(registry,`wait-${i}`).length,2);
+});

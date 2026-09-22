@@ -28,7 +28,7 @@ def verify_vault(env,manifest,result,out):
   response=http.get('/vault/downloads/'+handle)
   assert response.status_code==200 and response.content==raw, 'Vault HTTP download failed: '+handle
   assert not ref.get('sha256') or ref['sha256']==digest
-  if '/draft-' in ref['path'] and result.get('reply',{}).get('body','').strip() and result['reply']['body'] in raw.decode('utf-8','replace'):reply_available=True
+  if '/draft-' in ref['path'] and (result.get('reply') or {}).get('body','').strip() and result['reply']['body'] in raw.decode('utf-8','replace'):reply_available=True
   downloads.append({'handle':handle,'path':ref['path'],'bytes':len(raw),'sha256':digest})
  views={key:json.loads(_read_reference(gateway,root,tid,ref)[0]) for key,ref in published['views'].items()}
  posted=env.client(tid).execute_kw('account.move.line','search_count',[[['parent_state','=','posted']]])

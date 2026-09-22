@@ -392,3 +392,13 @@ for verification, later wake-up, unchanged subscriptions/tags, unresolved focuse
 choices causing zero writes, and existing mutation recovery. Full JS suite: 321
 passing (`/tmp/reinforcement-round13-all-js.log`). The next campaign must verify
 this change from fresh accounts and progress beyond email two.
+
+### Batch 12, third-email findings and round 14 work
+
+All seven accounts passed the first two email stages on fresh clones of the repaired fixture pack. The campaign stopped after the third email, not a clean seven-scenario pass. Retail and international exhausted the 1,024 accounting dispatch budget (963 and 945 parked dispositions respectively), correctly withholding vault/final correspondence. The vault verifier then dereferenced a null reply and obscured that incomplete-run diagnosis; null reply handling is fixed.
+
+Runtime selection previously ordered all work by original creation time, allowing old broad subscribers to repeatedly jump ahead of fresh evidence. New evidence now gets priority; replay work uses ready-transition time. Dependencies, envelopes and notification watermarks are unchanged. A production runtime regression with 40 facts and 20 already-parked subscribers verifies exactly 20 replay attempts and completion within a 100-dispatch bound. Runtime suite: 34 passed; full JS suite at this point: 324 passed (including the two still-unwired bank-review helper tests).
+
+Third-email invoice extraction also produced provider HTTP 400 errors with approximately 80 KB packets, including 43 KB of supporting documents for facts required to be printed on the primary invoice. `invoice_source_inputs` now receives primary evidence only; interpretation stages retain supporting evidence. Five decision-packet tests passed. A live replay of construction request 135 through the production packet builder succeeded in one Jev call (`probes/invoice-packet-round14`), with no Odoo mutations. This verifies packet acceptance, not the entire downstream invoice.
+
+Still open: customer batch payments explicitly naming S-04 and M-04 exceed the single-invoice reconciliation path; payroll hit the lab's own request budget; administrative-letter interpretation/classification failures; full third-email and subsequent scenario validation. Batch 12 is retained unchanged as campaign evidence. No production accounting or mail delivery occurred.
