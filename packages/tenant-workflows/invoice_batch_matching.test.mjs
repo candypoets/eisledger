@@ -16,3 +16,13 @@ test('batch waits for all referenced invoices to post',async()=>{await assert.re
 test('duplicate business identity cannot select a batch',async()=>{await assert.rejects(run(fixture({duplicate:true})),/fail:ambiguous_batch_invoice_identity/);});
 test('uncertain batch interpretation does not authorize native allocation',async()=>{await assert.rejects(run(fixture({confidence:.6})),/fail:ambiguous_batch_payment/);});
 test('single reference keeps existing matching path and makes no model call',async()=>{const f=fixture();f.line.payment_ref='Payment S-04';f.ctx.ask=()=>assert.fail('unnecessary model call');assert.equal(await run(f),11);assert.equal(f.calls.length,0);});
+
+for(const latest of [
+ {state:'posted',company_id:[1,'Tenant'],amount_residual:100,payment_state:'not_paid'},
+ {state:'draft',company_id:[1,'Tenant'],amount_residual:0,payment_state:'paid'},
+ {state:'posted',company_id:[2,'Other tenant'],amount_residual:0,payment_state:'paid'},
+])test(`missing batch items require posted tenant settlement: ${JSON.stringify(latest)}`,async()=>{
+ const f=fixture(),original=f.services.rpc;f.move.id=1;
+ f.services.rpc=async(model,method,...args)=>method==='read'?[latest]:model==='account.move.line'?[]:original(model,method,...args);
+ await assert.rejects(run(f),/fail:(batch_invoice_open_items_unresolved|invoice_move_missing)/);
+});

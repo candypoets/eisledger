@@ -8,7 +8,7 @@ import {sourceDocument,requireRpc,stageServices,executionServices,readCompany,se
 export {tenantDocuments,ensureAccountingCase} from './accounting_services.mjs';
 function stopStage(ctx,result){
  const detail={owner:'internal_review',diagnostic:clean(result)};
- if(result.status==='needs_client_input')ctx.park(result.reason??result.unresolved?.join('; ')??'awaiting_client_evidence',{...detail,owner:'internal_workflow'});
+ if(result.status==='needs_client_input')ctx.park(result.reason??result.unresolved?.join('; ')??'awaiting_client_evidence',{...detail,owner:result.clientRequest?'client':'internal_workflow',...(result.clientRequest?{request:result.clientRequest}:{})});
  ctx.fail(result.reason??result.unresolved?.join('; ')??'accounting_unresolved',detail);
 }
 function resolutionTags(ctx,evidence){return {run_id:ctx.services.runId,resolved_event_id:ctx.event.id,unblocked_by:evidence};}
@@ -107,7 +107,7 @@ async function invoiceTreatmentStage(ctx) {
   if (result.status !== "selected") stopStage(ctx, result);
   if(result.treatment)services.save('invoice-treatment.json',result.treatment);
   const accountEvidence=result.treatment?.accountInterpretation?.evidence,taxEvidence=result.treatment?.taxInterpretation?.evidence;
-  ctx.enqueue(`${prefix}.treatment_selected`, { ...content, accountId: result.account.id, taxId: result.tax.id, ...(accountEvidence?.length?{accountEvidence}:{}),...(taxEvidence?.length?{taxEvidence}:{}) }, {dependencies:EVIDENCE_DEPENDENCIES});
+  ctx.enqueue(`${prefix}.treatment_selected`, { ...content, accountId: result.account.id, taxId: result.tax.id, ...(accountEvidence?.length?{accountEvidence}:{}),...(taxEvidence?.length?{taxEvidence}:{}) }, {dependencies:EVIDENCE_DEPENDENCIES,tags:resolutionTags(ctx,[{document_id:primary.id,sha256:primary.sourceSha256},...(accountEvidence??[]),...(taxEvidence??[])])});
   ctx.finalize();
 }
 
@@ -187,7 +187,12 @@ async function invoiceReconciliation(ctx) {
   const items = await services.rpc("account.move.line", "search_read",
     [[["company_id", "=", companyId], ["move_id", "=", moveId], ["account_id.account_type", "in", ["asset_receivable", "liability_payable"]], ["reconciled", "=", false]]],
     { fields: ["account_id", "partner_id", "amount_residual"], limit: 3 });
-  if (items.length !== 1) ctx.fail("invoice_open_item_unresolved", { owner: "internal_review" });
+  if (items.length !== 1) {
+    const [latest]=await services.rpc('account.move','read',[[moveId],['state','company_id','amount_residual','payment_state']]);
+    if(!latest||rid(latest.company_id)!==companyId)ctx.fail('invoice_move_missing',{owner:'internal_review'});
+    if(latest.state==='posted'&&(latest.amount_residual===0||['paid','reversed'].includes(latest.payment_state))){finalizedNativeSettlement(ctx,moveId,latest);return;}
+    ctx.fail("invoice_open_item_unresolved", { owner: "internal_review" });
+  }
   const item = items[0];
   const lines = await services.rpc("account.bank.statement.line", "search_read",
     [[["company_id", "=", companyId], ["is_reconciled", "=", false]]],
@@ -217,6 +222,7 @@ async function invoiceReconciliation(ctx) {
     settled=(await services.rpc("account.move", "read", [[moveId], ["state", "amount_residual", "payment_state"]]))[0];
     if(settled.amount_residual===0||["paid","reversed"].includes(settled.payment_state))break;
     const selectedItems=await selectedBatchItems(ctx,services,line,move,item);
+    if(selectedItems?.settled){finalizedNativeSettlement(ctx,moveId,selectedItems.settled);return;}
     const reconciliation = await services.rpc("account.bank.statement.line", "eisledger_reconcile_selected", [[line.id], selectedItems]);
     const readback = (await services.rpc("account.bank.statement.line", "read", [[line.id], ["amount", "payment_ref", "is_reconciled", "state"]]))[0];
     if (!readback?.is_reconciled) {

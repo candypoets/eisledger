@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {Registry,upsertEvent,runEventLoop,defineEventCatalog,getEvent} from '../workflow-runtime/index.mjs';
 import {eventCatalog} from './event_catalog.mjs';
 
-test('a combined payment wakes a peer whose candidate read races the native commit',async t=>{
+for(const raceAt of ['bank_candidates','initial_items','batch_items'])test(`a combined payment recovers a peer racing native commit at ${raceAt}`,async t=>{
  const workspace=mkdtempSync(join(tmpdir(),'invoice-batch-race-'));
  const registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'test',ledgerId:'test',companyId:1});
  t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
@@ -19,17 +19,19 @@ test('a combined payment wakes a peer whose candidate read races the native comm
   await upsertEvent(registry,{id:`source-${move.id}`,kind:'invoice.extracted',content:{documentId:`doc-${move.id}`,facts:{reference:{value:move.ref}}}},{catalog:seedCatalog});
   await upsertEvent(registry,{id:`match-${move.id}`,caseId:`case-${move.id}`,kind:'invoice.reconciliation',content:{moveId:move.id},dependencies:['payments.updated','invoice.posted','credit_note.posted','document.archived','document.classified']});
  }
- let release,bankReads=0,writes=0;
+ let release,bankReads=0,initialReads=0,batchReads=0,writes=0;
  const committed=new Promise(r=>release=r);
  const rpc=async(model,method,args)=>{
   if(model==='account.move'&&method==='read')return args[0].map(id=>({...moves.find(m=>m.id===id)}));
   if(model==='account.move'&&method==='search_read')return moves.map(m=>({...m}));
   if(model==='account.move.line'&&method==='search_read'){
    const selected=args[0].find(v=>v[0]==='move_id');
+   const wait=raceAt==='initial_items'&&selected[1]==='='&&++initialReads===2||raceAt==='batch_items'&&selected[1]==='in'&&++batchReads===2;
+   if(wait){await committed;return [];}
    return items.filter(i=>selected[1]==='in'?selected[2].includes(i.move_id[0]):selected[2]===i.move_id[0]);
   }
   if(model==='account.bank.statement.line'&&method==='search_read'){
-   if(++bankReads===2)await committed;
+   if(raceAt==='bank_candidates'&&++bankReads===2)await committed;
    return line.is_reconciled?[]:[{...line}];
   }
   if(model==='account.bank.statement.line'&&method==='eisledger_reconcile_selected'){

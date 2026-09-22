@@ -130,7 +130,7 @@ test('source-dated treatment can select an installed archived tax without activa
  assert.equal(selected.status,'selected');assert.equal(selected.tax.id,20);assert.equal(selected.tax.active,false);
 });
 
-for(const mode of ['selected','broader','screened_out','unresolved','foreign','invented'])test(`production tax interpretation boundary: ${mode}`,async()=>{
+for(const mode of ['selected','broader','screened_out','unresolved','missing_source','foreign','invented'])test(`production tax interpretation boundary: ${mode}`,async()=>{
  let invocations=0;const calls=[];
  const taxes=[{id:20,name:'Special use tax',company_id:1,invoice_repartition_line_ids:[]},{id:21,name:'Goods sale tax',company_id:mode==='foreign'?2:1,active:false,invoice_repartition_line_ids:[]}];
  const rpc=async(model,method)=>{
@@ -152,11 +152,12 @@ for(const mode of ['selected','broader','screened_out','unresolved','foreign','i
   invocations++;
   if(mode==='broader'&&invocations===1){assert.deepEqual(input.taxes.map(t=>t.id),[20]);assert.equal(input.candidateScope.completeCompanyTaxes,false);return {decision:'unresolved',tax_id:null,rationale:'Ordinary goods tax is absent',evidence:[]};}
   assert.deepEqual(input.taxes.map(t=>t.id),[20,21]);
+  if(mode==='missing_source')return {decision:'unresolved',tax_id:null,rationale:'The required dated status is outstanding',blocker:{kind:'missing_source',request:'Please provide customer status evidence for Q2.'},evidence:[{document_id:'receipt',quote:'Domestic goods sale; VAT 17%'}]};
   return {decision:mode==='unresolved'?'unresolved':'selected',tax_id:mode==='unresolved'?null:mode==='invented'?999:21,rationale:'Source supports native goods-sale treatment',evidence:[{document_id:'receipt',quote:'Domestic goods sale; VAT 17%'}]};
  }});
  if(mode==='foreign')await assert.rejects(run(),/company mismatch/);
  else if(mode==='invented')await assert.rejects(run(),/native candidate/);
- else{const selected=await run();assert.equal(selected.status,mode==='unresolved'?'needs_review':'selected');if(mode!=='unresolved'){assert.equal(selected.tax.id,21);assert.equal(selected.treatment.taxInterpretation.evidence[0].document_id,'receipt');}}
+ else{const selected=await run();assert.equal(selected.status,mode==='missing_source'?'needs_client_input':mode==='unresolved'?'needs_review':'selected');if(mode==='missing_source')assert.equal(selected.clientRequest,'Please provide customer status evidence for Q2.');if(!['unresolved','missing_source'].includes(mode)){assert.equal(selected.tax.id,21);assert.equal(selected.treatment.taxInterpretation.evidence[0].document_id,'receipt');}}
  assert.equal(invocations,mode==='foreign'?0:mode==='broader'?2:1);
  assert.ok(calls.every(method=>['search_read','fields_get','read'].includes(method)));
 });

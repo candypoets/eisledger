@@ -17,7 +17,7 @@ function fixture(t,{authority='AED',relationship='tenant',accounting=false}={}){
  const source=registry.evidence(caseId)[0];upsertEvent(registry,{id:'document-root',kind:'document.received',caseId,content:{documentId:source.document_id,extractionId:source.id},tags:{run_id:'letter-run'}});
  let breakInterpretation=false;
  const services={workspace,runId:'letter-run',archive:documentArchive(workspace),ask:async(packet,options)=>{
-  const interpret=options?.node==='administrative_correspondence.interpret.v1';
+  const interpret=options?.node==='administrative_correspondence.interpret.v2';
   if(interpret)for(const p of packet.state.passages)assert.ok(packet.questions[p.id].instructions.includes(JSON.stringify(p.quote)));
   if(interpret&&breakInterpretation)throw Error('Injected provider outage');
   const values=interpret?{sender:authority,purpose:'information_request',relationship}:{kind:'correspondence',category:'correspondence',companyRole:'other',scope:'tenant',completeness:'single',documentDate:'NONE',accountingPeriod:'NONE',periodBasis:'NONE'};
@@ -67,9 +67,9 @@ test('unrelated letter cannot issue client requests',async t=>{
 test('uncertainty between informational roles does not create a spurious action',async t=>{
  const f=fixture(t,{authority:'CCSS'});const original=f.services.ask;
  f.services.ask=async(packet,options)=>{
-  if(options?.node==='administrative_correspondence.action_presence.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'no_action',confidence:1,probabilities:{no_action:1}}]))};
+  if(options?.node==='administrative_correspondence.action_presence.v2')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'no_action',confidence:1,probabilities:{no_action:1}}]))};
   const response=await original(packet,options);
-  if(options?.node==='administrative_correspondence.interpret.v1')for(const answer of Object.values(response.answers))if(answer.choice==='fact')Object.assign(answer,{confidence:.4,probabilities:{fact:.5,sender:.5}});
+  if(options?.node==='administrative_correspondence.interpret.v2')for(const answer of Object.values(response.answers))if(answer.choice==='fact')Object.assign(answer,{confidence:.4,probabilities:{fact:.5,sender:.5}});
   return response;
  };
  await f.run();const events=listEvents(f.registry,{kind:'administrative_correspondence.action_required'});
@@ -84,8 +84,18 @@ test('uncertain letter relationship receives a focused interpretation without ch
    return {answers:{relationship:{choice:'tenant',confidence:.95,probabilities:{tenant:.95}}}};
   }
   const result=await ask(packet,options);
-  if(options.node==='administrative_correspondence.interpret.v1')result.answers.relationship={choice:'unclear',confidence:.4,probabilities:{unclear:.4}};
+  if(options.node==='administrative_correspondence.interpret.v2')result.answers.relationship={choice:'unclear',confidence:.4,probabilities:{unclear:.4}};
   return result;
  };
  await f.run();assert.equal(focused,1);assert.equal(listEvents(f.registry,{kind:'administrative_correspondence.interpreted'}).length,1);
 });
+
+ test('letter soft wraps preserve exact source bytes without swallowing separate actions',async()=>{
+  const {letterPassages}=await import('./administrative_correspondence.mjs');
+  const text='Previous accountant handover — 30 June 2025\nOriginal prior-year invoice and open-item breakdown will follow. Do not invent the customer\ndetails.\nDo not post this invoice.\nPlease provide the missing attachment.';
+  const passages=letterPassages(text);
+  assert.equal(passages.length,4);
+  assert.equal(passages[1].quote,'Original prior-year invoice and open-item breakdown will follow. Do not invent the customer\ndetails.');
+  for(const p of passages)assert.equal(Buffer.from(text).subarray(p.startByte,p.endByte).toString(),p.quote);
+  assert.equal(passages[2].quote,'Do not post this invoice.');
+ });

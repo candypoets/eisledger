@@ -98,7 +98,7 @@ function fixture(t,{nativeRulesReconcile=false,partial=true}={}){
   }
   return {answers};
  };
- function mailJob(id,messageId,{invoice=false,bank=null,subject='Work',ref='Settlement INV-840',date='2025-01-31',format='csv',opening='100.00',closing='217.00'}={}){
+ function mailJob(id,messageId,{invoice=false,bank=null,subject='Work',ref='Settlement INV-840',date='2025-01-31',format='csv',supporting=null,opening='100.00',closing='217.00'}={}){
   const manifestAttachments=[];const messageAttachments=[];
   if(invoice){
    const p='inbox/m1/invoice.pdf';writeFileSync(join(workspace,p),invoiceText);
@@ -115,6 +115,11 @@ function fixture(t,{nativeRulesReconcile=false,partial=true}={}){
    messageAttachments.push({filename:`bank-${bank}.csv`,stored_path:p,sha256:digest(text),size:Buffer.byteLength(text),content_type:'text/csv'});
    manifestAttachments.push({source_path:p,sha256:digest(text),status:'processed',detected_content_type:'text/csv',visual_review_status:'not_applicable',warnings:[],page_count:0,page_images:[],ocr_text_paths:[],embedded_text_path:tp});
    currentBank=bank;
+  }
+  if(supporting){
+   const p='inbox/m1/status.txt',tp=join(root,'document-extraction/status.txt');writeFileSync(join(workspace,p),supporting);writeFileSync(tp,supporting);
+   messageAttachments.push({filename:'status.txt',stored_path:p,sha256:digest(supporting),size:Buffer.byteLength(supporting),content_type:'text/plain'});
+   manifestAttachments.push({source_path:p,sha256:digest(supporting),status:'processed',detected_content_type:'text/plain',visual_review_status:'not_applicable',warnings:[],page_count:0,page_images:[],ocr_text_paths:[],embedded_text_path:tp});
   }
   const job={id,tenant:{id:'test-tenant'},message:{external_message_id:messageId,received_at:'2025-02-01T00:00:00Z',subject,body:'Please record and post the attached documents.',attachments:messageAttachments}};
   writeFileSync(jobPath,JSON.stringify(job));
@@ -298,4 +303,31 @@ for(const kind of ['account','tax'])test(`actual ${kind} interpretation stays in
  f.reopen();const retried=await runTenantJob({...f,ask,...service,draftReply});
  assert.equal(retried.execution.complete,true);assert.equal(invocations,1);assert.equal(drafts,1);
  assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,creations);
+});
+
+test('missing tax source parks durably and later evidence resolves with immutable provenance',async t=>{
+ const f=fixture(t),statusText='Example SARL: Acme customer status confirmed for January 2025.';
+ const ask=async(packet,options)=>{
+  if(options.node==='invoice_tax_selection')return {answers:{tax:{choice:'id_6',confidence:.3,probabilities:{id_6:.4,NONE:.6}}}};
+  if(options.node==='retrieve_invoice_context')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'include',confidence:1,probabilities:{include:1}}]))};
+  const response=await f.ask(packet,options);
+  if(packet.state.source?.text===statusText)for(const [key,value] of Object.entries({kind:'supporting',companyRole:'other',category:'company_records'}))response.answers[key]={choice:value,confidence:1,probabilities:{[value]:1}};
+  return response;
+ };
+ const interpretTax=async input=>{
+  const status=input.supportingEvidence.find(d=>d.text===statusText);
+  return {decision:status?'selected':'unresolved',tax_id:status?6:null,rationale:status?'Dated status supplied':'Dated status required',blocker:status?null:{kind:'missing_source',request:'Please provide Acme customer status for January 2025.'},evidence:[{document_id:input.primaryInvoice.id,quote:'Consulting'},...(status?[{document_id:status.id,quote:statusText}]:[])]};
+ };
+ await runTenantJob({...f,ask,interpretTax,...f.mailJob('before-status','<before-status@test.invalid>',{invoice:true})});
+ const old=listEvents(f.registry,{kind:'invoice.counterparty_resolved'})[0];
+ assert.equal(old.bucket,'replayable');assert.equal(old.reason,'tax_source_evidence_required');assert.equal(old.detail.owner,'client');assert.match(old.detail.request,/January 2025/);assert.equal(f.move,undefined);
+ const envelope=e=>Object.fromEntries(['id','timestamp','kind','content','dependencies','tags'].map(k=>[k,e[k]]));
+ f.reopen();
+ await runTenantJob({...f,ask,interpretTax,...f.mailJob('with-status','<with-status@test.invalid>',{supporting:statusText})});
+ assert.equal(getEvent(f.registry,old.id).bucket,'finalized');assert.deepEqual(envelope(getEvent(f.registry,old.id)),envelope(old));
+ assert.equal(f.move.state,'posted');
+ const selected=listEvents(f.registry,{kind:'invoice.treatment_selected'})[0];
+ assert.equal(selected.tags.run_id,'with-status');assert.equal(selected.tags.resolved_event_id,old.id);
+ assert.ok(selected.tags.unblocked_by.some(e=>e.quote===statusText));
+ assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,1);
 });

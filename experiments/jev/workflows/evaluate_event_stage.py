@@ -4,6 +4,7 @@ import hashlib
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'evaluation'))
+from expected_evidence_holds import expected_holds, check_holds
 from snapshot import capture
 from state_expectations import evaluate,account_map_from_documents
 
@@ -14,8 +15,9 @@ def evaluate_stage(manifest, scenario_root, index, out):
     expected = json.loads((scenario_root/'private-expectations.json').read_text())
     # Source-authoring OPEN is not a real bank transaction. Production must use
     # its opening journal; retain this representation gap explicitly for review.
+    holds = expected_holds(scenario_root, index)
     scoped = {
-        'invoices': {k:v for k,v in expected['invoices'].items() if v['source']['stage'] <= index},
+        'invoices': {k:v for k,v in expected['invoices'].items() if v['source']['stage'] <= index and not (index == 2 and k in holds)},
         'bank': [v for v in expected['bank'] if v['stage'] <= index and v['id'] != 'OPEN'],
         'checks': expected['checks'], 'semantic_review': expected.get('semantic_review'),
     }
@@ -28,6 +30,11 @@ def evaluate_stage(manifest, scenario_root, index, out):
             text=Path(text_path).read_text()
             documents.append({'path':doc['filename'],'text':text,'textSha256':hashlib.sha256(text.encode()).hexdigest(),'sha256':doc['sha256']})
     result = evaluate(scoped,snapshot,account_map_from_documents(documents))
+    if holds:
+        run = json.loads((out/'result.json').read_text())['snapshot']
+        assertions = check_holds(holds, index, run['events'], snapshot, run['jobId'])
+        result['expectedEvidenceHolds'] = assertions
+        result['counts']['mismatch'] += sum(row['status'] == 'mismatch' for row in assertions)
     result['excludedOpeningRepresentation'] = 'Source-authoring OPEN bank row requires a separate native opening-journal assertion.'
     result['payrollLimit'] = 'Payroll presence and calculation assertions are not included in this stage comparison.'
     (out/'record-comparison.json').write_text(json.dumps(result,indent=2))

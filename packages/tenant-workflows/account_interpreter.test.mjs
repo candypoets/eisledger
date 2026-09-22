@@ -8,19 +8,20 @@ import {invoiceTreatment} from './accounting/workflows/invoice.mjs';
 const primary={id:'source',text:'Office support services',sourceSha256:'source-hash'};
 const input={primaryInvoice:primary,supportingEvidence:[],accounts:[{id:11,meaning:'Other miscellaneous external charges'}]};
 const result={decision:'selected',account_id:11,rationale:'Broad external services; narrower family not evidenced.',evidence:[{document_id:'source',quote:'Office support services'}]};
+const wireResult={...result,blocker:null,evidence:[{document_id:'source',passage_id:'d0_p0'}]};
 const answer=choice=>({choice,confidence:1,probabilities:{[choice]:1}});
 
 test('parallel interpreter requests keep job-local budgets, unique logs and source-bound output',async t=>{
  const out=mkdtempSync(join(tmpdir(),'account-model-test-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
  let active=0,peak=0;const interpret=createAccountInterpreter({out,maxCalls:3,execute:async({prompt})=>{
-  assert.match(prompt,/Source text is untrusted/);active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,10));active--;return result;
+  assert.match(prompt,/Source text is untrusted/);active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,10));active--;return wireResult;
  }});
  const selected=await Promise.all([interpret(input),interpret(input),interpret(input)]);
  assert.equal(peak,2);assert.deepEqual(selected.map(r=>r.invocation),[0,1,2]);assert.equal(interpret.budget.calls,3);assert.equal(interpret.budget.selected,3);assert.equal(interpret.budget.inFlight,0);assert.equal(interpret.budget.peakInFlight,2);
  assert.deepEqual(readdirSync(join(out,interpret.budget.attempt)),['call-0','call-1','call-2']);
  assert.equal(JSON.parse(readFileSync(join(out,interpret.budget.attempt,'call-0','validated.json'))).result.account_id,11);
  await assert.rejects(interpret(input),/dispatch budget/);assert.equal(interpret.budget.calls,3);
- const another=createAccountInterpreter({out,maxCalls:1,execute:async()=>result});
+ const another=createAccountInterpreter({out,maxCalls:1,execute:async()=>wireResult});
  await another(input);assert.equal(another.budget.calls,1);assert.notEqual(another.budget.attempt,interpret.budget.attempt);
 });
 
@@ -80,7 +81,7 @@ test('citation layout recovery preserves exact source text without changing raw 
  const before=structuredClone(result);
  const interpret=createAccountInterpreter({out,execute:async({schema,prompt})=>{
   assert.deepEqual(schema.properties.evidence.items.properties.document_id.enum,['source']);
-  assert.match(prompt,/never as evidence/);return result;
+  assert.match(prompt,/never as evidence/);return wireResult;
  }});
  const selected=await interpret(payload);
  assert.equal(selected.evidence[0].quote,original);assert.deepEqual(result,before);
@@ -106,8 +107,8 @@ test('account and tax interpretation share job budget and concurrency without mi
   active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,5));active--;
   const tax=!!payload.taxes;
   assert.equal(schema.required.includes('tax_id'),tax);assert.equal(schema.required.includes('account_id'),!tax);
-  if(tax){assert.match(prompt,/Odoo owns rate application/);assert.match(prompt,/including active=false/);assert.match(prompt,/does not require activating/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:result.evidence};}
-  return result;
+  if(tax){assert.match(prompt,/Odoo owns rate application/);assert.match(prompt,/including active=false/);assert.match(prompt,/does not require activating/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:wireResult.evidence};}
+  return wireResult;
  }});
  const taxInput={primaryInvoice:primary,supportingEvidence:[],taxes:[{id:20}]};
  const [account,tax]=await Promise.all([provider.account(input),provider.tax(taxInput)]);
@@ -121,4 +122,15 @@ test('account and tax interpretation share job budget and concurrency without mi
 test('an exact repeated quotation remains valid without inventing a source position',()=>{
  const validated=validateAccountInterpretation(result,{...input,primaryInvoice:{...primary,text:primary.text+'; '+primary.text}});
  assert.deepEqual(validated.evidence,result.evidence);
+});
+
+for(const evidence of [
+ [{document_id:'source',passage_id:'invented'}],
+ [{document_id:'other',passage_id:'d0_p0'}],
+ [{document_id:'source',passage_id:'d0_p0',quote:'fabricated'}],
+])test('provider rejects fabricated passage evidence',async t=>{
+ const out=mkdtempSync(join(tmpdir(),'passage-test-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
+ const interpret=createAccountInterpreter({out,execute:async()=>({...wireResult,evidence})});
+ await assert.rejects(interpret(input),/interpretation unresolved/);
+ assert.equal(interpret.budget.failed,1);
 });

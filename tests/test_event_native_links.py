@@ -55,3 +55,21 @@ def test_unverified_outcome_is_reported_instead_of_counted_as_a_pass():
     result = module.verify_reconciled_outcomes([event], 'current', native)
     assert result['verifiedLinks'] == 0
     assert len(result['unverifiedOutcomes']) == 1
+
+
+def test_combined_payment_verifies_each_anchored_native_counterpart():
+    event, native = example()
+    native['bank'][0]['payment_ref'] = 'Customer batch: INV-10 and INV-11'
+    native['invoices'] = [{'id': 11, 'ref': 'INV-11'}]
+    native['journalItems'].append({'id': 31, 'move_id': [11, 'Second invoice'], 'matched_debit_ids': [], 'matched_credit_ids': [51]})
+    native['journalItems'][1]['matched_debit_ids'].append(51)
+    event['content']['applied'][0]['reconciliation']['item_ids'].append(31)
+    result = module.verify_reconciled_outcomes([event], 'current', native)
+    assert [row['invoiceMoveId'] for row in result['links']] == [10, 11]
+    native['invoices'][0]['ref'] = 'INV-1'
+    with pytest.raises(AssertionError, match='reference anchor'):
+        module.verify_reconciled_outcomes([event], 'current', native)
+    native['invoices'][0]['ref'] = 'INV-11'
+    native['journalItems'][-1]['matched_credit_ids'] = [999]
+    with pytest.raises(AssertionError, match='No native reconciliation link'):
+        module.verify_reconciled_outcomes([event], 'current', native)

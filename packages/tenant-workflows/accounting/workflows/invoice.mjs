@@ -170,7 +170,7 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  const fiscalMappings=mappingIds.length?await rpc('account.fiscal.position.tax','read',[mappingIds,['position_id','tax_src_id','tax_dest_id']]):[];
  // Archived localization taxes can be required by source-dated transactions.
  // Odoo supports explicit existing tax IDs; do not activate all archived taxes.
- const selectionRule='Candidate active=false means hidden from default searches, not evidence that its treatment is wrong for this source date. Select an existing tax only when the transaction evidence supports its dated treatment. Use the installed tax scope, tax repartition and fiscal-position conditions, not just rate or abbreviated name. Repartition metadata describes Odoo treatment; do not calculate any tax yourself.';
+ const selectionRule='An explicit source statement that required status evidence for this transaction period is outstanding overrides a generic counterparty label or evidence for another period. Do not infer that missing status; choose NONE/AMBIGUOUS when it changes the treatment. Unrelated missing evidence does not block this treatment. Candidate active=false means hidden from default searches, not evidence that its treatment is wrong for this source date. Select an existing tax only when the transaction evidence supports its dated treatment. Use the installed tax scope, tax repartition and fiscal-position conditions, not just rate or abbreviated name. Repartition metadata describes Odoo treatment; do not calculate any tax yourself.';
  const allTaxes=taxes;let interpretedTax=null,taxInterpretation=null;
  const interpretTaxChoice=async candidates=>{
   if(!interpretTax)return null;
@@ -182,7 +182,8 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
    const input={company,transaction:{direction,moveType},primaryInvoice:source(document),supportingEvidence:contextDocuments.map(source),candidateScope:{completeCompanyTaxes:scope===allTaxes},
     ...focusTaxes(scope,repartitions,tags,fiscalPositions,fiscalMappings)};
    const response=validateTaxInterpretation(await interpretTax(input),input);
-   taxInterpretation={decision:response.decision,evidence:response.evidence};
+   taxInterpretation={decision:response.decision,evidence:response.evidence,...(response.blocker?{blocker:response.blocker,rationale:response.rationale}:{})};
+   if(response.blocker?.kind==='missing_source')return null;
    if(response.decision==='selected')return scope.find(t=>t.id===response.tax_id);
   }
   return null;
@@ -194,7 +195,8 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
   for(const t of batch)if(screened[`tax_${t.id}`]?.choice!=='no')retained.push(t);
  }
  taxes=retained;
- if(!taxes.length){interpretedTax=await interpretTaxChoice(allTaxes);if(!interpretedTax)return {...result,status:'unresolved',unresolved:['no_supported_tax_candidate']};taxes=[interpretedTax];}
+ const sourceBlocker=()=>taxInterpretation?.blocker?.kind==='missing_source'?{...result,status:'needs_client_input',reason:'tax_source_evidence_required',clientRequest:taxInterpretation.blocker.request,treatment:{taxInterpretation}}:null;
+ if(!taxes.length){interpretedTax=await interpretTaxChoice(allTaxes);if(sourceBlocker())return sourceBlocker();if(!interpretedTax)return {...result,status:'unresolved',unresolved:['no_supported_tax_candidate']};taxes=[interpretedTax];}
  // Account and tax choice have distinct candidate context. Repeating every
  // account in both state and criteria alongside all tax repartitions exceeded
  // the provider's token window on a real broad-chart recovery.
@@ -222,6 +224,7 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  let tax=taxes.find(t=>`id_${t.id}`===treatment.tax?.choice);
  if((!tax||!certain(treatment.tax))&&!interpretedTax){interpretedTax=await interpretTaxChoice(taxes);if(interpretedTax)tax=interpretedTax;}
  result.treatment={treatment,account,tax,...(accountRecovery.length?{accountRecovery}:{}),...(accountInterpretation?{accountInterpretation}:{}),...(taxInterpretation?{taxInterpretation}:{})};
+ if(sourceBlocker())return {...sourceBlocker(),treatment:result.treatment};
  if(!account||!tax)return {...result,status:'unresolved',unresolved:['account_or_tax_treatment']};
  if(!(interpretedAccount||certain(accountDecision))||!(interpretedTax||certain(treatment.tax)))return {...result,status:'needs_review',unresolved:['account_or_tax_treatment_uncertain']};
  return {...result,status:'selected',account,tax};
