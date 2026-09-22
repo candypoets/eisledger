@@ -75,7 +75,7 @@ export const validateTaxInterpretation=(result,input)=>validateInterpretation(re
 // Compatibility for account-only callers; production shares one bounded adapter
 // and budget across both kinds of read-only accounting interpretation.
 export const createAccountInterpreter=options=>createAccountingInterpreter(options).account;
-export function createAccountingInterpreter({out,executable='codex',model='gpt-5.6-sol',maxCalls=128,concurrency=2,timeoutMs=120000,maxTimeoutRetries=1,execute}={}){
+export function createAccountingInterpreter({out,executable='codex',model='gpt-5.6-luna',maxCalls=128,concurrency=2,timeoutMs=120000,maxTimeoutRetries=1,execute}={}){
  if(!Number.isSafeInteger(maxCalls)||maxCalls<1||!Number.isFinite(timeoutMs)||timeoutMs<=0)throw Error('Invalid account interpreter limits');
  if(!Number.isSafeInteger(maxTimeoutRetries)||maxTimeoutRetries<0||maxTimeoutRetries>2)throw Error('Invalid timeout retry limit');
  if(typeof out!=='string'||!out)throw Error('Account interpreter log directory required');

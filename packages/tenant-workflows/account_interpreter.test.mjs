@@ -111,6 +111,7 @@ test('account and tax interpretation share job budget and concurrency without mi
   return wireResult;
  }});
  const taxInput={primaryInvoice:primary,supportingEvidence:[],taxes:[{id:20}]};
+ assert.equal(provider.budget.model,'gpt-5.6-luna');
  const [account,tax]=await Promise.all([provider.account(input),provider.tax(taxInput)]);
  assert.equal(account.account_id,11);assert.equal(tax.tax_id,20);assert.equal(peak,1);
  assert.deepEqual(provider.budget.byKind,{account:1,tax:1});assert.equal(provider.budget.inFlight,0);
