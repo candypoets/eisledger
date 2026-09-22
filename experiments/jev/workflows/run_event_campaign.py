@@ -13,11 +13,17 @@ from verify_event_vault import verify_vault
 from verify_event_links import verify_reconciled_outcomes
 from evaluate_event_stage import evaluate_stage
 from event_envelope_assertions import verify_immutable_envelopes
+from campaign_resume import resume_campaign
+from snapshot import capture
 from report_request_assertions import missing_requested_reports
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--root',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--ocr-root',type=Path,required=True)
 parser.add_argument('--emails',type=int,choices=range(1,9),default=8)
-args=parser.parse_args();args.out.mkdir(parents=True,exist_ok=False)
+parser.add_argument('--resume-from',type=Path,help='Prior campaign with a validated contiguous checkpoint for every scenario')
+parser.add_argument('--start-email',type=int,choices=range(1,9),help='One-based next email; requires --resume-from when greater than one')
+args=parser.parse_args()
+if not args.resume_from and args.start_email not in (None,1):parser.error('--start-email requires a retained campaign via --resume-from')
+args.out.mkdir(parents=True,exist_ok=False)
 lock=threading.Lock();progress={};started=time.monotonic()
 def log(scenario,**fields):
  with lock:
@@ -38,8 +44,16 @@ for scenario in SCENARIOS:
  for stage in range(8):release_stage(scenario,stage)
 code={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for base in ['packages/tenant-workflows','packages/workflow-runtime'] for p in (ROOT/base).rglob('*.mjs') if 'node_modules' not in p.parts}
 module.save(args.out/'baseline.json',{'fixturePack':str(PACK),'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'codeHashes':code,'mode':'native Odoo, live Jev, live Codex final drafting; direct email-job intake, no mailbox transport/delivery'})
-manifests={}
+manifests={};retained={};start_email=1
+if args.resume_from:
+ start_email,retained=resume_campaign(args.resume_from,args.root,SCENARIOS,PACK,capture,args.start_email)
+ if start_email>args.emails:raise ValueError('Resume starts after the requested final email')
+ module.save(args.out/'resume.json',{'from':str(args.resume_from.resolve()),'startEmail':start_email})
 for scenario in SCENARIOS:
+ if retained:
+  manifest=retained[scenario]['manifest'];manifests[scenario]=manifest
+  log(scenario,state='ready',run=manifest['run'],tenant=manifest['tenant'],resumedAfter=start_email-1)
+  continue
  name=args.out.name+'-'+scenario;company=json.loads((PACK/scenario/'manifest.json').read_text())['company']
  log(scenario,state='allocating')
  run=subprocess.run(control('acquire',name,'--company',company),cwd=ROOT,capture_output=True,text=True)
@@ -47,8 +61,8 @@ for scenario in SCENARIOS:
  manifest=json.loads((args.root/'runs'/name/'tenant.json').read_text());manifests[scenario]=manifest;log(scenario,state='ready',run=name,tenant=manifest['tenant'])
 gate=threading.Barrier(len(SCENARIOS)); stop=threading.Event()
 def scenario_run(scenario):
- manifest=manifests[scenario];rows=[];prior_envelopes={}
- for index in range(args.emails):
+ manifest=manifests[scenario];rows=list(retained[scenario]['stages']) if retained else [];prior_envelopes=verify_immutable_envelopes(manifest['workspace'],{}) if retained else {}
+ for index in range(start_email-1,args.emails):
   if (args.out/'STOP').exists():stop.set();gate.abort()
   if stop.is_set():break
   stage=release_stage(scenario,index);label=f'email-{index+1:02d}-{stage["stage_key"]}';out=args.root/'runs'/manifest['run']/label
@@ -60,6 +74,7 @@ def scenario_run(scenario):
   if (out/'result.json').exists():
    d=json.loads((out/'result.json').read_text());snapshot=d['snapshot'];events=snapshot['events'];job=snapshot['jobId'];current=[e for e in events if e['tags'].get('run_id')==job]
    envelopes=verify_immutable_envelopes(manifest['workspace'],prior_envelopes)
+   module.save(out/'immutable-envelopes.json',envelopes)
    # All seven frozen onboarding emails explicitly request both preparations.
    # Record existence is insufficient if routing silently loses that request.
    row['missingRequestedVaultKinds']=missing_requested_reports(events,['vat','year_end'])
