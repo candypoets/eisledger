@@ -29,7 +29,7 @@ def capture(manifest):
             if len(batch)<200:return result
     company=manifest['companyId'];domain=[['company_id','=',company]]
     invoices=rows('account.move',['ref','move_type','partner_id','invoice_date','invoice_date_due','currency_id','amount_untaxed','amount_tax','amount_total','amount_residual','state','reversed_entry_id'],domain+[['move_type','in',['in_invoice','out_invoice','in_refund','out_refund','in_receipt','out_receipt']]])
-    journals={r['id']:r for r in rows('account.journal',['name','bank_account_id','currency_id','company_id'],domain)}
+    journals={r['id']:r for r in rows('account.journal',['name','type','bank_account_id','currency_id','company_id'],domain)}
     bank_ids=sorted({r['bank_account_id'][0] for r in journals.values() if r['bank_account_id']})
     bank_accounts={r['id']:r for r in client.execute_kw('res.partner.bank','read',[bank_ids,['acc_number','partner_id','company_id']])} if bank_ids else {}
     company_currency=client.execute_kw('res.company','read',[[company],['currency_id']])[0]['currency_id']
@@ -42,6 +42,7 @@ def capture(manifest):
         currency=journal['currency_id'] or company_currency
         r['currency_name']=currency[1]
         r['journal_name']=journal['name']
+        r['journal_type']=journal['type']
         account=bank_accounts.get(journal['bank_account_id'][0]) if journal['bank_account_id'] else None
         r['bank_account_number']=account['acc_number'] if account else None
     for r in payslips:r['employee_name']=r['employee_id'][1] if r['employee_id'] else False

@@ -54,7 +54,7 @@ export async function bankMapping({document,rpc,jev,companyId,save,withLock=mute
  }
 
  const identityExcludedSpans=table.rows.flatMap(cells=>Object.values(indices).map(col=>cells[col]));
- const identity=await resolveBankJournal({document,company,companyId,rpc,ask,withLock,accountCurrencyId,excludedSpans:identityExcludedSpans});
+ const identity=await resolveBankJournal({document,company,companyId,rpc,ask,withLock,accountCurrencyId,excludedSpans:identityExcludedSpans,allowCash:true});
  if(identity.status!=='resolved')return {...result,...identity};
  result.bankIdentity=identity;save('bank-identity.json',identity);
  const rows=table.rows.map((cells,index)=>{

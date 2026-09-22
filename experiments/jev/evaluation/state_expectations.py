@@ -39,21 +39,29 @@ def source_account_map(directory):
     No account prefix, number, transaction amount or expected answer is invented.
     Ambiguous aliases remain unbound. Frozen extraction hashes are checked.
     """
+    return account_map_from_documents(doc for path in directory.glob('stage-*-inputs.json')
+                                      for doc in json.loads(path.read_text())['documents'])
+
+
+def account_map_from_documents(documents):
     candidates={}
-    for path in directory.glob('stage-*-inputs.json'):
-        for doc in json.loads(path.read_text())['documents']:
-            name=re.fullmatch(r'bank-(.+)-(\d{4}-\d{2})\.pdf',Path(doc['path']).name)
-            if not name:continue
-            if hashlib.sha256(doc['text'].encode()).hexdigest()!=doc['textSha256']:
-                raise ValueError('Frozen bank extraction hash mismatch')
-            headers=re.findall(r'^Account:\s*([^\n|]+?)\s*\|\s*Currency:\s*([A-Z]{3})\s*$',doc['text'],re.M)
-            if len(headers)!=1:continue
-            number,currency=headers[0]
-            key=account_key(name[1],currency,name[2])
-            values=candidates.setdefault(key,{})
-            values.setdefault(number.strip(),set()).add(doc['sha256'])
-    return {key:{'accountNumber':next(iter(values)), 'sourceHashes':sorted(next(iter(values.values())))}
+    for doc in documents:
+        name=re.fullmatch(r'bank-(.+)-(\d{4}-\d{2})\.pdf',Path(doc['path']).name)
+        if not name:continue
+        if hashlib.sha256(doc['text'].encode()).hexdigest()!=doc['textSha256']:
+            raise ValueError('Frozen bank extraction hash mismatch')
+        headers=re.findall(r'^Account:\s*([^\n|]+?)\s*\|\s*Currency:\s*([A-Z]{3})\s*$',doc['text'],re.M)
+        if len(headers)!=1:continue
+        number,currency=headers[0]
+        kind='cash' if re.match(r'\s*CASHBOOK\b',doc['text'],re.I) else 'bank'
+        key=account_key(name[1],currency,name[2]);values=candidates.setdefault(key,{})
+        values.setdefault((number.strip(),kind),set()).add(doc['sha256'])
+    return {key:{'accountNumber':next(iter(values))[0], 'journalType':next(iter(values))[1], 'sourceHashes':sorted(next(iter(values.values())))}
             for key,values in candidates.items() if len(values)==1}
+
+
+def movement_account(row):
+    return row.get('journal_name') if row.get('journal_type')=='cash' else row.get('bank_account_number')
 
 
 def evaluate(expected, snapshot, account_map=None):
@@ -80,6 +88,8 @@ def evaluate(expected, snapshot, account_map=None):
         move_types={'sale':'out_invoice','purchase':'in_invoice','sale_credit':'out_refund','purchase_credit':'in_refund'}
         if source.get('kind') in move_types:
             fields['move_type']=move_types[source['kind']]
+            if source.get('pos') and source['kind']=='sale' and len(candidates)==1 and candidates[0].get('move_type') in ['out_receipt','out_invoice']:
+                fields['move_type']=candidates[0]['move_type']
         record('invoice', key, candidates, fields)
     identity_checks=[]
     for item in expected.get('bank', []):
@@ -87,12 +97,13 @@ def evaluate(expected, snapshot, account_map=None):
         fields={'amount':item['amount']}
         binding=(account_map or {}).get(account_key(item.get('account'),item['currency'],str(canonical_date(item['date']))[:7]))
         if binding:
-            scoped=[r for r in candidates if r.get('bank_account_number')==binding['accountNumber']]
+            scoped=[r for r in candidates if movement_account(r)==binding['accountNumber']]
             if scoped:candidates=scoped
             elif len(candidates)>1:candidates=[]
-            if len(candidates)==1 and candidates[0].get('bank_account_number'):
-                fields['bank_account_number']=binding['accountNumber']
-                identity_checks.append({'identity':item['id'],'status':'verified' if candidates[0]['bank_account_number']==binding['accountNumber'] else 'mismatch'})
+            if len(candidates)==1 and movement_account(candidates[0]):
+                fields['journal_name' if candidates[0].get('journal_type')=='cash' else 'bank_account_number']=binding['accountNumber']
+                if binding.get('journalType'):fields['journal_type']=binding['journalType']
+                identity_checks.append({'identity':item['id'],'status':'verified' if movement_account(candidates[0])==binding['accountNumber'] and (not binding.get('journalType') or candidates[0].get('journal_type')==binding['journalType']) else 'mismatch'})
             else:identity_checks.append({'identity':item['id'],'status':'unverified'})
         else:identity_checks.append({'identity':item['id'],'status':'source_account_alias_unbound'})
         record('bank', item['id'], candidates, fields)

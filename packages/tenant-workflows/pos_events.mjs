@@ -7,7 +7,7 @@ import {executePosException} from './accounting/workflows/pos_exception_executor
 import {nativePos, PosGap} from './accounting/workflows/pos_native.mjs';
 import {resumePosTender, supportedTender, posContextCandidates} from './accounting/workflows/pos_resume.mjs';
 import {selectCashSources} from './accounting/workflows/cash_sources.mjs';
-import {referenceAnchor} from './accounting/workflows/source_table.mjs';
+import {selectSettlementSources} from './accounting/workflows/settlement_sources.mjs';
 import {settlementPlan, settlementRecord, settlementReconcile} from './accounting/workflows/settlement.mjs';
 import {cashSettlementPlan, cashSettlementRecord, cashSettlementReconcile} from './accounting/workflows/cash_settlement.mjs';
 import {stageServices, sourceDocument, tenantDocuments, readCompany, clean, selectStageContext,
@@ -169,9 +169,7 @@ async function settlementReceived(ctx) {
   if (result.pos?.tender?.choice === 'cash') selected = await selectCashSources({receipt: {result}, known: documents, company, jev: services.jev});
   else {
     const reference = result.facts?.reference?.value ?? result.readback?.ref;
-    const advice = documents.filter(d => d.kind === 'card_settlement' && reference && referenceAnchor(d.text, reference));
-    const banks = documents.filter(d => d.kind === 'bank_statement' && advice.some(a => a.text.split(/\s+/).some(ref => ref.length > 5 && referenceAnchor(d.text, ref))));
-    selected = advice.length === 1 && banks.length === 1 ? {documents: [...advice, ...banks]} : {reason: 'settlement_source_dependencies_unresolved', review: advice.length > 1 || banks.length > 1};
+    selected = await selectSettlementSources({reference, documents, company, jev: services.jev});
   }
   if (selected.review) ctx.fail(selected.reason, {});
   if (!selected.documents) ctx.park(selected.reason ?? 'settlement_source_dependencies_unresolved', {owner: 'internal_workflow'});

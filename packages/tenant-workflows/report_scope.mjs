@@ -14,7 +14,7 @@ export async function resolveReportScope({kind,message,sources,jev}){
  const periods=periodCandidates(evidence);
  if(periods.length>100)return {reason:'report_scope_candidate_limit',owner:'internal_workflow'};
  const choices=Object.fromEntries(periods.map((p,i)=>[`period_${i}`,JSON.stringify(p)]));
- const questions={period:question('Select the exact requested financial/reporting period supported by the email AND company evidence. A year mentioned in an identifier or unrelated transaction is not evidence. Calendar-year candidates are valid only if the evidence establishes those boundaries; never assume a calendar fiscal year.',choices)};
+ const questions={period:question('Select the overall requested reporting coverage supported by the email AND company evidence. For VAT this is the coverage interval that the runner will divide into the separately selected monthly/quarterly filing periods; it is NOT one individual VAT return. An explicit request for a year plus stated company year boundaries establishes that coverage. Comparative/opening years are not alternative current reporting years. A year in an identifier or unrelated transaction is not evidence. Never assume calendar-year boundaries.',choices)};
  if(kind==='vat'){
   questions.frequency=question('Select the evidenced VAT filing frequency; never infer it from turnover or default configuration.',{monthly:'Monthly',quarterly:'Quarterly'});
   questions.regime=question('Select the evidenced sales VAT accounting regime.',{accrual:'VAT on invoices/accrual',cash:'VAT on collections/cash'});

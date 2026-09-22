@@ -228,6 +228,8 @@ def test_csv_preserves_all_rows_without_visual_tools(tmp_path: Path) -> None:
     assert Path(record['embedded_text_path']).read_bytes() == raw[3:]
     assert (workspace / item['stored_path']).read_bytes() == raw
     assert not tools.commands and not result.image_paths
+    assert record['page_count'] == 0
+    assert record['visual_review_status'] == 'not_applicable'
 
 
 def test_csv_rejects_binary_and_unknown_encoding(tmp_path: Path) -> None:
@@ -240,3 +242,21 @@ def test_csv_rejects_binary_and_unknown_encoding(tmp_path: Path) -> None:
         record = json.loads(result.manifest_path.read_text())['attachments'][0]
         assert record['status'] == 'error'
         assert record['embedded_text_path'] is None
+
+
+def test_csv_manifest_is_accepted_by_actual_js_intake(tmp_path: Path) -> None:
+    workspace, job_dir = tmp_path / 'workspace', tmp_path / 'job'
+    job_dir.mkdir()
+    item = attachment(workspace, b'date,reference,amount\n2025-01-02,INV-1,117.00\n', 'bank.csv')
+    item['content_type'] = 'text/csv'
+    inbound = {'id':'csv-handoff','message':{'external_message_id':'<csv-handoff@test.invalid>','attachments':[item]}}
+    prepare_document_inputs(inbound, workspace, job_dir, runner=FakeDocumentTools())
+    module = Path(__file__).resolve().parents[1] / 'packages/tenant-workflows/document_manifest.mjs'
+    script = "const {documentsFromManifest}=await import(process.argv[1]); const docs=documentsFromManifest(JSON.parse(process.argv[2])); process.stdout.write(JSON.stringify(docs));"
+    result = subprocess.run(['node','--experimental-sqlite','--input-type=module','-e',script,module.as_uri(),json.dumps({'job':inbound,'workspace':str(workspace),'jobDirectory':str(job_dir)})],capture_output=True,text=True,check=True)
+    documents = json.loads(result.stdout)
+    assert len(documents) == 1
+    assert documents[0]['status'] == 'processed'
+    assert documents[0]['warnings'] == []
+    assert documents[0]['text'] == 'date,reference,amount\n2025-01-02,INV-1,117.00\n'
+    assert documents[0]['extractionContext']['visualReviewStatus'] == 'not_applicable'

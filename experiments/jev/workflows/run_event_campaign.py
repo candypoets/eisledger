@@ -61,6 +61,10 @@ def scenario_run(scenario):
    row['missingOpeningRoutes']=[digest for digest in opening_hashes if not any(e['kind']=='opening_balance.received' and e['content'].get('sourceHash')==digest for e in events)]
    row.update(engineComplete=d['execution']['complete'],reply=bool(d.get('replyPath')),replyPath=d.get('replyPath'),jev=d['probe']['budget'],peakParallelJev=d['probe']['peakParallelJev'],newKinds=dict(collections.Counter(e['kind'] for e in current)),newBuckets=dict(collections.Counter(e['bucket'] for e in current)),backlog=dict(collections.Counter((e['kind']+' / '+str(e['reason'])) for e in events if e['bucket'] in ['failed','replayable','ready'])),resolvedEarlier=snapshot['resolvedEarlier'],clientRequests=snapshot['clientRequests'])
   native=native_snapshot(manifest);module.save(out/'native-after.json',native);row['nativeCounts']={k:v.get('count',v.get('errorType')) for k,v in native.items()}
+  from jev_request_profile import profile
+  request_profile=profile(out/'jev',Path(manifest['workspace'])/'internal/workflows/registry.sqlite')
+  module.save(out/'jev-request-profile.json',request_profile)
+  row['jevRequestProfile']={key:request_profile[key] for key in ['dispatches','initialDecisions','retries','identicalInitialRepeats']}
   row['recordComparison']=evaluate_stage(manifest,PACK/scenario,index,out)
   row['recordFailures']=any(row['recordComparison']['counts'][key] for key in ['missing','duplicate','mismatch'])
   if (out/'result.json').exists():

@@ -1,10 +1,11 @@
 """Coordinator-only record assertions; private expectations never reach handlers."""
 import json
+import hashlib
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'evaluation'))
 from snapshot import capture
-from state_expectations import evaluate
+from state_expectations import evaluate,account_map_from_documents
 
 
 def evaluate_stage(manifest, scenario_root, index, out):
@@ -18,7 +19,15 @@ def evaluate_stage(manifest, scenario_root, index, out):
         'bank': [v for v in expected['bank'] if v['stage'] <= index and v['id'] != 'OPEN'],
         'checks': expected['checks'], 'semantic_review': expected.get('semantic_review'),
     }
-    result = evaluate(scoped,snapshot)
+    documents=[]
+    for extraction in out.parent.glob('email-*/document-extraction.json'):
+        if int(extraction.parent.name.split('-')[1])>index+1:continue
+        for doc in json.loads(extraction.read_text())['attachments']:
+            text_path=doc.get('embedded_text_path')
+            if not text_path or not Path(text_path).is_file():continue
+            text=Path(text_path).read_text()
+            documents.append({'path':doc['filename'],'text':text,'textSha256':hashlib.sha256(text.encode()).hexdigest(),'sha256':doc['sha256']})
+    result = evaluate(scoped,snapshot,account_map_from_documents(documents))
     result['excludedOpeningRepresentation'] = 'Source-authoring OPEN bank row requires a separate native opening-journal assertion.'
     result['payrollLimit'] = 'Payroll presence and calculation assertions are not included in this stage comparison.'
     (out/'record-comparison.json').write_text(json.dumps(result,indent=2))

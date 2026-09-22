@@ -44,11 +44,12 @@ export async function allocateImportedMovement({registry, rpc, companyId, id, pl
       rid(liquidity[0].account_id) !== expectedLiquidity.account_id ||
       liquidity[0].debit !== expectedLiquidity.debit || liquidity[0].credit !== expectedLiquidity.credit)
     return gap('settlement_existing_movement_allocation_requires_review');
-  // Keep the native liquidity line and replace only the untouched suspense
-  // counterpart with the supplied gross/fee/transfer literals. No difference,
+  // Keep both native line identities: Odoo forbids deleting posted items.
+  // Update the untouched suspense counterpart and append any source-backed fee.
+  // No difference,
   // fee, allocation total or balance is calculated by the agent.
   const values = {ref: plan.ref,
-    line_ids: [[1, liquidity[0].id, expectedLiquidity], [2, suspense[0].id, 0], ...plan.line_ids.slice(1)]};
+    line_ids: [[1, liquidity[0].id, expectedLiquidity], [1, suspense[0].id, plan.line_ids[1][2]], ...plan.line_ids.slice(2)]};
   if (validateOnly) return {status: 'validated', id, values};
   await rpc('account.bank.statement.line', 'write', [[id], values]);
   return {status: 'allocated', id};

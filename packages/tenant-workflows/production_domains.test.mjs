@@ -132,6 +132,8 @@ for (const imported of [false, true, 'ambiguous']) test(`production POS settleme
         return 20;
       }
       if (method === 'write') {
+        assert.ok(args[1].line_ids.every(command => command[0] !== 2), 'Odoo forbids deleting posted journal items');
+        assert.deepEqual(args[1].line_ids.slice(0, 2).map(command => command.slice(0, 2)), [[1, 100], [1, 101]]);
         bank.ref = args[1].ref;
         lines = plan.line_ids.map(([, , value], index) => ({...value, id: 100 + index, company_id: 1, parent_state: 'posted', tax_ids: []}));
         return true;

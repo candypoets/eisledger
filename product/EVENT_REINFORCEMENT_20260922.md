@@ -161,3 +161,83 @@ instance confirms this field contract; read-only evidence is
 The mandatory next integration step remains another complete seven-account
 campaign. Live interpretation, opening-balance posting and the new simultaneous
 instalment route have not yet been revalidated after the fixes.
+
+## Resumed after Jev credit top-up: batches 07–08
+
+Jev credit is available again. Batch 07 passed onboarding for all seven accounts,
+then stopped after email two. All fourteen jobs produced replies and passed
+vault original/current-correspondence download checks. It is not a clean campaign.
+The larger trusted lab budget exposed defects previously hidden by the 300-call
+limit rather than proving completion.
+
+Email-two Jev dispatches / byte-identical repeated initial packets:
+
+| Scenario | Dispatches | Repeated initial packets |
+| --- | ---: | ---: |
+| consulting | 272 | 49 |
+| retail | 1040 | 393 |
+| construction | 520 | 145 |
+| payroll | 407 | 139 |
+| takeover | 257 | 48 |
+| international | 719 | 260 |
+| lending | 271 | 51 |
+
+Profiles are persisted per stage as `jev-request-profile.json`, including nodes,
+handler attribution where available, retries, bytes and reserved estimates (not
+billed spend). Invoice/POS context selection dominates the repeated packets.
+Caching is not yet implemented; packet equality alone does not justify reuse
+across tenants or changed evidence/native context.
+
+Fixes exposed by these runs:
+
+- Plain-text extraction now declares zero visual pages. The Python-to-JavaScript
+  manifest handoff previously rejected CSV despite successful text extraction.
+- New document classification uses `supporting` for operating records/contracts;
+  the overlapping `operating_records` choice remains readable historically.
+  Focused completeness resolution distinguishes supporting registers/contracts
+  from incomplete invoice bundles. Live probes: 13/13 general cases and 8/8
+  actual agreement/cross-border evidence cases. These use frozen extracted text
+  and stub original verification, not the email engine or Odoo.
+- Opening amounts group identical literal values without choosing a misleading
+  debit/credit occurrence. Original occurrences remain in the outcome evidence.
+- Report input selection scans all evidence in bounded UTF-8 windows. Retail's
+  original approximately 95 KB packet failed before evaluation with provider
+  `max_tokens_exceeded`; the production selector now processed all 43 sources in
+  14 calls (seven annual, seven filing) without that error. Missing inputs remain
+  explicit; this does not certify that the resulting reports are filing-ready.
+- POS card selection uses the explicit remittance identifier, not shared words
+  across statements. Live production selector: 9/9 formerly failing receipts
+  selected their correct monthly statement.
+- Imported POS allocation updates the posted suspense item in place instead of
+  trying to delete it. In the dedicated batch-07 retail database, three real cash
+  settlements completed and rerunning their recording step recovered the same
+  movement IDs. These diagnostic native writes are retained separately under
+  `probes/cash-recovery-round9`; batch-07 results remain historical failures.
+- Cashbook import and POS settlement now share a source-identified cash journal;
+  the previous importer incorrectly used a bank journal for the cashbook.
+
+Batch 08 stopped after onboarding: all seven produced replies and downloadable
+originals, but international VAT scope selection confused overall annual coverage
+with individual monthly returns. Payroll's filing selector treated a counterparty
+VAT number as a competing tenant identifier across batches. Revised questions
+separate coverage from filing frequency and company identity from other persons.
+A focused ownership decision resolves cross-batch candidates while preserving
+actual conflicting company facts. Three live repetitions of both repaired report
+selectors passed: twelve monthly scopes; correct tenant VAT/RCS values with
+missing eCDF transport settings still explicit.
+
+The coordinator-only evaluator now accepts the frozen POS flag's native
+`out_receipt` representation, still rejects duplicate sales and wrong-direction
+receipts, and binds bank/cash account identities from actually released extracted
+statement headers. Cash journal type is checked, so an incorrectly created bank
+journal cannot pass merely because its name matches.
+
+Latest completed verification before the next batch: 303 JavaScript tests
+(`/tmp/reinforcement-round10-all-js.log`), 12 targeted Python extraction/profiling
+tests, and five evaluator tests. The final two report/identity prompt changes
+also have focused live checks; the next full campaign is still required.
+
+Remaining substantial work: payroll register-to-employee decomposition and source
+normalization, complete semantic assertions (including payroll calculations),
+all later emails, report availability beyond the scoped probes, and safe measured
+Jev/context reuse. No seven-by-eight clean result is claimed.

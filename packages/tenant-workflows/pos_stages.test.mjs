@@ -29,7 +29,7 @@ test('a POS receipt classifies, records and posts through the stage chain, then 
  // stage result and parks until settlement evidence arrives.
  const settlement=listEvents(f.registry,{kind:'pos_receipt.settlement'})[0];
  assert.equal(settlement.bucket,'replayable');
- assert.equal(settlement.reason,'settlement_source_dependencies_unresolved');
+ assert.equal(settlement.reason,'settlement_advice_dependency_unresolved');
  assert.deepEqual(settlement.dependencies,['currency_rates.updated','document.archived','document.classified','payments.updated']);
  assert.equal(settlement.content.saleId,7);
  const sale=settlement.content.result;
@@ -71,4 +71,20 @@ test('ambiguous cash settlement evidence requires review',async()=>{
  const selected=await selectCashSources({receipt:{result:{facts:{reference:{value:'POS-101'}}}},known:[{id:'cashbook',kind:'bank_statement',text:'Cash receipt POS-101'}],company:{id:1},jev:{ask:async()=>({answers:{cashbook:{choice:'AMBIGUOUS'}}})}});
  assert.equal(selected.review,true);
  assert.equal(selected.documents,undefined);
+});
+
+
+test('card settlement selects the explicit remittance instead of shared monthly statement prose', async () => {
+ const {selectSettlementSources}=await import('./accounting/workflows/settlement_sources.mjs');
+ const documents=[
+  {id:'advice',kind:'card_settlement',text:'Merchant Luxembourg retail. Sale POS-01-4. Bank remittance ACQ-POS-01-4.',textSha256:'advice'},
+  {id:'jan',kind:'bank_statement',text:'Luxembourg retail bank statement. Credit ACQ-POS-01-4.'},
+  {id:'feb',kind:'bank_statement',text:'Luxembourg retail bank statement. Credit ACQ-POS-02-4.'},
+ ];
+ const jev={ask:async packet=>({answers:{reference:{choice:packet.state.candidates.find(c=>c.text==='ACQ-POS-01-4').id}}})};
+ const result=await selectSettlementSources({reference:'POS-01-4',documents,company:{id:1},jev});
+ assert.deepEqual(result.documents.map(d=>d.id),['advice','jan']);
+ const duplicate=await selectSettlementSources({reference:'POS-01-4',documents:[...documents,{...documents[1],id:'duplicate'}],company:{id:1},jev});
+ assert.equal(duplicate.review,true);
+ assert.equal(duplicate.documents,undefined);
 });

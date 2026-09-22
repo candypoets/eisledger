@@ -1,18 +1,25 @@
 import {extractSpans} from './extraction.mjs';
 import {hash} from '../mapping/packet.mjs';
+import {resolveCashJournal} from './cash_identity.mjs';
 const rid=v=>Array.isArray(v)?v[0]:v;
 
 // A currency and a default journal name do not establish bank-account identity.
-export async function resolveBankJournal({document,company,companyId,rpc,ask,excludedSpans=[],withLock=async(_key,run)=>run(),accountCurrencyId=rid(company.currency_id)}){
+export async function resolveBankJournal({document,company,companyId,rpc,ask,excludedSpans=[],withLock=async(_key,run)=>run(),accountCurrencyId=rid(company.currency_id),allowCash=false}){
  const spans=extractSpans(document).filter(s=>(s.types.includes('identifier')||s.types.includes('phrase'))&&!excludedSpans.some(e=>s.startByte<e.endByte&&s.endByte>e.startByte));
  if(spans.length>250)return {status:'unresolved',reason:'bank_identity_requires_source_segmentation'};
  const answer=await ask('bank_account_source_identity',{candidates:spans},{
+  ...(allowCash?{kind:{type:'choice',instructions:'Does this source record movements on a bank account or in a physical cashbook? A cash-to-bank deposit is two distinct accounts; classify the account whose movements THIS statement lists.',criteria:{bank:'Bank account statement',cash:'Cashbook or cash account statement',NONE:'Account type is not established',AMBIGUOUS:'Conflicting account type'}}}:{}),
   account:{type:'choice',instructions:'Select the exact account number or account identifier explicitly identifying this entire statement. Never select a transaction reference, currency alone, statement number, or an assumed default account.',criteria:{NONE:'Account identity is absent',AMBIGUOUS:'Account identity is ambiguous',...Object.fromEntries(spans.map(s=>[s.id,`${s.text}: ${s.context}`]))}},
   owner:{type:'choice',instructions:'Does the source explicitly identify the tenant company as this account’s holder?',criteria:{yes:'Explicitly our company',no:'Another holder or insufficient evidence'}}
  });
  const span=spans.find(s=>s.id===answer.account.choice);
  if(!span||answer.owner.choice!=='yes')return {status:'unresolved',reason:'bank_account_identity_or_holder_missing'};
  const account=span.text;
+ if(allowCash&&!['bank','cash'].includes(answer.kind?.choice))return {status:'unresolved',reason:'statement_account_type_unresolved'};
+ if(allowCash&&answer.kind.choice==='cash'){
+  const result=await resolveCashJournal({account,companyId,currencyId:accountCurrencyId,rpc,withLock});
+  return {...result,source:{...span,sourceSha256:document.sourceSha256,textSha256:document.textSha256}};
+ }
  return withLock(`bank-configuration:${companyId}`,async()=>{
  const fields=await rpc('res.partner.bank','fields_get',[['acc_number','company_id','partner_id','currency_id']],{attributes:['type','required']});
  if(!fields.acc_number||!fields.company_id||!fields.partner_id||!fields.currency_id)return {status:'unresolved',reason:'bank_identity_schema_unsupported'};
@@ -46,4 +53,3 @@ export async function resolveBankJournal({document,company,companyId,rpc,ask,exc
  return {status:'resolved',journal,source:{...span,sourceSha256:document.sourceSha256,textSha256:document.textSha256}};
  });
 }
-

@@ -8,7 +8,7 @@ import {createJobJev} from '../../../packages/tenant-workflows/run.mjs';
 const out=process.argv[2]?resolve(process.argv[2]):mkdtempSync(join(tmpdir(),'classification-probe-'));
 if(existsSync(join(out,'jev')))throw Error('Choose a fresh output directory to preserve previous evidence');
 mkdirSync(join(out,'jev'),{recursive:true});
-const fixtures=JSON.parse(readFileSync(new URL('../fixtures/document-classification/cases.json',import.meta.url)));
+const fixtures=JSON.parse(readFileSync(process.argv[3]?resolve(process.argv[3]):new URL('../fixtures/document-classification/cases.json',import.meta.url)));
 const evaluator=createJobJev({out:join(out,'jev'),limits:{maxCalls:100,maxSpend:.25}});
 const started=performance.now(),results=[];
 for(const fixture of fixtures){

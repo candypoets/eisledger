@@ -241,7 +241,7 @@
   },
   {
     "id": "retail-live-9",
-    "expectedKind": "operating_records",
+    "expectedKind": "supporting",
     "origin": "/srv/eisledger-event-tests/559550df8e/runs/retail-live/retail-stage-1/jev/3-request.json",
     "company": {
       "fiscalYearEnd": {

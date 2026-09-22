@@ -31,7 +31,7 @@ function harness({existing=[],badReadback=false,nativeMatch=false,ruleError=fals
   }
   throw Error('Unexpected RPC');
  };
- const jev={ask:async(packet,{node})=>{questions.push(node);return {answers:node==='bank_source_columns'?Object.fromEntries(Object.entries({date:'col_2',reference:'col_1',amount:'col_3',currency:'col_0',shape:'supported'}).map(([k,choice])=>[k,{choice}])):node==='bank_account_source_identity'?{account:{choice:packet.state.context.candidates.find(s=>s.text==='SAV-X').id},owner:{choice:'yes'}}:node==='bank_statement_source_balances'?{opening:{choice:'NONE'},closing:{choice:'NONE'}}:{invoice:{choice:'id_8'}}};}};
+ const jev={ask:async(packet,{node})=>{questions.push(node);return {answers:node==='bank_source_columns'?Object.fromEntries(Object.entries({date:'col_2',reference:'col_1',amount:'col_3',currency:'col_0',shape:'supported'}).map(([k,choice])=>[k,{choice}])):node==='bank_account_source_identity'?{account:{choice:packet.state.context.candidates.find(s=>s.text==='SAV-X').id},owner:{choice:'yes'},kind:{choice:'bank'}}:node==='bank_statement_source_balances'?{opening:{choice:'NONE'},closing:{choice:'NONE'}}:{invoice:{choice:'id_8'}}};}};
  return {rpc,jev,calls,questions};
 }
 test('source bank inputs are read back before native reconciliation; partial amounts are not computed',async()=>{

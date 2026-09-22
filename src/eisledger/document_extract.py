@@ -431,7 +431,7 @@ def prepare_document_inputs(
                 text_path = output / "embedded.txt"
                 text_path.write_text(text, encoding="utf-8")
                 record["detected_content_type"] = "text/plain"
-                details = {"status": "processed", "embedded_text_path": str(text_path), "warnings": []}
+                details = {"status": "processed", "page_count": 0, "embedded_text_path": str(text_path), "warnings": []}
                 images, used = [], 0
             else:
                 details = {
@@ -466,7 +466,7 @@ def prepare_document_inputs(
         record["deferred_image_paths"] = [
             page for page in pages if Path(page) not in initial_set
         ]
-        record["visual_review_status"] = "not_reviewed"
+        record["visual_review_status"] = "not_applicable" if record["detected_content_type"] == "text/plain" else "not_reviewed"
 
     manifest_path = job_dir / "document-extraction.json"
     manifest = {

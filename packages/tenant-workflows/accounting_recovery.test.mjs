@@ -82,7 +82,7 @@ function fixture(t,{nativeRulesReconcile=false,partial=true}={}){
   const fixed={kind:'invoice',companyRole:'seller',category:'sales_invoices',scope:'tenant',completeness:'single',documentDate:'NONE',accountingPeriod:'NONE',periodBasis:'NONE',coverage:'covered',partner:'id_3',group:'id_4',tax_6:'yes',account:'id_5',tax:'id_6'};
   if(packet.state.source?.text.startsWith('ccy,')||packet.state.source?.text.startsWith('Date |'))Object.assign(fixed,{kind:'bank_statement',companyRole:'account_holder',category:'bank_statements'});
   if(node==='bank_source_columns')Object.assign(fixed,packet.state.document?.text?.includes('|')?{date:'col_0',reference:'col_1',amount:'col_2',currency:'col_3',shape:'supported'}:{date:'col_2',reference:'col_1',amount:'col_3',currency:'col_0',shape:'supported'});
-  if(node==='bank_account_source_identity')Object.assign(fixed,{account:packet.state.context.candidates.find(s=>s.text==='SAV-X')?.id??Object.keys(packet.questions.account.criteria)[0],owner:'yes'});
+  if(node==='bank_account_source_identity')Object.assign(fixed,{account:packet.state.context.candidates.find(s=>s.text==='SAV-X')?.id??Object.keys(packet.questions.account.criteria)[0],owner:'yes',kind:'bank'});
   const literal={partner:'Acme SARL',reference:'INV-840',date:'2025-01-02',due:'2025-01-31',currency:'EUR',description:'Consulting',quantity:'1',unit_price:'100.00',net:'100.00',tax:'17.00',total:'117.00'};
   const answers={};
   for(const [key,q] of Object.entries(packet.questions)){

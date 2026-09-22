@@ -1,3 +1,4 @@
+import {resolveCashJournal} from './cash_identity.mjs';
 import {allocateImportedMovement} from './imported_movement.mjs';
 import {detectTable,referenceAnchor} from './source_table.mjs';
 import {numericInput,dateInput} from './values.mjs';
@@ -12,7 +13,7 @@ const issue=reason=>({status:'unresolved',complete:false,reason});
 
 // Supported: a full cash receipt and an explicitly paired same-currency deposit.
 // Each amount is copied from one source row. Odoo owns balancing/reconciliation.
-export async function cashSettlementPlan({documents,saleId,rpc,jev,companyId,save}){
+export async function cashSettlementPlan({documents,saleId,rpc,jev,companyId,save,withLock}){
  const company=(await rpc('res.company','read',[[companyId],['name','currency_id','partner_id','transfer_account_id']]))[0];
  const sources=documents.map(clean);
  async function ask(node,context,questions){
@@ -59,14 +60,8 @@ export async function cashSettlementPlan({documents,saleId,rpc,jev,companyId,sav
  const identitySpans=extractSpans(cash[0]).filter(s=>s.types.includes('identifier'));
  const identity=await ask('cash_account_identity',{candidates:identitySpans},{account:q('Exact identifier of the cashbook account itself, not transaction reference, currency or statement filename.',Object.fromEntries(identitySpans.map(s=>[s.id,s.text])))});
  const account=identitySpans.find(s=>s.id===identity.account.choice);if(!account)return issue('cash_account_identity_missing');
- let journals=await rpc('account.journal','search_read',[[['company_id','=',companyId],['type','=','cash'],['name','=',account.text]]],{fields:['company_id','name','type','currency_id','default_account_id'],limit:3});
- if(journals.length>1)return issue('cash_journal_ambiguous');
- if(!journals.length){
-  const existing=await rpc('account.journal','search_read',[[['company_id','=',companyId]]],{fields:['code'],limit:1001});if(existing.length>1000)return issue('cash_journal_namespace_incomplete');
-  let code;for(let n=0;n<100;n++){const c='C'+hash([account.text,n]).slice(0,4).toUpperCase();if(!existing.some(j=>j.code===c)){code=c;break;}}if(!code)return issue('cash_journal_namespace_exhausted');
-  const id=await rpc('account.journal','create',[{company_id:companyId,name:account.text,code,type:'cash',currency_id:rid(company.currency_id)}]);journals=await rpc('account.journal','read',[[id],['company_id','name','type','currency_id','default_account_id']]);
- }
- const journal=journals[0];if(rid(journal.company_id)!==companyId||journal.type!=='cash'||journal.name!==account.text||!journal.default_account_id||(journal.currency_id&&rid(journal.currency_id)!==rid(company.currency_id)))throw Error('Cash journal read-back mismatch');
+ const cashIdentity=await resolveCashJournal({account:account.text,companyId,currencyId:rid(company.currency_id),rpc,withLock});if(cashIdentity.status!=='resolved')return cashIdentity;
+ const journal=cashIdentity.journal;
  const bankIdentity=await resolveBankJournal({document:banks[0],company,companyId,rpc,ask});if(bankIdentity.status!=='resolved')return bankIdentity;
  const bankJournal=bankIdentity.journal;
  const schema=await rpc('account.bank.statement.line','fields_get',[['line_ids']],{attributes:['relation']});if(schema.line_ids?.relation!=='account.move.line')return issue('cash_native_statement_contract_missing');

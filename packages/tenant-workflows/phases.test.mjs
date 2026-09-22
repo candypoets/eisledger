@@ -31,7 +31,7 @@ function fixture(t){
  };
  const ask=async(packet,{node}={})=>{
   if(node==='mail.routing.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='spam'&&job.spam?1:k==='accountingQuestion'&&!job.spam?1:0}]))};
-  if(node==='vault.filing_inputs.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'NONE'}]))};
+  if(node==='vault.filing_inputs.v2')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'NONE'}]))};
   if(node==='vault.scope.v1')return {answers:{scope:{choice:'id_17'}}};
   throw Error(`Unexpected model task ${node}`);
  };
@@ -114,7 +114,7 @@ test('vault ledger-work handoff drains accounting before final correspondence wi
 test('evidenced new annual scope reaches native create and compute through production handlers',async t=>{
  const f=fixture(t);f.job.message.body='Prepare accounts for 1 January to 31 December 2025.';f.job.vault_requests=[{kind:'year_end'}];f.setJob();
  let created,computed=0;
- const result=await f.run({ask:async(packet,{node})=>({answers:node==='vault.scope.create.v1'?{period:{choice:'period_0'},comparative:{choice:'NONE'}}:node==='vault.annual_inputs.v1'?{average_staff:{choice:'NONE'},eligibility:{choice:'NONE'}}:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='accountingQuestion'?1:0}]))}),rpc:async(model,method,args)=>{
+ const result=await f.run({ask:async(packet,{node})=>({answers:node==='vault.scope.create.v1'?{period:{choice:'period_0'},comparative:{choice:'NONE'}}:node==='vault.annual_inputs.v2'?{average_staff:{choice:'NONE'},eligibility:{choice:'NONE'}}:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='accountingQuestion'?1:0}]))}),rpc:async(model,method,args)=>{
   if(method==='search_read')return [];
   if(model==='lu.annual.accounts'){
    if(method==='create'){created=args[0];return 71;}
@@ -134,7 +134,7 @@ test('evidenced new annual scope reaches native create and compute through produ
 test('annual average from native workforce evidence is saved even while eligibility remains pending',async t=>{
  const f=fixture(t);f.job.vault_requests=[{kind:'year_end',values:{period_start:'2025-01-01',period_end:'2025-12-31'}}];f.setJob();
  let native={id:71,company_id:[1,'Example'],period_start:'2025-01-01',period_end:'2025-12-31',state:'draft',average_staff_confirmed:false,small_entity_confirmed:false};
- const result=await f.run({ask:async(packet,{node})=>({answers:node==='vault.annual_inputs.v1'?{average_staff:{choice:'NONE'},eligibility:{choice:'NONE'}}:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='accountingQuestion'?1:0}]))}),rpc:async(model,method,args)=>{
+ const result=await f.run({ask:async(packet,{node})=>({answers:node==='vault.annual_inputs.v2'?{average_staff:{choice:'NONE'},eligibility:{choice:'NONE'}}:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='accountingQuestion'?1:0}]))}),rpc:async(model,method,args)=>{
   if(model==='eisledger.workforce.evidence'){
    assert.ok(args[0].some(([key,op,value])=>key==='metric'&&value==='annual_average'));
    assert.ok(args[0].some(([key,op,value])=>key==='period_start'&&value==='2025-01-01'));

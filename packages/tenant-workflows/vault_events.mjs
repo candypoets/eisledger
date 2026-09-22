@@ -186,7 +186,7 @@ export async function filingInputs(ctx){
  // tax settings or accounting calculations.
  await services.withLock('company-filing-identity',async()=>{
   const fields=['l10n_lu_ecdf_interface','l10n_lu_ecdf_file_prefix','l10n_lu_ecdf_matricule','company_registry','vat'];
-  const [current]=await services.rpc('res.company','read',[[services.companyId],fields]);
+  const [current]=await services.rpc('res.company','read',[[services.companyId],['name',...fields]]);
   const selected=await selectReportInputs({sources:tenantDocuments(ctx.registry),request:ctx.event.content.request,annual:false,current,jev:services.jev});
   if(selected.reason&&selected.reason!=='filing_configuration_required')ctx.fail(selected.reason,selected);
   services.save('filing-inputs.json',selected);
