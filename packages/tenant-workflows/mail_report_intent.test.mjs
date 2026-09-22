@@ -33,3 +33,18 @@ test('actual mail handler persists a focused VAT request for the vault planner',
  assert.equal(listEvents(f.registry,{kind:'email.routed'})[0].content.decisions.tvaPreparation,true);
  assert.ok(listEvents(f.registry,{kind:'vault.scope_requested'}).some(e=>e.content.request.kind==='vat'));
 });
+
+test('overlapping annual-accounts and financial-report labels do not add a blocker',async()=>{
+ const {unresolvedReportKinds}=await import('./mail_report_intent.mjs');
+ assert.deepEqual(unresolvedReportKinds({tvaPreparation:false,yearEndPreparation:true,financialReports:null}),[]);
+ assert.deepEqual(unresolvedReportKinds({tvaPreparation:false,yearEndPreparation:null,financialReports:true}),[]);
+ assert.deepEqual(unresolvedReportKinds({tvaPreparation:null,yearEndPreparation:false,financialReports:null}),['vat','year_end']);
+});
+test('focused report intent excludes attachment names and distinguishes bookkeeping from deliverables',async()=>{
+ const result=await resolveReportIntent({decisions:{financialReports:null},message:{subject:'Quarter one',body:'Bring our books up to date.',attachments:[{filename:'financial-report.pdf'}]},company:{name:'Test'},ask:async packet=>{
+  assert.equal(packet.state.message.attachments,undefined);
+  assert.match(packet.questions.financialReports.criteria.not_requested,/financial-statement deliverables/);
+  return {answers:{financialReports:{choice:'not_requested',confidence:1,probabilities:{not_requested:1}}}};
+ }});
+ assert.equal(result.financialReports,false);
+});

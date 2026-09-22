@@ -21,8 +21,8 @@ const stageChain=prefix=>({
  ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'3'},[`${prefix}.reconciled`]:{terminal:true}}),
 });
 export const eventCatalog=defineEventCatalog({
- 'email.received':{handler:emailReceived,version:'3'},'email.routed':{terminal:true},'email.spam':{terminal:true},
- 'email.accounting_requested':{handler:accountingRequested,version:'3'},'email.evidence_import':{handler:evidenceImport,version:'2'},
+ 'email.received':{handler:emailReceived,version:'4'},'email.routed':{terminal:true},'email.spam':{terminal:true},
+ 'email.accounting_requested':{handler:accountingRequested,version:'4'},'email.evidence_import':{handler:evidenceImport,version:'2'},
  'document.received':{handler:documentReceived,version:'10'},'document.classified':{handler:documentClassified,version:'3'},
  'document.archived':{terminal:true},'document.review_required':{handler:documentReview,version:'1'},
  'document.period_required':{handler:documentPeriod,version:'1'},'document.period_resolved':{terminal:true},

@@ -1,4 +1,4 @@
-import {resolveReportIntent} from './mail_report_intent.mjs';
+import {resolveReportIntent,unresolvedReportKinds} from './mail_report_intent.mjs';
 import {documentArchive} from './document_archive.mjs';
 import {hash} from '../workflow-runtime/registry.mjs';
 import { getEvent } from "../workflow-runtime/index.mjs";
@@ -28,7 +28,7 @@ export async function emailReceived(ctx) {
     evidenceReply: "Does this message supply or clarify information in response to earlier accounting questions?",
     spam: "Is this unsolicited spam or advertising with no legitimate tenant accounting purpose?",
     tvaPreparation: "Does the message explicitly ask to prepare VAT/TVA returns, including applicable returns or drafts for review? Recognize requested work independently of whether VAT applicability or filing periods are already established. A prohibition on submitting returns does not prohibit preparing them.",
-    financialReports: "Does this message explicitly request financial statements or financial reports?",
+    financialReports: "Does this message explicitly request production of financial-statement deliverables such as a balance sheet or profit-and-loss report? Bringing books up to date or providing accounting documents alone is ordinary bookkeeping, not a request for this deliverable.",
     yearEndPreparation: "Does the message explicitly ask to prepare annual accounts or a year-end closing package?",
     correctExistingRecords: "Does the message explicitly identify previously recorded accounting to cancel or amend? Supplying new invoices/bank records, bringing books up to date, or asking to avoid duplicates is ordinary recording, not a correction request.",
   }).map(([key, instructions]) => [key, { type: "boolean", instructions }]));
@@ -75,7 +75,7 @@ export async function accountingRequested(ctx) {
   const decisions = routing.decisions ?? {};
   if (routing.route === "needs_review") ctx.fail("mail_intent_uncertain", { owner: "internal_review" });
   if (!ctx.services.rpc) ctx.block("tenant_odoo_connection_unavailable", { owner: "internal_workflow" });
-  if(['tvaPreparation','financialReports','yearEndPreparation'].some(key=>decisions[key]===null))ctx.fail('report_request_intent_unresolved',{owner:'internal_review'});
+  if(unresolvedReportKinds(decisions).length)ctx.fail('report_request_intent_unresolved',{owner:'internal_review'});
   if (decisions.tvaPreparation === true || decisions.yearEndPreparation === true) {ctx.finalize();return;}
   if (decisions.correctExistingRecords !== false)
     ctx.fail("correction_request_requires_dedicated_path", { owner: "internal_review" });
