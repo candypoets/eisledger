@@ -134,3 +134,30 @@ include opening balances, partial settlements, cutoff, depreciation, payroll,
 loans, FX and duplicate recovery; these require native-state assertions beyond
 simple event completion. Existing generic golden record comparison explicitly
 leaves semantic assertions unscored. Do not claim those as passes.
+
+
+## Follow-up after provider failure
+
+The next goal turn rechecked the same lab key: HTTP 402 persisted. No campaign
+was restarted against an unavailable decision provider.
+
+Read-only payroll source/native audit confirmed additional outstanding work:
+- Monthly registers name EMP-A / EMP-B; contracts provide the corresponding
+  names/matricules. The current adapter treats a register as a single employee
+  identity document instead of decomposing it and linking retained contracts.
+- Registers state a month, normal schedule and effective-dated exceptions; they
+  do not provide explicit full period dates or paid/theoretical hour totals.
+- Multiple tax cards still require employee/effective-period scoping.
+- These are adapter/source-mapping gaps, not evidence that native payroll ran.
+
+One bounded ownership fix was completed: absent theoretical hours can remain
+unset when the installed field explicitly delegates derivation to the company's
+full-time calendar. Explicit hours remain source-owned, and missing paid hours
+still block. No hours are computed in JavaScript. The dedicated isolated Odoo
+instance confirms this field contract; read-only evidence is
+`runs/batch-06-payroll/native-hours-contract.json`. Focused payroll suite: 8 passed. Expanded JS suite: 238 passed, 0 failed
+(`/tmp/reinforcement-round8-all-js.log`).
+
+The mandatory next integration step remains another complete seven-account
+campaign. Live interpretation, opening-balance posting and the new simultaneous
+instalment route have not yet been revalidated after the fixes.

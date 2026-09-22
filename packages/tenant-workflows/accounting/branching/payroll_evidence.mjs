@@ -1,6 +1,6 @@
 // Source extraction and candidate validation only. Event handlers own execution and durable disposition.
 import {configurationReadiness} from './configuration.mjs';
-import {scheduledHoursRoute} from './period.mjs';
+import {scheduledHoursRoute,theoreticalHoursRoute} from './period.mjs';
 import {FIELDS,RECORDS,POLICY} from '../mapping/contract.mjs';
 import {extract,hash} from '../mapping/packet.mjs';
 export const VERSION='payroll-evidence/v1';
@@ -62,6 +62,7 @@ export class PayrollEvidence {
    this.state.facts[f.id]=fact;
   }
   if(group.id==='period_inputs'&&nodeIssues.some(i=>i.field==='period_scheduled'&&i.reason==='NONE')){const route=scheduledHoursRoute({field:this.metadata.fields['hr.payslip']?.lu_contract_scheduled_hours});if(route.owner==='odoo'){this.state.sourceRoutes.push({node:'odoo_scheduled_hours',...route});nodeIssues.splice(nodeIssues.findIndex(i=>i.field==='period_scheduled'),1);}}
+  if(group.id==='period_inputs'&&nodeIssues.some(i=>i.field==='period_theoretical'&&i.reason==='NONE')){const route=theoreticalHoursRoute({field:this.metadata.fields['hr.payslip']?.lu_theoretical_hours});if(route.owner==='odoo'){this.state.sourceRoutes.push({node:'odoo_theoretical_hours',...route});nodeIssues.splice(nodeIssues.findIndex(i=>i.field==='period_theoretical'),1);}}
   if(r.answers.evidence_status.choice!=='sufficient'||nodeIssues.length){this.handoff(group.id,'unresolved_source_inputs',r.packet,{issues:nodeIssues,evidenceStatus:r.answers.evidence_status.choice});}
  }}
  async match(kind,dependencies=[]){

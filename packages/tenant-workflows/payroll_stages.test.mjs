@@ -94,3 +94,17 @@ test('contract-only onboarding retains employee and waits for payroll period bef
  const result=await execution.payrollConfiguration({...f,checkpoint:employee.checkpoint});
  assert.equal(result.waitingForPeriod,true);assert.equal(result.reason,'payroll_period_inputs_required');assert.ok(result.state.records.employee.id);
 });
+
+
+test('theoretical hours remain Odoo-owned when the installed field documents calendar derivation',()=>{
+ const state={facts:Object.fromEntries(Object.entries({period_start:'2025-01-01',period_end:'2025-01-31',period_paid:'160.00'}).map(([k,value])=>[k,{usable:true,value}]))};
+ const fields={lu_theoretical_hours:{type:'float',help:"Leave at zero to derive the period hours from the company's full-time calendar; used for CISSM proration."},lu_contract_scheduled_hours:{type:'float',help:'Leave at zero to derive the period hours from the contract calendar; used for base-salary absence proration.'}};
+ const result=execution.periodInputs(state,fields);
+ assert.equal(result.status,'supported');assert.equal(result.theoretical.owner,'odoo');assert.equal(result.scheduled.owner,'odoo');assert.deepEqual(result.values,{lu_paid_hours:'160.00'});
+ assert.equal(execution.periodInputs(state,{...fields,lu_theoretical_hours:{type:'float'}}).reason,'installed_theoretical_hours_derivation_unavailable');
+ const absentPaid=structuredClone(state);delete absentPaid.facts.period_paid;
+ assert.equal(execution.periodInputs(absentPaid,fields).reason,'required_source_period_input_missing');
+ const explicit=structuredClone(state);explicit.facts.period_theoretical={usable:true,value:'173.00',source:{id:'explicit'}};
+ assert.equal(execution.periodInputs(explicit,fields).values.lu_theoretical_hours,'173.00');
+ assert.equal(execution.periodInputs(explicit,fields).theoretical.owner,'source');
+});

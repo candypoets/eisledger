@@ -9,7 +9,7 @@ import {resultDependencies} from './accounting/branching/dependencies.mjs';
 import {hash} from './accounting/mapping/packet.mjs';
 import {loadConfiguration,configPacket,validateSelection,CONFIG_ROLES,configurationReadiness} from './accounting/branching/configuration.mjs';
 import {createConfigurationAccount} from './accounting/branching/account_creation.mjs';
-import {scheduledHoursRoute} from './accounting/branching/period.mjs';
+import {scheduledHoursRoute,theoreticalHoursRoute} from './accounting/branching/period.mjs';
 const roles={company_information:'employer',payroll_inputs:'contract-and-period',tax_card:'tax-card',employer:'employer',acd_employer:'acd-employer-notice',aaa_notice:'aaa-notice'};
 const relation=value=>Array.isArray(value)?value[0]:value;
 const checkpointOf=(evidence,context,extra={})=>JSON.parse(JSON.stringify({state:evidence.state,metadata:evidence.metadata,contextAudit:context.audit,...extra}));
@@ -94,9 +94,10 @@ export async function payrollPostingConfiguration({rpc,jev,audit,save,companyId}
  return {selection,accountCreation};
 }
 export function periodInputs(state,fields){
- if(['period_start','period_end','period_paid','period_theoretical'].some(k=>!state.facts[k]?.usable))return {status:'unresolved',reason:'required_source_period_input_missing'};
+ if(['period_start','period_end','period_paid'].some(k=>!state.facts[k]?.usable))return {status:'unresolved',reason:'required_source_period_input_missing'};
  const f=state.facts,route=scheduledHoursRoute({explicitSource:f.period_scheduled?.usable?f.period_scheduled:null,field:fields.lu_contract_scheduled_hours});if(route.owner==='unresolved')return {status:'unresolved',reason:route.reason};
- return {status:'supported',dateFrom:f.period_start.value,dateTo:f.period_end.value,values:{lu_paid_hours:f.period_paid.value,lu_theoretical_hours:f.period_theoretical.value,...(route.owner==='source'?{lu_contract_scheduled_hours:route.value}:{})},scheduled:route};
+ const theoretical=theoreticalHoursRoute({explicitSource:f.period_theoretical?.usable?f.period_theoretical:null,field:fields.lu_theoretical_hours});if(theoretical.owner==='unresolved')return {status:'unresolved',reason:theoretical.reason};
+ return {status:'supported',dateFrom:f.period_start.value,dateTo:f.period_end.value,values:{lu_paid_hours:f.period_paid.value,...(theoretical.owner==='source'?{lu_theoretical_hours:theoretical.value}:{}),...(route.owner==='source'?{lu_contract_scheduled_hours:route.value}:{})},scheduled:route,theoretical};
 }
 export async function payrollPeriod(args){
  const {evidence,context}=restore(args),{rpc,companyId}=args;await refreshSources(evidence,args.documents);const state=evidence.state,employeeId=state.records.employee.id;
