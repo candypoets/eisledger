@@ -29,3 +29,18 @@ def test_release_requires_actual_new_source_not_broad_notification():
     bad = copy.deepcopy(events)
     bad[1]['tags']['unblocked_by'] = [{'kind': 'document.archived'}]
     assert check_holds(['EU-04'], 3, bad, {'invoices': []}, 'current')[0]['status'] == 'mismatch'
+
+
+def test_snapshot_omits_bookkeeping_but_verifier_reads_durable_bucket(tmp_path):
+    import sqlite3
+    import json
+    from expected_evidence_holds import with_bucket_details
+    path = tmp_path/'internal/workflows/registry.sqlite'
+    path.parent.mkdir(parents=True)
+    event = held()
+    with sqlite3.connect(path) as db:
+        db.execute('CREATE TABLE domain_events (id TEXT, kind TEXT, detail TEXT)')
+        db.execute('INSERT INTO domain_events VALUES (?,?,?)', (event['id'], event['kind'], json.dumps(event.pop('detail'))))
+    events = with_bucket_details([event], tmp_path)
+    assert 'detail' not in event
+    assert check_holds(['EU-04'], 2, events, {'invoices': []}, 'prior')[0]['status'] == 'matched'

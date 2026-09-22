@@ -4,7 +4,7 @@ import hashlib
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'evaluation'))
-from expected_evidence_holds import expected_holds, check_holds
+from expected_evidence_holds import expected_holds, check_holds, with_bucket_details
 from snapshot import capture
 from state_expectations import evaluate,account_map_from_documents
 
@@ -32,7 +32,7 @@ def evaluate_stage(manifest, scenario_root, index, out):
     result = evaluate(scoped,snapshot,account_map_from_documents(documents))
     if holds:
         run = json.loads((out/'result.json').read_text())['snapshot']
-        assertions = check_holds(holds, index, run['events'], snapshot, run['jobId'])
+        assertions = check_holds(holds, index, with_bucket_details(run['events'], manifest['workspace']), snapshot, run['jobId'])
         result['expectedEvidenceHolds'] = assertions
         result['counts']['mismatch'] += sum(row['status'] == 'mismatch' for row in assertions)
     result['excludedOpeningRepresentation'] = 'Source-authoring OPEN bank row requires a separate native opening-journal assertion.'

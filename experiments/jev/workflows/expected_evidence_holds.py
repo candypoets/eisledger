@@ -4,6 +4,8 @@ These expectations never enter tenant inputs. Missing native records are excused
 only while their specific source-backed handler is demonstrably parked.
 """
 import json
+import sqlite3
+from pathlib import Path
 
 REFS = ('EU-04', 'EU-05', 'EU-06')
 CROSS_BORDER = '208b597dfec9b786d515490b47c1506e95e0ec8a52de753733bfc4fa92210a90'
@@ -22,6 +24,16 @@ def expected_holds(scenario_root, index):
     assert 'eu-evidence.pdf' not in manifest['stages'][2]['files']
     assert manifest['stages'][3]['files'] == ['eu-evidence.pdf']
     return REFS
+
+
+def with_bucket_details(events, workspace):
+    # Reply snapshots intentionally omit potentially large diagnostic bookkeeping.
+    # Read only the corresponding account buckets; never alter exported events.
+    path = Path(workspace)/'internal/workflows/registry.sqlite'
+    with sqlite3.connect(path.resolve().as_uri()+'?mode=ro', uri=True) as db:
+        details = {row[0]: json.loads(row[1] or '{}') for row in db.execute(
+            "SELECT id,detail FROM domain_events WHERE kind='invoice.counterparty_resolved'")}
+    return [{**event, 'detail': details.get(event['id'], {})} for event in events]
 
 
 def check_holds(refs, index, events, native, job_id):
