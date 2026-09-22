@@ -20,10 +20,11 @@ test('email to invoice: the full chain fans out as events and settles in their b
  const byKind=Object.fromEntries(['email.received','document.received','document.classified','document.archived','invoice.received','invoice.extracted','invoice.counterparty_resolved','invoice.treatment_selected','invoice.recorded','invoice.reconciliation'].map(k=>[k,events(f.registry,k)[0]]));
  assert.equal(byKind['email.received'].bucket,'finalized');
  assert.equal(byKind['document.received'].bucket,'finalized');
- // Fiscal dating is unresolved in this fixture: a separate pending event that
- // neither blocks archiving nor accounting candidacy.
+ // Classification leaves dating unresolved; accepted invoice extraction
+ // resolves the separate archive-period event before accounting settles.
  assert.equal(byKind['document.classified'].bucket,'finalized');
- assert.equal(events(f.registry,'document.period_required')[0].bucket,'replayable');
+ assert.equal(events(f.registry,'document.period_required')[0].bucket,'finalized');
+ assert.equal(events(f.registry,'document.period_resolved')[0].content.fiscalYear,'2025');
  assert.equal(byKind['document.archived'].bucket,'finalized');
  // The chain finalizes each stage; immutable invoice.posted content carries the native records.
  for(const k of ['invoice.received','invoice.extracted','invoice.counterparty_resolved','invoice.treatment_selected','invoice.recorded'])
@@ -154,7 +155,7 @@ test('the decision tree replays from the root without duplicating completed effe
  // is never automatically redone.
  const replayed=replayTree(f.registry,root,{actor:'operator:test',reason:'resume pending work'});
  assert.ok(replayed.includes(events(f.registry,'invoice.reconciliation')[0].id));
- assert.ok(replayed.includes(events(f.registry,'document.period_required')[0].id));
+ assert.ok(!replayed.includes(events(f.registry,'document.period_required')[0].id));
  assert.ok(!replayed.includes(events(f.registry,'invoice.posted')[0].id));
  await runTenantJob(f);
  assert.ok(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length===1);

@@ -24,10 +24,10 @@ const stageChain=prefix=>({
 export const eventCatalog=defineEventCatalog({
  'email.received':{handler:emailReceived,version:'4'},'email.routed':{terminal:true},'email.spam':{terminal:true},
  'email.accounting_requested':{handler:accountingRequested,version:'4'},'email.evidence_import':{handler:evidenceImport,version:'2'},
- 'document.received':{handler:documentReceived,version:'13'},'document.classified':{handler:documentClassified,version:'5'},
+ 'document.received':{handler:documentReceived,version:'14'},'document.classified':{handler:documentClassified,version:'6'},
  'document.relationship_required':{handler:documentRelationship,version:'1',description:'Establish supporting-source ownership from identifiable companion evidence across account runs; no ledger import.'},
  'document.archived':{terminal:true},'document.review_required':{handler:documentReview,version:'1'},
- 'document.period_required':{handler:documentPeriod,version:'1'},'document.period_resolved':{terminal:true},
+ 'document.period_required':{handler:documentPeriod,version:'2'},'document.period_resolved':{terminal:true},
  'tenant.context_verified':{terminal:true},
  ...stageChain('invoice'),...stageChain('credit_note'),...stageChain('pos_receipt'),
  ...openingCatalog,...workforceCatalog,...currencyRatesCatalog,...administrativeCorrespondenceCatalog,...posCatalog,...bankCatalog,...payrollCatalog,...vaultCatalog,...correspondenceCatalog,

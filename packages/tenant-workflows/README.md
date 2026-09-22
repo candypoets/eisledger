@@ -36,6 +36,8 @@ incomplete run, never a settlement assertion.
 
 `event_catalog.mjs` and its imported catalogs are authoritative. Principal paths:
 
+Document-period tasks subscribe at creation to the relevant extraction and payroll/opening kinds. They verify retained date occurrences and publish immutable period outcomes used by vault facets. They do not move originals or change dependencies. Reference-only documents need no mandatory fiscal-period task; broad wakes are never treated as date evidence.
+
 ```text
 email.received -> email.routed / email.spam
               -> email.evidence_import / email.accounting_requested

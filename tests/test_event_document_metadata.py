@@ -67,3 +67,28 @@ def test_vault_checks_event_tenant_and_immutable_archive_bytes(tmp_path):
             builder._documents({'id': 't1'})
     finally:
         db.close()
+
+
+def test_finalized_period_outcome_updates_facets_without_moving_original(tmp_path):
+    builder, db, source, publish = fixture(tmp_path)
+    try:
+        publish('classification', 'purchase_invoices')
+        before, _ = builder._documents({'id': 't1'})
+        original = source.read_bytes()
+        parent = {'documentId': 'source'}
+        outcome = {'documentId': 'source', 'sourceHash': hashlib.sha256(original).hexdigest(),
+                   'classificationEventId': 'classification', 'applicability': 'dated',
+                   'fiscalYear': '2025', 'period': '2025-03'}
+        db.execute('INSERT INTO domain_events VALUES (?,?,?,?,?)', ('period', 'document.period_required', 'finalized', None, json.dumps(parent)))
+        db.execute('INSERT INTO domain_events VALUES (?,?,?,?,?)', ('dated', 'document.period_resolved', 'finalized', 'period', json.dumps(outcome)))
+        db.commit()
+        documents, downloads = builder._documents({'id': 't1'})
+        assert documents[0]['year'] == 2025
+        assert documents[0]['handle'] == before[0]['handle']
+        assert downloads[documents[0]['handle']]['path'] == 'archive/needs_review/undated/source.pdf'
+        assert source.read_bytes() == original
+        # A new classification/extraction must not inherit stale period evidence.
+        publish('new-classification', 'sales_invoices')
+        assert builder._documents({'id': 't1'})[0][0].get('year') is None
+    finally:
+        db.close()

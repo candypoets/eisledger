@@ -7,6 +7,7 @@ import { hash } from "../workflow-runtime/registry.mjs";
 import { classifyDocument } from "./document_intake.mjs";
 import { payrollDependencies } from "./payroll_events.mjs";
 import { ensureAccountingCase } from "./accounting_services.mjs";
+import {PERIOD_KINDS,PERIOD_DEPENDENCIES,downstreamDocumentDates,dateFacets} from './document_period.mjs';
 
 // document.received: register-derived classification of one source
 // occurrence (the former document-intake classify node). Always emits
@@ -84,15 +85,27 @@ export async function documentClassified(ctx) {
   }
   // Dating and economic-case linking are subsequent workflows. Never use
   // a filename, current year, or email date as a fiscal-year assignment.
-  if (!classification.fiscalYear || (classification.category === "payroll_social" && !classification.period))
-    ctx.enqueue("document.period_required", {documentId:source.document_id}, {dependencies:["document.classified","document.archived"]});
+  if (PERIOD_KINDS.has(kind)&&(!classification.fiscalYear || (classification.category === "payroll_social" && !classification.period)))
+    ctx.enqueue("document.period_required", {documentId:source.document_id}, {dependencies:PERIOD_DEPENDENCIES});
   ctx.finalize();
 }
 export async function documentReview(ctx){ctx.fail(ctx.event.content.reason,{owner:'internal_review',classification:ctx.event.content.classification});}
 export async function documentPeriod(ctx){
- const rows=ctx.registry.all("SELECT content FROM domain_events WHERE case_id=? AND kind='document.classified' ORDER BY rowid DESC",ctx.event.caseId);
- const classification=rows.map(r=>JSON.parse(r.content).classification).find(Boolean);
- if(!classification?.fiscalYear||(classification.category==='payroll_social'&&!classification.period))ctx.park('fiscal_period_resolution_required',{owner:'internal_workflow'});
- ctx.enqueue('document.period_resolved',{documentId:ctx.event.content.documentId,classification},{tags:{run_id:ctx.services.runId,resolved_event_id:ctx.event.id,unblocked_by:[{extraction_id:classification.sourceId}]}});
+ const rows=ctx.registry.all("SELECT id,content FROM domain_events WHERE case_id=? AND kind='document.classified' ORDER BY rowid DESC",ctx.event.caseId);
+ const row=rows.find(r=>JSON.parse(r.content).classification),classification=row&&JSON.parse(row.content).classification;
+ if(!classification)ctx.park('fiscal_period_resolution_required',{owner:'internal_workflow'});
+ const source=ctx.evidence.find(e=>e.id===classification.sourceId&&e.document_id===ctx.event.content.documentId);
+ if(!source)ctx.park('document_period_source_unavailable',{owner:'internal_workflow'});
+ let facets=null,evidence=null,applicability='dated';
+ if(classification.fiscalYear&&(classification.category!=='payroll_social'||classification.period))facets={fiscalYear:classification.fiscalYear,period:classification.period};
+ else if(!PERIOD_KINDS.has(classification.kind))applicability='reference';
+ else{
+  evidence=downstreamDocumentDates(ctx.registry,source);
+  if(!evidence)ctx.park('fiscal_period_resolution_required',{owner:'internal_workflow'});
+  facets=dateFacets(evidence,ctx.case.data.company);
+  if(!facets)ctx.park('company_fiscal_period_unresolved',{owner:'internal_workflow'});
+ }
+ ctx.enqueue('document.period_resolved',{documentId:source.document_id,sourceHash:source.source_hash,classificationEventId:row.id,applicability,...facets,evidence:evidence??{eventId:row.id,kind:'document.classified',sourceId:source.id}},
+  {tags:{run_id:ctx.services.runId??ctx.event.tags.run_id,resolved_event_id:ctx.event.id,unblocked_by:[{eventId:evidence?.eventId??row.id,documentId:source.document_id,sha256:source.source_hash}]}});
  ctx.finalize();
 }

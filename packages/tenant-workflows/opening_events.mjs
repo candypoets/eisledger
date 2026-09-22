@@ -75,6 +75,6 @@ export async function openingReceived(ctx){
   return id;
  });
  const evidence=[{documentId:document.id,sha256:document.sourceSha256,amountOccurrences:spans.filter(s=>[debit.text,credit.text].includes(s.text))},{model:'account.journal',id:bank.id,bankAccountId:rid(bank.bank_account_id)},...verifiedStatements.map(({eventId,documentId,statementId,sourceOpening})=>({eventId,documentId,model:'account.bank.statement',id:statementId,sourceOpening}))];
- ctx.enqueue('opening_balance.recorded',{records:[{model:'account.move',id:result,state:'posted'}],source:document.sourceSha256,evidence},{tags:{run_id:ctx.services.runId??ctx.event.tags.run_id,resolved_event_id:ctx.event.id,unblocked_by:evidence}});ctx.finalize();
+ ctx.enqueue('opening_balance.recorded',{documentId:document.id,sourceHash:document.sourceSha256,date:{value:date.value,source:{...date,sourceSha256:document.sourceSha256,textSha256:document.textSha256}},records:[{model:'account.move',id:result,state:'posted'}],source:document.sourceSha256,evidence},{tags:{run_id:ctx.services.runId??ctx.event.tags.run_id,resolved_event_id:ctx.event.id,unblocked_by:evidence}});ctx.finalize();
 }
-export const openingCatalog={'opening_balance.received':{handler:openingReceived,version:'1'},'opening_balance.recorded':{terminal:true}};
+export const openingCatalog={'opening_balance.received':{handler:openingReceived,version:'2'},'opening_balance.recorded':{terminal:true}};
