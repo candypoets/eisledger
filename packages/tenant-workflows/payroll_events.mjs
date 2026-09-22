@@ -85,7 +85,7 @@ export const payrollCatalog={
  'payroll.employee_recorded':{version:'2',handler:payrollEmployeeRecorded,dependencies:payrollDependencies,description:'Resolve contract, tax card and source configuration.'},
  'payroll.configuration_resolved':{version:'2',handler:payrollConfigurationResolved,dependencies:payrollDependencies,description:'Publish the first source-backed native input operation.'},
  'payroll.input_requested':{version:'1',handler:payrollInputRequested,dependencies:payrollDependencies,description:'Execute one source-backed input mutation with durable recovery and native read-back.'},
- 'payroll.posting_configuration_requested':{version:'1',handler:payrollPostingConfigurationRequested,dependencies:payrollDependencies,description:'Resolve and verify payroll posting accounts and journal.'},
+ 'payroll.posting_configuration_requested':{version:'2',handler:payrollPostingConfigurationRequested,dependencies:payrollDependencies,description:'Resolve and verify payroll posting accounts and journal.'},
  'payroll.period_requested':{version:'1',handler:payrollPeriodRequested,dependencies:payrollDependencies,description:'Validate source period inputs and establish native payroll case identity.'},
  'payroll.payslip_requested':{version:'1',handler:payrollPayslipRequested,dependencies:payrollDependencies,description:'Record or recover and verify native payslip source inputs.'},
  'payroll.preparation_requested':{version:'1',handler:payrollPreparationRequested,dependencies:payrollDependencies,description:'Ask Odoo to calculate and verify the preparation attempt.'},

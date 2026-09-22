@@ -72,7 +72,7 @@ async function imported(ctx) {
 
 export const bankCatalog = {
   ...bankContextCatalog,
-  'bank_statement.received': {version: '5', handler: received, description: 'Map source statement columns or explicit no-movement periods and bank identity.'},
+  'bank_statement.received': {version: '6', handler: received, description: 'Map source statement columns or explicit no-movement periods and bank identity.'},
   'bank_statement.mapped': {version: '4', handler: mapped, description: 'Import and read back source rows or an empty source header without reconciliation.'},
   'bank_statement.imported': {version: '2', handler: imported, description: 'Verify recorded row and statement outcomes.'},
   'bank_statement.completed': {terminal: true, description: 'Verified bank source import and native statement evidence.'},

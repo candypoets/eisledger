@@ -88,15 +88,19 @@ export async function payrollInputOperation(args){
  const output=await op.run(local);if(op.verify&&!await op.verify(output,local))throw Error(`Payroll ${step.id} read-back mismatch`);
  return {facts:{...facts,...output}};
 }
-export async function payrollPostingConfiguration({rpc,jev,audit,save,companyId}){
+export async function payrollPostingConfiguration(args){
+ return (args.withLock??((_key,run)=>run()))(`payroll-posting-configuration:${args.companyId}`,()=>configurePayrollPosting(args));
+}
+async function configurePayrollPosting({rpc,jev,audit,save,companyId}){
  const context=await loadConfiguration({rpc,companyId});save('configuration-context.json',context);
  const packet=configPacket(context,{groups:true}),response=await jev.ask(packet,{node:'configuration_candidates_with_hierarchy'}),selection=validateSelection(context,response.answers);
  const values={...selection.values};
  if(selection.createJournal){
-  const existing=await rpc('account.journal','search_read',[[['company_id','=',companyId],['code','=','PAY']]],{fields:['id','company_id','code','type'],limit:2});
-  if(existing.length)throw Error('Journal identity requires resolution');
-  const id=await rpc('account.journal','create',[packet.state.newJournal]);
-  const [row]=await rpc('account.journal','read',[[id],['company_id','code','type']]);if(relation(row?.company_id)!==companyId||row.code!=='PAY'||row.type!=='general')throw Error('Journal read-back mismatch');values.lu_payroll_journal_id=id;
+  const existing=await rpc('account.journal','search_read',[[['company_id','=',companyId],['code','=','PAY']]],{fields:['id','name','company_id','code','type'],limit:2});
+  const matches=row=>Number.isInteger(row?.id)&&row.id>0&&relation(row.company_id)===companyId&&row.name===packet.state.newJournal.name&&row.code==='PAY'&&row.type==='general';
+  if(existing.length>1||existing.length===1&&!matches(existing[0]))throw Error('Journal identity requires resolution');
+  const id=existing[0]?.id??await rpc('account.journal','create',[packet.state.newJournal]);
+  const rows=await rpc('account.journal','read',[[id],['name','company_id','code','type']]);if(rows.length!==1||rows[0].id!==id||!matches(rows[0]))throw Error('Journal read-back mismatch');values.lu_payroll_journal_id=id;
  }
  if(Object.keys(values).length){if(await rpc('res.company','write',[[companyId],values])!==true)throw Error('Configuration write failed');const [row]=await rpc('res.company','read',[[companyId],Object.keys(values)]);if(!Object.entries(values).every(([key,v])=>relation(row[key])===v))throw Error('Configuration read-back mismatch');}
  const accountCreation={};

@@ -92,6 +92,19 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
           {fields:['name','company_id','active'],limit:2,context:{active_test:false}});
         if(found.length===1&&Number.isSafeInteger(found[0].id)&&found[0].id>0&&found[0].active===true&&
             found[0].name===args[0].name&&rid(found[0].company_id)===registry.identity.companyId)result=found[0].id;
+      } else if(model==='account.journal'&&method==='create'&&args.length===1&&args[0]?.company_id===registry.identity.companyId&&
+          ['bank','cash','general'].includes(args[0].type)&&typeof args[0].name==='string'&&args[0].name.trim()&&typeof args[0].code==='string'&&args[0].code.trim()&&
+          Object.keys(args[0]).every(key=>['company_id','name','code','type','bank_account_id','currency_id'].includes(key))){
+        const values=args[0],fields=[...new Set([...Object.keys(values),'default_account_id'])];
+        const found=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['code','=',values.code]]],{fields,limit:2});
+        if(found.length===1&&Number.isSafeInteger(found[0].id)&&found[0].id>0&&Object.entries(values).every(([key,value])=>rid(found[0][key])===value)){
+          let verified=values.type==='general';
+          if(!verified&&rid(found[0].default_account_id)){
+            const accounts=await read('account.account','read',[[rid(found[0].default_account_id)],['company_id','account_type','deprecated']]);
+            verified=accounts.length===1&&accounts[0].id===rid(found[0].default_account_id)&&rid(accounts[0].company_id)===registry.identity.companyId&&accounts[0].account_type==='asset_cash'&&accounts[0].deprecated===false;
+          }
+          if(verified)result=found[0].id;
+        }
       } else if(model==='account.move'&&method==='create'&&args[0]?.company_id===registry.identity.companyId&&args[0]?.ref?.startsWith('Eisledger opening ')){
         const matches=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['ref','=',args[0].ref]]],{fields:['id'],limit:2});
         if(matches.length===1&&await verifyOpeningMove(read,args[0],matches[0].id))result=matches[0].id;

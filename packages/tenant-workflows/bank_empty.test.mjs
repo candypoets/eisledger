@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {Registry,defineEventCatalog,upsertEvent,runEventLoop,getEvent,listEvents} from '../workflow-runtime/index.mjs';
+import {Registry,defineEventCatalog,upsertEvent,runEventLoop,getEvent,listEvents,replayEvent} from '../workflow-runtime/index.mjs';
 import {bankCatalog,BANK_DEPENDENCIES} from './bank_events.mjs';
 import {executionServices} from './accounting_services.mjs';
 
@@ -42,8 +42,28 @@ function fixture(t,{nativeEnd=300,confidence=1}={}){
   if(node==='bank_statement_source_balances')choice=Object.entries(q.criteria).find(([,label])=>label.startsWith('300.00:')&&label.includes(key==='opening'?'Opening':'Closing'))?.[0];
   assert.ok(choice,`${node}:${key}`);return [key,{choice,confidence,probabilities:{[choice]:confidence}}];
  }))});
- return {registry,catalog,calls,rpc,workspace,run:()=>runEventLoop(registry,catalog,{actor:'test',services:{workspace,rpc,ask,runId:'test'}})};
+ return {registry,catalog,calls,rpc,workspace,run:(overrides={})=>runEventLoop(registry,catalog,{actor:'test',services:{workspace,rpc,ask,runId:'test',...overrides}})};
 }
+
+for(const mode of ['exact','absent','duplicate','changed','foreign_account'])test(`bank handler recovers lost journal reply only with verified identity: ${mode}`,async t=>{
+ const f=fixture(t);let journal,creates=0;
+ const rpc=async(model,method,args,kwargs)=>{
+  if(model==='account.journal'){
+   if(method==='search_read')return journal?(mode==='duplicate'?[journal,{...journal,id:70}]:[journal]):[];
+   if(method==='create'){creates++;journal=mode==='absent'?null:{id:7,...args[0],company_id:[1,'Example SARL'],currency_id:[args[0].currency_id,'USD'],bank_account_id:[args[0].bank_account_id,'TEST-USD'],default_account_id:[8,'Bank']};if(mode==='changed')journal.currency_id=99;throw Error('Lost native journal response');}
+   if(method==='read')return journal?[journal]:[];
+  }
+  if(model==='account.account'&&method==='read')return [{id:8,company_id:[mode==='foreign_account'?2:1,'Company'],account_type:'asset_cash',deprecated:false}];
+  return f.rpc(model,method,args,kwargs);
+ };
+ await f.run({rpc});const before=getEvent(f.registry,'empty');assert.equal(before.bucket,'failed');
+ replayEvent(f.registry,'empty',{actor:'test',reason:'Verify native journal'});await f.run({rpc});
+ assert.equal(creates,1,'Never repeat an uncertain journal creation');
+ const after=getEvent(f.registry,'empty');
+ assert.deepEqual(after.tags,before.tags);assert.deepEqual(after.dependencies,before.dependencies);assert.deepEqual(after.content,before.content);
+ if(mode==='exact'){assert.equal(after.bucket,'finalized');assert.equal(listEvents(f.registry,{kind:'bank_statement.completed'}).length,1,JSON.stringify(listEvents(f.registry).map(e=>({kind:e.kind,bucket:e.bucket,reason:e.reason,detail:e.detail}))));}
+ else{assert.equal(after.reason,'prior_accounting_mutations_require_reconciliation');assert.equal(listEvents(f.registry,{kind:'bank_statement.completed'}).length,0);}
+});
 
 test('actual no-movement bank handlers retain native header and source period without payments or reconciliation',async t=>{
  const f=fixture(t);await f.run();
