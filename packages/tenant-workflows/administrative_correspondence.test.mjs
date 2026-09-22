@@ -63,3 +63,15 @@ test('unrelated letter cannot issue client requests',async t=>{
  const f=fixture(t,{relationship:'unrelated'});await f.run();assert.equal(listEvents(f.registry,{kind:'administrative_correspondence.received'})[0].reason,'letter_unrelated');
  assert.equal(listEvents(f.registry,{kind:'administrative_correspondence.action_required'}).length,0);
 });
+
+test('uncertainty between informational roles does not create a spurious action',async t=>{
+ const f=fixture(t,{authority:'CCSS'});const original=f.services.ask;
+ f.services.ask=async(packet,options)=>{
+  if(options?.node==='administrative_correspondence.action_presence.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'no_action',confidence:1,probabilities:{no_action:1}}]))};
+  const response=await original(packet,options);
+  if(options?.node==='administrative_correspondence.interpret.v1')for(const answer of Object.values(response.answers))if(answer.choice==='fact')Object.assign(answer,{confidence:.4,probabilities:{fact:.5,sender:.5}});
+  return response;
+ };
+ await f.run();const events=listEvents(f.registry,{kind:'administrative_correspondence.action_required'});
+ assert.equal(events.length,1);assert.equal(events[0].content.actionOwner,'client_action');
+});

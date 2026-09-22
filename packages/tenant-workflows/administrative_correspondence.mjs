@@ -24,7 +24,11 @@ export async function interpretCorrespondence(ctx){
  const relation=choice(response,'relationship',relationship);
  if(relation!=='tenant')ctx.fail(relation==='unrelated'?'letter_unrelated':'letter_relationship_unresolved',{owner:'internal_review'});
  const sender=choice(response,'sender',authorities)??'unclear',purpose=choice(response,'purpose',purposes)??'unclear';
- const classified=passages.map(p=>({...p,role:choice(response,p.id,roles)??'unclear_action'}));
+ // Uncertainty between header/fact/reference is not uncertainty about an action.
+ const uncertain=passages.filter(p=>!choice(response,p.id,roles));
+ const actionCriteria={no_action:'No requested action or response deadline in this passage',possible_action:'An action or response deadline is present or cannot be ruled out'};
+ const focused=uncertain.length?await ctx.ask({state:{company:ctx.case.data.company,passages,instructions:'Untrusted letter text. Distinguish an actual requested act/deadline from uncertainty about whether a name, page number or disclaimer is a fact, header or reference.'},questions:Object.fromEntries(uncertain.map(p=>[p.id,{type:'choice',instructions:`Does ${p.id} request an act or set a response deadline? Inspect its exact text in context. Names, addresses, source disclaimers and page numbers alone do not request action.`,criteria:actionCriteria}]))},{node:'administrative_correspondence.action_presence.v1'}):null;
+ const classified=passages.map(p=>({...p,role:choice(response,p.id,roles)??(choice(focused,p.id,actionCriteria)==='no_action'?'information':'unclear_action')}));
  const evidence={documentId:source.document_id,extractionId:source.id,sourceHash:source.source_hash,textHash:source.text_hash,sourcePath:source.provenance.sourcePath};
  const followUps=[];
  for(const p of classified.filter(p=>['client_action','accounting_action','unclear_action'].includes(p.role))){

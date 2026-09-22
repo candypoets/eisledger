@@ -110,11 +110,11 @@ class Environment:
  def settings(self):
   m=self.read();data=self.root/'tenants-control'
   return dataclasses.replace(Settings.from_env(),data_root=data,host_data_root=data,odoo_provisioner='live',odoo_url=m['url'],odoo_bootstrap_image=m['imageId'],odoo_bootstrap_network=m['network'],odoo_host_env_file=self.root/'odoo.env',odoo_host_addons=self.root/'empty-addons',odoo_host_data=self.root/'odoo-data',workspace_uid=None,workspace_gid=None,mail_mode='mock',agent_runtime='local',agent_engine='deterministic')
- def fill(self,count):
+ def _fill_slow(self,count):
   m=self.read()
   while sum(t['state']=='ready' for t in m['tenants'].values())<count:
    tid=next((key for key,t in m['tenants'].items() if t['state']=='provisioning'),None) or 'tnt_'+secrets.token_hex(10)
-   workspace=self.root/'workspaces'/tid;workspace.mkdir(parents=True,exist_ok=True);(workspace/'odoo').mkdir(exist_ok=True)
+   workspace=self.root/'tenants-control'/'tenants'/tid/'workspace';workspace.mkdir(parents=True,exist_ok=True);(workspace/'odoo').mkdir(exist_ok=True)
    prov=OdooProvisioner(self.settings())
    # A bootstrap can fail before database creation. Its private intent alone
    # must not force `ensure` against an absent database on the next attempt.
@@ -126,6 +126,59 @@ class Environment:
    prov=OdooProvisioner(self.settings());db=prov.provision(tenant,workspace)
    m['tenants'][tid].update(state='ready',secret=str(prov.secret_path(tid)),provisionSeconds=round(time.monotonic()-started,2));save(self.path,m)
   return {'ready':sum(t['state']=='ready' for t in m['tenants'].values())}
+ def template(self):
+  m=self.read()
+  if m.get('templateTenant'):
+   tid=m['templateTenant'];t=m['tenants'][tid]
+   if t['state']!='template' or t.get('run') or t.get('templateFingerprint')!=m['fingerprint']:
+    raise ValueError('Only an unused owned synthetic template can be copied')
+   return tid
+  # Create a NEW synthetic database. Never promote a pre-existing ready or
+  # acquired database into a template, even if it appears empty.
+  before=set(m['tenants']);ready=sum(t['state']=='ready' for t in m['tenants'].values())
+  self._fill_slow(ready+1);m=self.read();new=set(m['tenants'])-before
+  if len(new)!=1:raise RuntimeError('Fresh template creation was not confirmed')
+  tid=new.pop();c=self.client(tid)
+  for model in ['account.move','account.bank.statement.line','hr.payslip','eisledger.workforce.evidence','ecdf.filing.version']:
+   if c.execute_kw(model,'search_count',[[]]):raise RuntimeError('Synthetic template contains business records')
+  m['tenants'][tid].update(state='template',templateFingerprint=m['fingerprint'])
+  m['templateTenant']=tid;save(self.path,m)
+  return tid
+ def fill(self,count):
+  if count<=0:return {'ready':0}
+  m=self.read()
+  if sum(t['state']=='ready' for t in m['tenants'].values())>=count:
+   return {'ready':sum(t['state']=='ready' for t in m['tenants'].values())}
+  source=self.template();m=self.read();template=m['tenants'][source]
+  source_secret=json.loads(Path(template['secret']).read_text())
+  source_uuid=self.client(source).execute_kw('ir.config_parameter','get_param',['database.uuid'])
+  private=json.loads((self.root/'private.json').read_text())
+  while sum(t['state']=='ready' for t in m['tenants'].values())<count:
+   started=time.monotonic();tid='tnt_'+secrets.token_hex(10);database='acct_'+tid
+   workspace=self.root/'tenants-control'/'tenants'/tid/'workspace';(workspace/'odoo').mkdir(parents=True)
+   # Intent is durable before copying. A failed copy is quarantined, never
+   # reused as a template or handed to a scenario.
+   m['tenants'][tid]={'state':'cloning','workspace':str(workspace),'database':database};save(self.path,m)
+   if self.rpc('duplicate_database',[private['master'],template['database'],database,False]) is not True:
+    raise RuntimeError('Synthetic database copy not confirmed')
+   old=OdooClient(OdooCredentials(tid,m['url'],database,source_secret['username'],source_secret['password']),timeout=120)
+   uid=old.authenticate()
+   for key,value in [('eisledger.tenant_id',tid),('eisledger.database',database)]:old.execute_kw('ir.config_parameter','set_param',[key,value])
+   old.execute_kw('res.company','write',[[1],{'name':'Synthetic unused test tenant','email':tid+'@example.invalid'}])
+   admins=old.execute_kw('res.users','search',[[['login','=like','admin+%']]])
+   if len(admins)!=1:raise RuntimeError('Synthetic administrator identity is ambiguous')
+   old.execute_kw('res.users','write',[admins,{'login':'admin+'+tid+'@eisledger.internal','password':secrets.token_urlsafe(42)}])
+   username='agent+'+tid+'@eisledger.internal';password=secrets.token_urlsafe(36)
+   old.execute_kw('res.users','write',[[uid],{'login':username,'password':password,'email':tid+'@example.invalid'}])
+   secret=OdooProvisioner(self.settings()).secret_path(tid)
+   save(secret,{'version':1,'tenant_id':tid,'url':m['url'],'database':database,'username':username,'password':password})
+   m['tenants'][tid]['secret']=str(secret);save(self.path,m)
+   context=self.client(tid).company_context()
+   if context['ledger_id']==source_uuid:raise RuntimeError('Copied ledger identity was not regenerated')
+   save(workspace/'odoo'/'provisioning.json',{'mode':'live','database':database,'ledger_created':True,'state':'ready','testTemplate':source})
+   m['tenants'][tid].update(state='ready',provisionSeconds=round(time.monotonic()-started,2),templateSource=source)
+   save(self.path,m);print('Prepared fresh isolated tenant '+tid+' in '+str(m['tenants'][tid]['provisionSeconds'])+'s',flush=True)
+  return {'ready':sum(t['state']=='ready' for t in m['tenants'].values())}
  def client(self,tid):
   t=self.read()['tenants'][tid]
   return OdooClient(OdooCredentials.from_file(Path(t['secret']),expected_tenant_id=tid,expected_database=t['database']),timeout=120)
@@ -136,20 +189,24 @@ class Environment:
   if path.exists():raise ValueError('Run already owns a tenant; use its existing manifest for follow-ups')
   ready=[tid for tid,t in m['tenants'].items() if t['state']=='ready']
   if not ready:self.fill(1);m=self.read();ready=[tid for tid,t in m['tenants'].items() if t['state']=='ready']
-  tid=ready[0];m['tenants'][tid].update(state='acquired',run=run);save(self.path,m)
+  tid=ready[0]
+  canonical=self.root/'tenants-control'/'tenants'/tid/'workspace';previous=Path(m['tenants'][tid]['workspace'])
+  if previous!=canonical and previous.exists():
+   canonical.parent.mkdir(parents=True,exist_ok=True);previous.rename(canonical);m['tenants'][tid]['workspace']=str(canonical)
+  m['tenants'][tid].update(state='acquired',run=run);save(self.path,m)
   self.client(tid).execute_kw('res.company','write',[[1],{'name':company}])
   t=m['tenants'][tid];manifest={'phase':'ready','createdBy':OWNER,'environment':str(self.path),'root':str(self.root),'tenant':tid,'database':t['database'],'workspace':t['workspace'],'secret':t['secret'],'companyId':1,'run':run}
   manifest['acquireSeconds']=round(time.monotonic()-started,3);save(path,manifest);return {'manifest':str(path),'tenant':tid,'database':t['database'],'acquireSeconds':manifest['acquireSeconds']}
  def logs(self):
   c=self.owned(self.docker.containers.get(self.name+'-odoo'));return {'status':c.status,'ports':c.attrs['NetworkSettings']['Ports'],'bindings':c.attrs['HostConfig']['PortBindings'],'networks':c.attrs['NetworkSettings']['Networks'],'log':c.logs(tail=40).decode('utf8','replace')}
- def doctor(self):
+ def doctor(self,tenant_id=None):
   m=self.read()
   if fingerprint()[0]!=m['fingerprint']:raise RuntimeError('Worktree addons differ from the running test build')
   server=self.owned(self.docker.containers.get(self.name+'-odoo'));server.reload()
   if server.status!='running' or server.image.id!=m['imageId']:raise RuntimeError('Test server/bootstrap image mismatch')
   contexts=[]
   for tid,t in m['tenants'].items():
-   if t['state'] not in ['ready','acquired']:continue
+   if t['state'] not in ['ready','acquired'] or tenant_id is not None and tid!=tenant_id:continue
    c=self.client(tid);context=c.company_context()
    modules=c.execute_kw('ir.module.module','search_read',[[['name','in',MODULES]]],{'fields':['name','state','installed_version']})
    if set(r['name'] for r in modules if r['state']=='installed')!=set(MODULES):raise RuntimeError('Required native modules missing')
@@ -161,7 +218,7 @@ class Environment:
   validate_run_name(args.run)
   m=self.read();path=self.root/'runs'/args.run/'tenant.json';manifest=json.loads(path.read_text())
   if manifest['createdBy']!=OWNER or m['tenants'][manifest['tenant']].get('run')!=args.run or m['tenants'][manifest['tenant']]['state']!='acquired':raise ValueError('Run ownership mismatch')
-  self.doctor()
+  self.doctor(manifest['tenant'])
   label=args.label or ('acceptance' if args.acceptance else f'{args.scenario}-stage-{args.stage}')
   if Path(label).name!=label or label in {'.','..'}:raise ValueError('Simple output label required')
   out=path.parent/label

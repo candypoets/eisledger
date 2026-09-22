@@ -49,3 +49,12 @@ test('oversized source gets an explicit bounded-work finding without calling Jev
  const result=await classifyDocument(context('x'.repeat(260000),()=>{throw Error('Must not call');}));
  assert.equal(result.reason,'classification_text_budget_exceeded');assert.equal(result.classificationCoverage.processed,0);
 });
+
+test('supporting company records need tenant scope but no transaction role or precise folder choice',async()=>{
+ const result=await classifyDocument(context('Opening balances for Example SARL',async p=>{
+  const response=answers(p,{kind:'supporting',scope:'tenant',companyRole:'NONE',category:'company_records'});
+  for(const k of ['companyRole','category'])if(response.answers[k]){response.answers[k].confidence=.3;response.answers[k].probabilities={NONE:.3,company_records:.3};}
+  return response;
+ }));
+ assert.equal(result.reason,null);assert.equal(result.category,'company_records');
+});

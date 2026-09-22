@@ -8,6 +8,7 @@ from scenarios import SCENARIOS, PACK, release_stage
 ROOT=Path(__file__).resolve().parents[3]
 spec=importlib.util.spec_from_file_location('event_environment',ROOT/'scripts/odoo_test_env.py')
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+from verify_event_vault import verify_vault
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--root',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--ocr-root',type=Path,required=True)
 parser.add_argument('--emails',type=int,choices=range(1,9),default=8)
@@ -41,7 +42,7 @@ for scenario in SCENARIOS:
  manifest=json.loads((args.root/'runs'/name/'tenant.json').read_text());manifests[scenario]=manifest;log(scenario,state='ready',run=name,tenant=manifest['tenant'])
 gate=threading.Barrier(len(SCENARIOS)); stop=threading.Event()
 def scenario_run(scenario):
- manifest=manifests[scenario];rows=[]
+ manifest=manifests[scenario];rows=[];prior_envelopes={}
  for index in range(args.emails):
   if stop.is_set():break
   stage=release_stage(scenario,index);label=f'email-{index+1:02d}-{stage["stage_key"]}';out=args.root/'runs'/manifest['run']/label
@@ -52,15 +53,21 @@ def scenario_run(scenario):
   row={'email':index+1,'stage':stage['stage_key'],'attachments':len(stage['documents']),'exitCode':process.returncode,'seconds':round(time.monotonic()-start,2),'out':str(out)}
   if (out/'result.json').exists():
    d=json.loads((out/'result.json').read_text());snapshot=d['snapshot'];events=snapshot['events'];job=snapshot['jobId'];current=[e for e in events if e['tags'].get('run_id')==job]
+   envelopes={e['id']:{key:e[key] for key in ['id','kind','content','dependencies','tags']} for e in events}
+   assert all(envelopes.get(key)==value for key,value in prior_envelopes.items()), 'Persisted event envelope changed across emails'
+   row['immutablePriorEventsVerified']=len(prior_envelopes);prior_envelopes=envelopes
    row.update(engineComplete=d['execution']['complete'],reply=bool(d.get('replyPath')),replyPath=d.get('replyPath'),jev=d['probe']['budget'],peakParallelJev=d['probe']['peakParallelJev'],newKinds=dict(collections.Counter(e['kind'] for e in current)),newBuckets=dict(collections.Counter(e['bucket'] for e in current)),backlog=dict(collections.Counter((e['kind']+' / '+str(e['reason'])) for e in events if e['bucket'] in ['failed','replayable','ready'])),resolvedEarlier=snapshot['resolvedEarlier'],clientRequests=snapshot['clientRequests'])
   native=native_snapshot(manifest);module.save(out/'native-after.json',native);row['nativeCounts']={k:v.get('count',v.get('errorType')) for k,v in native.items()}
+  if (out/'result.json').exists():
+   row['vault']=verify_vault(module.Environment(args.root),manifest,d,out)
+   row['failedHandlers']=[{'id':e['id'],'kind':e['kind'],'reason':e['reason']} for e in events if e['bucket']=='failed']
   rows.append(row);module.save(args.out/(scenario+'.json'),{'scenario':scenario,'manifest':manifest,'stages':rows})
   log(scenario,state='email_finished',**row)
   reply_path=Path(row['replyPath']) if row.get('replyPath') else None
   valid_reply=False
   if reply_path and reply_path.is_file():
    reply=json.loads(reply_path.read_text());valid_reply=bool(reply.get('subject','').strip() and reply.get('body','').strip())
-  if process.returncode or not row.get('engineComplete') or not valid_reply:
+  if process.returncode or not row.get('engineComplete') or not valid_reply or row.get('failedHandlers') or row.get('vault',{}).get('missingOriginals') or not row.get('vault',{}).get('correspondenceAvailable'):
    stop.set();gate.abort();log(scenario,state='stopped_for_inspection',email=index+1)
    break
   try:gate.wait()

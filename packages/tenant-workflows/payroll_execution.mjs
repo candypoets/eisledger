@@ -10,7 +10,7 @@ import {hash} from './accounting/mapping/packet.mjs';
 import {loadConfiguration,configPacket,validateSelection,CONFIG_ROLES,configurationReadiness} from './accounting/branching/configuration.mjs';
 import {createConfigurationAccount} from './accounting/branching/account_creation.mjs';
 import {scheduledHoursRoute} from './accounting/branching/period.mjs';
-const roles={payroll_inputs:'contract-and-period',tax_card:'tax-card',employer:'employer',acd_employer:'acd-employer-notice',aaa_notice:'aaa-notice'};
+const roles={company_information:'employer',payroll_inputs:'contract-and-period',tax_card:'tax-card',employer:'employer',acd_employer:'acd-employer-notice',aaa_notice:'aaa-notice'};
 const relation=value=>Array.isArray(value)?value[0]:value;
 const checkpointOf=(evidence,context,extra={})=>JSON.parse(JSON.stringify({state:evidence.state,metadata:evidence.metadata,contextAudit:context.audit,...extra}));
 const sourceInputs=documents=>documents.map((d,index)=>({...d,id:`source_${index}`,sourceOccurrenceId:d.id,primary:true,role:roles[d.kind],origin:'tenant source'}));

@@ -1,3 +1,4 @@
+import {documentArchive} from './document_archive.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdirSync,writeFileSync,readFileSync,existsSync,renameSync} from 'node:fs';
 import {join} from 'node:path';
@@ -23,7 +24,8 @@ export async function correspondenceRequested(ctx){
   if(!Array.isArray(reply.addressed_requests)||JSON.stringify([...new Set(reply.addressed_requests)].sort())!==JSON.stringify([...new Set(expected)]))ctx.fail('correspondence_request_mismatch',{owner:'internal_workflow'});
  }
  if(!existsSync(path)){const temp=`${path}.${randomUUID()}.tmp`;writeFileSync(temp,json(reply)+'\n',{mode:0o600,flag:'wx',flush:true});renameSync(temp,path);}
- ctx.enqueue('correspondence.drafted',{runId:job.id,replyPath:path,sha256:createHash('sha256').update(readFileSync(path)).digest('hex'),delivery:snapshot.delivery,snapshotPath},{tags:{run_id:job.id}});
+ const archive=reply.outcome==='drafted'?documentArchive(ctx.services.workspace).publishText(`archive/correspondence/undated/draft-${hash(job.id)}.txt`,`Draft correspondence — not sent\nSubject: ${reply.subject}\n\n${reply.body}\n`):null;
+ ctx.enqueue('correspondence.drafted',{archive,runId:job.id,replyPath:path,sha256:createHash('sha256').update(readFileSync(path)).digest('hex'),delivery:snapshot.delivery,snapshotPath},{tags:{run_id:job.id}});
  ctx.finalize();
 }
 export const correspondenceCatalog={

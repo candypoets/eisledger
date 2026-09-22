@@ -74,5 +74,5 @@ export function documentArchive(workspace) {
     writeOnce(archivePath, content);
     return {path: archivePath, sha256: sourceHash};
   }
-  return {verifySource, copy};
+  return {verifySource, copy, publishText(relative,text){const content=Buffer.from(text);writeOnce(relative,content);return {path:relative,sha256:digest(content),size:content.length};}};
 }

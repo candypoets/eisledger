@@ -76,3 +76,13 @@ test('missing authority prerequisite parks before native input writes and recomp
  assert.equal(f.calls.filter(([model,method])=>model==='eisledger.authority.document'&&method==='ingest_document').length,0);
  assert.equal(f.calls.filter(([model,method])=>model==='hr.employee'&&method==='create').length,1);
 });
+
+test('payroll identity consumes a separate company profile alongside employer registration',async t=>{
+ const f=fixture(t);const {hash}=await import('./accounting/mapping/packet.mjs');
+ const employer=f.documents.find(d=>d.kind==='employer'),split=employer.text.indexOf('Employer registration');
+ const profile=employer.text.slice(0,split),notice=employer.text.slice(split);
+ f.documents=f.documents.map(d=>d===employer?{...d,text:notice,textSha256:hash(notice),sourceSha256:hash(notice)}:d);
+ f.documents.push({...employer,id:'company-profile',kind:'company_information',text:profile,textSha256:hash(profile),sourceSha256:hash(profile)});
+ const result=await execution.payrollIdentity(f);
+ assert.equal(result.status,'identity_resolved');assert.equal(result.checkpoint.state.facts.company_rcs.source.sourceSha256,hash(profile));
+});

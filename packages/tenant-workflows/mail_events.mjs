@@ -1,3 +1,5 @@
+import {documentArchive} from './document_archive.mjs';
+import {hash} from '../workflow-runtime/registry.mjs';
 import { getEvent } from "../workflow-runtime/index.mjs";
 
 // Mail event handlers. Ported from the former mail-intake workflow nodes
@@ -50,7 +52,9 @@ export async function emailReceived(ctx) {
     if (route === "accounting" || route === "needs_review")
       ctx.enqueue("email.accounting_requested", { route, decisions, attachments: message.attachments }, { id: `${ctx.event.id}:requested-work`, caseId: ctx.event.caseId, dependencies:["document.classified","document.archived","invoice.posted","bank_statement.completed","payroll.prepared"] });
   }
-  ctx.enqueue("email.routed", {decisions,route,messageId:ctx.event.id});
+  const archive=documentArchive(ctx.services.workspace).publishText(`archive/correspondence/undated/inbound-${hash(ctx.event.id)}.txt`,
+    `Received correspondence\nSubject: ${message.subject??''}\nMessage-ID: ${message.external_message_id??ctx.event.id}\n\n${message.body??''}\n\nAttachments: ${(message.attachments??[]).map(a=>a.filename).join(', ')}\n`);
+  ctx.enqueue("email.routed", {decisions,route,messageId:ctx.event.id,archive});
   ctx.finalize();
 }
 

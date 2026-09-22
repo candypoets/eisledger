@@ -1,7 +1,7 @@
 import {stageServices,sourceDocument,tenantDocuments,requireRpc} from './accounting_services.mjs';
 import * as execution from './payroll_execution.mjs';
 export const payrollDependencies=Object.freeze(['document.classified','document.archived','payroll.prepared','accounting.configuration_updated']);
-const supportKinds=new Set(['tax_card','employer','acd_employer','aaa_notice']);
+const supportKinds=new Set(['company_information','tax_card','employer','acd_employer','aaa_notice']);
 function inputs(ctx){const primary=sourceDocument(ctx),documents=[primary,...tenantDocuments(ctx.registry).filter(d=>supportKinds.has(d.kind))];for(const d of documents)ctx.registry.linkCases(d.intakeCaseId,ctx.event.caseId,'accounting_source');return documents;}
 function args(ctx,node){requireRpc(ctx);return {...stageServices(ctx,node),...ctx.event.content,documents:inputs(ctx),tenant:ctx.registry.identity.tenantId,companyId:ctx.registry.identity.companyId,workspace:ctx.services.workspace};}
 function stop(ctx,result){

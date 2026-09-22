@@ -25,3 +25,8 @@ test('conflicting identity never overwrites retained configuration',async()=>{
  const r=await selectReportInputs({sources:[source('Company matricule: 20250000000')],request:{},annual:false,current:{l10n_lu_ecdf_matricule:'20240000000'},jev:select((k,c)=>k==='l10n_lu_ecdf_matricule'?Object.keys(c).find(id=>c[id].startsWith('20250000000 —')):'NONE')});
  assert.equal(r.reason,'company_filing_identity_conflict');assert.equal(r.values,undefined);
 });
+
+test('uncertain NONE remains a missing client input, not a fabricated value or internal failure',async()=>{
+ const r=await selectReportInputs({sources:[source('No annual staff figure supplied')],request:{},annual:true,jev:{ask:async p=>({answers:Object.fromEntries(Object.keys(p.questions).map(k=>[k,{choice:'NONE',confidence:.87,probabilities:{NONE:.9,AMBIGUOUS:.1}}]))})}});
+ assert.equal(r.reason,'average_staff_required');assert.equal(r.owner,'client');assert.equal(r.values,undefined);
+});

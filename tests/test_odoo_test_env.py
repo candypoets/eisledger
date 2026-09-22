@@ -53,3 +53,21 @@ def test_private_manifest_is_atomic_and_private(tmp_path):
 def test_run_names_cannot_escape_owned_directory(env,name):
  with pytest.raises(ValueError,match='Simple run name'):env.run(SimpleNamespace(run=name))
  with pytest.raises(ValueError,match='Simple run name'):env.destroy(name)
+
+def test_template_cannot_be_an_acquired_database(env):
+ data=env.read();tid=next(iter(data['tenants']));data['templateTenant']=tid
+ data['fingerprint']='build';data['tenants'][tid].update(state='acquired',run='client',templateFingerprint='build')
+ module.save(env.path,data)
+ with pytest.raises(ValueError,match='unused owned synthetic template'):env.template()
+
+def test_template_must_match_current_build(env):
+ data=env.read();tid=next(iter(data['tenants']));data['templateTenant']=tid
+ data['fingerprint']='new';data['tenants'][tid].update(state='template',templateFingerprint='old')
+ module.save(env.path,data)
+ with pytest.raises(ValueError,match='synthetic template'):env.template()
+
+def test_existing_ready_database_is_never_promoted_to_template(env):
+ def no_fresh_creation(count):assert count==2;raise RuntimeError('new template required')
+ env._fill_slow=no_fresh_creation
+ with pytest.raises(RuntimeError,match='new template'):env.template()
+ assert next(iter(env.read()['tenants'].values()))['state']=='ready'

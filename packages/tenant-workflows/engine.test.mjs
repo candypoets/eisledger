@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync, mkdirSync, writeFileSync, rmSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {Registry, upsertEvent, replayEvent, getEvent, listEvents} from '../workflow-runtime/index.mjs';
@@ -103,4 +103,16 @@ test('a repaired manifest adds documents without rewriting its routed email', as
   await runTenantJob({...f, ask: () => {throw Error('classification unavailable');}});
   assert.equal(listEvents(f.registry, {kind: 'document.received'}).length, 2);
   assert.deepEqual(getEvent(f.registry, original.id).content, original.content);
+});
+
+test('received email and unsent reply are downloadable immutable correspondence artifacts',async t=>{
+ const f=fixture(t);let calls=0;
+ const options={...f,ask:judge({}),draftReply:async()=>{calls++;return {outcome:'drafted',subject:'Response',body:'Received your message.',addressed_requests:[]};}};
+ await runTenantJob(options);
+ const inbound=listEvents(f.registry,{kind:'email.routed'})[0].content.archive;
+ const draft=listEvents(f.registry,{kind:'correspondence.drafted'})[0].content.archive;
+ assert.match(inbound.path,/^archive\/correspondence\//);assert.match(readFileSync(join(f.workspace,inbound.path),'utf8'),/What is still needed/);
+ assert.match(readFileSync(join(f.workspace,draft.path),'utf8'),/Draft correspondence — not sent/);
+ await runTenantJob(options);assert.equal(calls,1);
+ assert.deepEqual(listEvents(f.registry,{kind:'correspondence.drafted'})[0].content.archive,draft);
 });
