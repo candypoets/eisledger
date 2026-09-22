@@ -3,6 +3,7 @@ import json
 import sqlite3
 from pathlib import Path
 from event_envelope_assertions import verify_immutable_envelopes
+from campaign_failures import active_failed_ids
 
 
 def resume_campaign(campaign, root, scenarios, fixture_pack, capture_native, start_email=None):
@@ -40,7 +41,7 @@ def resume_campaign(campaign, root, scenarios, fixture_pack, capture_native, sta
         if not workspace.is_relative_to(root):
             raise ValueError('Resume workspace is outside the owned environment')
         with sqlite3.connect((workspace/'internal/workflows/registry.sqlite').as_uri()+'?mode=ro',uri=True) as db:
-            if db.execute("SELECT count(*) FROM domain_events WHERE bucket IN ('ready','failed') OR claim IS NOT NULL").fetchone()[0]:
+            if db.execute("SELECT count(*) FROM domain_events WHERE bucket='ready' OR claim IS NOT NULL").fetchone()[0] or active_failed_ids(db):
                 raise ValueError('Resume account has unfinished or failed event work')
         last = Path(stages[-1]['out'])
         events=json.loads((last/'result.json').read_text())['snapshot']['events']

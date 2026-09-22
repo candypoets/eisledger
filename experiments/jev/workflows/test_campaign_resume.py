@@ -16,7 +16,7 @@ def fixture(tmp_path):
         run=root/'runs'/scenario;run.mkdir(parents=True)
         manifest={'root':str(root),'run':scenario,'tenant':scenario,'database':'db_'+scenario,'workspace':str(run/'workspace'),'companyId':1}
         workspace=Path(manifest['workspace'])/'internal/workflows';workspace.mkdir(parents=True)
-        with sqlite3.connect(workspace/'registry.sqlite') as db:db.execute('CREATE TABLE domain_events (bucket TEXT,claim TEXT,id TEXT,timestamp TEXT,kind TEXT,content TEXT,dependencies TEXT,tags TEXT)')
+        with sqlite3.connect(workspace/'registry.sqlite') as db:db.execute('CREATE TABLE domain_events (bucket TEXT,claim TEXT,id TEXT,timestamp TEXT,kind TEXT,content TEXT,dependencies TEXT,tags TEXT,case_id TEXT)')
         manifests[scenario]=manifest
         (run/'tenant.json').write_text(json.dumps(manifest))
         stages=[]
@@ -55,6 +55,6 @@ def test_resume_rejects_unverified_or_contaminated_checkpoints(tmp_path,problem)
             db.execute('INSERT INTO domain_events (bucket,claim) VALUES (?,NULL)', ['ready' if problem=='active' else 'failed'])
     if problem=='event_drift':
         with sqlite3.connect(Path(data['manifest']['workspace'])/'internal/workflows/registry.sqlite') as db:
-            db.execute("INSERT INTO domain_events VALUES ('finalized',NULL,'new','today','test','{}','[]','{}')")
+            db.execute("INSERT INTO domain_events (bucket,claim,id,timestamp,kind,content,dependencies,tags) VALUES ('finalized',NULL,'new','today','test','{}','[]','{}')")
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError):resume_campaign(*args,start_email=start)

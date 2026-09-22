@@ -3,6 +3,8 @@
 Host lab controller only. No mail delivery. Progress and evidence survive failure.
 Create OUT/STOP to drain active emails and prevent admission of the next stage.
 """
+import sqlite3
+from campaign_failures import active_failed_ids
 import argparse, collections, concurrent.futures, datetime, hashlib, importlib.util, json, os, subprocess, sys, threading, time
 from pathlib import Path
 from scenarios import SCENARIOS, PACK, release_stage
@@ -95,7 +97,8 @@ def scenario_run(scenario):
   row['recordFailures']=any(row['recordComparison']['counts'][key] for key in ['missing','duplicate','mismatch']) or bool(row.get('nativeReconciliation',{}).get('unverifiedOutcomes'))
   if (out/'result.json').exists():
    row['vault']=verify_vault(module.Environment(args.root),manifest,d,out)
-   row['failedHandlers']=[{'id':e['id'],'kind':e['kind'],'reason':e['reason']} for e in events if e['bucket']=='failed']
+   with sqlite3.connect((Path(manifest['workspace'])/'internal/workflows/registry.sqlite').as_uri()+'?mode=ro',uri=True) as db: failures=active_failed_ids(db)
+   row['failedHandlers']=[{'id':e['id'],'kind':e['kind'],'reason':e['reason']} for e in events if e['id'] in failures]
   rows.append(row);module.save(args.out/(scenario+'.json'),{'scenario':scenario,'manifest':manifest,'stages':rows})
   log(scenario,state='email_finished',**row)
   reply_path=Path(row['replyPath']) if row.get('replyPath') else None
