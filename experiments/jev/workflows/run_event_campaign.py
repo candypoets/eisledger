@@ -33,7 +33,7 @@ def native_snapshot(manifest):
 for scenario in SCENARIOS:
  for stage in range(8):release_stage(scenario,stage)
 code={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for base in ['packages/tenant-workflows','packages/workflow-runtime'] for p in (ROOT/base).rglob('*.mjs') if 'node_modules' not in p.parts}
-module.save(args.out/'baseline.json',{'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'codeHashes':code,'mode':'native Odoo, live Jev, live Codex final drafting; direct email-job intake, no mailbox transport/delivery'})
+module.save(args.out/'baseline.json',{'fixturePack':str(PACK),'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'codeHashes':code,'mode':'native Odoo, live Jev, live Codex final drafting; direct email-job intake, no mailbox transport/delivery'})
 manifests={}
 for scenario in SCENARIOS:
  name=args.out.name+'-'+scenario;company=json.loads((PACK/scenario/'manifest.json').read_text())['company']
@@ -64,7 +64,7 @@ def scenario_run(scenario):
   from jev_request_profile import profile
   request_profile=profile(out/'jev',Path(manifest['workspace'])/'internal/workflows/registry.sqlite')
   module.save(out/'jev-request-profile.json',request_profile)
-  row['jevRequestProfile']={key:request_profile[key] for key in ['dispatches','initialDecisions','retries','identicalInitialRepeats']}
+  row['jevRequestProfile']={key:request_profile[key] for key in ['dispatches','initialDecisions','retries','identicalInitialRepeats','contextReuseHits']}
   row['recordComparison']=evaluate_stage(manifest,PACK/scenario,index,out)
   row['recordFailures']=any(row['recordComparison']['counts'][key] for key in ['missing','duplicate','mismatch'])
   if (out/'result.json').exists():

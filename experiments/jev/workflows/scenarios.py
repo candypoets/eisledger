@@ -1,9 +1,11 @@
 """Release exactly one frozen client stage; never read evaluator expectations."""
 import hashlib
 import json
+import os
 from pathlib import Path
 
-PACK = Path('/srv/eisledger-test-library/accounting/full-year-20260915-complete')
+# Trusted lab control only; the release boundary still exposes one stage's documents.
+PACK = Path(os.environ.get('EISLEDGER_EVENT_SCENARIO_PACK','/srv/eisledger-test-library/accounting/full-year-20260915-complete'))
 SCENARIOS = ('consulting', 'retail', 'construction', 'payroll', 'takeover', 'international', 'lending')
 
 

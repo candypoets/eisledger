@@ -6,6 +6,7 @@ from eisledger.util import utcnow
 from eisledger.vault import VaultProjectionBuilder
 from eisledger.vault_gateway import VaultGatewaySettings,_read_reference,create_vault_app,SESSION_COOKIE
 from fastapi.testclient import TestClient
+from vault_assertions import verify_generated_downloads, verify_ledger_projection
 
 def verify_vault(env,manifest,result,out):
  settings=dataclasses.replace(env.settings(),vault_public_root=env.root/'vault-public',vault_control_socket=env.root/'vault.sock')
@@ -32,9 +33,19 @@ def verify_vault(env,manifest,result,out):
  views={key:json.loads(_read_reference(gateway,root,tid,ref)[0]) for key,ref in published['views'].items()}
  posted=env.client(tid).execute_kw('account.move.line','search_count',[[['parent_state','=','posted']]])
  assert len(views['grand_livre']['entries'])==posted, 'Vault ledger projection is stale or incomplete'
+ client=env.client(tid)
+ native=[]
+ while True:
+  batch=client.execute_kw('account.move.line','search_read',[[['company_id','=',manifest['companyId']],['parent_state','=','posted']]],{'fields':['date','move_name','account_id','partner_id','name','debit','credit','balance','currency_id'],'limit':200,'offset':len(native),'order':'id'})
+  native.extend(batch)
+  if len(batch)<200:break
+ account_ids=sorted({row['account_id'][0] for row in native})
+ accounts=client.execute_kw('account.account','read',[account_ids,['code','name']]) if account_ids else []
+ verify_ledger_projection(views['grand_livre']['entries'],native,accounts)
+ artifacts_verified=verify_generated_downloads(result['snapshot']['events'],downloads)
  http.close()
  expected={d['sha256'] for d in json.loads((out/'released-sources.json').read_text())['documents']}
  available={d['sha256'] for d in downloads};missing=sorted(expected-available)
- report={'publication':publication,'httpDownloadsVerified':len(downloads),'postedLedgerLinesVerified':posted,'authentication':'isolated simulated session; production HTTP routes and download bytes','downloads':downloads,'missingOriginalHashes':missing,'views':views,'correspondenceAvailable':reply_available}
+ report={'publication':publication,'httpDownloadsVerified':len(downloads),'postedLedgerLinesVerified':posted,'generatedArtifactDownloadsVerified':artifacts_verified,'ledgerValuesVerified':True,'authentication':'isolated simulated session; production HTTP routes and download bytes','downloads':downloads,'missingOriginalHashes':missing,'views':views,'correspondenceAvailable':reply_available}
  (out/'vault-verification.json').write_text(json.dumps(report,indent=2))
- return {'publication':publication,'downloadCount':len(downloads),'missingOriginals':len(missing),'correspondenceAvailable':report['correspondenceAvailable']}
+ return {'publication':publication,'downloadCount':len(downloads),'generatedArtifactDownloadsVerified':artifacts_verified,'ledgerValuesVerified':True,'missingOriginals':len(missing),'correspondenceAvailable':report['correspondenceAvailable']}

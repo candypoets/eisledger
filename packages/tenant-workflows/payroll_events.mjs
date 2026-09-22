@@ -1,4 +1,4 @@
-import {stageServices,sourceDocument,tenantDocuments,requireRpc} from './accounting_services.mjs';
+import {stageServices,sourceDocument,tenantDocuments,requireRpc,ensureAccountingCase} from './accounting_services.mjs';
 import * as execution from './payroll_execution.mjs';
 import {payrollMonths,payrollRegisterScope} from './payroll_scope.mjs';
 import {getEvent} from '../workflow-runtime/index.mjs';
@@ -31,7 +31,8 @@ export async function payrollReceived(ctx){
    if(!scope.period)ctx.park(scope.reason,{owner:'client',request:'Please identify the payroll period covered by this register.'});
    for(const candidate of scope.selected){
     const id=`${ctx.event.id}_employee_${candidate.employeeId}`;
-    if(!getEvent(ctx.registry,id))await ctx.enqueue('payroll.employee_period_requested',{documentId:document.id,sourceHash:document.sourceSha256,employeeEventId:candidate.eventId,payrollScope:{...scope.period,contractDocumentId:candidate.source.id}},{id,dependencies:payrollDependencies,durable:true});
+    const caseId=ensureAccountingCase(ctx.registry,{kind:'payroll',caseId:`${ctx.event.caseId}:employee:${candidate.employeeId}`,sourceIds:[document.id,candidate.source.id],intakeCaseId:ctx.event.caseId});
+    if(!getEvent(ctx.registry,id))await ctx.enqueue('payroll.employee_period_requested',{documentId:document.id,sourceHash:document.sourceSha256,employeeEventId:candidate.eventId,payrollScope:{...scope.period,contractDocumentId:candidate.source.id}},{id,caseId,dependencies:payrollDependencies,durable:true});
    }
    if(!scope.complete)ctx.park('payroll_register_employee_identity_required',{owner:'client',request:'Please provide employment identity evidence for the employees in this payroll register who cannot yet be linked to a retained employee record.'});
    await ctx.enqueue('payroll.register_routed',{documentId:document.id,sourceHash:document.sourceSha256,period:scope.period,employeeEventIds:scope.selected.map(c=>c.eventId)},{dependencies:[]});await ctx.finalize();return;

@@ -25,3 +25,11 @@ test('invoice account selection can leave an unsuitable leaf while preserving th
  assert.equal(result.status,'selected');assert.equal(result.account.id,11);assert.equal(result.tax.id,20);assert.equal(result.treatment.accountRecovery[0].groupId,2);
  assert.ok(calls.every(c=>['search_read','fields_get','read'].includes(c.method)));
 });
+
+test('an empty scoped partner search uses the extracted designation without another model decision',async()=>{
+ const {invoiceCounterparty}=await import('./accounting/workflows/invoice.mjs');
+ const calls=[];const result=await invoiceCounterparty({document:{id:'receipt'},facts:{partner:{value:'Walk-in customer'},reference:{value:'R-1'}},moveType:'out_receipt',currencyId:1,companyId:1,company:{id:1},rpc:async(model,method,args)=>{calls.push({model,method,args});return [];},jev:{ask:()=>{throw Error('No unresolved candidate choice');}}});
+ assert.equal(result.status,'resolved');assert.equal(result.newPartner,true);assert.equal(result.partnerId,null);
+ assert.deepEqual(calls.map(c=>c.model),['res.partner','account.move']);assert.ok(calls.every(c=>c.method==='search_read'));
+ assert.ok(calls[0].args[0].some(part=>Array.isArray(part)&&part[0]==='company_id'&&part[2]===1));
+});

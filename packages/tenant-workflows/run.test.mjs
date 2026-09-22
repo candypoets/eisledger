@@ -32,3 +32,15 @@ test('concurrent initialization failure stays shared within its job',async()=>{
  const results=await Promise.allSettled([job.ask({},{}),job.ask({},{}),job.ask({},{})]);
  assert.equal(calls,1);assert.ok(results.every(r=>r.status==='rejected'&&r.reason.message==='initialization failed'));assert.equal(job.budget,null);
 });
+
+test('job wrapper reuses exact context without another budget reservation and retains an audit reference',async t=>{
+ const {readFileSync}=await import('node:fs');
+ const root=mkdtempSync(join(tmpdir(),'job-context-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ let calls=0;const job=createJobJev({out:root,limits:{maxCalls:2,maxSpend:1},initialize:async options=>createJevEvaluator({...options,costMode:'reserved',model:'fixture',evaluate:async()=>{calls++;return {answers:{role:{choice:'include'}},usage:{inputTokens:1}};}})});
+ const packet={state:{source:'original'},questions:{role:{type:'choice',criteria:{include:'Relevant'}}}};
+ await Promise.all([job.ask(packet,{node:'retrieve_invoice_context'}),job.ask(packet,{node:'retrieve_invoice_context'})]);
+ assert.equal(calls,1);assert.equal(job.budget.calls,1);assert.equal(job.contextReuse.hits,1);
+ const audit=JSON.parse(readFileSync(join(root,'context-reuse.jsonl'),'utf8'));
+ const original=JSON.parse(readFileSync(join(root,'0-request.json'),'utf8'));assert.equal(audit.packetSha256,original.sha256);
+ await job.ask({...packet,state:{source:'corrected'}},{node:'retrieve_invoice_context'});assert.equal(calls,2);assert.equal(job.budget.calls,2);
+});

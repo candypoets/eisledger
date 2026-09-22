@@ -292,3 +292,64 @@ regression passes separately; the complete suite is rerun before batch 10.
 Provisioning seven fresh clones took 3.31–3.90 seconds each. No client email was
 sent. Final optimization of Jev calls and complete seven-by-eight validation
 remain outstanding.
+
+## Batch 10, request reuse, and a proven fixture defect
+
+Batch 10 finished in 691.6 seconds. All seven onboarding emails passed. All
+fourteen emails produced replies and downloadable originals. At email two,
+consulting, construction, takeover, international and lending passed the current
+handler/native record checks. Retail had one anonymous-customer selection failure;
+payroll had five employee-period failures caused by both employees' tax cards being
+included together. Payroll calculations remain outside the evaluator's scored
+coverage, so those record checks are not a complete payroll pass.
+
+Email-two provider dispatches / identical initial repeats before reuse:
+consulting 306/55; retail 1221/420; construction 552/160; payroll 518/224;
+takeover 302/57; international 843/331; lending 269/50. Only four provider retries
+occurred across these emails. Repeated source-context decisions dominate.
+
+The next checkpoint adds a bounded, per-job cache for exact packets at only
+`retrieve_invoice_context` and `pos_context_roles`. Different sources, company
+context, nodes or jobs cannot reuse an entry. Failures are evicted; returned
+answers are detached; independent requests remain concurrent. Reuse writes an
+auditable packet-hash reference and makes no additional budget reservation.
+Every handler still persists its own decision request/answer. Measured campaign
+savings are pending the next rerun; no billed-cost saving is asserted.
+
+Other corrections: tax-card questions explicitly identify their source and target
+employee (six focused live checks selected correctly); employee-period cases have
+separate mutation recovery bookkeeping; an empty scoped partner query can use the
+already extracted exact designation without asking Jev to choose from no records.
+No buyer legal/VAT identity is inferred from an anonymous retail designation.
+The read-only payroll probe still reports missing native-required source inputs
+and unsupported normalization; those were not invented to make the fixture pass.
+
+Vault assertions now compare all projected ledger values with current native
+posted rows, including multiplicity, and verify every published generated artifact
+by path and hash. Focused publication/download checks passed for all seven batch-10
+accounts (`probes/vault-round12`), including 40 distinct generated artifacts and
+current reply drafts. These use production projection/download routes with a
+simulated authenticated session, native Odoo and real persisted files.
+
+Retail also had three missing bank-row assertions unrelated to its handler error.
+The supplied monthly PDFs omitted `Settlement STOCK-MM-6`; frozen authoring data
+contains dates such as `2025-01-8`. The original pack and failed-run evidence remain
+unchanged. A separate pack now lives at
+`/srv/eisledger-test-library/accounting/full-year-20260922-statement-repair`.
+The reusable coordinator-only repair script normalizes complete calendar dates,
+imports the original transaction values into a fresh controller-owned Odoo
+account, and renders 15 statements using Odoo's `balance_end` and `running_balance`.
+All 109 native transaction rows were verified in extracted PDF text; all 56 stage
+manifests verify. The repair provenance is `retail-statement-repair.json`.
+The first repair attempt stopped at an empty statement without a native journal;
+its partial pack/database are retained separately. The successful repair handles
+empty periods without inventing transactions. No hidden expectations enter the
+tenant runtime; the explicitly selected test pack releases only the current
+email's documents. The original fixture defect is not counted as a handler pass.
+
+Verification before the next campaign: 318 JS tests, five targeted Python tests,
+seven strengthened native vault checks, and the repaired-PDF/source-manifest checks.
+Remaining audit finding: optional archive dates are often omitted from classification
+packets to fit the budget, while `document.period_required` only waits for a later
+classification. That backlog needs an actual resolution path. All later emails,
+complete semantic/payroll assertions, and the final handler/kind audit remain open.

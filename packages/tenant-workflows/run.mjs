@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {Registry} from '../workflow-runtime/index.mjs';
 import {runTenantJob} from './engine.mjs';
 import {jevEvaluator} from './jev.mjs';
+import {reuseJobContext} from './jev_context_reuse.mjs';
 import {tenantRpc} from './accounting_rpc.mjs';
 import {appendFileSync} from 'node:fs';
 
@@ -20,7 +21,8 @@ export function createJobJev({out,limits={},initialize=jevEvaluator}) {
     const shared=await initialization;
     return shared.ask(packet,options);
   };
-  return {ask,get budget(){return evaluator?.budget??null;}};
+  const context=reuseJobContext(ask,{onReuse:entry=>appendFileSync(join(out,'context-reuse.jsonl'),JSON.stringify(entry)+'\n',{mode:0o600,flush:true})});
+  return {ask:context.ask,get budget(){return evaluator?.budget??null;},get contextReuse(){return {...context.stats};}};
 }
 
 async function main() {

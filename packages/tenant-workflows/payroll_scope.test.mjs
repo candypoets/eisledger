@@ -51,11 +51,22 @@ test('actual register routing retains partial work, deduplicates replay and reso
  assert.equal(listEvents(registry,{kind:'payroll.employee_period_requested'}).length,1);
  employee('marc',8);await run();
  assert.equal(getEvent(registry,'register-root').bucket,'finalized');
- const children=listEvents(registry,{kind:'payroll.employee_period_requested'});assert.equal(children.length,2);
+ const children=listEvents(registry,{kind:'payroll.employee_period_requested'});assert.equal(children.length,2);assert.equal(new Set(children.map(e=>e.caseId)).size,2);assert.ok(children.every(e=>e.caseId!=='register'));
  assert.deepEqual(children.map(e=>e.id).sort(),['register-root_employee_7','register-root_employee_8']);
  for(const key of ['content','tags','dependencies'])assert.deepEqual(getEvent(registry,'register-root')[key],immutable[key]);
  replayEvent(registry,'alice-employee',{actor:'new',reason:'Resolve retained identity after register routing'});await run();
  const resolved=listEvents(registry,{kind:'payroll.employee_evidence_recorded'})[0];
  assert.equal(resolved.tags.run_id,'new');assert.equal(resolved.tags.resolved_event_id,'alice-employee');assert.equal(resolved.tags.unblocked_by[0].documentId,'register');
  assert.equal(getEvent(registry,'alice-employee').tags.run_id,'old');
+});
+
+test('tax-card questions bind each source explicitly to one employee',async()=>{
+ const {payrollPeriodSources}=await import('./payroll_scope.mjs');
+ const documents=[{id:'contract',text:'Alice EMP-A'},{id:'register',text:'2025-01'},
+  {id:'card-a',kind:'tax_card',text:'Tax card Alice\nEMP-A'},{id:'card-b',kind:'tax_card',text:'Tax card Marc\nEMP-B'}];
+ const result=await payrollPeriodSources({documents,scope:{contractDocumentId:'contract',documentId:'register',text:'2025-01'},employee:{id:7,record:{name:'Alice'}},jev:{ask:async packet=>{
+  for(const id of ['card-a','card-b']){assert.match(packet.questions[id].instructions,new RegExp(id));assert.match(packet.questions[id].instructions,/employee Alice/);}
+  return {answers:{'card-a':{choice:'include'},'card-b':{choice:'exclude'}}};
+ }}});
+ assert.deepEqual(result.documents.map(d=>d.id),['contract','register','card-a']);
 });

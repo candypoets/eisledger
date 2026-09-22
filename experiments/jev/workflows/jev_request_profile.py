@@ -40,7 +40,9 @@ def profile(directory, registry_path=None):
     for (node,key),count in packets.items():repeats[node]+=max(0,count-1)
     for node,row in nodes.items():
         row['handlers']=sorted(row['handlers']);row['errors']=dict(row['errors']);row['identicalInitialRepeats']=repeats[node]
-    return {'dispatches':total,'initialDecisions':sum(r['initialDecisions'] for r in nodes.values()),'retries':sum(r['retries'] for r in nodes.values()),'identicalInitialRepeats':sum(repeats.values()),'nodes':dict(sorted(nodes.items(),key=lambda item:-item[1]['dispatches'])),'costCaveat':'Reserved estimates are not billed spend. Repeated packets do not prove a decision is safe to cache.'}
+    reuse_path=Path(directory)/'context-reuse.jsonl'
+    reuse=collections.Counter(json.loads(line)['node'] for line in reuse_path.read_text().splitlines()) if reuse_path.exists() else collections.Counter()
+    return {'contextReuseHits':sum(reuse.values()),'contextReuseByNode':dict(reuse),'dispatches':total,'initialDecisions':sum(r['initialDecisions'] for r in nodes.values()),'retries':sum(r['retries'] for r in nodes.values()),'identicalInitialRepeats':sum(repeats.values()),'nodes':dict(sorted(nodes.items(),key=lambda item:-item[1]['dispatches'])),'costCaveat':'Reserved estimates are not billed spend. Repeated packets do not prove a decision is safe to cache.'}
 
 
 if __name__=='__main__':

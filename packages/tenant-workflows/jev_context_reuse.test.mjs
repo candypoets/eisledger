@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reuseJobContext} from './jev_context_reuse.mjs';
+import {selectInvoiceContext} from './accounting/workflows/invoice_context.mjs';
+
+test('actual invoice context selector shares concurrent identical packets only within its job',async()=>{
+ let calls=0,release;const gate=new Promise(r=>release=r),audit=[];
+ const create=()=>reuseJobContext(async()=>{calls++;await gate;return {answers:{support:{choice:'include'}}};},{onReuse:r=>audit.push(r)});
+ const first=create(),document={id:'invoice',text:'invoice'},company={name:'A'},candidates=[{id:'support',text:'contract'}];
+ const a=selectInvoiceContext({document,company,candidates,jev:first}),b=selectInvoiceContext({document,company,candidates,jev:first});
+ release();assert.deepEqual(await a,await b);assert.equal(calls,1);assert.equal(audit.length,1);
+ await selectInvoiceContext({document,company:{name:'B'},candidates,jev:first});assert.equal(calls,2);
+ await selectInvoiceContext({document,company,candidates:[{...candidates[0],text:'corrected contract'}],jev:first});assert.equal(calls,3);
+ await selectInvoiceContext({document,company,candidates,jev:create()});assert.equal(calls,4);
+});
+
+test('failures are retryable; answers are detached; accounting decisions remain uncached',async()=>{
+ let calls=0;const job=reuseJobContext(async()=>{if(++calls===1)throw Error('transient');return {answers:{role:{choice:'include'}}};});
+ const packet={state:{text:'source'},questions:{role:{type:'choice',criteria:{include:'Include'}}}},options={node:'pos_context_roles'};
+ await assert.rejects(job.ask(packet,options),/transient/);const answer=await job.ask(packet,options);answer.answers.role.choice='changed';
+ assert.equal((await job.ask(packet,options)).answers.role.choice,'include');assert.equal(calls,2);
+ await job.ask(packet,{node:'invoice_account_and_tax'});await job.ask(packet,{node:'invoice_account_and_tax'});assert.equal(calls,4);
+ // Non-JSON packets reach the underlying validator rather than aliasing a valid packet.
+ await job.ask({...packet,extra:undefined},options);assert.equal(calls,5);
+});
+
+test('context cache is bounded and preserves independent request concurrency',async()=>{
+ let calls=0,active=0,peak=0;const job=reuseJobContext(async()=>{calls++;peak=Math.max(peak,++active);await new Promise(r=>setImmediate(r));active--;return {answers:{}};},{maxEntries:2});
+ await Promise.all([0,1,2].map(i=>job.ask({state:{i}},{node:'pos_context_roles'})));assert.equal(peak,3);assert.equal(job.stats.evictions,1);
+ await job.ask({state:{i:0}},{node:'pos_context_roles'});assert.equal(calls,4);
+});
