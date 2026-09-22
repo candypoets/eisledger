@@ -12,7 +12,11 @@ const config=JSON.parse(readFileSync(process.argv[2]));
 assert.equal(config.probe,'disposable-event-scenario/v1');
 const out=config.out;mkdirSync(join(out,'jev'),{recursive:true});
 const registry=new Registry({path:join(config.workspace,'internal/workflows/registry.sqlite'),...config.identity});
-const evaluator=createJobJev({out:join(out,'jev'),limits:{maxCalls:300,maxSpend:1,retryPolicy:{maxRetries:1}}});
+// A multi-month batch must not share the tiny smoke-test envelope. This is
+// trusted lab policy, not a source-controlled request to increase its budget.
+const attachmentCount=JSON.parse(readFileSync(config.jobPath)).message.attachments.length;
+const limits={maxCalls:Math.min(3000,Math.max(300,attachmentCount*60)),maxSpend:Math.min(10,Math.max(1,attachmentCount*.15)),retryPolicy:{maxRetries:1}};
+const evaluator=createJobJev({out:join(out,'jev'),limits});
 let active=0,peak=0,drafts=0;const audit={append:event=>appendFileSync(join(out,'rpc.jsonl'),JSON.stringify(event)+'\n',{mode:0o600})};
 const rpc=config.mockOdoo?async(model,method,args=[],kwargs={})=>{
  audit.append({event:'mock_rpc',model,method,args,kwargs});

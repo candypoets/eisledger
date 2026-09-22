@@ -13,6 +13,11 @@ export function dateCandidates(source) {
   for(const m of text.matchAll(/\b(\d{2})\.(\d{2})\.(\d{4})\b/g))if(valid(m[3],m[2],m[1]))add(m,`${m[3]}-${m[2]}-${m[1]}`,'date');else occupied.push([m.index,m.index+m[0].length]);
   for(const m of text.matchAll(/\b(\d{4})-(0[1-9]|1[0-2])\b/g))add(m,m[0],'month');
   const months=['january|janvier|januar','february|février|februar','march|mars|märz','april|avril','may|mai','june|juin|juni','july|juillet|juli','august|août','september|septembre','october|octobre|oktober','november|novembre','december|décembre|dezember'];
+  months.forEach((names,i)=>{for(const m of text.matchAll(new RegExp(`\\b(\\d{1,2})\\s+(?:${names})\\s+(\\d{4})\\b`,'giu'))){
+    const month=String(i+1).padStart(2,'0'),day=m[1].padStart(2,'0');
+    if(valid(m[2],month,day))add(m,`${m[2]}-${month}-${day}`,'date');
+    else occupied.push([m.index,m.index+m[0].length]);
+  }});
   months.forEach((names,i)=>{for(const m of text.matchAll(new RegExp(`\\b(?:${names})\\s+(\\d{4})\\b`,'giu')))add(m,`${m[1]}-${String(i+1).padStart(2,'0')}`,'month');});
   for(const m of text.matchAll(/(?<![\w./-])(?:19|20|21)\d{2}(?![\w./-])/g))add(m,m[0],'year');
   return result;

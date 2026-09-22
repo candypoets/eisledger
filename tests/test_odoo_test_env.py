@@ -71,3 +71,12 @@ def test_existing_ready_database_is_never_promoted_to_template(env):
  env._fill_slow=no_fresh_creation
  with pytest.raises(RuntimeError,match='new template'):env.template()
  assert next(iter(env.read()['tenants'].values()))['state']=='ready'
+
+def test_concurrent_atomic_publications_never_share_a_temporary_file(tmp_path):
+ from concurrent.futures import ThreadPoolExecutor
+ path=tmp_path/'doctor.json'
+ with ThreadPoolExecutor(max_workers=7) as pool:
+  list(pool.map(lambda i:module.save(path,{'generation':i,'payload':'x'*1000}),range(70)))
+ assert json.loads(path.read_text())['generation'] in range(70)
+ assert path.stat().st_mode&0o777==0o600
+ assert list(tmp_path.iterdir())==[path]

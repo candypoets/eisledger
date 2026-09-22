@@ -9,6 +9,7 @@ ROOT=Path(__file__).resolve().parents[3]
 spec=importlib.util.spec_from_file_location('event_environment',ROOT/'scripts/odoo_test_env.py')
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 from verify_event_vault import verify_vault
+from evaluate_event_stage import evaluate_stage
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--root',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--ocr-root',type=Path,required=True)
 parser.add_argument('--emails',type=int,choices=range(1,9),default=8)
@@ -56,8 +57,12 @@ def scenario_run(scenario):
    envelopes={e['id']:{key:e[key] for key in ['id','kind','content','dependencies','tags']} for e in events}
    assert all(envelopes.get(key)==value for key,value in prior_envelopes.items()), 'Persisted event envelope changed across emails'
    row['immutablePriorEventsVerified']=len(prior_envelopes);prior_envelopes=envelopes
+   opening_hashes={doc['sha256'] for doc in stage['documents'] if Path(doc['name']).name=='opening.pdf'}
+   row['missingOpeningRoutes']=[digest for digest in opening_hashes if not any(e['kind']=='opening_balance.received' and e['content'].get('sourceHash')==digest for e in events)]
    row.update(engineComplete=d['execution']['complete'],reply=bool(d.get('replyPath')),replyPath=d.get('replyPath'),jev=d['probe']['budget'],peakParallelJev=d['probe']['peakParallelJev'],newKinds=dict(collections.Counter(e['kind'] for e in current)),newBuckets=dict(collections.Counter(e['bucket'] for e in current)),backlog=dict(collections.Counter((e['kind']+' / '+str(e['reason'])) for e in events if e['bucket'] in ['failed','replayable','ready'])),resolvedEarlier=snapshot['resolvedEarlier'],clientRequests=snapshot['clientRequests'])
   native=native_snapshot(manifest);module.save(out/'native-after.json',native);row['nativeCounts']={k:v.get('count',v.get('errorType')) for k,v in native.items()}
+  row['recordComparison']=evaluate_stage(manifest,PACK/scenario,index,out)
+  row['recordFailures']=any(row['recordComparison']['counts'][key] for key in ['missing','duplicate','mismatch'])
   if (out/'result.json').exists():
    row['vault']=verify_vault(module.Environment(args.root),manifest,d,out)
    row['failedHandlers']=[{'id':e['id'],'kind':e['kind'],'reason':e['reason']} for e in events if e['bucket']=='failed']
@@ -67,7 +72,7 @@ def scenario_run(scenario):
   valid_reply=False
   if reply_path and reply_path.is_file():
    reply=json.loads(reply_path.read_text());valid_reply=bool(reply.get('subject','').strip() and reply.get('body','').strip())
-  if process.returncode or not row.get('engineComplete') or not valid_reply or row.get('failedHandlers') or row.get('vault',{}).get('missingOriginals') or not row.get('vault',{}).get('correspondenceAvailable'):
+  if process.returncode or not row.get('engineComplete') or not valid_reply or row.get('failedHandlers') or row.get('recordFailures') or row.get('missingOpeningRoutes') or row.get('vault',{}).get('missingOriginals') or not row.get('vault',{}).get('correspondenceAvailable'):
    stop.set();gate.abort();log(scenario,state='stopped_for_inspection',email=index+1)
    break
   try:gate.wait()
@@ -81,3 +86,5 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
   try:results.append(f.result())
   except Exception as error:stop.set();gate.abort();log(futures[f],state='harness_failed',errorType=type(error).__name__,error=str(error));results.append({'scenario':futures[f],'error':str(error)})
 module.save(args.out/'summary.json',{'elapsedSeconds':time.monotonic()-started,'results':results})
+
+if any(len(r.get('stages',[]))!=args.emails or r.get('error') or any(s.get('failedHandlers') or s.get('recordFailures') or s.get('missingOpeningRoutes') or s.get('exitCode') or not s.get('engineComplete') or not s.get('vault',{}).get('correspondenceAvailable') or s.get('vault',{}).get('missingOriginals') for s in r.get('stages',[])) for r in results):raise SystemExit(1)

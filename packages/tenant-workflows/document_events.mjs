@@ -1,3 +1,4 @@
+import {openingDependencies} from './opening_events.mjs';
 import { extname } from "node:path";
 import { getEvent } from "../workflow-runtime/index.mjs";
 import { hash } from "../workflow-runtime/registry.mjs";
@@ -17,7 +18,7 @@ export async function documentReceived(ctx) {
   ctx.finalize();
 }
 
-const ACCOUNTING_SOURCE_KINDS = new Set(["invoice", "credit_note", "pos_receipt", "pos_exception", "bank_statement"]);
+const ACCOUNTING_SOURCE_KINDS = new Set(["invoice", "credit_note", "pos_receipt", "pos_exception", "bank_statement", "opening_balance"]);
 
 // document.classified: archive publication and the accounting admission gate
 // (the former archive and readiness nodes). The archived copy is a durable
@@ -65,7 +66,7 @@ export async function documentClassified(ctx) {
     // The envelope pins the business identity (source file), not the
     // extraction, so re-classification deduplicates instead of conflicting.
     ctx.enqueue(`${kind}.received`, { documentId: source.document_id, sourceHash: source.source_hash },
-      { id: caseId, caseId, dependencies: kind === "payroll_inputs" ? payrollDependencies : ["document.classified", "document.archived"], durable: true });
+      { id: caseId, caseId, dependencies: kind === "opening_balance" ? openingDependencies : kind === "payroll_inputs" ? payrollDependencies : ["document.classified", "document.archived"], durable: true });
   }
   // Dating and economic-case linking are subsequent workflows. Never use
   // a filename, current year, or email date as a fiscal-year assignment.

@@ -16,7 +16,12 @@ MODULES=['account','l10n_lu','l10n_lu_ecdf','l10n_lu_ecdf_annual_accounts','eisl
 
 def save(path,data):
  path.parent.mkdir(parents=True,exist_ok=True)
- temp=path.with_suffix('.tmp');temp.write_text(json.dumps(data,indent=2)+'\n');temp.chmod(0o600);temp.replace(path)
+ temp=path.with_name('.'+path.name+'.'+secrets.token_hex(12)+'.tmp')
+ try:
+  with os.fdopen(os.open(temp,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'w') as stream:
+   stream.write(json.dumps(data,indent=2)+'\n');stream.flush();os.fsync(stream.fileno())
+  temp.replace(path)
+ finally:temp.unlink(missing_ok=True)
 
 def validate_run_name(run):
  if not run or Path(run).name!=run or run in {'.','..'}:raise ValueError('Simple run name required')
@@ -213,7 +218,7 @@ class Environment:
    fields=c.execute_kw('account.bank.statement.line','fields_get',[['eisledger_import_key']],{'attributes':['type']})
    if 'eisledger_import_key' not in fields:raise RuntimeError('Native bank identity extension missing')
    contexts.append({'tenant':tid,'state':t['state'],'ledgerId':context['ledger_id'],'company':context['company'],'modules':modules,'provisionSeconds':t.get('provisionSeconds')})
-  result={'healthy':True,'url':m['url'],'imageId':m['imageId'],'fingerprint':m['fingerprint'],'timings':m['timings'],'tenants':contexts};save(self.root/'doctor.json',result);return result
+  result={'healthy':True,'url':m['url'],'imageId':m['imageId'],'fingerprint':m['fingerprint'],'timings':m['timings'],'tenants':contexts};save(self.root/(f'doctor-{tenant_id}.json' if tenant_id else 'doctor.json'),result);return result
  def run(self,args):
   validate_run_name(args.run)
   m=self.read();path=self.root/'runs'/args.run/'tenant.json';manifest=json.loads(path.read_text())

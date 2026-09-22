@@ -6,6 +6,7 @@ function inputs(ctx){const primary=sourceDocument(ctx),documents=[primary,...ten
 function args(ctx,node){requireRpc(ctx);return {...stageServices(ctx,node),...ctx.event.content,documents:inputs(ctx),tenant:ctx.registry.identity.tenantId,companyId:ctx.registry.identity.companyId,workspace:ctx.services.workspace};}
 function stop(ctx,result){
  const reason=result.reason??'payroll_native_preparation_requires_resolution';
+ if(result.waitingForPeriod)ctx.park(reason,{owner:'internal_workflow',details:result});
  const intervention=result.state?.handoffs?.some(h=>['conflicting','unsupported'].includes(h.evidenceStatus)||['invalid_typed_response','packet_exceeds_context_budget','evaluator_error_stop'].includes(h.reason)||h.issues?.some(i=>i.reason==='AMBIGUOUS'));
  if(intervention)ctx.fail(reason,{owner:'internal_review',diagnostic:result});
  ctx.park(reason,{owner:'internal_workflow',details:result});

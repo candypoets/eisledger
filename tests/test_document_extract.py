@@ -213,3 +213,30 @@ def test_late_render_failure_never_claims_complete_document(tmp_path: Path) -> N
     assert len(record["page_images"]) == 39
     assert any("Page 39 could not be rendered" in warning for warning in record["warnings"])
     assert record["deferred_image_paths"][-1].endswith("page-0040.jpg")
+
+
+def test_csv_preserves_all_rows_without_visual_tools(tmp_path: Path) -> None:
+    workspace, job_dir = tmp_path / 'workspace', tmp_path / 'job'
+    job_dir.mkdir()
+    raw = b'\xef\xbb\xbfdate,reference,amount\r\n2025-01-02,Invoice A,117.00\r\n2025-01-03,Fee,-2.00\r\n'
+    item = attachment(workspace, raw, 'bank.csv')
+    item['content_type'] = 'text/csv'
+    tools = FakeDocumentTools()
+    result = prepare_document_inputs(job(item), workspace, job_dir, runner=tools)
+    record = json.loads(result.manifest_path.read_text())['attachments'][0]
+    assert record['status'] == 'processed'
+    assert Path(record['embedded_text_path']).read_bytes() == raw[3:]
+    assert (workspace / item['stored_path']).read_bytes() == raw
+    assert not tools.commands and not result.image_paths
+
+
+def test_csv_rejects_binary_and_unknown_encoding(tmp_path: Path) -> None:
+    for index, raw in enumerate([b'date,amount\n\x00,2', b'date,amount\n\xff,2']):
+        workspace, job_dir = tmp_path / f'workspace{index}', tmp_path / f'job{index}'
+        job_dir.mkdir()
+        item = attachment(workspace, raw, 'bank.csv')
+        item['content_type'] = 'text/csv'
+        result = prepare_document_inputs(job(item), workspace, job_dir, runner=FakeDocumentTools())
+        record = json.loads(result.manifest_path.read_text())['attachments'][0]
+        assert record['status'] == 'error'
+        assert record['embedded_text_path'] is None

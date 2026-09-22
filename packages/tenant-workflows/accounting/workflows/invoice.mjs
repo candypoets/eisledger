@@ -6,8 +6,7 @@ import {focusTaxes} from './tax_context.mjs';
 const rid=v=>Array.isArray(v)?v[0]:v;
 const unresolved={NONE:'Required fact/candidate is absent',AMBIGUOUS:'Evidence or candidates do not resolve this choice'};
 const q=(instructions,criteria)=>({type:'choice',instructions,criteria:{...unresolved,...criteria}});
-const canon=v=>String(v).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
-const equal=(a,b)=>canon(a)===canon(b);
+const equal=(a,b)=>{try{return numericInput(String(a))===numericInput(String(b));}catch{return false;}};
 export function identicalInvoice(row,{facts,partnerId,currencyId,sourceSha256,attachmentHashes}){
  return row.ref===facts.reference.value&&rid(row.partner_id)===partnerId&&rid(row.currency_id)===currencyId&&row.invoice_date===dateInput(facts.date.value)&&equal(row.amount_total,facts.total.value)&&['draft','posted'].includes(row.state)&&attachmentHashes.includes(sourceSha256);
 }

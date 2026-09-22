@@ -51,6 +51,9 @@ export async function payrollEmployee(args){
 }
 export async function payrollConfiguration(args){
  const {evidence,context}=restore(args),{documents,tenant,companyId,workspace,save}=args;await refreshSources(evidence,documents);
+ // A contract alone is not a payroll-period instruction. Defer period-specific
+ // tax-card/configuration selection until its period is evidenced.
+ if(!evidence.state.facts.period_start?.usable||!evidence.state.facts.period_end?.usable)return {status:'unresolved',reason:'payroll_period_inputs_required',waitingForPeriod:true,state:evidence.state};
  for(const kind of ['contract','tax_card','structure','calendar'])await evidence.match(kind,['company',...(['contract','tax_card'].includes(kind)?['employee']:[])]);
  await evidence.configuration();
  if(evidence.state.stopped||['company','employee','contract','tax_card','structure','calendar'].some(k=>!evidence.state.records[k]))return {status:'unresolved',reason:'payroll_identity_or_contract_unresolved',state:evidence.state};

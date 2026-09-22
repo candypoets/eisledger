@@ -15,7 +15,7 @@ export async function workforceEvidence(ctx){
  // Do not offer partial integers from unsupported comma decimals/grouped numbers.
  const sourceBytes=Buffer.from(document.text);
  const spans=extractSpans(document).filter(s=>{
-  if(!s.types.includes('number'))return false;
+  if(!s.types.includes('number')||!/^\d+(?:\.\d+)?$/.test(s.text))return false;
   const before=sourceBytes.subarray(0,s.startByte).toString(),after=sourceBytes.subarray(s.endByte).toString();
   return !/\d[,.]$|[-+]$/.test(before)&&! /^[,.]\d/.test(after);
  });

@@ -258,3 +258,20 @@ test('successful native create checkpoint survives a subsequent read-back failur
  assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,1);
  assert.equal(listEvents(f.registry,{kind:'invoice.posted'})[0].content.records[0].id,7);
 });
+
+for(const relationship of ['instalments','ambiguous'])test(`two payments already imported before invoice: ${relationship}`,async t=>{
+ const f=fixture(t,{partial:true});
+ await runTenantJob({...f,...f.mailJob('bank40','<bank40@test.invalid>',{bank:'40.00',ref:'Settlement INV-840 part 1',date:'2025-01-31'})});
+ f.reopen();await runTenantJob({...f,...f.mailJob('bank77','<bank77@test.invalid>',{bank:'77.00',ref:'Settlement INV-840 part 2',date:'2025-02-02'})});
+ assert.equal(f.calls.filter(c=>c.method==='eisledger_reconcile_selected').length,0);
+ const ask=async(packet,options)=>options.node==='invoice.payment_relationship.v1'?{answers:{relationship:{choice:relationship,confidence:1,probabilities:{[relationship]:1}}}}:f.ask(packet,options);
+ f.reopen();await runTenantJob({...f,ask,...f.mailJob('invoice','<invoice@test.invalid>',{invoice:true})});
+ const event=listEvents(f.registry,{kind:'invoice.reconciliation'})[0];
+ if(relationship==='ambiguous'){
+  assert.equal(event.reason,'ambiguous_payment_candidates');assert.equal(f.calls.filter(c=>c.method==='eisledger_reconcile_selected').length,0);return;
+ }
+ assert.equal(event.bucket,'finalized');assert.equal(f.move.amount_residual,0);
+ assert.equal(f.calls.filter(c=>c.method==='eisledger_reconcile_selected').length,2);
+ const outcome=listEvents(f.registry,{kind:'invoice.reconciled'})[0];assert.equal(outcome.content.applied.length,2);
+ assert.equal(outcome.tags.unblocked_by.filter(e=>e.model==='account.bank.statement.line').length,2);
+});

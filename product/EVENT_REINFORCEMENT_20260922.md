@@ -40,9 +40,70 @@ Batch 02: those fixes verified. All current replies/originals available in vault
 Stopped after onboarding because a NONE staff selection with confidence 0.87/0.88
 became an internal failure, and payroll ignored separate company-profile evidence.
 
-Batch 03: running with those fixes, explicit production vault HTTP download checks
-(authentication is an isolated simulated session), Odoo posted-line projection
-count verification, and immutable envelope comparisons across emails.
+Batch 03: six onboarding accounts without failed handlers; payroll established
+employees but attempted period configuration from contracts alone. Fixed by
+parking until period inputs exist. Clarified source-backed comparative-year scope.
+
+Batch 04: lender tenant-relationship uncertainty. Added a focused scope decision,
+without lowering thresholds. A focused production extractor probe also exposed
+split formatted numbers (50,000.00 and 1.750,00). Whole source spans and strict
+lexical transport normalization now preserve those values and their byte evidence.
+
+Batch 05: concurrent controller doctors collided on doctor.tmp before one job
+started. Durable JSON publication now uses exclusive unique temporary files and
+atomic replacement, with a seven-thread regression. Added opening-balance routing
+because confirmations had previously only been archived.
+
+Batch 06: all seven passed onboarding and advanced to email two. All fourteen
+email jobs produced reply drafts. Every stage passed production vault HTTP
+content reads, original-file coverage, current correspondence coverage, native
+posted-line projection counts, and prior-envelope immutability checks. Session
+authentication is simulated; documents and production HTTP download handlers are
+real. No mail is sent.
+
+Stopped at email two. Four accounts exhausted the fixed 300-call lab budget;
+other exposed failures included CSV intake rejection, ordinary bookkeeping
+misrouted as corrections, supporting-contract classification uncertainty,
+opening-balance selection ambiguity, multiple simultaneous partial payments,
+and monthly payroll employee decomposition. No third email was released.
+
+Post-batch fixes (offline-verified, not yet live revalidated):
+- Strict bounded UTF-8 CSV/text intake, with originals unchanged and no OCR.
+- Focused uncertain mail correction intent; clearer supporting-contract labels.
+- Inclusive floating-point boundary for the existing 0.01 probability-sum
+  tolerance. Rounded provider responses at 0.99/1.01 no longer fail spuriously.
+- Lab budget scales with attachments, capped at 3,000 calls / 10 reserved dollars;
+  estimates are not billed spend. Production job limits are unchanged.
+- Distinct instalments already present can be applied one at a time, using native
+  Odoo residuals. Ambiguous relationships make no mutation.
+- Opening extraction separates source facts from native account selection;
+  candidate labels no longer confuse nearby context with the selected literal.
+  Source occurrences remain recorded. This prompt change still needs live proof.
+- Invoice read-back compares supported numeric representations without rounding.
+- A complete paginated native snapshot and stage-scoped private record comparison
+  now accompany campaign results; missing/duplicate/mismatching records stop the
+  campaign. Private expectations stay in the coordinator, never model context.
+
+A read-only comparison of batch-06 email-two databases gave:
+
+| Scenario | Matched invoice/bank records | Missing | Mismatch |
+| --- | ---: | ---: | ---: |
+| consulting | 25 | 0 | 0 |
+| retail | 0 | 57 | 0 |
+| construction | 0 | 30 | 6 |
+| payroll | 20 | 5 | 5 |
+| takeover | 23 | 1 | 0 |
+| international | 0 | 43 | 0 |
+| lending | 24 | 2 | 0 |
+
+These are record comparisons, not full accounting passes. Opening journals,
+payroll correctness, bank allocation, cutoff and other semantic assertions are
+explicitly outside that comparison. The authoring OPEN bank row is excluded;
+it must not be fabricated as an imported transaction.
+
+After batch six, a focused live decision returned HTTP 402 using the same lab
+TypeSafe key. Live revalidation is currently blocked by that provider response;
+no replacement provider, new account or purchased credits were used.
 
 ## Validation so far
 
@@ -54,6 +115,16 @@ count verification, and immutable envelope comparisons across emails.
   output; 72+72+72+28 dots), with a Starlette/httpx deprecation warning.
 - Vault publication and real HTTP download paths passed against retained batch-02
   retail results; production gateway reads the actual workspace files.
+
+- Round-seven focused extraction: 10 Python tests passed.
+- Round-seven controller/FX/workflow/vault/extraction Python selection: 64 passed.
+- Stage evaluator / existing record and bank-identity comparisons: 10 passed.
+- Round-seven expanded JS suite: **237 passed, 0 failed**, recorded at
+  `/tmp/reinforcement-round7-all-js.log`. Its first broad run found one legacy
+  test expecting comma decimals to be rejected; that expectation was updated
+  alongside a retained ambiguous-three-digit rejection test.
+- Historical tests with mocked Jev/Odoo prove handler mechanics, not live model
+  interpretation or native payroll calculation for these seven scenarios.
 
 ## Completion is not yet established
 

@@ -6,7 +6,15 @@ const canonical=s=>{
  return (w==='0'&&!f?'':sign)+w+(f?'.'+f:'');
 };
 export function numericInput(literal){
- if(typeof literal!=='string'||!/^[-+]?\d+(?:\.\d+)?$/.test(literal))throw Error('Unsupported numeric source representation');
+ if(typeof literal!=='string')throw Error('Unsupported numeric source representation');
+ // Lexical representation conversion only. Preserve the original quoted span.
+ // Two separators establish the decimal convention; a lone comma with three
+ // trailing digits remains ambiguous and is never silently interpreted.
+ if(/^[-+]?\d{1,3}(?:,\d{3})+\.\d+$/.test(literal))literal=literal.replaceAll(',','');
+ else if(/^[-+]?\d{1,3}(?:\.\d{3})+,\d+$/.test(literal))literal=literal.replaceAll('.','').replace(',','.');
+ else if(/^[-+]?\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$/.test(literal))literal=literal.replace(/[ \u00a0\u202f]/g,'').replace(',','.');
+ else if(/^[-+]?\d+,\d+$/.test(literal)&&literal.split(',')[1].length!==3)literal=literal.replace(',','.');
+ if(!/^[-+]?\d+(?:\.\d+)?$/.test(literal))throw Error('Unsupported numeric source representation');
  const value=Number(literal);
  if(!Number.isFinite(value)||canonical(String(value))!==canonical(literal))throw Error('Numeric transport would change source precision');
  return value;

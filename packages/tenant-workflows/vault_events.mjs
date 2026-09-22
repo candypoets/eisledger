@@ -10,7 +10,7 @@ import {exportPayrollArtifacts} from './generated_artifacts.mjs';
 
 const bytesHash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const reportModels={vat:'lu.vat.declaration',year_end:'lu.annual.accounts',financial_report:'lu.annual.accounts'};
-const dependencies=[...EVIDENCE_DEPENDENCIES,'workforce.evidence_recorded','accounting.configuration_updated','accounting.ledger_adjusted'];
+const dependencies=[...EVIDENCE_DEPENDENCIES,'workforce.evidence_recorded','opening_balance.recorded','accounting.configuration_updated','accounting.ledger_adjusted'];
 export function publishArtifact(workspace,path,bytes,expected){
  if(!path.startsWith('reports/')||path.split('/').some(p=>['..','.',''].includes(p)))throw Error('Invalid artifact path');
  if(bytesHash(bytes)!==expected)throw Error('Native artifact hash mismatch');

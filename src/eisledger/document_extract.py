@@ -416,6 +416,23 @@ def prepare_document_inputs(
                     rendered_bytes,
                     MAX_PREPARED_PAGES_PER_JOB - len(image_paths),
                 )
+            elif source.suffix.lower() in {".csv", ".txt", ".tsv"} and attachment.get("content_type", "").split(";")[0] in {"text/csv", "text/plain", "text/tab-separated-values"}:
+                # Plain text needs no raster/OCR path. Decode strictly and retain
+                # the entire source; never silently truncate rows or guess encoding.
+                if source.stat().st_size > MAX_EXTRACTED_TEXT_BYTES:
+                    raise DocumentToolError("Text attachment exceeded the extraction limit.")
+                raw = source.read_bytes()
+                try:
+                    text = raw.decode("utf-8-sig")
+                except UnicodeDecodeError as exc:
+                    raise DocumentToolError("Text attachment is not valid UTF-8.") from exc
+                if not text.strip() or any(ord(c) < 32 and c not in "\n\r\t" for c in text):
+                    raise DocumentToolError("Text attachment is empty or contains binary control bytes.")
+                text_path = output / "embedded.txt"
+                text_path.write_text(text, encoding="utf-8")
+                record["detected_content_type"] = "text/plain"
+                details = {"status": "processed", "embedded_text_path": str(text_path), "warnings": []}
+                images, used = [], 0
             else:
                 details = {
                     "status": "unsupported_visual_type",

@@ -1,3 +1,4 @@
+import {openingCatalog} from './opening_events.mjs';
 import {workforceCatalog} from './workforce_events.mjs';
 import {currencyRatesCatalog} from './currency_rates.mjs';
 import {administrativeCorrespondenceCatalog} from './administrative_correspondence.mjs';
@@ -27,5 +28,5 @@ export const eventCatalog=defineEventCatalog({
  'document.period_required':{handler:documentPeriod,version:'1'},'document.period_resolved':{terminal:true},
  'tenant.context_verified':{terminal:true},
  ...stageChain('invoice'),...stageChain('credit_note'),...stageChain('pos_receipt'),
- ...workforceCatalog,...currencyRatesCatalog,...administrativeCorrespondenceCatalog,...posCatalog,...bankCatalog,...payrollCatalog,...vaultCatalog,...correspondenceCatalog,
+ ...openingCatalog,...workforceCatalog,...currencyRatesCatalog,...administrativeCorrespondenceCatalog,...posCatalog,...bankCatalog,...payrollCatalog,...vaultCatalog,...correspondenceCatalog,
 });

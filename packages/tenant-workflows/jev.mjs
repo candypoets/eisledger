@@ -49,7 +49,9 @@ export async function jevEvaluator({apiKey=process.env.TYPESAFE_API_KEY,keyFile=
    }else{
     const keys=q.type==='choice'?Object.keys(q.criteria):q.criteria.map((_,i)=>String(i));
     if(!probability(a.confidence)||!a.probabilities||Object.keys(a.probabilities).length!==keys.length||keys.some(k=>!Object.hasOwn(a.probabilities,k)||!probability(a.probabilities[k])))invalid();
-    if(Math.abs(Object.values(a.probabilities).reduce((sum,p)=>sum+p,0)-1)>.01)invalid();
+    // Provider probabilities are rounded. Keep the one-percentage-point
+    // tolerance inclusive despite binary floating-point representation (.99).
+    if(Math.abs(Object.values(a.probabilities).reduce((sum,p)=>sum+p,0)-1)>.01+1e-12)invalid();
     if(q.type==='choice'&&(typeof a.choice!=='string'||!Object.hasOwn(q.criteria,a.choice)))invalid();
     if(q.type==='score'&&(!Number.isFinite(a.score)||a.score<0||a.score>keys.length-1))invalid();
     answers[id]=a;confidence[id]=a.confidence;

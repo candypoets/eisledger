@@ -6,7 +6,18 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[3]/'src'))
 from eisledger.odoo import OdooClient, OdooCredentials
 
 def capture(manifest):
-    if manifest.get('createdBy')!='jev-branching-lab' or manifest['phase']!='ready':
+    if manifest.get('phase')!='ready':
+        raise ValueError('Ready lab tenant required')
+    if manifest.get('createdBy')=='eisledger-event-test-controller-v1':
+        root=Path(manifest['root']).resolve()
+        environment_path=Path(manifest['environment']).resolve()
+        if not environment_path.is_relative_to(root) or not Path(manifest['secret']).resolve().is_relative_to(root):
+            raise ValueError('Owned controller environment required')
+        environment=json.loads(environment_path.read_text())
+        owned=environment.get('tenants',{}).get(manifest['tenant'],{})
+        if environment.get('owner')!=manifest['createdBy'] or environment.get('root')!=str(root) or owned.get('state')!='acquired' or owned.get('run')!=manifest.get('run') or owned.get('database')!=manifest['database']:
+            raise ValueError('Acquired isolated controller tenant required')
+    elif manifest.get('createdBy')!='jev-branching-lab':
         raise ValueError('Ready lab tenant required')
     c=OdooCredentials.from_file(Path(manifest['secret']),expected_tenant_id=manifest['tenant'],expected_database=manifest['database'])
     client=OdooClient(c)
