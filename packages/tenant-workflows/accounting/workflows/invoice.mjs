@@ -3,14 +3,20 @@ import {extractSpans,numeralLiteral} from './extraction.mjs';
 import {numericInput,dateInput} from './values.mjs';
 import {hash} from '../mapping/packet.mjs';
 import {focusTaxes} from './tax_context.mjs';
-import {describeInstalledTaxes} from './tax_semantics.mjs';
-import {validateAccountInterpretation} from '../../account_interpreter.mjs';
+import {describeInstalledTaxes,describeTaxTags} from './tax_semantics.mjs';
+import {validateAccountInterpretation,validateTaxInterpretation} from '../../account_interpreter.mjs';
 const rid=v=>Array.isArray(v)?v[0]:v;
 const certain=answer=>answer?.confidence>=.8&&answer.confidence<=1&&(answer.probabilities?.[answer.choice]??0)>=.9&&(answer.probabilities?.[answer.choice]??0)<=1;
 export function accountLabel(account,groups,fallbackGroup){
  const path=[],seen=new Set();let id=rid(account.group_id)||fallbackGroup;
  while(id&&!seen.has(id)){seen.add(id);const group=groups.find(g=>g.id===id);if(!group)break;path.unshift(`${group.code_prefix_start} ${group.name}`);id=rid(group.parent_id);}
  return `${account.code} ${account.name} (${account.account_type}; chart path: ${path.join(' > ')||'not supplied'})`;
+}
+export function taxLabel(tax,repartitions,tags,repartitionField){
+ const lines=repartitions.filter(r=>(tax[repartitionField]??[]).includes(r.id));
+ const ids=new Set(lines.flatMap(r=>r.tag_ids));
+ const meaning=[...new Set(tags.filter(t=>ids.has(t.id)).flatMap(t=>(t.nativeReportMeaning??[]).map(m=>m.path.join(' > '))))];
+ return `${tax.name}: ${tax.description||tax.invoice_label||''} ${tax.templateMeaning??''}${meaning.length?'; native reporting: '+meaning.join('; '):''}`;
 }
 const unresolved={NONE:'Required fact/candidate is absent',AMBIGUOUS:'Evidence or candidates do not resolve this choice'};
 const q=(instructions,criteria)=>({type:'choice',instructions,criteria:{...unresolved,...criteria}});
@@ -103,7 +109,7 @@ export async function invoiceCounterparty({document,facts,moveType,currencyId,rp
 
 // Stage 3 — treatment: chart-of-accounts hierarchy and tax selection.
 // No Odoo mutation.
-export async function invoiceTreatment({document,facts,moveType,direction,rpc,jev,companyId,company,sources,contextDocuments=[],classificationContext=null,interpretAccount=null}){
+export async function invoiceTreatment({document,facts,moveType,direction,rpc,jev,companyId,company,sources,contextDocuments=[],classificationContext=null,interpretAccount=null,interpretTax=null}){
  const result={status:'started',unresolved:[]};
  // Operational paths, intake IDs and classifier probability tables are not
  // accounting evidence. Keep source text and content-addressed provenance;
@@ -149,35 +155,53 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  let accounts=interpretedAccount?[interpretedAccount]:await rpc('account.account','search_read',[[[companyField,companyField==='company_id'?'=':'in',companyField==='company_id'?companyId:[companyId]],['group_id','child_of',chosenGroup],['deprecated','=',false]]],{fields:['id','name','code','account_type','group_id',companyField],limit:251});
  if(accounts.length>250){if(!await interpret())return {...result,status:'unresolved',unresolved:['account_candidates_require_narrowing']};accounts=[interpretedAccount];}
  const taxSchema=await rpc('account.tax','fields_get',[],{attributes:['type']});
- const taxFields=['name','description','invoice_label','amount','amount_type','type_tax_use','tax_scope','company_id','price_include','tax_group_id','children_tax_ids','invoice_repartition_line_ids','refund_repartition_line_ids','tax_exigibility','country_id'].filter(k=>taxSchema[k]);
- let taxes=await rpc('account.tax','search_read',[[['company_id','=',companyId],['type_tax_use','=',direction]]],{fields:taxFields,limit:251});
+ const taxFields=['active','name','description','invoice_label','amount','amount_type','type_tax_use','tax_scope','company_id','price_include','tax_group_id','children_tax_ids','invoice_repartition_line_ids','refund_repartition_line_ids','tax_exigibility','country_id'].filter(k=>taxSchema[k]);
+ let taxes=await rpc('account.tax','search_read',[[['company_id','=',companyId],['type_tax_use','=',direction]]],{fields:taxFields,limit:251,context:{active_test:false}});
  if(taxes.length>250)return {...result,status:'unresolved',unresolved:['tax_candidates_require_narrowing']};
  taxes=await describeInstalledTaxes({taxes,rpc,companyId});
  const repartitionField=moveType.endsWith('_refund')?'refund_repartition_line_ids':'invoice_repartition_line_ids';
  const repartitionIds=[...new Set(taxes.flatMap(t=>t[repartitionField]??[]))];
  const repartitions=repartitionIds.length?await rpc('account.tax.repartition.line','read',[repartitionIds,['factor_percent','repartition_type','account_id','tag_ids','document_type']]):[];
  const tagIds=[...new Set(repartitions.flatMap(r=>r.tag_ids))];
- const tags=tagIds.length?await rpc('account.account.tag','read',[tagIds,['name','applicability']]):[];
+ const tags=await describeTaxTags({tags:tagIds.length?await rpc('account.account.tag','read',[tagIds,['name','applicability']]):[],rpc,countryId:rid(company?.country_id)});
  const fiscalPositions=await rpc('account.fiscal.position','search_read',[[['company_id','=',companyId]]],{fields:['name','note','country_id','country_group_id','vat_required','auto_apply','tax_ids'],limit:251});
  if(fiscalPositions.length>250)return {...result,status:'unresolved',unresolved:['fiscal_positions_require_narrowing']};
  const mappingIds=[...new Set(fiscalPositions.flatMap(p=>p.tax_ids))];
  const fiscalMappings=mappingIds.length?await rpc('account.fiscal.position.tax','read',[mappingIds,['position_id','tax_src_id','tax_dest_id']]):[];
- const selectionRule='Use the installed tax scope, tax repartition and fiscal-position conditions, not just rate or abbreviated name. Repartition metadata describes Odoo treatment; do not calculate any tax yourself.';
+ // Archived localization taxes can be required by source-dated transactions.
+ // Odoo supports explicit existing tax IDs; do not activate all archived taxes.
+ const selectionRule='Candidate active=false means hidden from default searches, not evidence that its treatment is wrong for this source date. Select an existing tax only when the transaction evidence supports its dated treatment. Use the installed tax scope, tax repartition and fiscal-position conditions, not just rate or abbreviated name. Repartition metadata describes Odoo treatment; do not calculate any tax yourself.';
+ const allTaxes=taxes;let interpretedTax=null,taxInterpretation=null;
+ const interpretTaxChoice=async candidates=>{
+  if(!interpretTax)return null;
+  let previous=null;
+  for(const scope of [candidates,allTaxes]){
+   if(!scope.length)continue;
+   if(scope.some(t=>rid(t.company_id)!==companyId))throw Error('Tax interpretation candidate company mismatch');
+   const fingerprint=hash(scope);if(fingerprint===previous)continue;previous=fingerprint;
+   const input={company,transaction:{direction,moveType},primaryInvoice:source(document),supportingEvidence:contextDocuments.map(source),candidateScope:{completeCompanyTaxes:scope===allTaxes},
+    ...focusTaxes(scope,repartitions,tags,fiscalPositions,fiscalMappings)};
+   const response=validateTaxInterpretation(await interpretTax(input),input);
+   taxInterpretation={decision:response.decision,evidence:response.evidence};
+   if(response.decision==='selected')return scope.find(t=>t.id===response.tax_id);
+  }
+  return null;
+ };
  const retained=[];
  for(let i=0;i<taxes.length;i+=6){
   const batch=taxes.slice(i,i+6);
-  const screened=await ask('tax_applicability:'+i,{sourceInputs:facts,moveType,selectionRule,...focusTaxes(batch,repartitions,tags,fiscalPositions,fiscalMappings)},Object.fromEntries(batch.map(t=>[`tax_${t.id}`,q(`Does supplied tax ${t.id} match the source transaction's jurisdiction, supply type, charged tax, deductibility and regime?`,{yes:'Compatible with all supplied evidence',no:'Contradicts supplied evidence',unclear:'Insufficient information to exclude this candidate'})])));
+  const screened=await ask('tax_applicability:'+i,{sourceInputs:facts,moveType,selectionRule,...focusTaxes(batch,repartitions,tags,fiscalPositions,fiscalMappings)},Object.fromEntries(batch.map(t=>[`tax_${t.id}`,q(`Does supplied tax ${t.id} (${taxLabel(t,repartitions,tags,repartitionField)}) match the source transaction's jurisdiction, supply type, charged tax, deductibility and regime?`,{yes:'Compatible with all supplied evidence',no:'Contradicts supplied evidence',unclear:'Insufficient information to exclude this candidate'})])));
   for(const t of batch)if(screened[`tax_${t.id}`]?.choice!=='no')retained.push(t);
  }
  taxes=retained;
- if(!taxes.length)return {...result,status:'unresolved',unresolved:['no_supported_tax_candidate']};
+ if(!taxes.length){interpretedTax=await interpretTaxChoice(allTaxes);if(!interpretedTax)return {...result,status:'unresolved',unresolved:['no_supported_tax_candidate']};taxes=[interpretedTax];}
  // Account and tax choice have distinct candidate context. Repeating every
  // account in both state and criteria alongside all tax repartitions exceeded
  // the provider's token window on a real broad-chart recovery.
  const accountAnswer=interpretedAccount?{account:{choice:`id_${interpretedAccount.id}`,method:'source_cited_interpretation'}}:await ask('invoice_account_selection',{sourceInputs:facts,selectedGroup:groups.find(g=>g.id===chosenGroup),moveType}, {
   account:q(`Select the exact account for primary invoice ${document.id}: ${JSON.stringify(facts.description.value)}. Supporting documents may clarify this line's use or treatment; they do not replace it with another transaction.`,Object.fromEntries(accounts.map(a=>[`id_${a.id}`,accountLabel(a,groups,chosenGroup)]))) });
- const taxAnswer=await ask('invoice_tax_selection',{sourceInputs:facts,moveType,selectionRule,...focusTaxes(taxes,repartitions,tags,fiscalPositions,fiscalMappings)}, {
-  tax:q('Select the configured tax matching ALL supplied transaction/regime/deductibility facts; a matching rate alone is insufficient.',Object.fromEntries(taxes.map(t=>[`id_${t.id}`,`${t.name}: ${t.description||t.invoice_label||''} ${t.templateMeaning??''}`]))) });
+ const taxAnswer=interpretedTax?{tax:{choice:`id_${interpretedTax.id}`,method:'source_cited_interpretation'}}:await ask('invoice_tax_selection',{sourceInputs:facts,moveType,selectionRule,...focusTaxes(taxes,repartitions,tags,fiscalPositions,fiscalMappings)}, {
+  tax:q('Select the configured tax matching ALL supplied transaction/regime/deductibility facts; a matching rate alone is insufficient.',Object.fromEntries(taxes.map(t=>[`id_${t.id}`,taxLabel(t,repartitions,tags,repartitionField)]))) });
  const treatment={...accountAnswer,...taxAnswer};
  let account=accounts.find(a=>`id_${a.id}`===treatment.account?.choice);
  // A plausible hierarchy label may lead to a leaf containing only unrelated
@@ -195,9 +219,11 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
   accountRecovery.push({groupId:ancestor,answer:answer.account});account=candidates.find(a=>`id_${a.id}`===answer.account.choice);accountDecision=answer.account;if(account)break;
  }
  if((!account||!certain(accountDecision))&&!interpretedAccount){const interpreted=await interpret();if(interpreted)account=interpreted;}
- const tax=taxes.find(t=>`id_${t.id}`===treatment.tax?.choice);result.treatment={treatment,account,tax,...(accountRecovery.length?{accountRecovery}:{}),...(accountInterpretation?{accountInterpretation}:{})};
+ let tax=taxes.find(t=>`id_${t.id}`===treatment.tax?.choice);
+ if((!tax||!certain(treatment.tax))&&!interpretedTax){interpretedTax=await interpretTaxChoice(taxes);if(interpretedTax)tax=interpretedTax;}
+ result.treatment={treatment,account,tax,...(accountRecovery.length?{accountRecovery}:{}),...(accountInterpretation?{accountInterpretation}:{}),...(taxInterpretation?{taxInterpretation}:{})};
  if(!account||!tax)return {...result,status:'unresolved',unresolved:['account_or_tax_treatment']};
- if(!(interpretedAccount||certain(accountDecision))||!certain(treatment.tax))return {...result,status:'needs_review',unresolved:['account_or_tax_treatment_uncertain']};
+ if(!(interpretedAccount||certain(accountDecision))||!(interpretedTax||certain(treatment.tax)))return {...result,status:'needs_review',unresolved:['account_or_tax_treatment_uncertain']};
  return {...result,status:'selected',account,tax};
 }
 

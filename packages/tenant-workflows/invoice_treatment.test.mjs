@@ -107,3 +107,56 @@ test('uncertain hierarchy keeps a broad native group and separates account candi
  assert.equal(result.status,'selected');assert.equal(result.account.id,100);
  assert.ok(nodes.includes('invoice_account_selection'));assert.ok(nodes.includes('invoice_tax_selection'));
 });
+
+test('source-dated treatment can select an installed archived tax without activating it',async()=>{
+ const tax={id:20,name:'17% G',active:false,invoice_repartition_line_ids:[]};
+ const rpc=async(model,method,args,kwargs)=>{
+  assert.ok(['search_read','fields_get','read'].includes(method));
+  if(method==='fields_get')return model==='account.account'?{company_id:{}}:model==='account.tax'?{active:{},name:{}}:{};
+  if(model==='account.group')return [{id:1,name:'Goods revenue',code_prefix_start:'7',parent_id:false}];
+  if(model==='account.account')return [{id:10,name:'Goods revenue',code:'700',company_id:1}];
+  if(model==='account.tax'){assert.deepEqual(kwargs.context,{active_test:false});assert.ok(kwargs.fields.includes('active'));return [tax];}
+  if(model==='account.fiscal.position')return [];
+  throw Error(`${model}.${method}`);
+ };
+ const jev={ask:async(packet,{node})=>{
+  if(node.startsWith('line_account_hierarchy'))return {answers:{group:decision('id_1')}};
+  if(node==='invoice_account_selection')return {answers:{account:decision('id_10')}};
+  assert.equal(packet.state.context.taxes[0].active,false);
+  assert.match(packet.state.context.selectionRule,/source date/);
+  return {answers:node.startsWith('tax_applicability')?{tax_20:decision('yes')}:{tax:decision('id_20')}};
+ }};
+ const selected=await invoiceTreatment({document:{id:'receipt',text:'Domestic goods sale, 2025-03-04; VAT 17%'},facts:{description:{value:'Goods sale'}},moveType:'out_receipt',direction:'sale',companyId:1,company:{id:1},rpc,jev});
+ assert.equal(selected.status,'selected');assert.equal(selected.tax.id,20);assert.equal(selected.tax.active,false);
+});
+
+for(const mode of ['selected','broader','screened_out','unresolved','foreign','invented'])test(`production tax interpretation boundary: ${mode}`,async()=>{
+ let invocations=0;const calls=[];
+ const taxes=[{id:20,name:'Special use tax',company_id:1,invoice_repartition_line_ids:[]},{id:21,name:'Goods sale tax',company_id:mode==='foreign'?2:1,active:false,invoice_repartition_line_ids:[]}];
+ const rpc=async(model,method)=>{
+  calls.push(method);
+  if(method==='fields_get')return model==='account.account'?{company_id:{}}:{};
+  if(model==='account.group')return [{id:1,name:'Revenue',code_prefix_start:'7',parent_id:false}];
+  if(model==='account.account')return [{id:10,name:'Goods revenue',code:'700',company_id:1}];
+  if(model==='account.tax')return taxes;
+  if(model==='account.fiscal.position')return [];
+  throw Error(`${model}.${method}`);
+ };
+ const jev={ask:async(packet,{node})=>{
+  if(node.startsWith('line_account_hierarchy'))return {answers:{group:decision('id_1')}};
+  if(node==='invoice_account_selection')return {answers:{account:decision('id_10')}};
+  if(node.startsWith('tax_applicability'))return {answers:{tax_20:decision(mode==='screened_out'?'no':'yes'),tax_21:decision(mode==='broader'||mode==='screened_out'?'no':'yes')}};
+  assert.equal(node,'invoice_tax_selection');return {answers:{tax:{choice:'id_20',confidence:.3,probabilities:{id_20:.4,NONE:.6}}}};
+ }};
+ const run=()=>invoiceTreatment({document:{id:'receipt',text:'Domestic goods sale; VAT 17%'},facts:{description:{value:'Goods sale'}},moveType:'out_receipt',direction:'sale',companyId:1,company:{id:1},rpc,jev,interpretTax:async input=>{
+  invocations++;
+  if(mode==='broader'&&invocations===1){assert.deepEqual(input.taxes.map(t=>t.id),[20]);assert.equal(input.candidateScope.completeCompanyTaxes,false);return {decision:'unresolved',tax_id:null,rationale:'Ordinary goods tax is absent',evidence:[]};}
+  assert.deepEqual(input.taxes.map(t=>t.id),[20,21]);
+  return {decision:mode==='unresolved'?'unresolved':'selected',tax_id:mode==='unresolved'?null:mode==='invented'?999:21,rationale:'Source supports native goods-sale treatment',evidence:[{document_id:'receipt',quote:'Domestic goods sale; VAT 17%'}]};
+ }});
+ if(mode==='foreign')await assert.rejects(run(),/company mismatch/);
+ else if(mode==='invented')await assert.rejects(run(),/native candidate/);
+ else{const selected=await run();assert.equal(selected.status,mode==='unresolved'?'needs_review':'selected');if(mode!=='unresolved'){assert.equal(selected.tax.id,21);assert.equal(selected.treatment.taxInterpretation.evidence[0].document_id,'receipt');}}
+ assert.equal(invocations,mode==='foreign'?0:mode==='broader'?2:1);
+ assert.ok(calls.every(method=>['search_read','fields_get','read'].includes(method)));
+});

@@ -23,3 +23,34 @@ export async function describeInstalledTaxes({taxes,rpc,companyId}){
    templateReference:`account.${binding.name}`};
  });
 }
+
+// Numeric tax tags alone hide the treatment (e.g. ordinary receipts versus
+// private use). Read the installed report's own labels and ancestry; do not
+// invent a tax rule or translate a code from its rate.
+export async function describeTaxTags({tags,rpc,countryId}){
+ if(!tags.length||!Number.isSafeInteger(countryId))return tags;
+ const models=await rpc('ir.model','search_read',[[['model','in',['account.report','account.report.line','account.report.expression']]]],{fields:['model'],limit:4});
+ if(!['account.report','account.report.line','account.report.expression'].every(name=>models.some(m=>m.model===name)))return tags;
+ const reports=await rpc('account.report','search_read',[[['country_id','=',countryId]]],{fields:['id','name','country_id'],limit:51});
+ if(!reports.length||reports.length>50||reports.some(r=>rid(r.country_id)!==countryId))return tags;
+ const lines=await rpc('account.report.line','search_read',[[['report_id','in',reports.map(r=>r.id)]]],{fields:['name','parent_id','report_id'],limit:1001});
+ if(lines.length>1000)return tags;
+ const formulas=[...new Set(tags.map(t=>t.name.replace(/^[+-]/,'')))];
+ const expressions=await rpc('account.report.expression','search_read',[[['report_line_id','in',lines.map(l=>l.id)],['engine','=','tax_tags'],['formula','in',formulas]]],{fields:['formula','report_line_id'],limit:1001});
+ if(expressions.length>1000)return tags;
+ const byId=new Map(lines.map(l=>[l.id,l]));
+ return tags.map(tag=>{
+  const meanings=[];
+  for(const expression of expressions.filter(e=>e.formula===tag.name.replace(/^[+-]/,''))){
+   const path=[],seen=new Set();let id=rid(expression.report_line_id),reportId=null,valid=true;
+   while(id){
+    const line=byId.get(id);
+    if(!line||seen.has(id)||(reportId&&rid(line.report_id)!==reportId)){valid=false;break;}
+    seen.add(id);reportId=rid(line.report_id);path.unshift(line.name);id=rid(line.parent_id);
+   }
+   const report=reports.find(r=>r.id===reportId);
+   if(valid&&path.length&&report)meanings.push({reportId,lineId:rid(expression.report_line_id),path:[report.name,...path]});
+  }
+  return meanings.length?{...tag,nativeReportMeaning:meanings}:tag;
+ });
+}

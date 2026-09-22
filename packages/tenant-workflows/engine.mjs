@@ -11,7 +11,7 @@ import { projectLegacyExecution } from "./legacy_projection.mjs";
 import { correspondenceSnapshot } from "./correspondence.mjs";
 import {readFileSync as readReply,existsSync} from "node:fs";
 
-export async function runTenantJob({ registry, jobPath, workspace, company, ask, rpc, concurrency = 8, draftReply = null, interpretAccount = null, maxDispatches = 1024, maxHandoffs = 8 }) {
+export async function runTenantJob({ registry, jobPath, workspace, company, ask, rpc, concurrency = 8, draftReply = null, interpretAccount = null, interpretTax = null, maxDispatches = 1024, maxHandoffs = 8 }) {
   const job = JSON.parse(readFileSync(jobPath, "utf8"));
   if (job.tenant?.id !== registry.identity.tenantId) throw Error("Tenant workflow identity mismatch");
   const archive = documentArchive(workspace);
@@ -86,7 +86,7 @@ export async function runTenantJob({ registry, jobPath, workspace, company, ask,
     upsertEvent(registry,{id:contextId,kind:'tenant.context_verified',caseId:mailCaseId,parentId:mailCaseId,
       content:contextContent,tags:getEvent(registry,contextId)?.tags??{run_id:job.id}},{actor,catalog:eventCatalog});
     const services={ask,rpc,archive,workspace,withLock:mutexes(),rowAdmission:semaphore(concurrency),concurrency,
-      receivedHistory:job.previous_correspondence??[],runId:job.id,job,draftReply,interpretAccount};
+      receivedHistory:job.previous_correspondence??[],runId:job.id,job,draftReply,interpretAccount,interpretTax};
     const execution={accounting:[],vault:[],correspondence:null,complete:false,stopped:null};
     let remaining=maxDispatches,handoffs=0,plannedHandoff=0;
     const dispatch=async(phase,extra={})=>{

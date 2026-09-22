@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync,readFileSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createAccountInterpreter,validateAccountInterpretation} from './account_interpreter.mjs';
+import {createAccountInterpreter,createAccountingInterpreter,validateAccountInterpretation,validateTaxInterpretation} from './account_interpreter.mjs';
 import {invoiceTreatment} from './accounting/workflows/invoice.mjs';
 const primary={id:'source',text:'Office support services',sourceSha256:'source-hash'};
 const input={primaryInvoice:primary,supportingEvidence:[],accounts:[{id:11,meaning:'Other miscellaneous external charges'}]};
@@ -71,4 +71,54 @@ for(const mode of ['selected','unresolved','hierarchy_unresolved','foreign_candi
  else if(mode==='invented_quote')await assert.rejects(run(),/absent source evidence/);
  else{const selected=await run();assert.equal(selected.status,mode==='unresolved'?'needs_review':'selected');if(mode!=='unresolved'){assert.equal(selected.account.id,11);assert.equal(selected.treatment.accountInterpretation.rationale,undefined);assert.deepEqual(selected.treatment.accountInterpretation.evidence,result.evidence);}}
  assert.equal(invocations,mode==='foreign_candidate'?0:mode==='broader'?2:1);assert.ok(calls.every(m=>['read','search_read','fields_get'].includes(m)));
+});
+
+test('citation layout recovery preserves exact source text without changing raw output',async t=>{
+ const out=mkdtempSync(join(tmpdir(),'account-citation-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
+ const original='Office\n support\u00a0services';
+ const payload={...input,primaryInvoice:{...primary,text:original}};
+ const before=structuredClone(result);
+ const interpret=createAccountInterpreter({out,execute:async({schema,prompt})=>{
+  assert.deepEqual(schema.properties.evidence.items.properties.document_id.enum,['source']);
+  assert.match(prompt,/never as evidence/);return result;
+ }});
+ const selected=await interpret(payload);
+ assert.equal(selected.evidence[0].quote,original);assert.deepEqual(result,before);
+ assert.equal(JSON.parse(readFileSync(join(out,interpret.budget.attempt,'call-0','validated.json'))).result.evidence[0].quote,original);
+});
+
+for(const [name,text,quote] of [
+ ['changed word','Office\nsupport services','Office management services'],
+ ['changed punctuation','Office-support services','Office support services'],
+ ['ambiguous layout','Office\nsupport services; Office\tsupport services','Office support services'],
+])test(`citation recovery rejects ${name}`,()=>{
+ assert.throws(()=>validateAccountInterpretation({...result,evidence:[{document_id:'source',quote}]},{...input,primaryInvoice:{...primary,text}}),/source evidence/);
+});
+
+test('native account metadata cannot be cited as a document',()=>{
+ assert.throws(()=>validateAccountInterpretation({...result,evidence:[...result.evidence,{document_id:'accounts',quote:input.accounts[0].meaning}]},input),/absent source evidence/);
+});
+
+test('account and tax interpretation share job budget and concurrency without mixing schemas',async t=>{
+ const out=mkdtempSync(join(tmpdir(),'account-tax-shared-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
+ let active=0,peak=0;
+ const provider=createAccountingInterpreter({out,maxCalls:2,concurrency:1,execute:async({input:payload,schema,prompt})=>{
+  active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,5));active--;
+  const tax=!!payload.taxes;
+  assert.equal(schema.required.includes('tax_id'),tax);assert.equal(schema.required.includes('account_id'),!tax);
+  if(tax){assert.match(prompt,/Odoo owns rate application/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:result.evidence};}
+  return result;
+ }});
+ const taxInput={primaryInvoice:primary,supportingEvidence:[],taxes:[{id:20}]};
+ const [account,tax]=await Promise.all([provider.account(input),provider.tax(taxInput)]);
+ assert.equal(account.account_id,11);assert.equal(tax.tax_id,20);assert.equal(peak,1);
+ assert.deepEqual(provider.budget.byKind,{account:1,tax:1});assert.equal(provider.budget.inFlight,0);
+ await assert.rejects(provider.tax(taxInput),/dispatch budget/);
+ assert.throws(()=>validateTaxInterpretation({...tax,tax_id:999},taxInput),/native candidate/);
+ assert.throws(()=>validateTaxInterpretation({...tax,evidence:[]},taxInput),/primary source/);
+});
+
+test('an exact repeated quotation remains valid without inventing a source position',()=>{
+ const validated=validateAccountInterpretation(result,{...input,primaryInvoice:{...primary,text:primary.text+'; '+primary.text}});
+ assert.deepEqual(validated.evidence,result.evidence);
 });

@@ -99,12 +99,15 @@ async function invoiceTreatmentStage(ctx) {
     sources: [primary], contextDocuments, interpretAccount:ctx.services.interpretAccount?async input=>{
       try{const response=await ctx.services.interpretAccount(input);services.save('account-interpretation.json',response);return response;}
       catch(error){services.save('account-interpretation-failed.json',{invocation:error.invocation??null,attempt:error.attempt??null,reason:'account_interpretation_failed'});throw error;}
+    }:null, interpretTax:ctx.services.interpretTax?async input=>{
+      try{const response=await ctx.services.interpretTax(input);services.save('tax-interpretation.json',response);return response;}
+      catch(error){services.save('tax-interpretation-failed.json',{invocation:error.invocation??null,attempt:error.attempt??null,reason:'tax_interpretation_failed'});throw error;}
     }:null, classificationContext: content.classificationContext ?? null,
   });
   if (result.status !== "selected") stopStage(ctx, result);
   if(result.treatment)services.save('invoice-treatment.json',result.treatment);
-  const accountEvidence=result.treatment?.accountInterpretation?.evidence;
-  ctx.enqueue(`${prefix}.treatment_selected`, { ...content, accountId: result.account.id, taxId: result.tax.id, ...(accountEvidence?.length?{accountEvidence}:{}) }, {dependencies:EVIDENCE_DEPENDENCIES});
+  const accountEvidence=result.treatment?.accountInterpretation?.evidence,taxEvidence=result.treatment?.taxInterpretation?.evidence;
+  ctx.enqueue(`${prefix}.treatment_selected`, { ...content, accountId: result.account.id, taxId: result.tax.id, ...(accountEvidence?.length?{accountEvidence}:{}),...(taxEvidence?.length?{taxEvidence}:{}) }, {dependencies:EVIDENCE_DEPENDENCIES});
   ctx.finalize();
 }
 

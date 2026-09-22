@@ -277,14 +277,15 @@ for(const relationship of ['instalments','ambiguous'])test(`two payments already
  assert.equal(outcome.tags.unblocked_by.filter(e=>e.model==='account.bank.statement.line').length,2);
 });
 
-test('actual account interpretation stays in flight before recording, settlement and final reply, and is not repeated on retry',async t=>{
+for(const kind of ['account','tax'])test(`actual ${kind} interpretation stays in flight before recording, settlement and final reply, and is not repeated on retry`,async t=>{
  const f=fixture(t);f.mailJob('job-account-model','<account-model@test.invalid>',{invoice:true});
  let release,entered,finished=false,invocations=0,drafts=0;
  const admitted=new Promise(resolve=>{entered=resolve;});const pending=new Promise(resolve=>{release=resolve;});
- const ask=async(packet,options)=>options.node==='invoice_account_selection'?{answers:{account:{choice:'id_5',confidence:.3,probabilities:{id_5:.4,NONE:.6}}}}:f.ask(packet,options);
- const interpretAccount=async input=>{invocations++;entered();await pending;finished=true;return {decision:'selected',account_id:5,rationale:'The source explicitly supplies consulting services.',evidence:[{document_id:input.primaryInvoice.id,quote:'Consulting'}]};};
+ const ask=async(packet,options)=>options.node===`invoice_${kind}_selection`?{answers:{[kind]:{choice:kind==='tax'?'id_6':'id_5',confidence:.3,probabilities:{[kind==='tax'?'id_6':'id_5']:.4,NONE:.6}}}}:f.ask(packet,options);
+ const interpret=async input=>{invocations++;entered();await pending;finished=true;return {decision:'selected',[kind==='tax'?'tax_id':'account_id']:kind==='tax'?6:5,rationale:'The source explicitly supplies consulting services.',evidence:[{document_id:input.primaryInvoice.id,quote:'Consulting'}]};};
  const draftReply=async({snapshot})=>{assert.equal(finished,true);drafts++;return {outcome:'drafted',subject:'Recorded work',body:'Invoice recorded. Remaining work is listed in the persisted findings.',addressed_requests:snapshot.clientRequests.map(r=>`${r.caseId}/${r.nodeId}`)};};
- const running=runTenantJob({...f,ask,interpretAccount,draftReply,concurrency:3});
+ const service=kind==='tax'?{interpretTax:interpret}:{interpretAccount:interpret};
+ const running=runTenantJob({...f,ask,...service,draftReply,concurrency:3});
  await admitted;
  assert.equal(f.move,undefined);assert.equal(drafts,0);
  assert.equal(f.registry.get("SELECT count(*) n FROM domain_events WHERE kind='accounting.settled'").n,0);
@@ -292,9 +293,9 @@ test('actual account interpretation stays in flight before recording, settlement
  release();const completed=await running;
  assert.equal(completed.execution.complete,true);assert.ok(completed.replyPath);assert.equal(f.move.state,'posted');assert.equal(invocations,1);assert.equal(drafts,1);
  const selected=listEvents(f.registry).find(e=>e.kind==='invoice.treatment_selected');
- assert.equal(selected.content.treatment,undefined);assert.equal(selected.content.accountId,5);assert.equal(selected.content.accountEvidence[0].quote,'Consulting');
+ assert.equal(selected.content.treatment,undefined);assert.equal(selected.content.accountId,5);assert.equal(selected.content[kind==='tax'?'taxEvidence':'accountEvidence'][0].quote,'Consulting');
  const creations=f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length;
- f.reopen();const retried=await runTenantJob({...f,ask,interpretAccount,draftReply});
+ f.reopen();const retried=await runTenantJob({...f,ask,...service,draftReply});
  assert.equal(retried.execution.complete,true);assert.equal(invocations,1);assert.equal(drafts,1);
  assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,creations);
 });

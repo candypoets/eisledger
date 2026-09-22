@@ -1,4 +1,4 @@
-import {createAccountInterpreter} from './account_interpreter.mjs';
+import {createAccountingInterpreter} from './account_interpreter.mjs';
 import {spawn} from 'node:child_process';
 import {readFileSync, mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
@@ -56,9 +56,9 @@ try {
     });
     return JSON.parse(readFileSync(outputPath,'utf8'));
   };
-  const interpretAccount=rpc?createAccountInterpreter({out:join(out,'account-interpretation'),maxCalls:config.accountInterpretationLimits?.maxCalls??128,concurrency:config.accountInterpretationLimits?.concurrency??2}):null;
-  const result = await runTenantJob({...config, registry, ask, rpc,draftReply,interpretAccount});
-  writeFileSync(config.outputPath, JSON.stringify({...result, budget: evaluator?.budget ?? null,accountInterpretations:interpretAccount?.budget??null}) + '\n', {mode: 0o600, flush: true});
+  const interpretations=rpc?createAccountingInterpreter({out:join(out,'account-interpretation'),maxCalls:config.accountInterpretationLimits?.maxCalls??128,concurrency:config.accountInterpretationLimits?.concurrency??2}):null;
+  const result = await runTenantJob({...config, registry, ask, rpc,draftReply,interpretAccount:interpretations?.account,interpretTax:interpretations?.tax});
+  writeFileSync(config.outputPath, JSON.stringify({...result, budget: evaluator?.budget ?? null,accountInterpretations:interpretations?.budget??null}) + '\n', {mode: 0o600, flush: true});
 } finally { registry.close(); }
 
 }
