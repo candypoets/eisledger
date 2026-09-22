@@ -1,3 +1,4 @@
+import {createAccountInterpreter} from '../../../packages/tenant-workflows/account_interpreter.mjs';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 // Explicit disposable integration probe of the CURRENT event engine. No old flow driver.
@@ -29,9 +30,11 @@ const rpc=config.mockOdoo?async(model,method,args=[],kwargs={})=>{
 }:tenantRpc({identity:config.identity,audit});
 assert.equal(await rpc('ir.config_parameter','get_param',['database.uuid']),config.identity.ledgerId);
 const ask=async(...args)=>{active++;peak=Math.max(peak,active);try{return await evaluator.ask(...args);}finally{active--;}};
+const interpretAccount=config.liveCorrespondence&&!config.mockOdoo?createAccountInterpreter({out:join(out,'account-interpretation'),executable:config.codexExecutable??'codex'}):null;
 try{
- const result=await runTenantJob({...config,registry,rpc,ask,draftReply:async({snapshot})=>{
-  drafts++;assert.equal(active,0);
+ const result=await runTenantJob({...config,registry,rpc,ask,interpretAccount,draftReply:async({snapshot})=>{
+  drafts++;assert.equal(active,0);assert.equal(interpretAccount?.budget.inFlight??0,0);
+  if(interpretAccount){const b=interpretAccount.budget;assert.equal(b.calls,b.selected+b.unresolved+b.failed);}
   assert.equal(registry.get("SELECT count(*) n FROM domain_events WHERE bucket='ready' AND kind NOT LIKE 'correspondence.%'").n,0);
   assert.equal(registry.get("SELECT count(*) n FROM domain_events WHERE claim IS NOT NULL AND kind NOT LIKE 'correspondence.%'").n,0);
   assert.ok(registry.get("SELECT id FROM domain_events WHERE kind='vault.settled' AND json_extract(tags,'$.run_id')=?",snapshot.jobId));
@@ -49,7 +52,7 @@ try{
   }
   return {outcome:'drafted',subject:'Offline probe draft',body:'Synthetic draft adapter; not sent. See persisted findings.',addressed_requests:snapshot.clientRequests.map(r=>`${r.caseId}/${r.nodeId}`)};
  }});
- const evidence={...result,probe:{jev:'live TypeSafe',odoo:config.mockOdoo?'empty native-context mock; mutations unsupported':'fresh disposable native database',correspondence:config.liveCorrespondence?'live Codex gpt-5.6-sol; production provider and final handler; no delivery':'deterministic mock, persisted by production final handler; no delivery',peakParallelJev:peak,drafts,budget:evaluator.budget},
+ const evidence={...result,probe:{jev:'live TypeSafe',odoo:config.mockOdoo?'empty native-context mock; mutations unsupported':'fresh disposable native database',correspondence:config.liveCorrespondence?'live Codex gpt-5.6-sol; production provider and final handler; no delivery':'deterministic mock, persisted by production final handler; no delivery',peakParallelJev:peak,drafts,budget:evaluator.budget,accountInterpretations:interpretAccount?.budget??null},
   attempts:registry.all('SELECT event_id,actor,outcome,reason,started_at,finished_at FROM event_attempts'),
   kinds:registry.all('SELECT kind,bucket,count(*) count FROM domain_events GROUP BY kind,bucket')};
  writeFileSync(join(out,'result.json'),JSON.stringify(evidence,null,2),{mode:0o600});

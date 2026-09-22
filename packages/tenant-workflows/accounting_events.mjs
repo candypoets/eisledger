@@ -96,10 +96,15 @@ async function invoiceTreatmentStage(ctx) {
   const result = await invoiceTreatment({
     document: primary, facts: content.facts, moveType: content.moveType, direction: content.direction,
     rpc: services.rpc, jev: services.jev, companyId: services.companyId, company,
-    sources: [primary], contextDocuments, classificationContext: content.classificationContext ?? null,
+    sources: [primary], contextDocuments, interpretAccount:ctx.services.interpretAccount?async input=>{
+      try{const response=await ctx.services.interpretAccount(input);services.save('account-interpretation.json',response);return response;}
+      catch(error){services.save('account-interpretation-failed.json',{invocation:error.invocation??null,attempt:error.attempt??null,reason:'account_interpretation_failed'});throw error;}
+    }:null, classificationContext: content.classificationContext ?? null,
   });
   if (result.status !== "selected") stopStage(ctx, result);
-  ctx.enqueue(`${prefix}.treatment_selected`, { ...content, accountId: result.account.id, taxId: result.tax.id, treatment: result.treatment }, {dependencies:EVIDENCE_DEPENDENCIES});
+  if(result.treatment)services.save('invoice-treatment.json',result.treatment);
+  const accountEvidence=result.treatment?.accountInterpretation?.evidence;
+  ctx.enqueue(`${prefix}.treatment_selected`, { ...content, accountId: result.account.id, taxId: result.tax.id, ...(accountEvidence?.length?{accountEvidence}:{}) }, {dependencies:EVIDENCE_DEPENDENCIES});
   ctx.finalize();
 }
 
