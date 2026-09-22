@@ -12,6 +12,7 @@ module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 from verify_event_vault import verify_vault
 from verify_event_links import verify_reconciled_outcomes
 from evaluate_event_stage import evaluate_stage
+from event_envelope_assertions import verify_immutable_envelopes
 from report_request_assertions import missing_requested_reports
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--root',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--ocr-root',type=Path,required=True)
@@ -58,8 +59,7 @@ def scenario_run(scenario):
   row={'email':index+1,'stage':stage['stage_key'],'attachments':len(stage['documents']),'exitCode':process.returncode,'seconds':round(time.monotonic()-start,2),'out':str(out)}
   if (out/'result.json').exists():
    d=json.loads((out/'result.json').read_text());snapshot=d['snapshot'];events=snapshot['events'];job=snapshot['jobId'];current=[e for e in events if e['tags'].get('run_id')==job]
-   envelopes={e['id']:{key:e[key] for key in ['id','timestamp','kind','content','dependencies','tags']} for e in events}
-   assert all(envelopes.get(key)==value for key,value in prior_envelopes.items()), 'Persisted event envelope changed across emails'
+   envelopes=verify_immutable_envelopes(manifest['workspace'],prior_envelopes)
    # All seven frozen onboarding emails explicitly request both preparations.
    # Record existence is insufficient if routing silently loses that request.
    row['missingRequestedVaultKinds']=missing_requested_reports(events,['vat','year_end'])
