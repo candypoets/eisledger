@@ -10,6 +10,7 @@ export const ACCOUNTING_EVENT_KINDS = new Set([
   "pos_exception.received",
   "bank_statement.received",
   "payroll_inputs.received",
+  "workforce.evidence_received",
 ]);
 
 // email.received: semantic triage of the inbound message. Successors:

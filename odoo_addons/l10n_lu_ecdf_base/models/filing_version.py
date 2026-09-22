@@ -16,7 +16,7 @@ class EcdfFilingVersion(models.Model):
     source_id = fields.Integer(required=True)
     snapshot_json = fields.Text(required=True)
     snapshot_sha256 = fields.Char(required=True)
-    xml_content = fields.Text(required=True)
+    xml_content = fields.Text()
     xml_sha256 = fields.Char(required=True)
     validation_report = fields.Text(required=True)
     pdf_file = fields.Binary(attachment=False)
@@ -25,6 +25,8 @@ class EcdfFilingVersion(models.Model):
 
     @api.model
     def prepare_version(self, name, source_model, source_id, snapshot, xml, validation):
+        if not xml and validation.get('state') != 'review_only':
+            raise UserError('Filing packages require XML; only explicit review snapshots may omit it.')
         canonical = json.dumps(snapshot,sort_keys=True,separators=(',', ':'),ensure_ascii=False)
         digest = hashlib.sha256(canonical.encode()).hexdigest()
         xml_digest = hashlib.sha256(xml.encode()).hexdigest()

@@ -24,7 +24,7 @@ class AnnualAccountsXml(models.Model):
             values['state']='draft'
         return super().write(values)
 
-    def action_prepare_xml_package(self):
+    def _review_snapshot(self):
         self.ensure_one()
         if self.company_id != self.env.company:
             raise UserError('Select the annual-accounts company before preparation.')
@@ -52,6 +52,36 @@ class AnnualAccountsXml(models.Model):
             snapshot['company_name']=company.name
             snapshot['current_source_sha256']=current_sha
             snapshot['previous_source_sha256']=previous_sha
+            return snapshot, current_sha, previous_sha
+        except (ValueError, TypeError, KeyError) as exc:
+            raise UserError(str(exc)) from exc
+
+    def action_prepare_review(self):
+        self.ensure_one()
+        snapshot, current_sha, previous_sha = self._review_snapshot()
+        snapshot.update(purpose='review_only', filing_ready=False)
+        version = self.env['ecdf.filing.version'].prepare_version(
+            self.name, self._name, self.id, snapshot, '',
+            {'state': 'review_only', 'authority_acceptance': False, 'filing_ready': False})
+        self.write({'filing_version_id': version, 'state': 'computed',
+                    'computed_at': fields.Datetime.now(), 'generation_exceptions': False,
+                    'current_snapshot_sha256': current_sha, 'previous_snapshot_sha256': previous_sha})
+        self._populate_review_lines()
+        return True
+
+    def action_generate_review_pdfs(self):
+        self.ensure_one()
+        version = self.filing_version_id
+        if not version or json.loads(version.validation_report).get('state') != 'review_only':
+            raise UserError('Prepare a review snapshot before rendering.')
+        version.action_generate_annual_statement_pdfs()
+        return True
+
+    def action_prepare_xml_package(self):
+        self.ensure_one()
+        snapshot, current_sha, previous_sha = self._review_snapshot()
+        company = self.company_id
+        try:
             identifiers={'MatrNbr':company.l10n_lu_ecdf_matricule or '', 'RCSNbr':company.company_registry or 'NE','VATNbr':(company.vat or 'NE').removeprefix('LU')}
             reference=self.xml_file_reference or build_file_reference(company.l10n_lu_ecdf_file_prefix,fields.Datetime.now(),((self.id-1)%99)+1)
             xml=build_annual_accounts_xml(snapshot=snapshot,file_reference=reference,interface=company.l10n_lu_ecdf_interface,agent=identifiers,declarer=identifiers)

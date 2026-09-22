@@ -410,6 +410,31 @@ class LuVatDeclaration(models.Model):
             raise UserError(_("Local TVA validation failed:\n%s") % "\n".join(errors))
         return True
 
+    def action_prepare_review(self):
+        """Native figures for review, independent of XML transport credentials."""
+        self.ensure_one()
+        self.action_compute()
+        if self.generation_exceptions:
+            raise UserError(self.generation_exceptions)
+        snapshot = json.loads(self.calculation_trace_json)
+        snapshot.update(company_name=self.company_id.name,
+                        period_start=str(self.period_start), period_end=str(self.period_end),
+                        purpose='review_only', filing_ready=False)
+        snapshot['forms'] = {self._form_type(): {**snapshot['fields'], **snapshot['choices']}}
+        self.filing_version_id = self.env['ecdf.filing.version'].prepare_version(
+            self.name, self._name, self.id, snapshot, '',
+            {'state': 'review_only', 'authority_acceptance': False,
+             'filing_ready': False, 'calculation_provider': 'odoo'})
+        return True
+
+    def action_generate_review_pdf(self):
+        self.ensure_one()
+        version = self.filing_version_id
+        if not version or json.loads(version.validation_report).get('state') != 'review_only':
+            raise UserError('Prepare a review snapshot before rendering.')
+        version.action_generate_pdf()
+        return True
+
     def action_generate_pdf(self):
         self.ensure_one()
         if self.state not in {

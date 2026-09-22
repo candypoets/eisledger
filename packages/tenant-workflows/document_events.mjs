@@ -49,6 +49,10 @@ export async function documentClassified(ctx) {
     ctx.finalize();return;
   }
   const kind = classification.kind;
+  if(kind==='workforce_information'){
+    ctx.enqueue('workforce.evidence_received',{documentId:source.document_id},{id:`workforce:${source.source_hash}`,dependencies:['document.classified','document.archived']});
+    ctx.finalize();return;
+  }
   if(kind==='correspondence'){
     ctx.enqueue('administrative_correspondence.received',{documentId:source.document_id,sourceId:source.id,sourceHash:source.source_hash});
     ctx.finalize();return;

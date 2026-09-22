@@ -1,0 +1,1 @@
+<odoo><record id="workforce_evidence_company_rule" model="ir.rule"><field name="name">Workforce evidence company</field><field name="model_id" ref="model_eisledger_workforce_evidence"/><field name="domain_force">[('company_id', 'in', company_ids)]</field></record></odoo>

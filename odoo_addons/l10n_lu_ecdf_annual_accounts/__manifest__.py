@@ -7,6 +7,7 @@
     "license": "LGPL-3",
     "depends": ["account", "l10n_lu", "l10n_lu_ecdf_base"],
     "data": [
+        "security/workforce_evidence.xml",
         "security/ir.model.access.csv",
         "report/annual_accounts_reports.xml",
         "views/annual_accounts_views.xml",

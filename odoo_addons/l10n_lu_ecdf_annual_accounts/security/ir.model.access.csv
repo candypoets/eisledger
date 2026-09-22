@@ -3,3 +3,5 @@ access_lu_annual_accounts_manager,lu.annual.accounts manager,model_lu_annual_acc
 access_lu_annual_accounts_user,lu.annual.accounts user,model_lu_annual_accounts,account.group_account_user,1,0,0,0
 access_lu_annual_accounts_line_manager,lu.annual.accounts.line manager,model_lu_annual_accounts_line,account.group_account_manager,1,1,1,1
 access_lu_annual_accounts_line_user,lu.annual.accounts.line user,model_lu_annual_accounts_line,account.group_account_user,1,0,0,0
+access_workforce_evidence_manager,workforce evidence manager,model_eisledger_workforce_evidence,account.group_account_manager,1,0,1,0
+access_workforce_evidence_user,workforce evidence user,model_eisledger_workforce_evidence,account.group_account_user,1,0,0,0

@@ -1,3 +1,5 @@
+import {selectReportInputs} from './report_inputs.mjs';
+import {resolveReportScope} from './report_scope.mjs';
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,mkdirSync,existsSync,lstatSync} from 'node:fs';
 import {join,dirname} from 'node:path';
@@ -8,7 +10,7 @@ import {exportPayrollArtifacts} from './generated_artifacts.mjs';
 
 const bytesHash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const reportModels={vat:'lu.vat.declaration',year_end:'lu.annual.accounts',financial_report:'lu.annual.accounts'};
-const dependencies=[...EVIDENCE_DEPENDENCIES,'accounting.configuration_updated','accounting.ledger_adjusted'];
+const dependencies=[...EVIDENCE_DEPENDENCIES,'workforce.evidence_recorded','accounting.configuration_updated','accounting.ledger_adjusted'];
 export function publishArtifact(workspace,path,bytes,expected){
  if(!path.startsWith('reports/')||path.split('/').some(p=>['..','.',''].includes(p)))throw Error('Invalid artifact path');
  if(bytesHash(bytes)!==expected)throw Error('Native artifact hash mismatch');
@@ -63,7 +65,8 @@ export async function vaultPlan(ctx){
  const requested=new Set();
  if(routing?.decisions?.tvaPreparation)requested.add('vat');
  if(routing?.decisions?.yearEndPreparation)requested.add('year_end');
- if(routing?.decisions?.financialReports)requested.add('financial_report');
+ // Both supported requests use the same annual-accounts artifact.
+ if(routing?.decisions?.financialReports)requested.add('year_end');
  // Explicit coordinator policy carries due scope; source-supported client requests
  // are resolved against native drafts. Never manufacture dates or filing frequency.
  const policies=ctx.services.job?.vault_requests??[];
@@ -79,6 +82,7 @@ export async function vaultPlan(ctx){
  for(const request of known.filter(p=>!requested.has(p.kind)))ctx.enqueue('vault.scope_requested',{request},{id:`vault:scope:${hash({runId,request})}`,dependencies});
  ctx.finalize();
 }
+function reportSourceFingerprint(ctx){return hash(tenantDocuments(ctx.registry).map(d=>({id:d.id,sha256:d.sourceSha256,textSha256:d.textSha256})).sort((a,b)=>a.id.localeCompare(b.id)));}
 export async function vaultScope(ctx){
  const request={...ctx.event.content.request};const model=reportModels[request.kind];
  if(!model)ctx.fail('unsupported_vault_report',{owner:'internal_workflow'});
@@ -86,9 +90,20 @@ export async function vaultScope(ctx){
  if(!request.id&&!request.values){
   const candidates=await services.rpc(model,'search_read',[[['company_id','=',companyId],['state','not in',['externally_submitted','authority_platform_validated']]]],{fields:['name','period_start','period_end'],limit:100});
   if(candidates.length>=100)ctx.fail('report_scope_candidate_limit',{owner:'internal_workflow'});
-  const packet={state:{request,companyId,message:ctx.services.job?.message?.body??'',sources:tenantDocuments(ctx.registry).map(d=>({id:d.id,text:d.text})),candidates},questions:{scope:{type:'choice',instructions:'Select an existing report only when its exact period is supported by the request or supplied evidence. Never assume the current period.',criteria:{NONE:'Period is not supplied',AMBIGUOUS:'Conflicting or ambiguous period',...Object.fromEntries(candidates.map(r=>[`id_${r.id}`,JSON.stringify(r)]))}}}};
-  const answer=await ctx.ask(packet,{node:'vault.scope.v1'});const choice=answer?.answers?.scope?.choice;
-  if(choice==='NONE')ctx.park('report_period_required',{owner:'client',request:'Please confirm the exact period to use for the requested report.'});
+  let choice='NEW';
+  if(candidates.length){
+   const packet={state:{request,companyId,message:ctx.services.job?.message?.body??'',sources:tenantDocuments(ctx.registry).map(d=>({id:d.id,text:d.text})),candidates},questions:{scope:{type:'choice',instructions:'Select an existing report only if its exact period matches the requested scope. Choose NEW if no report matches, including a request spanning several VAT periods.',criteria:{NEW:'Resolve a new scope from supplied evidence',AMBIGUOUS:'Conflicting or ambiguous period',...Object.fromEntries(candidates.map(r=>[`id_${r.id}`,JSON.stringify(r)]))}}}};
+   choice=(await ctx.ask(packet,{node:'vault.scope.v1'}))?.answers?.scope?.choice;
+  }
+  if(choice==='NEW'){
+   const resolved=await resolveReportScope({kind:request.kind,message:ctx.services.job?.message?.body??'',sources:tenantDocuments(ctx.registry).map(d=>({id:d.id,text:d.text})),jev:services.jev});
+   if(resolved.reason){
+    if(resolved.owner==='client')ctx.park(resolved.reason,resolved);
+    ctx.fail(resolved.reason,resolved);
+   }
+   for(const values of resolved.scopes)ctx.enqueue('vault.scope_requested',{request:{kind:request.kind,values},scopeEvidence:resolved.provenance},{dependencies});
+   ctx.finalize();return;
+  }
   if(choice==='AMBIGUOUS')ctx.fail('report_period_ambiguous',{owner:'internal_review'});
   const selected=candidates.find(r=>`id_${r.id}`===choice);if(!selected)ctx.fail('report_scope_selection_invalid',{owner:'internal_review'});
   request.id=selected.id;
@@ -101,9 +116,11 @@ export async function vaultScope(ctx){
   const allowed=['period_start','period_end','previous_period_start','previous_period_end','filing_frequency','accounting_regime','language'];
   request.values=Object.fromEntries(Object.entries(values).filter(([key])=>allowed.includes(key)));
  }
- const fingerprint=await ledgerFingerprint(ctx);const key=hash({model,request,fingerprint});
- ctx.enqueue('vault.scope_resolved',{request,model,fingerprint});
- ctx.enqueue('vault.report_requested',{request,model,fingerprint,key},{id:`vault:report:${key}`,dependencies});
+ const fingerprint=await ledgerFingerprint(ctx);
+ const sourceFingerprint=reportSourceFingerprint(ctx);
+ const key=hash({model,request,fingerprint,sourceFingerprint});
+ ctx.enqueue('vault.scope_resolved',{request,model,fingerprint,scopeEvidence:ctx.event.content.scopeEvidence??null});
+ ctx.enqueue('vault.report_requested',{request,model,fingerprint,sourceFingerprint,key},{id:`vault:report:${key}`,dependencies});
  ctx.finalize();
 }
 export async function reportRequested(ctx){
@@ -112,47 +129,107 @@ export async function reportRequested(ctx){
  if(await ledgerFingerprint(ctx)!==fingerprint){ctx.fail('report_ledger_changed_before_preparation',{owner:'internal_workflow'});}
  let id=request.id;
  if(!id){
-  const name=`Eisledger draft ${key}`;
-  const found=await services.rpc(model,'search_read',[[['company_id','=',companyId],['name','=',name]]],{fields:['id'],limit:2});
+  // One editable native draft per economic report scope; immutable versions
+  // carry evidence/ledger revisions. New source arrivals must not create copies.
+  const name=`Eisledger draft ${hash({model,scope:request.values})}`;
+  const found=await services.rpc(model,'search_read',[[['company_id','=',companyId],['name','=',name],['state','not in',['externally_submitted','authority_platform_validated']]]],{fields:['id'],limit:2});
   if(found.length>1)ctx.fail('duplicate_report_identity',{owner:'internal_review'});
   id=found[0]?.id??await services.rpc(model,'create',[{...request.values,company_id:companyId,name}]);
  }
  const [native]=await services.rpc(model,'read',[[id],['company_id','period_start','period_end','state']]);
  if(!native||rid(native.company_id)!==companyId)ctx.fail('report_tenant_mismatch',{owner:'internal_review'});
+ if(request.values&&(native.period_start!==request.values.period_start||native.period_end!==request.values.period_end))ctx.fail('report_period_readback_mismatch',{owner:'internal_review'});
  if(['externally_submitted','authority_platform_validated'].includes(native.state))ctx.fail('authoritative_report_requires_new_draft',{owner:'internal_review'});
- await services.rpc(model,'action_compute',[[id]]);
- ctx.enqueue('vault.report_computed',{...ctx.event.content,id},{dependencies});ctx.finalize();
+ ctx.enqueue('vault.report_inputs_requested',{...ctx.event.content,id},{dependencies});ctx.finalize();
+}
+export async function reportInputs(ctx){
+ const {model,id,key}=ctx.event.content,services=stageServices(ctx,`vault.inputs.${key}`);
+ let usedEvidence=[];
+ if(model==='lu.annual.accounts'){
+  const [current]=await services.rpc(model,'read',[[id],['company_id','period_start','period_end','average_staff','average_staff_confirmed','small_entity_confirmed','xml_source_evidence_json']]);
+  if(rid(current?.company_id)!==services.companyId)ctx.fail('report_tenant_mismatch');
+  const evidence=await services.rpc('eisledger.workforce.evidence','search_read',[[['company_id','=',services.companyId],['metric','=','annual_average'],['period_start','=',current.period_start],['period_end','=',current.period_end]]],{fields:['value','source_reference','source_sha256'],limit:101});
+  if(evidence.length>100)ctx.fail('workforce_evidence_candidate_limit',{owner:'internal_review'});
+  if(new Set(evidence.map(e=>e.value)).size>1)ctx.fail('workforce_evidence_conflict',{owner:'internal_review',ids:evidence.map(e=>e.id)});
+  const retained=evidence.length?{average_staff:evidence[0].value,average_staff_confirmed:true}:{};
+  const selected=await selectReportInputs({sources:tenantDocuments(ctx.registry),request:{...ctx.event.content.request,values:current},annual:true,current:{...current,...retained},jev:services.jev});
+  if(evidence.length&&selected.values?.average_staff!==undefined&&selected.values.average_staff!==evidence[0].value)ctx.fail('workforce_evidence_conflict',{owner:'internal_review'});
+  selected.values={...retained,...selected.values};
+  if(evidence.length)selected.values.xml_source_evidence_json=JSON.stringify([...evidence.map(e=>({reference:e.source_reference,sha256:e.source_sha256})),...tenantDocuments(ctx.registry).map(d=>({reference:d.id,sha256:d.sourceSha256}))]);
+  services.save('annual-inputs.json',selected);
+  usedEvidence=[...evidence.map(e=>({model:'eisledger.workforce.evidence',id:e.id,sha256:e.source_sha256})),...(selected.used??[]).map(e=>({documentId:e.doc,sha256:e.sourceSha256}))];
+  if(Object.keys(selected.values).length){
+   await services.rpc(model,'write',[[id],selected.values]);
+   const [readback]=await services.rpc(model,'read',[[id],Object.keys(selected.values)]);
+   if(Object.entries(selected.values).some(([k,v])=>readback[k]!==v))ctx.fail('annual_input_readback_mismatch',{owner:'internal_review'});
+  }
+  if(selected.reason){if(selected.owner==='client')ctx.park(selected.reason,selected);ctx.fail(selected.reason,selected);}
+ }
+ const fingerprint=await ledgerFingerprint(ctx),sourceFingerprint=reportSourceFingerprint(ctx);
+ await services.rpc(model,'action_prepare_review',[[id]]);
+ const tags=ctx.event.tags.run_id!==ctx.services.runId&&usedEvidence.length?{run_id:ctx.services.runId,resolved_event_id:ctx.event.id,unblocked_by:usedEvidence}:undefined;
+ ctx.enqueue('vault.report_computed',{...ctx.event.content,fingerprint,sourceFingerprint},{dependencies,...(tags?{tags}:{})});ctx.finalize();
 }
 export async function reportComputed(ctx){
  const {model,id,key}=ctx.event.content,services=stageServices(ctx,`vault.render.${key}`);
- if(model==='lu.vat.declaration'){
-  await services.rpc(model,'action_generate_xml',[[id]]);
-  await services.rpc(model,'action_generate_pdf',[[id]]);
- }else{
-  await services.rpc(model,'action_prepare_xml_package',[[id]]);
-  await services.rpc(model,'action_generate_pdfs',[[id]]);
- }
+ await services.rpc(model,model==='lu.vat.declaration'?'action_generate_review_pdf':'action_generate_review_pdfs',[[id]]);
  const [record]=await services.rpc(model,'read',[[id],['company_id','filing_version_id','generation_exceptions']]);
  if(rid(record?.company_id)!==ctx.registry.identity.companyId)ctx.fail('report_tenant_mismatch');
  const versionId=rid(record.filing_version_id);if(!versionId)ctx.fail('native_report_version_unavailable',{owner:'internal_workflow',diagnostic:record.generation_exceptions??null});
- ctx.enqueue('vault.report_export',{...ctx.event.content,versionId},{dependencies});ctx.finalize();
+ ctx.enqueue('vault.report_export',{...ctx.event.content,versionId,purpose:'review_only'},{dependencies});
+ ctx.enqueue('vault.filing_inputs_requested',ctx.event.content,{dependencies});
+ ctx.finalize();
+}
+export async function filingInputs(ctx){
+ const {model,id,key}=ctx.event.content,services=stageServices(ctx,`vault.filing.${key}`);
+ // Identity/transport metadata only. This stage never changes ledger entries,
+ // tax settings or accounting calculations.
+ await services.withLock('company-filing-identity',async()=>{
+  const fields=['l10n_lu_ecdf_interface','l10n_lu_ecdf_file_prefix','l10n_lu_ecdf_matricule','company_registry','vat'];
+  const [current]=await services.rpc('res.company','read',[[services.companyId],fields]);
+  const selected=await selectReportInputs({sources:tenantDocuments(ctx.registry),request:ctx.event.content.request,annual:false,current,jev:services.jev});
+  if(selected.reason&&selected.reason!=='filing_configuration_required')ctx.fail(selected.reason,selected);
+  services.save('filing-inputs.json',selected);
+  selected.values=Object.fromEntries(Object.entries(selected.values??{}).filter(([key,value])=>current[key]!==value));
+  if(Object.keys(selected.values).length){
+   await services.rpc('res.company','write',[[services.companyId],selected.values]);
+   const [readback]=await services.rpc('res.company','read',[[services.companyId],Object.keys(selected.values)]);
+   if(Object.entries(selected.values).some(([k,v])=>readback[k]!==v))ctx.fail('filing_input_readback_mismatch',{owner:'internal_review'});
+  }
+  if(selected.reason)ctx.park(selected.reason,{owner:'internal_workflow',missing:selected.missing});
+ });
+ ctx.enqueue('vault.filing_package_requested',ctx.event.content,{dependencies});ctx.finalize();
+}
+export async function filingPackage(ctx){
+ const {model,id,key}=ctx.event.content,services=stageServices(ctx,`vault.package.${key}`);
+ if(model==='lu.vat.declaration'){
+  await services.rpc(model,'action_generate_xml',[[id]]);await services.rpc(model,'action_generate_pdf',[[id]]);
+ }else{
+  await services.rpc(model,'action_prepare_xml_package',[[id]]);await services.rpc(model,'action_generate_pdfs',[[id]]);
+ }
+ const [record]=await services.rpc(model,'read',[[id],['company_id','filing_version_id']]);
+ if(rid(record?.company_id)!==services.companyId||!rid(record.filing_version_id))ctx.fail('native_report_version_unavailable');
+ ctx.enqueue('vault.report_export',{...ctx.event.content,versionId:rid(record.filing_version_id),purpose:'filing_package'},{dependencies});ctx.finalize();
 }
 export async function reportExport(ctx){
+ if(ctx.event.content.sourceFingerprint&&reportSourceFingerprint(ctx)!==ctx.event.content.sourceFingerprint)ctx.fail('report_evidence_changed_before_publication',{owner:'internal_review'});
  const {versionId,fingerprint,model,key}=ctx.event.content;
  if(await ledgerFingerprint(ctx)!==fingerprint)ctx.fail('report_ledger_changed_before_publication',{owner:'internal_workflow'});
  const fields=['company_id','source_model','source_id','xml_content','xml_sha256','pdf_file','pdf_sha256',...(model==='lu.annual.accounts'?['annual_statement_pdfs']:[])];
  const [version]=await requireRpc(ctx)('ecdf.filing.version','read',[[versionId],fields],{context:{bin_size:false}});
  if(rid(version?.company_id)!==ctx.registry.identity.companyId||version.source_model!==model||version.source_id!==ctx.event.content.id)ctx.fail('artifact_owner_mismatch');
- const specs=[['xml',Buffer.from(version.xml_content??''),version.xml_sha256,'application/xml']];
+ if(ctx.event.content.purpose==='filing_package'&&!version.xml_content)ctx.fail('filing_xml_missing');
+ const specs=version.xml_content?[['xml',Buffer.from(version.xml_content),version.xml_sha256,'application/xml']]:[];
  if(version.pdf_file)specs.push(['pdf',Buffer.from(version.pdf_file,'base64'),version.pdf_sha256,'application/pdf']);
  for(const [name,a] of Object.entries(version.annual_statement_pdfs??{}))if(['pcn','balance','pnl'].includes(name))specs.push([`${name}.pdf`,Buffer.from(a.data,'base64'),a.sha256,'application/pdf']);
  const artifacts=[];
  for(const [extension,bytes,digest,contentType] of specs){
   if(contentType==='application/pdf'&&!bytes.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('Invalid native PDF');
-  const path=`reports/financial/${key}/${versionId}.${extension}`;publishArtifact(ctx.services.workspace,path,bytes,digest);
+  const path=`reports/financial/${hash({model,id:ctx.event.content.id})}/${versionId}.${extension}`;publishArtifact(ctx.services.workspace,path,bytes,digest);
   artifacts.push({path,sha256:digest,contentType,model:'ecdf.filing.version',id:versionId});
  }
- ctx.enqueue('vault.artifact_published',{request:ctx.event.content.request,fingerprint,artifacts,records:[{model,id:ctx.event.content.id,state:'draft_prepared'}]});ctx.finalize();
+ if(!artifacts.length)ctx.fail('report_artifacts_missing');
+ ctx.enqueue('vault.artifact_published',{request:ctx.event.content.request,purpose:ctx.event.content.purpose??'filing_package',filingReady:false,fingerprint,artifacts,records:[{model,id:ctx.event.content.id,state:'draft_prepared'}]});ctx.finalize();
 }
 export async function payrollExport(ctx){
  const artifacts=await exportPayrollArtifacts({rpc:requireRpc(ctx),result:ctx.event.content.result,workspace:ctx.services.workspace});
@@ -171,7 +248,7 @@ const stage=(handler)=>({handler,version:'1',phase:'vault'});
 export const vaultCatalog={
  'accounting.settled':stage(accountingSettled),'vault.plan':stage(vaultPlan),'vault.unmatched_review':stage(unmatchedReview),
  'bank.unmatched_finding':{terminal:true,phase:'vault'},'vault.scope_requested':stage(vaultScope),'vault.scope_resolved':{terminal:true,phase:'vault'},
- 'vault.report_requested':stage(reportRequested),'vault.report_computed':stage(reportComputed),'vault.report_export':stage(reportExport),
+ 'vault.report_requested':stage(reportRequested),'vault.report_inputs_requested':stage(reportInputs),'vault.filing_inputs_requested':stage(filingInputs),'vault.filing_package_requested':stage(filingPackage),'vault.report_computed':stage(reportComputed),'vault.report_export':stage(reportExport),
  'vault.payroll_export':stage(payrollExport),'vault.artifact_published':{terminal:true,phase:'vault'},'vault.ledger_work_required':stage(ledgerWorkRequired),
  'vault.settled':{terminal:true,phase:'vault'},'accounting.configuration_updated':{terminal:true},'accounting.ledger_adjusted':{terminal:true},
 };

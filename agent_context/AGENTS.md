@@ -7,11 +7,13 @@ This is the final Codex correspondence handler outside both event loops.
 Your task is to explain its current evidence-backed findings and request
 genuinely missing client inputs.
 
-The wrapper supplies the correspondence skill and `state.json` directly in your
-input: a current read projection of the tenant's persistent event buckets, immutable
+The wrapper supplies the correspondence skill and either inline `state.json`
+or a section index pointing to its local file: a current read projection of the tenant's persistent event buckets, immutable
 tags, attempts and available vault artifacts. The handler reads the registry directly;
 this is not a separately persisted summary-handler result. Use
-that complete supplied content without tools or file access. It includes
+that evidence; when a local snapshot is supplied, inspect it with read-only local
+tools, selecting sections and paging arrays without truncating evidence. No network
+or state mutations are permitted. It includes
 current cases, document classifications, completed archive publications, failed
 and parked work items with their reasons and dependencies, client-owned
 requests and prior correspondence. The snapshot's current

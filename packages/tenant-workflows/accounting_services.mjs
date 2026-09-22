@@ -76,7 +76,20 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
       if (!op.uncertain && "result" in op) continue;
       const { operation, model, method, args } = op.intent;
       let result;
-      if (model === "account.move" && method === "action_post" && args[0]?.length) {
+      const reportInputFields = model === 'res.company'
+        ? ['l10n_lu_ecdf_interface','l10n_lu_ecdf_file_prefix','l10n_lu_ecdf_matricule','company_registry','vat']
+        : model === 'lu.annual.accounts'
+          ? ['average_staff','average_staff_confirmed','small_entity_confirmed','xml_source_evidence_json'] : [];
+      if(model==='eisledger.workforce.evidence'&&method==='create'&&args[0]?.company_id===registry.identity.companyId&&args[0]?.evidence_key){
+        const found=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['evidence_key','=',args[0].evidence_key]]],{fields:Object.keys(args[0]),limit:2});
+        if(found.length===1&&Object.entries(args[0]).every(([key,value])=>(key==='company_id'?rid(found[0][key]):found[0][key])===value))result=found[0].id;
+      } else if (method === 'write' && args[0]?.length === 1 && args[1] && Object.keys(args[1]).length &&
+          Object.keys(args[1]).every(key => reportInputFields.includes(key))) {
+        const fields = [...Object.keys(args[1]), ...(model === 'res.company' ? [] : ['company_id'])];
+        const [native] = await read(model, 'read', [args[0], fields]);
+        const owned = model === 'res.company' ? args[0][0] === registry.identity.companyId : rid(native?.company_id) === registry.identity.companyId;
+        if (native && owned && Object.entries(args[1]).every(([key,value]) => native[key] === value)) result = true;
+      } else if (model === "account.move" && method === "action_post" && args[0]?.length) {
         const moves = await read(model, "read", [args[0], ["state", "company_id"]]);
         if (args[0].every(id => moves.some(m => m.id === id && m.state === "posted" && rid(m.company_id) === registry.identity.companyId)))
           result = true;

@@ -18,18 +18,20 @@ function fixture(t){
  const xml='<Draft/>',pdf=Buffer.from('%PDF-native-test');
  const rpc=async(model,method,args=[],kwargs={})=>{
   calls.push([model,method,args]);
+  if(model==='res.company'&&method==='read')return [{}];
   if(model==='account.bank.statement.line'&&method==='search_read')return bankLines;
   if(model==='account.move'&&method==='search_read')return ledger;
   if(model==='lu.vat.declaration'){
    if(method==='read')return [{id:17,company_id:[1,'Example'],period_start:'2025-01-01',period_end:'2025-03-31',state:'draft',filing_version_id:[20,'Draft'],generation_exceptions:false}];
    if(method==='search_read')return [{id:17,name:'Draft Q1',period_start:'2025-01-01',period_end:'2025-03-31'}];
-   if(['action_compute','action_generate_xml','action_generate_pdf'].includes(method))return true;
+   if(['action_prepare_review','action_generate_review_pdf','action_compute','action_generate_xml','action_generate_pdf'].includes(method))return true;
   }
-  if(model==='ecdf.filing.version'&&method==='read')return [{id:20,company_id:[1,'Example'],source_model:'lu.vat.declaration',source_id:17,xml_content:xml,xml_sha256:digest(xml),pdf_file:pdf.toString('base64'),pdf_sha256:digest(pdf)}];
+  if(model==='ecdf.filing.version'&&method==='read')return [{id:20,company_id:[1,'Example'],source_model:'lu.vat.declaration',source_id:17,xml_content:false,xml_sha256:digest(''),pdf_file:pdf.toString('base64'),pdf_sha256:digest(pdf)}];
   throw Error(`Unexpected mock RPC ${model}.${method}`);
  };
  const ask=async(packet,{node}={})=>{
   if(node==='mail.routing.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='spam'&&job.spam?1:k==='accountingQuestion'&&!job.spam?1:0}]))};
+  if(node==='vault.filing_inputs.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'NONE'}]))};
   if(node==='vault.scope.v1')return {answers:{scope:{choice:'id_17'}}};
   throw Error(`Unexpected model task ${node}`);
  };
@@ -75,15 +77,15 @@ test('vault finding refreshes across emails without retaining resolved client re
 });
 test('relevant native VAT artifacts refresh only when the ledger fingerprint changes',async t=>{
  const f=fixture(t);f.job.vault_requests=[{kind:'vat',id:17}];f.setJob();
- let result=await f.run();assert.equal(result.snapshot.accounting.artifacts.length,2,JSON.stringify(result.snapshot.internalBlockers));
- assert.equal(f.calls.filter(([,m])=>m==='action_compute').length,1);
+ let result=await f.run();assert.equal(result.snapshot.accounting.artifacts.length,1,JSON.stringify(result.snapshot.internalBlockers));
+ assert.equal(f.calls.filter(([,m])=>m==='action_prepare_review').length,1);
  const original=listEvents(f.registry,{kind:'vault.report_requested'})[0];
  f.job.id='run-two';f.job.message.external_message_id='<two@test>';f.setJob();result=await f.run();
- assert.equal(f.calls.filter(([,m])=>m==='action_compute').length,1);assert.equal(listEvents(f.registry,{kind:'vault.report_requested'}).length,1);
+ assert.equal(f.calls.filter(([,m])=>m==='action_prepare_review').length,1);assert.equal(listEvents(f.registry,{kind:'vault.report_requested'}).length,1);
  assert.equal(listEvents(f.registry,{kind:'vault.report_requested'})[0].tags.run_id,original.tags.run_id);
  f.ledger=[{id:7,write_date:'2025-02-01 10:00:00',state:'posted'}];f.job.id='run-three';f.job.message.external_message_id='<three@test>';f.setJob();result=await f.run();
- assert.equal(f.calls.filter(([,m])=>m==='action_compute').length,2);assert.equal(listEvents(f.registry,{kind:'vault.report_requested'}).length,2);
- assert.equal(result.snapshot.accounting.artifacts.length,2);
+ assert.equal(f.calls.filter(([,m])=>m==='action_prepare_review').length,2);assert.equal(listEvents(f.registry,{kind:'vault.report_requested'}).length,2);
+ assert.equal(result.snapshot.accounting.artifacts.length,1);
 });
 test('vault ledger-work handoff drains accounting before final correspondence without second accounting.settled',async t=>{
  const f=fixture(t);
@@ -95,4 +97,59 @@ test('vault ledger-work handoff drains accounting before final correspondence wi
  const attempted=listEvents(f.registry,{kind:'invoice.received'})[0];assert.equal(attempted.bucket,'failed');
  assert.ok(result.snapshot.internalBlockers.some(b=>b.reason==='accounting_source_unavailable'));
  assert.ok(result.replyPath);
+});
+
+ test('fresh account requests missing dates only after inspecting source evidence',async t=>{
+ const f=fixture(t);f.job.vault_requests=[{kind:'year_end'}];f.setJob();
+ const result=await f.run({ask:async(packet,{node})=>({answers:node==='vault.scope.create.v1'?{period:{choice:'NONE'},comparative:{choice:'NONE'}}:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='accountingQuestion'?1:0}]))}),rpc:async(model,method)=>{
+  if(method==='search_read')return [];
+  throw Error(`Unexpected ${model}.${method}`);
+ }});
+ assert.equal(result.execution.complete,true);
+ assert.equal(result.snapshot.clientRequests.length,1);
+ assert.ok(listEvents(f.registry,{kind:'vault.scope_requested'}).some(e=>e.reason==='report_period_required'&&e.bucket==='replayable'));
+ assert.equal(f.drafts,1);
+});
+
+test('evidenced new annual scope reaches native create and compute through production handlers',async t=>{
+ const f=fixture(t);f.job.message.body='Prepare accounts for 1 January to 31 December 2025.';f.job.vault_requests=[{kind:'year_end'}];f.setJob();
+ let created,computed=0;
+ const result=await f.run({ask:async(packet,{node})=>({answers:node==='vault.scope.create.v1'?{period:{choice:'period_0'},comparative:{choice:'NONE'}}:node==='vault.annual_inputs.v1'?{average_staff:{choice:'NONE'},eligibility:{choice:'NONE'}}:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='accountingQuestion'?1:0}]))}),rpc:async(model,method,args)=>{
+  if(method==='search_read')return [];
+  if(model==='lu.annual.accounts'){
+   if(method==='create'){created=args[0];return 71;}
+   if(method==='read')return [{id:71,company_id:[1,'Example'],period_start:'2025-01-01',period_end:'2025-12-31',state:'draft',average_staff_confirmed:true,small_entity_confirmed:true,xml_source_evidence_json:'retained evidence'}];
+   if(method==='action_prepare_review'){computed++;return true;}
+   if(method==='action_generate_review_pdfs')throw Error('Synthetic renderer unavailable');
+  }
+  throw Error(`Unexpected ${model}.${method}`);
+ }});
+ assert.equal(created.period_start,'2025-01-01');assert.equal(created.period_end,'2025-12-31');assert.equal(computed,1);
+ assert.equal(result.snapshot.clientRequests.length,0);
+ assert.ok(listEvents(f.registry,{kind:'vault.report_requested'}).some(e=>e.bucket==='finalized'));
+ assert.ok(listEvents(f.registry,{kind:'vault.report_computed'}).some(e=>e.bucket==='failed'));
+ assert.equal(f.drafts,1);
+});
+
+test('annual average from native workforce evidence is saved even while eligibility remains pending',async t=>{
+ const f=fixture(t);f.job.vault_requests=[{kind:'year_end',values:{period_start:'2025-01-01',period_end:'2025-12-31'}}];f.setJob();
+ let native={id:71,company_id:[1,'Example'],period_start:'2025-01-01',period_end:'2025-12-31',state:'draft',average_staff_confirmed:false,small_entity_confirmed:false};
+ const result=await f.run({ask:async(packet,{node})=>({answers:node==='vault.annual_inputs.v1'?{average_staff:{choice:'NONE'},eligibility:{choice:'NONE'}}:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='accountingQuestion'?1:0}]))}),rpc:async(model,method,args)=>{
+  if(model==='eisledger.workforce.evidence'){
+   assert.ok(args[0].some(([key,op,value])=>key==='metric'&&value==='annual_average'));
+   assert.ok(args[0].some(([key,op,value])=>key==='period_start'&&value==='2025-01-01'));
+   return [{id:9,value:2.5,source_reference:'archive/annual-workforce.pdf',source_sha256:'a'.repeat(64)}];
+  }
+  if(method==='search_read')return [];
+  if(model==='lu.annual.accounts'){
+   if(method==='create')return 71;
+   if(method==='read')return [native];
+   if(method==='write'){native={...native,...args[1]};return true;}
+  }
+  throw Error(`Unexpected ${model}.${method}`);
+ }});
+ assert.equal(native.average_staff,2.5);assert.equal(native.average_staff_confirmed,true);
+ assert.ok(JSON.parse(native.xml_source_evidence_json).some(e=>e.sha256==='a'.repeat(64)));
+ assert.ok(result.snapshot.clientRequests.some(r=>r.request.includes('eligibility')));
+ assert.ok(!result.snapshot.clientRequests.some(r=>r.request.includes('average staff')));
 });

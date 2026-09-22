@@ -1,0 +1,76 @@
+"""Seven isolated accounts in parallel; eight sequential fixture emails each.
+
+Host lab controller only. No mail delivery. Progress and evidence survive failure.
+"""
+import argparse, collections, concurrent.futures, datetime, hashlib, importlib.util, json, os, subprocess, sys, threading, time
+from pathlib import Path
+from scenarios import SCENARIOS, PACK, release_stage
+ROOT=Path(__file__).resolve().parents[3]
+spec=importlib.util.spec_from_file_location('event_environment',ROOT/'scripts/odoo_test_env.py')
+module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--root',type=Path,required=True);parser.add_argument('--out',type=Path,required=True);parser.add_argument('--ocr-root',type=Path,required=True)
+parser.add_argument('--emails',type=int,choices=range(1,9),default=8)
+args=parser.parse_args();args.out.mkdir(parents=True,exist_ok=False)
+lock=threading.Lock();progress={};started=time.monotonic()
+def log(scenario,**fields):
+ with lock:
+  progress.setdefault(scenario,{}).update(fields)
+  module.save(args.out/'progress.json',{'updated':datetime.datetime.now(datetime.timezone.utc).isoformat(),'elapsedSeconds':round(time.monotonic()-started,1),'scenarios':progress})
+  with (args.out/'progress.jsonl').open('a') as f:f.write(json.dumps({'scenario':scenario,**fields})+'\n')
+  print(json.dumps({'scenario':scenario,**fields}),flush=True)
+def control(*argv):
+ return [sys.executable,str(ROOT/'scripts/odoo_test_env.py'),'--root',str(args.root),*argv]
+def native_snapshot(manifest):
+ env=module.Environment(args.root);c=env.client(manifest['tenant']);result={}
+ for model,fields in [('account.move',['id','move_type','state','ref','amount_total','amount_residual','payment_state','currency_id']),('account.bank.statement.line',['id','date','payment_ref','amount','is_reconciled','currency_id']),('hr.payslip',['id','state'])]:
+  try:result[model]={'count':c.execute_kw(model,'search_count',[[]]),'rows':c.execute_kw(model,'search_read',[[]],{'fields':fields,'limit':1000,'order':'id'})}
+  except Exception as error:result[model]={'errorType':type(error).__name__}
+ return result
+# Verify every source before any allocation. Only coordinator sees future stages.
+for scenario in SCENARIOS:
+ for stage in range(8):release_stage(scenario,stage)
+code={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for base in ['packages/tenant-workflows','packages/workflow-runtime'] for p in (ROOT/base).rglob('*.mjs') if 'node_modules' not in p.parts}
+module.save(args.out/'baseline.json',{'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'codeHashes':code,'mode':'native Odoo, live Jev, live Codex final drafting; direct email-job intake, no mailbox transport/delivery'})
+manifests={}
+for scenario in SCENARIOS:
+ name=args.out.name+'-'+scenario;company=json.loads((PACK/scenario/'manifest.json').read_text())['company']
+ log(scenario,state='allocating')
+ run=subprocess.run(control('acquire',name,'--company',company),cwd=ROOT,capture_output=True,text=True)
+ if run.returncode:raise RuntimeError('Tenant allocation failed: '+scenario)
+ manifest=json.loads((args.root/'runs'/name/'tenant.json').read_text());manifests[scenario]=manifest;log(scenario,state='ready',run=name,tenant=manifest['tenant'])
+gate=threading.Barrier(len(SCENARIOS)); stop=threading.Event()
+def scenario_run(scenario):
+ manifest=manifests[scenario];rows=[]
+ for index in range(args.emails):
+  if stop.is_set():break
+  stage=release_stage(scenario,index);label=f'email-{index+1:02d}-{stage["stage_key"]}';out=args.root/'runs'/manifest['run']/label
+  log(scenario,state='running',email=index+1,stage=stage['stage_key'],attachments=len(stage['documents']))
+  start=time.monotonic()
+  with (args.out/f'{scenario}-{index+1:02d}.controller.log').open('w') as f:
+   process=subprocess.run(control('run',manifest['run'],'--scenario',scenario,'--stage',str(index),'--label',label,'--ocr-root',str(args.ocr_root),'--live-correspondence'),cwd=ROOT,stdout=f,stderr=f)
+  row={'email':index+1,'stage':stage['stage_key'],'attachments':len(stage['documents']),'exitCode':process.returncode,'seconds':round(time.monotonic()-start,2),'out':str(out)}
+  if (out/'result.json').exists():
+   d=json.loads((out/'result.json').read_text());snapshot=d['snapshot'];events=snapshot['events'];job=snapshot['jobId'];current=[e for e in events if e['tags'].get('run_id')==job]
+   row.update(engineComplete=d['execution']['complete'],reply=bool(d.get('replyPath')),replyPath=d.get('replyPath'),jev=d['probe']['budget'],peakParallelJev=d['probe']['peakParallelJev'],newKinds=dict(collections.Counter(e['kind'] for e in current)),newBuckets=dict(collections.Counter(e['bucket'] for e in current)),backlog=dict(collections.Counter((e['kind']+' / '+str(e['reason'])) for e in events if e['bucket'] in ['failed','replayable','ready'])),resolvedEarlier=snapshot['resolvedEarlier'],clientRequests=snapshot['clientRequests'])
+  native=native_snapshot(manifest);module.save(out/'native-after.json',native);row['nativeCounts']={k:v.get('count',v.get('errorType')) for k,v in native.items()}
+  rows.append(row);module.save(args.out/(scenario+'.json'),{'scenario':scenario,'manifest':manifest,'stages':rows})
+  log(scenario,state='email_finished',**row)
+  reply_path=Path(row['replyPath']) if row.get('replyPath') else None
+  valid_reply=False
+  if reply_path and reply_path.is_file():
+   reply=json.loads(reply_path.read_text());valid_reply=bool(reply.get('subject','').strip() and reply.get('body','').strip())
+  if process.returncode or not row.get('engineComplete') or not valid_reply:
+   stop.set();gate.abort();log(scenario,state='stopped_for_inspection',email=index+1)
+   break
+  try:gate.wait()
+  except threading.BrokenBarrierError:break
+ log(scenario,state='finished',emails=len(rows))
+ return {'scenario':scenario,'stages':rows}
+results=[]
+with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
+ futures={pool.submit(scenario_run,s):s for s in SCENARIOS}
+ for f in concurrent.futures.as_completed(futures):
+  try:results.append(f.result())
+  except Exception as error:stop.set();gate.abort();log(futures[f],state='harness_failed',errorType=type(error).__name__,error=str(error));results.append({'scenario':futures[f],'error':str(error)})
+module.save(args.out/'summary.json',{'elapsedSeconds':time.monotonic()-started,'results':results})

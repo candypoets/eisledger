@@ -95,7 +95,7 @@ class Environment:
    if pg.exec_run(['pg_isready','-U','odoo','-d','postgres']).exit_code==0:break
    time.sleep(1)
   else:raise RuntimeError('Test PostgreSQL did not become ready')
-  server=start(self.name+'-odoo',built.id,entrypoint=['/entrypoint.sh'],command=['odoo','--config=/etc/odoo/odoo.conf'],environment={'HOST':self.name+'-postgres','USER':'odoo','PASSWORD':private['postgres']},ports={'8069/tcp':('127.0.0.1',m['port'])},volumes={str(self.root/'odoo-data'):{'bind':'/var/lib/odoo','mode':'rw'},str(self.root/'odoo.conf'):{'bind':'/etc/odoo/odoo.conf','mode':'ro'}})
+  server=start(self.name+'-odoo',built.id,entrypoint=['/usr/bin/odoo'],command=['--config=/etc/odoo/odoo.conf'],environment={'HOST':self.name+'-postgres','USER':'odoo','PASSWORD':private['postgres']},ports={'8069/tcp':('127.0.0.1',m['port'])},volumes={str(self.root/'odoo-data'):{'bind':'/var/lib/odoo','mode':'rw'},str(self.root/'odoo.conf'):{'bind':'/etc/odoo/odoo.conf','mode':'ro'}})
   for _ in range(60):
    try:
     with urllib.request.urlopen(m['url']+'/web/health',timeout=2) as response:
@@ -172,6 +172,7 @@ class Environment:
   else:
    if args.scenario is None or args.stage is None:raise ValueError('Scenario and stage required')
    command=[sys.executable,str(ROOT/'experiments/jev/workflows/run_event_scenario.py'),'--manifest',str(path),'--out',str(out),'--scenario',args.scenario,'--stage',str(args.stage),'--live']
+   if getattr(args,'live_correspondence',False):command+=['--live-correspondence']
    if args.files:command+=['--files',*args.files]
    if args.ocr_root:command+=['--ocr-root',str(args.ocr_root)]
   code_files=[p for folder in ['packages/tenant-workflows','packages/workflow-runtime'] for p in (ROOT/folder).rglob('*.mjs') if 'node_modules' not in p.parts]
@@ -197,7 +198,7 @@ def main():
  up=sub.add_parser('up');up.add_argument('--port',type=int,default=18089);up.add_argument('--pool',type=int,default=2)
  sub.add_parser('logs');sub.add_parser('doctor');fill=sub.add_parser('fill');fill.add_argument('--pool',type=int,default=2)
  acquire=sub.add_parser('acquire');acquire.add_argument('run');acquire.add_argument('--company',required=True)
- run=sub.add_parser('run');run.add_argument('run');run.add_argument('--acceptance',action='store_true');run.add_argument('--scenario');run.add_argument('--stage',type=int);run.add_argument('--label');run.add_argument('--files',nargs='*');run.add_argument('--ocr-root',type=Path)
+ run=sub.add_parser('run');run.add_argument('run');run.add_argument('--acceptance',action='store_true');run.add_argument('--live-correspondence',action='store_true');run.add_argument('--scenario');run.add_argument('--stage',type=int);run.add_argument('--label');run.add_argument('--files',nargs='*');run.add_argument('--ocr-root',type=Path)
  destroy=sub.add_parser('destroy');destroy.add_argument('run')
  args=parser.parse_args()
  if hasattr(args,'run'):validate_run_name(args.run)

@@ -5,8 +5,11 @@ description: Write the tenant's client reply from the persisted accounting workf
 
 # Client correspondence
 
-Read the complete state snapshot included in the wrapper's input; its file path
-is provenance, not a tool instruction. Lead with the useful outcome, then consolidate
+Use the persisted state snapshot. Small snapshots are included in the wrapper's
+input; for large snapshots the wrapper supplies a section index and a local file.
+Read that file with read-only local tools, selecting sections and paging arrays
+without truncating evidence. Never access the network or mutate state.
+Lead with the useful outcome, then consolidate
 its `clientRequests` into specific questions. An archived document confirms
 receipt and filing of evidence; it does not establish booking or reconciliation.
 

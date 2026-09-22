@@ -6,7 +6,7 @@
   <template id="filing_version_review"><t t-call="web.html_container"><t t-foreach="docs" t-as="o"><t t-call="web.basic_layout"><div class="page">
     <h2 t-field="o.name"/><p>Preparation review — no authority validation or submission</p>
     <p>Calculation snapshot SHA-256: <span t-field="o.snapshot_sha256"/></p>
-    <p>XML SHA-256: <span t-field="o.xml_sha256"/></p>
+    <p t-if="o.xml_content">XML SHA-256: <span t-field="o.xml_sha256"/></p><p t-else="">Review only — no filing XML prepared.</p>
     <pre t-field="o.validation_report"/>
     <table class="table table-sm"><thead><tr><th>Form</th><th>Field</th><th>Value</th></tr></thead><tbody><tr t-foreach="o._review_rows()" t-as="row"><td t-out="row[0]"/><td t-out="row[1]"/><td t-out="row[2]"/></tr></tbody></table>
   </div></t></t></t></template>

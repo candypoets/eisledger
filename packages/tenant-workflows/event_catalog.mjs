@@ -1,3 +1,4 @@
+import {workforceCatalog} from './workforce_events.mjs';
 import {administrativeCorrespondenceCatalog} from './administrative_correspondence.mjs';
 import {defineEventCatalog} from '../workflow-runtime/index.mjs';
 import {emailReceived,accountingRequested,evidenceImport} from './mail_events.mjs';
@@ -25,5 +26,5 @@ export const eventCatalog=defineEventCatalog({
  'document.period_required':{handler:documentPeriod,version:'1'},'document.period_resolved':{terminal:true},
  'tenant.context_verified':{terminal:true},
  ...stageChain('invoice'),...stageChain('credit_note'),...stageChain('pos_receipt'),
- ...administrativeCorrespondenceCatalog,...posCatalog,...bankCatalog,...payrollCatalog,...vaultCatalog,...correspondenceCatalog,
+ ...workforceCatalog,...administrativeCorrespondenceCatalog,...posCatalog,...bankCatalog,...payrollCatalog,...vaultCatalog,...correspondenceCatalog,
 });

@@ -1,7 +1,9 @@
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 // Explicit disposable integration probe of the CURRENT event engine. No old flow driver.
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync,appendFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {join,dirname} from 'node:path';
 import {Registry} from '../../../packages/workflow-runtime/index.mjs';
 import {runTenantJob} from '../../../packages/tenant-workflows/engine.mjs';
 import {createJobJev} from '../../../packages/tenant-workflows/run.mjs';
@@ -29,9 +31,21 @@ try{
   assert.equal(registry.get("SELECT count(*) n FROM domain_events WHERE bucket='ready' AND kind NOT LIKE 'correspondence.%'").n,0);
   assert.equal(registry.get("SELECT count(*) n FROM domain_events WHERE claim IS NOT NULL AND kind NOT LIKE 'correspondence.%'").n,0);
   assert.ok(registry.get("SELECT id FROM domain_events WHERE kind='vault.settled' AND json_extract(tags,'$.run_id')=?",snapshot.jobId));
+  if(config.liveCorrespondence){
+   const inputPath=join(out,'correspondence-provider.json'),outputPath=join(out,'correspondence-provider-reply.json');
+   const job=JSON.parse(readFileSync(config.jobPath,'utf8'));
+   writeFileSync(inputPath,JSON.stringify({snapshot,job,workspace:config.workspace,jobPath:config.jobPath,outputPath}),{mode:0o600});
+   const env={...process.env};
+   // Volta strips its shim directories when starting Node. Restore the host-
+   // resolved Codex directory only for the correspondence subprocess.
+   if(config.codexExecutable)env.PATH=dirname(config.codexExecutable)+':'+env.PATH;
+   for(const key of ['TYPESAFE_API_KEY','EISLEDGER_TYPESAFE_KEY_FILE','EISLEDGER_ODOO_SECRET'])delete env[key];
+   await promisify(execFile)(process.env.EISLEDGER_PYTHON??'python3',['-m','eisledger.correspondence_provider',inputPath],{env,timeout:330000,maxBuffer:1024*1024});
+   return JSON.parse(readFileSync(outputPath,'utf8'));
+  }
   return {outcome:'drafted',subject:'Offline probe draft',body:'Synthetic draft adapter; not sent. See persisted findings.',addressed_requests:snapshot.clientRequests.map(r=>`${r.caseId}/${r.nodeId}`)};
  }});
- const evidence={...result,probe:{jev:'live TypeSafe',odoo:config.mockOdoo?'empty native-context mock; mutations unsupported':'fresh disposable native database',correspondence:'deterministic mock, persisted by production final handler; no delivery',peakParallelJev:peak,drafts,budget:evaluator.budget},
+ const evidence={...result,probe:{jev:'live TypeSafe',odoo:config.mockOdoo?'empty native-context mock; mutations unsupported':'fresh disposable native database',correspondence:config.liveCorrespondence?'live Codex gpt-5.6-sol; production provider and final handler; no delivery':'deterministic mock, persisted by production final handler; no delivery',peakParallelJev:peak,drafts,budget:evaluator.budget},
   attempts:registry.all('SELECT event_id,actor,outcome,reason,started_at,finished_at FROM event_attempts'),
   kinds:registry.all('SELECT kind,bucket,count(*) count FROM domain_events GROUP BY kind,bucket')};
  writeFileSync(join(out,'result.json'),JSON.stringify(evidence,null,2),{mode:0o600});

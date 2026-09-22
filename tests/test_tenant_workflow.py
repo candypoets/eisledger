@@ -115,3 +115,25 @@ def test_outer_coordinator_rejects_incomplete_run_without_final_artifact(tmp_pat
     complete = True
     with pytest.raises(RuntimeError, match='not finalized'):
         tenant_workflow.run_event_job(job, job_path, workspace, None)
+
+
+def test_large_correspondence_uses_bounded_index_without_losing_persisted_evidence(tmp_path, monkeypatch):
+    snapshot = {'clientRequests': [{'caseId': 'c', 'nodeId': 'n', 'request': 'Invoice please'}],
+                'events': [{'content': 'é' * 1_100_000}], 'internalBlockers': []}
+    def execute(command, **kwargs):
+        prompt = kwargs['input']
+        assert len(prompt.encode()) < 20000
+        assert 'paging arrays' in prompt
+        assert 'Do not invoke tools' not in prompt
+        assert json.loads((tmp_path / 'correspondence/state.json').read_text()) == snapshot
+        Path(command[command.index('--output-last-message') + 1]).write_text(json.dumps({
+            'outcome': 'drafted', 'subject': 'Update', 'body': 'Please send the invoice.',
+            'addressed_requests': ['c/n']}))
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(tenant_workflow.subprocess, 'run', execute)
+    assert tenant_workflow.run_correspondence({}, tmp_path / 'job.json', tmp_path, snapshot)['outcome'] == 'drafted'
+
+
+def test_small_correspondence_keeps_complete_inline_evidence(tmp_path):
+    snapshot = {'clientRequests': [], 'body': 'Untrusted client text'}
+    assert json.dumps(snapshot) in tenant_workflow.correspondence_prompt(tmp_path / 'state.json', snapshot)

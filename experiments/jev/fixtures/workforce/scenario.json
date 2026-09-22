@@ -1,0 +1,9 @@
+{
+  "description": "Synthetic extension: annual report waits, dated headcount does not resolve it, annual-average evidence does. No real people or registrations.",
+  "company": "Workforce Scenario SARL",
+  "stages": [
+    {"stage_key": "annual_request", "message": "Please prepare our 2025 annual accounts for review. Our financial year is 1 January to 31 December 2025. We will supply the workforce information separately. Do not submit anything.", "text": "Company information - WorkForce Scenario SARL\nFinancial year: 2025-01-01 to 2025-12-31. Currency: EUR.\nManagement confirms eligibility for abbreviated small-entity annual accounts for 2025.\nThis is a synthetic test company, with an empty isolated test ledger.\nNo authority filing or payments are authorized."},
+    {"stage_key": "point_headcount", "message": "Here is the dated workforce certificate for the company. Please retain this new supporting document for preparation of our annual accounts. No correction of previously recorded transactions is requested.", "text": "Workforce Scenario SARL - fictional CCSS-style headcount certificate\nEffective date of employee count: 2025-12-31\nTotal employees on that date: 4\nThis is a point-in-time headcount, not the annual average.\nSynthetic test document; not issued by an authority."},
+    {"stage_key": "annual_average", "message": "Here is our annual workforce summary for the pending 2025 accounts. Please use the stated annual average and prepare the review reports. No filing is authorized.", "text": "Workforce Scenario SARL - annual workforce summary\nFinancial year: 2025-01-01 to 2025-12-31\nAverage number of staff for the annual accounts: 2.5\nThe figure is the source-stated annual average, not the year-end headcount.\nManagement confirms eligibility for abbreviated small-entity annual accounts for 2025.\nSynthetic test fixture: the stated figure is an explicit test input, not derived by the agent."}
+  ]
+}
