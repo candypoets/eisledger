@@ -150,7 +150,7 @@ for(const mode of ['selected','broader','screened_out','unresolved','missing_sou
  }};
  const run=()=>invoiceTreatment({document:{id:'receipt',text:'Domestic goods sale; VAT 17%'},facts:{description:{value:'Goods sale'}},moveType:'out_receipt',direction:'sale',companyId:1,company:{id:1},rpc,jev,interpretTax:async input=>{
   invocations++;
-  if(mode==='broader'&&invocations===1){assert.deepEqual(input.taxes.map(t=>t.id),[20]);assert.equal(input.candidateScope.completeCompanyTaxes,false);return {decision:'unresolved',tax_id:null,rationale:'Ordinary goods tax is absent',evidence:[]};}
+  assert.equal(input.candidateScope.completeCompanyTaxes,true);
   assert.deepEqual(input.taxes.map(t=>t.id),[20,21]);
   if(mode==='missing_source')return {decision:'unresolved',tax_id:null,rationale:'The required dated status is outstanding',blocker:{kind:'missing_source',request:'Please provide customer status evidence for Q2.'},evidence:[{document_id:'receipt',quote:'Domestic goods sale; VAT 17%'}]};
   return {decision:mode==='unresolved'?'unresolved':'selected',tax_id:mode==='unresolved'?null:mode==='invented'?999:21,rationale:'Source supports native goods-sale treatment',evidence:[{document_id:'receipt',quote:'Domestic goods sale; VAT 17%'}]};
@@ -158,6 +158,6 @@ for(const mode of ['selected','broader','screened_out','unresolved','missing_sou
  if(mode==='foreign')await assert.rejects(run(),/company mismatch/);
  else if(mode==='invented')await assert.rejects(run(),/native candidate/);
  else{const selected=await run();assert.equal(selected.status,mode==='missing_source'?'needs_client_input':mode==='unresolved'?'needs_review':'selected');if(mode==='missing_source')assert.equal(selected.clientRequest,'Please provide customer status evidence for Q2.');if(!['unresolved','missing_source'].includes(mode)){assert.equal(selected.tax.id,21);assert.equal(selected.treatment.taxInterpretation.evidence[0].document_id,'receipt');}}
- assert.equal(invocations,mode==='foreign'?0:mode==='broader'?2:1);
+ assert.equal(invocations,mode==='foreign'?0:1);
  assert.ok(calls.every(method=>['search_read','fields_get','read'].includes(method)));
 });

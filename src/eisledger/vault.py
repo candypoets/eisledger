@@ -1,5 +1,6 @@
 from __future__ import annotations
 from .filing_preparation import preparation_view
+from .event_document_metadata import archive_classifications
 from .company import company_profile, intake_profile
 
 import csv
@@ -406,6 +407,7 @@ class VaultProjectionBuilder:
             self.settings.data_root / "tenants" / tenant["id"] / "workspace"
         )
         resolved_workspace = workspace.resolve()
+        archive_metadata = archive_classifications(resolved_workspace, tenant['id'])
         documents: list[dict[str, Any]] = []
         downloads: dict[str, dict[str, Any]] = {}
         total_bytes = 0
@@ -456,6 +458,21 @@ class VaultProjectionBuilder:
             filename = safe_component(source.name, f"document{source.suffix.lower()}")
             category = self._document_category(relative)
             digest = hashlib.sha256(content).hexdigest()
+            facet_path = relative
+            logical = archive_metadata.get(relative.as_posix())
+            if logical:
+                if logical['sha256'] != digest:
+                    raise ValueError('Archived document checksum differs from finalized event')
+                # Reclassification never moves or duplicates the retained bytes.
+                # Project the newest immutable publication over its pinned path.
+                category = self._document_category(Path('archive') / logical['category'])
+                year = str(logical.get('fiscalYear') or 'undated')
+                period = str(logical.get('period') or 'undated')
+                if not _FACET_YEAR_RE.fullmatch(year):
+                    year = 'undated'
+                if not _FACET_PERIOD_RE.fullmatch(period):
+                    period = 'undated'
+                facet_path = Path('archive') / logical['category'] / year / period / source.name
             authority_projection = next(
                 (
                     projection
@@ -475,7 +492,7 @@ class VaultProjectionBuilder:
                 "sha256": digest,
                 "content_type": content_type,
             }
-            item.update(self._document_facets(relative, category))
+            item.update(self._document_facets(facet_path, category))
             if authority_projection:
                 item["authority_correspondence"] = True
                 authority = authority_projection.get("authority")

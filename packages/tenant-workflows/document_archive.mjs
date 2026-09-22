@@ -37,7 +37,7 @@ export function documentArchive(workspace) {
     const fd = openSync(target, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const content = readFileSync(fd);
-      if (digest(content) !== expected) throw Error('Source or archive checksum mismatch');
+      if (expected !== undefined && digest(content) !== expected) throw Error('Source or archive checksum mismatch');
       return content;
     } finally { closeSync(fd); }
   }
@@ -69,7 +69,17 @@ export function documentArchive(workspace) {
     // Pin the chosen destination so retries cannot publish the same occurrence
     // elsewhere after a changed decision or a lost response. Private metadata only.
     const intent = `internal/evidence/publications/${documentId}.json`;
-    writeOnce(intent, Buffer.from(json({documentId, sourcePath, sourceHash, archivePath}) + '\n'));
+    let pinned;
+    try { pinned = JSON.parse(bytes(intent).toString('utf8')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (pinned) {
+      if (pinned.documentId !== documentId || pinned.sourcePath !== sourcePath || pinned.sourceHash !== sourceHash ||
+          typeof pinned.archivePath !== 'string' || !pinned.archivePath.startsWith('archive/'))
+        throw Error('Archive publication source identity mismatch');
+      // A new immutable classification changes logical metadata, not the
+      // original's storage identity. Recover the first exact-byte publication.
+      archivePath = pinned.archivePath;
+    } else writeOnce(intent, Buffer.from(json({documentId, sourcePath, sourceHash, archivePath}) + '\n'));
     const content = bytes(sourcePath, sourceHash);
     writeOnce(archivePath, content);
     return {path: archivePath, sha256: sourceHash};

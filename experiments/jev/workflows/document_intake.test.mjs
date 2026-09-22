@@ -113,10 +113,12 @@ test('unrelated evidence stays private; payroll gets the required period subdivi
 
 test('changed OCR preserves extraction history and does not silently refile an archived document', async t => {
   const f = fixture(t), id = f.register();
-  await f.run(id);
+  const original = await f.run(id);
+  const archivePath = node(original, 'archive').output.path;
   f.register({text: f.input.text + 'Correction: mixed source'});
   const result = await f.run(id, request => answer(request, {completeness: 'mixed'}));
-  assert.equal(node(result, 'readiness').reason, 'archive_publication_requires_review');
+  assert.equal(node(result, 'readiness').reason, 'document_boundary_or_completeness_requires_review');
+  assert.equal(node(result, 'archive').output.path, archivePath);
   assert.equal(f.registry.all('SELECT * FROM extractions').length, 2);
 });
 

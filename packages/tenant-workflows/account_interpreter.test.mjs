@@ -106,7 +106,7 @@ test('account and tax interpretation share job budget and concurrency without mi
  const provider=createAccountingInterpreter({out,maxCalls:2,concurrency:1,execute:async({input:payload,schema,prompt})=>{
   active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,5));active--;
   const tax=!!payload.taxes;
-  assert.equal(schema.required.includes('tax_id'),tax);assert.equal(schema.required.includes('account_id'),!tax);
+  assert.equal(schema.properties.resolution.anyOf.every(branch=>branch.required.includes('tax_id')),tax);assert.equal(schema.properties.resolution.anyOf.every(branch=>branch.required.includes('account_id')),!tax);
   if(tax){assert.match(prompt,/Odoo owns rate application/);assert.match(prompt,/including active=false/);assert.match(prompt,/do not perform external authentication/);assert.match(prompt,/outstanding remains a substantive gap/);assert.match(prompt,/does not require activating/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:wireResult.evidence};}
   return wireResult;
  }});
@@ -189,4 +189,16 @@ for(const mode of ['exhausted','repeated_timeout','invalid_evidence','unresolved
  assert.equal(calls,mode==='repeated_timeout'?2:1);
  assert.equal(interpret.budget.timeoutRecoveries,0);
  assert.equal(interpret.budget.inFlight,0);
+});
+
+test('model wire schema separates selected IDs from unresolved dispositions',async t=>{
+ const out=mkdtempSync(join(tmpdir(),'account-resolution-schema-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
+ const interpret=createAccountInterpreter({out,execute:async({schema})=>{
+  const [selected,unresolved]=schema.properties.resolution.anyOf;
+  assert.deepEqual(selected.properties.decision.enum,['selected']);assert.deepEqual(selected.properties.account_id.enum,[11]);
+  assert.equal(selected.properties.blocker.type,'null');assert.equal(unresolved.properties.account_id.type,'null');
+  assert.deepEqual(unresolved.properties.decision.enum,['unresolved']);
+  return {rationale:wireResult.rationale,evidence:wireResult.evidence,resolution:{decision:'selected',account_id:11,blocker:null}};
+ }});
+ const result=await interpret(input);assert.equal(result.account_id,11);assert.equal(result.resolution,undefined);
 });
