@@ -51,6 +51,16 @@ test('network failure parks without spin; later broad retry wakes acquisition th
  assert.equal(f.mutations,1);assert.equal(getEvent(f.registry,request.id).tags.run_id,'one');
  const outcome=listEvents(f.registry,{kind:'currency_rates.updated'})[0];assert.equal(outcome.tags.run_id,'two');assert.equal(outcome.tags.resolved_event_id,request.id);
 });
+test('a new verified source notification wakes a parked acquisition without mutating subscriptions',async t=>{
+ const f=fixture(t,{network:true});f.enqueue('a');await f.run();
+ const request=listEvents(f.registry,{kind:'currency_rates.requested'})[0];
+ assert.deepEqual(request.dependencies,['currency_rates.retry_requested','currency_rates.updated','email.received']);
+ f.online();f.services.runId='two';f.enqueue('new-history','currency_rates.updated');await f.run();
+ assert.equal(f.mutations,1);assert.equal(f.writes,1);
+ const resolved=getEvent(f.registry,request.id);
+ assert.equal(resolved.bucket,'finalized');assert.deepEqual(resolved.dependencies,request.dependencies);
+ assert.deepEqual(resolved.tags,request.tags);
+});
 test('externally committed rate write recovers from receipt without a second acquisition',async t=>{
  const f=fixture(t,{lostReply:true});f.enqueue('a');await f.run();assert.equal(f.writes,1);assert.equal(f.mutations,0);
  f.enqueue('later','email.received');await f.run();assert.equal(f.writes,1);assert.equal(f.mutations,1);

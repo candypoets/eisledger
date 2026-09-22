@@ -20,7 +20,7 @@ export async function requireCurrencyRates(ctx, requested, company) {
   const existing=getEvent(ctx.registry,requestId);
   if(existing?.bucket==='finalized')ctx.fail('currency_rate_coverage_drift',{owner:'internal_review',proof,acquisitionEventId:requestId});
   ctx.enqueue('currency_rates.requested',{requested:requestedRates},{id:requestId,durable:true,
-    dependencies:['email.received','currency_rates.retry_requested'],
+    dependencies:['email.received','currency_rates.retry_requested','currency_rates.updated'],
     tags:existing?.tags??{run_id:ctx.services.runId??ctx.event.tags.run_id}});
   ctx.park('currency_rates_required',{owner:'internal_workflow',requested:requestedRates,acquisitionEventId:requestId});
 }
@@ -60,7 +60,7 @@ export async function currencyRatesRequested(ctx) {
   ctx.finalize();
 }
 export const currencyRatesCatalog={
-  'currency_rates.requested':{handler:currencyRatesRequested,version:'1'},
+  'currency_rates.requested':{handler:currencyRatesRequested,version:'2'},
   'currency_rates.updated':{terminal:true},
   'currency_rates.retry_requested':{terminal:true},
 };

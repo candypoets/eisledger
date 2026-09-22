@@ -156,6 +156,7 @@ class CurrencyEvidence(models.AbstractModel):
             return receipt
         if not normalized:
             return {'status': 'covered', 'company_id': company.id, 'evidence': [], 'missing': []}
+        parsed = None
         if frozen:
             if frozen.get('source_url') != ECB_URL or not frozen.get('sha256'):
                 raise UserError('currency_frozen_source_invalid')
@@ -164,17 +165,37 @@ class CurrencyEvidence(models.AbstractModel):
             if fetched_at > fields.Datetime.now():
                 raise UserError('currency_frozen_acquisition_time_invalid')
         else:
-            # Fixed authority endpoint; no document-supplied URL or credentials.
-            try:
-                with urlopen(ECB_URL, timeout=20) as response:
-                    if response.geturl() != ECB_URL:
-                        raise ValueError('unexpected_currency_download_redirect')
-                    raw = response.read(MAX_BYTES + 1)
-                fetched_at = fields.Datetime.now()
-            except (OSError, ValueError) as exc:
-                return {'status': 'retryable', 'reason': 'currency_download_unavailable', 'error_type': type(exc).__name__}
+            # Reuse verified authority history retained in this tenant database.
+            # A source snapshot is evidence; native rate coverage is still checked
+            # and installed below for this particular company and request.
+            retained = self.env['eisledger.currency.snapshot'].search([
+                ('source_url', '=', ECB_URL)], order='fetched_at desc, id desc', limit=1)
+            if retained:
+                try:
+                    raw = base64.b64decode(retained.raw, validate=True)
+                    parsed = parse_download(raw, retained.sha256)
+                except Exception as exc:
+                    raise UserError('currency_retained_source_invalid: ' + str(exc)) from exc
+                if all(code in parsed[1].get(pub, {}) for code, day, pub in normalized):
+                    fetched_at = retained.fetched_at
+                else:
+                    parsed = None
+            if parsed is None:
+                # Fixed authority endpoint; one bounded transport retry, with no
+                # company lock held while waiting for the external source.
+                for attempt in range(2):
+                    try:
+                        with urlopen(ECB_URL, timeout=20) as response:
+                            if response.geturl() != ECB_URL:
+                                raise ValueError('unexpected_currency_download_redirect')
+                            raw = response.read(MAX_BYTES + 1)
+                        fetched_at = fields.Datetime.now()
+                        break
+                    except (OSError, ValueError) as exc:
+                        if attempt == 1:
+                            return {'status': 'retryable', 'reason': 'currency_download_unavailable', 'error_type': type(exc).__name__}
         try:
-            digest, source = parse_download(raw, frozen.get('sha256') if frozen else None)
+            digest, source = parsed or parse_download(raw, frozen.get('sha256') if frozen else None)
         except Exception as exc:
             # Invalid sources never reach OCA's exception-swallowing updater.
             raise UserError('currency_download_invalid: ' + str(exc)) from exc

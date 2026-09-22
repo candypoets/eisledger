@@ -46,9 +46,14 @@ def capture(manifest):
         account=bank_accounts.get(journal['bank_account_id'][0]) if journal['bank_account_id'] else None
         r['bank_account_number']=account['acc_number'] if account else None
     for r in payslips:r['employee_name']=r['employee_id'][1] if r['employee_id'] else False
+    journal_items=rows('account.move.line',['move_id','account_id','partner_id','debit','credit','balance','currency_id','amount_currency','reconciled','parent_state','amount_residual','amount_residual_currency','full_reconcile_id','matched_debit_ids','matched_credit_ids','tax_ids'],domain)
+    account_ids=sorted({line['account_id'][0] for line in journal_items if line.get('account_id')})
+    accounts=client.execute_kw('account.account','read',[account_ids,['code','account_type','company_id']]) if account_ids else []
+    tax_bindings=rows('ir.model.data',['module','name','res_id'],[['model','=','account.tax'],['module','=','account'],['name','=like',str(company)+'_%']])
     return {'scope':'complete_tenant_snapshot','tenant':manifest['tenant'],'companyId':company,'invoices':invoices,'bank':bank,'payroll':payslips,
+            'accounts':accounts,'taxBindings':tax_bindings,
             'bankStatements':rows('account.bank.statement',['name','company_id','journal_id','balance_start','balance_end','balance_end_real','is_complete','is_valid'],['|',['company_id','=',company],['company_id','=',False]]),
-            'journalItems':rows('account.move.line',['move_id','account_id','partner_id','debit','credit','balance','currency_id','amount_currency','reconciled','parent_state','amount_residual','amount_residual_currency','full_reconcile_id','matched_debit_ids','matched_credit_ids','tax_ids'],domain)}
+            'journalItems':journal_items}
 
 if __name__=='__main__':
     data=capture(json.loads(Path(sys.argv[1]).read_text()))
