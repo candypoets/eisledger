@@ -40,3 +40,12 @@ test('payroll reuses exact source selection while changed evidence and native ma
  await job.ask({...packet,state:{task:{kind:'native_match'}}},{node:'employee_identity'});
  await job.ask({...packet,state:{task:{kind:'native_match'}}},{node:'employee_identity'});assert.equal(calls,6);
 });
+
+test('actual filing-input selection reuses identical evidence but rechecks changed native values',async()=>{
+ const {selectReportInputs}=await import('./report_inputs.mjs');let calls=0;
+ const jev=reuseJobContext(async packet=>{calls++;return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'NONE',confidence:1}]))};});
+ const input={sources:[{id:'company',text:'Company information',sourceSha256:'source',textSha256:'text'}],request:{kind:'vat'},current:{},jev};
+ const first=await selectReportInputs(input),second=await selectReportInputs(input);
+ assert.deepEqual(first,second);assert.equal(calls,1);
+ await selectReportInputs({...input,current:{l10n_lu_ecdf_matricule:'20250000000'}});assert.equal(calls,2);
+});

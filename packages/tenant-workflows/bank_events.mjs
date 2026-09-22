@@ -16,7 +16,7 @@ async function received(ctx) {
     ctx.fail(mapped.reason ?? 'bank_mapping_unsupported', {output: clean(mapped)});
   }
   ctx.enqueue('bank_statement.mapped', {documentId: document.id, sourceHash: document.sourceSha256,
-    journalId: mapped.journal.id, rows: mapped.rows}, {dependencies: BANK_DEPENDENCIES});
+    journalId: mapped.journal.id, rows: mapped.rows,...(mapped.emptyStatement?{emptyStatement:mapped.emptyStatement}:{})}, {dependencies: BANK_DEPENDENCIES});
   ctx.finalize();
 }
 
@@ -26,7 +26,7 @@ async function mapped(ctx) {
   const company = await readCompany(services, ['name', 'currency_id', 'partner_id']);
   await requireCurrencyRates(ctx, ctx.event.content.rows.map(({source})=>({currency:source.currency.value,date_from:dateInput(source.date.value)})),company);
   const result = await bankImport({...services, document, company,
-    journal: {id: ctx.event.content.journalId}, rows: ctx.event.content.rows,
+    journal: {id: ctx.event.content.journalId}, rows: ctx.event.content.rows,emptyStatement:ctx.event.content.emptyStatement,
     registry: ctx.registry, manageRowCases: false, importOnly: true,
     rowConcurrency: ctx.services.concurrency ?? 32,
     ...(ctx.services.rowAdmission ? {runBankRow: (_index, run) => ctx.services.rowAdmission(run)} : {})});
@@ -34,7 +34,7 @@ async function mapped(ctx) {
   // Bank import owns source recording only. It never chooses invoices, applies
   // bank rules, or reconciles. Counterparty matching belongs to consumer events.
   ctx.enqueue('bank_statement.imported', {documentId: document.id, sourceHash: document.sourceSha256,
-    journalId: ctx.event.content.journalId, sourceRows: ctx.event.content.rows,
+    journalId: ctx.event.content.journalId, sourceRows: ctx.event.content.rows,...(ctx.event.content.emptyStatement?{emptyStatement:ctx.event.content.emptyStatement}:{}),
     records, statement: result.statement, rows: result.rows, limitations: result.limitations}, {dependencies: BANK_DEPENDENCIES});
   if (records.length) ctx.enqueue('payments.updated', {documentId: document.id, statement: ctx.event.id,
     rows: records.map(record => record.id), records});
@@ -51,7 +51,7 @@ async function imported(ctx) {
     const document = sourceDocument(ctx);
     const company = await readCompany(services, ['name', 'currency_id', 'partner_id']);
     const refreshed = await bankImport({...services, document, company,
-      journal: {id: provenance.journalId}, rows: provenance.sourceRows,
+      journal: {id: provenance.journalId}, rows: provenance.sourceRows,emptyStatement:provenance.emptyStatement,
       registry: ctx.registry, manageRowCases: false, importOnly: true,
       rowConcurrency: ctx.services.concurrency ?? 32});
     statement = refreshed.statement;
@@ -72,9 +72,9 @@ async function imported(ctx) {
 
 export const bankCatalog = {
   ...bankContextCatalog,
-  'bank_statement.received': {version: '4', handler: received, description: 'Map source statement columns and bank identity.'},
-  'bank_statement.mapped': {version: '3', handler: mapped, description: 'Import and read back source rows without reconciliation.'},
-  'bank_statement.imported': {version: '1', handler: imported, description: 'Verify recorded row and statement outcomes; publish one payment batch.'},
+  'bank_statement.received': {version: '5', handler: received, description: 'Map source statement columns or explicit no-movement periods and bank identity.'},
+  'bank_statement.mapped': {version: '4', handler: mapped, description: 'Import and read back source rows or an empty source header without reconciliation.'},
+  'bank_statement.imported': {version: '2', handler: imported, description: 'Verify recorded row and statement outcomes.'},
   'bank_statement.completed': {terminal: true, description: 'Verified bank source import and native statement evidence.'},
   'payments.updated': {terminal: true, description: 'A verified batch of imported payment lines is available for consumers.'},
 };

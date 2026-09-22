@@ -10,6 +10,11 @@ class BankStatementLine(models.Model):
                          'unique(journal_id, eisledger_import_key)',
                          'This source movement has already been imported.')]
 
+    @api.constrains('statement_id')
+    def _check_empty_source_statement(self):
+        if any(line.statement_id.eisledger_empty_source_hash for line in self):
+            raise UserError('A statement explicitly reporting no movements cannot receive a movement line.')
+
 
     @api.model_create_multi
     def create(self, vals_list):

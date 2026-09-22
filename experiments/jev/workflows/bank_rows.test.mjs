@@ -61,8 +61,8 @@ test('PDF text table can use an exact shared-header currency occurrence',async()
  assert.equal(Buffer.from(source.text).subarray(span.startByte,span.endByte).toString(),'EUR');
  assert.equal(result.rows[0].source.amount.value,'18.50');
 });
-test('ownership evidence and an empty statement are not invented bank movements',async()=>{
- for(const [kind,status] of [['ownership','evidence_retained'],['no_movements','execution_gap']]){
+test('ownership evidence and uncertain no-movement claims are not invented bank movements',async()=>{
+ for(const [kind,status] of [['ownership','evidence_retained'],['no_movements','needs_review']]){
   const h=harness();h.jev.ask=async()=>({answers:{kind:{choice:kind}}});
   const result=await bankRowsFlow({document:{...document,text:'Bank evidence without a transaction table'},...h,companyId:1,save:()=>{}});
   assert.equal(result.status,status);assert.ok(!h.calls.some(c=>c.method==='create'));

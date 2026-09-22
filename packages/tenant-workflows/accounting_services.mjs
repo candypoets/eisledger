@@ -86,6 +86,10 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
       if(model==='account.move'&&method==='create'&&args[0]?.company_id===registry.identity.companyId&&args[0]?.ref?.startsWith('Eisledger opening ')){
         const matches=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['ref','=',args[0].ref]]],{fields:['id'],limit:2});
         if(matches.length===1&&await verifyOpeningMove(read,args[0],matches[0].id))result=matches[0].id;
+      } else if(model==='account.bank.statement'&&method==='create'&&args[0]?.eisledger_empty_source_hash&&args[0]?.eisledger_empty_journal_id){
+        const values=args[0];
+        const found=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['name','=',values.name],['eisledger_empty_source_hash','=',values.eisledger_empty_source_hash],['journal_id','=',values.eisledger_empty_journal_id]]],{fields:[...Object.keys(values),'company_id','line_ids'],limit:2});
+        if(found.length===1&&rid(found[0].company_id)===registry.identity.companyId&&Array.isArray(found[0].line_ids)&&found[0].line_ids.length===0&&Object.entries(values).every(([key,value])=>(key==='eisledger_empty_journal_id'?rid(found[0][key]):found[0][key])===value))result=found[0].id;
       } else if(model==='eisledger.workforce.evidence'&&method==='create'&&args[0]?.company_id===registry.identity.companyId&&args[0]?.evidence_key){
         const found=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['evidence_key','=',args[0].evidence_key]]],{fields:Object.keys(args[0]),limit:2});
         if(found.length===1&&Object.entries(args[0]).every(([key,value])=>(key==='company_id'?rid(found[0][key]):found[0][key])===value))result=found[0].id;

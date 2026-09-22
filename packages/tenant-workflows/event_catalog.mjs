@@ -1,4 +1,5 @@
 import {openingCatalog} from './opening_events.mjs';
+import {documentRelationship} from './document_relationship.mjs';
 import {workforceCatalog} from './workforce_events.mjs';
 import {currencyRatesCatalog} from './currency_rates.mjs';
 import {administrativeCorrespondenceCatalog} from './administrative_correspondence.mjs';
@@ -14,16 +15,17 @@ import {correspondenceCatalog} from './correspondence_events.mjs';
 const stageChain=prefix=>({
  [`${prefix}.received`]:{version:'3',handler:handlers.invoiceReceived},
  [`${prefix}.extracted`]:{version:'2',handler:handlers.invoiceCounterpartyStage},
- [`${prefix}.counterparty_resolved`]:{version:'2',handler:handlers.invoiceTreatmentStage},
+ [`${prefix}.counterparty_resolved`]:{version:'3',handler:handlers.invoiceTreatmentStage},
  [`${prefix}.treatment_selected`]:{version:'3',handler:handlers.invoiceRecordStage},
- [`${prefix}.recorded`]:{version:'3',handler:handlers.invoicePostStage},
+ [`${prefix}.recorded`]:{version:'4',handler:handlers.invoicePostStage},
  [`${prefix}.posted`]:{terminal:true},[`${prefix}.draft_approved`]:{terminal:true},[`${prefix}.source_verified`]:{terminal:true},
- ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'3'},[`${prefix}.reconciled`]:{terminal:true}}),
+ ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'4'},[`${prefix}.reconciled`]:{terminal:true}}),
 });
 export const eventCatalog=defineEventCatalog({
  'email.received':{handler:emailReceived,version:'4'},'email.routed':{terminal:true},'email.spam':{terminal:true},
  'email.accounting_requested':{handler:accountingRequested,version:'4'},'email.evidence_import':{handler:evidenceImport,version:'2'},
- 'document.received':{handler:documentReceived,version:'10'},'document.classified':{handler:documentClassified,version:'3'},
+ 'document.received':{handler:documentReceived,version:'11'},'document.classified':{handler:documentClassified,version:'4'},
+ 'document.relationship_required':{handler:documentRelationship,version:'1',description:'Establish supporting-source ownership from identifiable companion evidence across account runs; no ledger import.'},
  'document.archived':{terminal:true},'document.review_required':{handler:documentReview,version:'1'},
  'document.period_required':{handler:documentPeriod,version:'1'},'document.period_resolved':{terminal:true},
  'tenant.context_verified':{terminal:true},

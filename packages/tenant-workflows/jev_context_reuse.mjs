@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 // Deliberately limited to pure selection from the complete packet's source and
 // company snapshot, including exact payroll source-fact selections. Native reads,
 // accounting decisions and failures are not cached.
-const reusableNodes=new Set(['retrieve_invoice_context','pos_context_roles']);
+const reusableNodes=new Set(['retrieve_invoice_context','pos_context_roles','vault.filing_inputs.v2','vault.annual_inputs.v2']);
 const payrollSourceNode=/^(company_identity|employer_notice|employee_identity|contract_terms|period_inputs|tax_card_inputs)(:part[12])*$/;
 const reusable=(packet,node)=>reusableNodes.has(node)||(payrollSourceNode.test(node??'')&&packet?.state?.task?.kind==='source_input_selection');
 function plainJson(value,ancestors=new Set()){

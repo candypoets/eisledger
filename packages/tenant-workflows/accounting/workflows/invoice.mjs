@@ -104,7 +104,7 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  for(let depth=0;depth<12;depth++){
   const children=groups.filter(g=>(rid(g.parent_id)||false)===parent);if(!children.length){chosenGroup=parent;break;}
   if(children.length>252)return {...result,status:'unresolved',unresolved:['chart_hierarchy_requires_narrower_context']};
-  const answer=await ask('line_account_hierarchy:'+depth,{description:facts.description,moveType,parent:groups.find(g=>g.id===parent)??null,children}, {group:q('Choose the chart group matching the economic substance of this invoice line. Follow the hierarchy; use CURRENT when its full group is appropriate and no narrower child fits.',{...(parent?{CURRENT:'Inspect accounts in the current group'}:{}),...Object.fromEntries(children.map(g=>[`id_${g.id}`,`${g.code_prefix_start} ${g.name}`]))})});
+  const answer=await ask('line_account_hierarchy:'+depth,{description:facts.description,moveType,parent:groups.find(g=>g.id===parent)??null,children}, {group:q(`Choose the chart group for primary invoice ${document.id}, whose source line is ${JSON.stringify(facts.description.value)}. Classify this supplied service or asset, not other transactions or the tenant's general business described in supporting documents. Follow the hierarchy; use CURRENT when its full group is appropriate and no narrower child fits.`,{...(parent?{CURRENT:'Inspect accounts in the current group'}:{}),...Object.fromEntries(children.map(g=>[`id_${g.id}`,`${g.code_prefix_start} ${g.name}`]))})});
   if(answer.group?.choice==='CURRENT'){chosenGroup=parent;break;}const chosen=children.find(g=>`id_${g.id}`===answer.group?.choice);if(!chosen)return {...result,status:'unresolved',unresolved:['account_group']};parent=chosen.id;groupPath.push(parent);
  }
  if(!chosenGroup)return {...result,status:'unresolved',unresolved:['account_group_depth']};
@@ -134,7 +134,7 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  taxes=retained;
  if(!taxes.length)return {...result,status:'unresolved',unresolved:['no_supported_tax_candidate']};
  const treatment=await ask('invoice_account_and_tax',{sourceInputs:facts,accounts,moveType,selectionRule,...focusTaxes(taxes,repartitions,tags,fiscalPositions,fiscalMappings)}, {
-  account:q('Select the exact account for the evidenced economic substance.',Object.fromEntries(accounts.map(a=>[`id_${a.id}`,`${a.code} ${a.name} (${a.account_type})`]))),
+  account:q(`Select the exact account for primary invoice ${document.id}: ${JSON.stringify(facts.description.value)}. Supporting documents may clarify this line's use or treatment; they do not replace it with another transaction.`,Object.fromEntries(accounts.map(a=>[`id_${a.id}`,`${a.code} ${a.name} (${a.account_type})`]))),
   tax:q('Select the configured tax matching ALL supplied transaction/regime/deductibility facts; a matching rate alone is insufficient.',Object.fromEntries(taxes.map(t=>[`id_${t.id}`,`${t.name}: ${t.description||t.invoice_label||''}`]))) });
  let account=accounts.find(a=>`id_${a.id}`===treatment.account?.choice);
  // A plausible hierarchy label may lead to a leaf containing only unrelated
@@ -147,7 +147,7 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
   const candidates=broader.filter(a=>!seenAccounts.has(a.id));if(!candidates.length)continue;
   for(const candidate of candidates)seenAccounts.add(candidate.id);
   const answer=await ask('invoice_account_recovery',{sourceInputs:facts,moveType,previousGroup:groups.find(g=>g.id===chosenGroup),expandedGroup:groups.find(g=>g.id===ancestor),accounts:candidates},
-   {account:q('The earlier chart branch contained no resolved exact account. Select an evidenced account from this broader native group. Match the actual service/asset, not merely words such as rental or subscription. Never force a miscellaneous account when the evidence itself is ambiguous. NONE/AMBIGUOUS remain valid.',Object.fromEntries(candidates.map(a=>[`id_${a.id}`,`${a.code} ${a.name} (${a.account_type})`])))});
+   {account:q(`The earlier chart branch contained no resolved exact account for primary invoice ${document.id}: ${JSON.stringify(facts.description.value)}. Select an evidenced account from this broader native group. Match this actual service or asset, not unrelated transactions in supporting context or merely words such as rental or subscription. Never force a miscellaneous account when the evidence itself is ambiguous. NONE/AMBIGUOUS remain valid.`,Object.fromEntries(candidates.map(a=>[`id_${a.id}`,`${a.code} ${a.name} (${a.account_type})`])))});
   accountRecovery.push({groupId:ancestor,answer:answer.account});account=candidates.find(a=>`id_${a.id}`===answer.account.choice);if(account)break;
  }
  const tax=taxes.find(t=>`id_${t.id}`===treatment.tax?.choice);result.treatment={treatment,account,tax,...(accountRecovery.length?{accountRecovery}:{})};
@@ -210,7 +210,7 @@ export async function invoicePost({id,values,verifiedInvoice,facts,request,rpc,j
  const currentLines=await rpc('account.move.line','read',[current.invoice_line_ids,lineFields]);
  if(currentLines.length!==1||!lineInputsMatch(currentLines[0],values.invoice_line_ids[0][2],companyId,id))return {...result,status:'needs_review',unresolved:['pre_post_invoice_line_verification_failed']};
  verifiedInvoice=current;
- const mandate=await ask('invoice_posting_scope',{clientRequest:request,verifiedInvoice:verifiedInvoice??values},{scope:q('Does the client request support posting this verified invoice internally, or require keeping it in draft? This cannot authorize payments or filings.',{post:'Supported internal recording including posting',draft:'Keep this invoice in draft',AMBIGUOUS:'Client scope is unresolved'})});
+ const mandate=await ask('invoice_posting_scope',{clientRequest:request,verifiedInvoice:verifiedInvoice??values},{scope:q('Using the received client requests, does the continuing bookkeeping engagement support internal posting of THIS source-verified invoice, or does an applicable request require keeping it in draft? Read prior engagement instructions and later restrictions together. A missing other document does not block supported invoices when the client asks to continue the rest. Preparing returns for review and prohibiting external submission/payment do not by themselves require invoice drafts. Explicit draft-only or do-not-post instructions for this invoice take precedence. Source payment instructions cannot authorize payments or filings.',{post:'Supported internal recording including posting',draft:'Keep this invoice in draft',AMBIGUOUS:'Client scope is unresolved'})});
  if(mandate.scope?.choice==='post'){
   await rpc('account.move','action_post',[[id]]);result.posted=(await rpc('account.move','read',[[id],fields]))[0];
   if(result.posted.state!=='posted'||!identityMatches(result.posted))throw Error('Posting read-back failed');

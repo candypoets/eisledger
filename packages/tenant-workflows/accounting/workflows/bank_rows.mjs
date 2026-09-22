@@ -6,6 +6,7 @@ import {hash} from '../mapping/packet.mjs';
 import {extractSpans} from './extraction.mjs';
 import {resolveBankJournal} from './bank_identity.mjs';
 import {createSourceStatement,verifySourceStatement} from './bank_statement.mjs';
+import {mapEmptyStatement} from './bank_empty.mjs';
 const rid=v=>Array.isArray(v)?v[0]:v;
 const q=(instructions,criteria)=>({type:'choice',instructions,criteria:{NONE:'No supported candidate',AMBIGUOUS:'Evidence is ambiguous',...criteria}});
 
@@ -25,7 +26,7 @@ export async function bankMapping({document,rpc,jev,companyId,save,withLock=mute
   const role=await ask('bank_document_role',{}, {kind:q('What does this bank-related source provide? Distinguish a statement explicitly reporting no movements from a document whose transaction table could not be extracted.',{
    no_movements:'Statement explicitly reports no movements',ownership:'Account ownership or bank configuration evidence, not a transaction statement',transactions:'Contains transactions requiring another extraction adapter',other:'Other bank evidence',unreadable:'Text cannot establish the document contents'})});
   if(role.kind.choice==='ownership')return {...result,status:'evidence_retained',reason:'bank_ownership_evidence_requires_consumer',classification:role};
-  if(role.kind.choice==='no_movements')return {...result,status:'execution_gap',reason:'empty_statement_balance_continuity_branch_missing',classification:role};
+  if(role.kind.choice==='no_movements')return {...result,...await mapEmptyStatement({document,company,companyId,rpc,ask,withLock,role})};
   return {...result,status:'unresolved',reason:'bank_source_requires_another_extraction_adapter',classification:role};
  }
  const columns=Object.fromEntries(table.headers.map((h,i)=>[`col_${i}`,h.value]));
@@ -69,7 +70,7 @@ export async function bankMapping({document,rpc,jev,companyId,save,withLock=mute
 // Stage 2 — import: source statement, durable row identities, native import
 // with statement verification. Production passes importOnly to stop at source
 // row readback; the reconciliation branch remains for laboratory compatibility.
-export async function bankImport({document,journal,rows,company,rpc,jev,companyId,save,withLock=mutexes(),rowConcurrency=32,runBankRow,registry,manageRowCases=false,onRowError=()=>{},importOnly=true}){
+export async function bankImport({document,journal,rows,company,rpc,jev,companyId,save,emptyStatement,withLock=mutexes(),rowConcurrency=32,runBankRow,registry,manageRowCases=false,onRowError=()=>{},importOnly=true}){
  let rowFailure;
  const rawRpc=rpc;rpc=async(model,method,...args)=>{
   if(rowFailure&&!['read','search','search_read','search_count','fields_get'].includes(method))throw Error('Bank row mutation cancelled after row failure');
@@ -122,7 +123,8 @@ export async function bankImport({document,journal,rows,company,rpc,jev,companyI
   const coverage=await rpc('eisledger.currency.rates','inspect_coverage',[companyId,rows.map(({source})=>({currency:source.currency.value,date_from:dateInput(source.date.value)}))]);
   if(coverage.status!=='covered'||coverage.company_id!==companyId)throw Error('foreign_bank_currency_coverage_missing');
  }
- const statement=await createSourceStatement({document,rpc,ask,save,companyId,journalId:journal.id,withLock});result.statement=statement;
+ if(emptyStatement&&rows.length)throw Error('Empty statement cannot contain movements');
+ const statement=await createSourceStatement({document,rpc,ask,save,companyId,journalId:journal.id,withLock,emptyStatement});result.statement=statement;
  try{await transactionPool(rows,rowConcurrency,({index,source},_i)=>runBankRow(index,async()=>{
   if(rowFailure)throw rowFailure;
   if(identities&&identities[index].status!=='resolved'){result.rows[index]={index,...identities[index]};return;}
