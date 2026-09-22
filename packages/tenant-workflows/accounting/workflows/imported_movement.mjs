@@ -2,6 +2,23 @@ import {dateInput, numericInput} from './values.mjs';
 const rid = value => Array.isArray(value) ? value[0] : value;
 const gap = reason => ({status: 'needs_review', reason});
 
+export async function verifySourceAllocation({rpc,companyId,moveId,values}) {
+  if(!/^jev:(cash|settlement):/.test(values?.ref??'')||!Array.isArray(values.line_ids)||values.line_ids.length<2||
+    values.line_ids.some(command=>![0,1].includes(command[0])||!command[2]))return false;
+  const [move]=await rpc('account.move','read',[[moveId],['company_id','ref','state']]);
+  if(rid(move?.company_id)!==companyId||move.ref!==values.ref||move.state!=='posted')return false;
+  const lines=await rpc('account.move.line','search_read',[[['move_id','=',moveId]]],{fields:['company_id','account_id','partner_id','name','debit','credit','tax_ids','parent_state'],limit:values.line_ids.length+1});
+  if(lines.length!==values.line_ids.length)return false;
+  const used=new Set();
+  for(const [command,id,value] of values.line_ids){
+    const matches=lines.filter(line=>!used.has(line.id)&&(command!==1||line.id===id)&&rid(line.company_id)===companyId&&line.parent_state==='posted'&&
+      rid(line.account_id)===value.account_id&&(rid(line.partner_id)||false)===(value.partner_id||false)&&line.name===value.name&&
+      line.debit===value.debit&&line.credit===value.credit&&!line.tax_ids.length);
+    if(matches.length!==1)return false;used.add(matches[0].id);
+  }
+  return true;
+}
+
 // Adopt one already-imported source movement into a source-literal POS plan.
 // Identity needs the immutable import occurrence as well as native scope and
 // exact reference/date/currency/amount. Never match an unrelated same-amount row.
@@ -50,7 +67,12 @@ export async function allocateImportedMovement({registry, rpc, companyId, id, pl
   // fee, allocation total or balance is calculated by the agent.
   const values = {ref: plan.ref,
     line_ids: [[1, liquidity[0].id, expectedLiquidity], [1, suspense[0].id, plan.line_ids[1][2]], ...plan.line_ids.slice(2)]};
-  if (validateOnly) return {status: 'validated', id, values};
-  await rpc('account.bank.statement.line', 'write', [[id], values]);
+  // Write the whole native move, so Odoo checks balance around the complete
+  // counterpart/fee change. Statement synchronization would inspect an
+  // intermediate split. Its amount is unchanged and verified by the caller.
+  // check_move_validity remains enabled; no balance guard is disabled.
+  const operation = {model: 'account.move', method: 'write', args: [[rid(row.move_id)], values], kwargs: {context: {skip_account_move_synchronization: true}}};
+  if (validateOnly) return {status: 'validated', id, values, operation};
+  await rpc(operation.model, operation.method, operation.args, operation.kwargs);
   return {status: 'allocated', id};
 }

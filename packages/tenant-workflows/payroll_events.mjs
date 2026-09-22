@@ -1,11 +1,16 @@
 import {stageServices,sourceDocument,tenantDocuments,requireRpc} from './accounting_services.mjs';
 import * as execution from './payroll_execution.mjs';
-export const payrollDependencies=Object.freeze(['document.classified','document.archived','payroll.prepared','accounting.configuration_updated']);
+import {payrollMonths,payrollRegisterScope} from './payroll_scope.mjs';
+import {getEvent} from '../workflow-runtime/index.mjs';
+export const payrollDependencies=Object.freeze(['document.classified','document.archived','payroll.prepared','accounting.configuration_updated','payroll.identity_resolved','payroll.register_routed']);
 const supportKinds=new Set(['company_information','tax_card','employer','acd_employer','aaa_notice']);
-function inputs(ctx){const primary=sourceDocument(ctx),documents=[primary,...tenantDocuments(ctx.registry).filter(d=>supportKinds.has(d.kind))];for(const d of documents)ctx.registry.linkCases(d.intakeCaseId,ctx.event.caseId,'accounting_source');return documents;}
+function inputs(ctx){const primary=sourceDocument(ctx),all=tenantDocuments(ctx.registry),contractId=ctx.event.content.employeeEventId?getEvent(ctx.registry,ctx.event.content.employeeEventId)?.content.documentId:null;
+ const documents=[primary,...all.filter(d=>d.id!==primary.id&&(d.id===contractId||supportKinds.has(d.kind)))];
+ for(const d of documents)ctx.registry.linkCases(d.intakeCaseId,ctx.event.caseId,'accounting_source');return documents;}
 function args(ctx,node){requireRpc(ctx);return {...stageServices(ctx,node),...ctx.event.content,documents:inputs(ctx),tenant:ctx.registry.identity.tenantId,companyId:ctx.registry.identity.companyId,workspace:ctx.services.workspace};}
 function stop(ctx,result){
  const reason=result.reason??'payroll_native_preparation_requires_resolution';
+ if(result.review)ctx.fail(reason,{owner:'internal_review',diagnostic:result});
  if(result.waitingForPeriod)ctx.park(reason,{owner:'internal_workflow',details:result});
  const intervention=result.state?.handoffs?.some(h=>['conflicting','unsupported'].includes(h.evidenceStatus)||['invalid_typed_response','packet_exceeds_context_budget','evaluator_error_stop'].includes(h.reason)||h.issues?.some(i=>i.reason==='AMBIGUOUS'));
  if(intervention)ctx.fail(reason,{owner:'internal_review',diagnostic:result});
@@ -14,9 +19,44 @@ function stop(ctx,result){
 function usedEvidence(checkpoint){const selected=new Set(Object.values(checkpoint?.state?.facts??{}).filter(f=>f.usable).map(f=>f.source?.doc));return (checkpoint?.state?.documents??[]).filter(d=>selected.has(d.id)).map(d=>({documentId:d.sourceOccurrenceId,sha256:d.sourceSha256}));}
 function resolutionTags(ctx,content){const runId=ctx.services.runId;if(!runId||ctx.event.tags?.run_id===runId)return null;return {run_id:runId,resolved_event_id:ctx.event.id,unblocked_by:usedEvidence(content.checkpoint).map(d=>d.documentId)};}
 async function next(ctx,kind,content){const output={...ctx.event.content,...content};await ctx.enqueue(kind,output,{dependencies:payrollDependencies,...(resolutionTags(ctx,output)?{tags:resolutionTags(ctx,output)}:{})});await ctx.finalize();}
-export async function payrollReceived(ctx){const result=await execution.payrollIdentity(args(ctx,'payroll_identity'));if(result.status!=='identity_resolved')stop(ctx,result);await next(ctx,'payroll.identity_resolved',{checkpoint:result.checkpoint,sourceHash:ctx.event.content.sourceHash??sourceDocument(ctx).sourceSha256});}
+export async function payrollReceived(ctx){
+ const document=sourceDocument(ctx);
+ if(payrollMonths(document).length){
+  const documents=tenantDocuments(ctx.registry),candidates=[...new Map(ctx.registry.all("SELECT id,content FROM domain_events WHERE kind='payroll.employee_recorded' ORDER BY rowid").map(row=>{
+   const content=JSON.parse(row.content),employee=content.checkpoint?.state?.records?.employee,source=documents.find(d=>d.id===content.documentId);
+   return employee?.id&&source?[employee.id,{key:'employee_'+employee.id,employeeId:employee.id,employeeName:employee.record?.name,eventId:row.id,source}]:[null,null];
+  }).filter(([key])=>key!==null)).values()];
+  const scope=await payrollRegisterScope({document,candidates,jev:stageServices(ctx,'payroll_register_scope').jev});
+  if(scope.kind==='period'){
+   if(!scope.period)ctx.park(scope.reason,{owner:'client',request:'Please identify the payroll period covered by this register.'});
+   for(const candidate of scope.selected){
+    const id=`${ctx.event.id}_employee_${candidate.employeeId}`;
+    if(!getEvent(ctx.registry,id))await ctx.enqueue('payroll.employee_period_requested',{documentId:document.id,sourceHash:document.sourceSha256,employeeEventId:candidate.eventId,payrollScope:{...scope.period,contractDocumentId:candidate.source.id}},{id,dependencies:payrollDependencies,durable:true});
+   }
+   if(!scope.complete)ctx.park('payroll_register_employee_identity_required',{owner:'client',request:'Please provide employment identity evidence for the employees in this payroll register who cannot yet be linked to a retained employee record.'});
+   await ctx.enqueue('payroll.register_routed',{documentId:document.id,sourceHash:document.sourceSha256,period:scope.period,employeeEventIds:scope.selected.map(c=>c.eventId)},{dependencies:[]});await ctx.finalize();return;
+  }
+  if(scope.kind==='correction')ctx.park('payroll_correction_requires_period_recovery',{owner:'internal_workflow'});
+ }
+ const result=await execution.payrollIdentity(args(ctx,'payroll_identity'));if(result.status!=='identity_resolved')stop(ctx,result);await next(ctx,'payroll.identity_resolved',{checkpoint:result.checkpoint,sourceHash:ctx.event.content.sourceHash??document.sourceSha256});
+}
 export async function payrollIdentityResolved(ctx){const result=await execution.payrollEmployee(args(ctx,'payroll_employee'));if(result.status!=='employee_recorded')stop(ctx,result);await next(ctx,'payroll.employee_recorded',{checkpoint:result.checkpoint});}
-export async function payrollEmployeeRecorded(ctx){const result=await execution.payrollConfiguration(args(ctx,'payroll_configuration'));if(result.status!=='configuration_resolved')stop(ctx,result);await next(ctx,'payroll.configuration_resolved',{checkpoint:result.checkpoint,facts:result.facts,index:0});}
+export async function payrollEmployeeRecorded(ctx){
+ if(!ctx.event.content.checkpoint?.state?.facts?.period_start?.usable){
+  const routed=ctx.registry.all("SELECT id,content FROM domain_events WHERE kind='payroll.register_routed' AND bucket='finalized'").map(row=>({...row,content:JSON.parse(row.content)})).find(row=>row.content.employeeEventIds.includes(ctx.event.id));
+  if(routed){const employeeId=ctx.event.content.checkpoint.state.records.employee.id;
+   await ctx.enqueue('payroll.employee_evidence_recorded',{employeeId,records:[{model:'hr.employee',id:employeeId}],periodWorkRoutedBy:routed.id},{dependencies:[],tags:{run_id:ctx.services.runId??ctx.event.tags.run_id,resolved_event_id:ctx.event.id,unblocked_by:[{eventId:routed.id,documentId:routed.content.documentId,sha256:routed.content.sourceHash}]}});await ctx.finalize();return;
+  }
+ }
+ const result=await execution.payrollConfiguration(args(ctx,'payroll_configuration'));if(result.status!=='configuration_resolved')stop(ctx,result);await next(ctx,'payroll.configuration_resolved',{checkpoint:result.checkpoint,facts:result.facts,index:0});
+}
+export async function payrollEmployeePeriodRequested(ctx){
+ const employee=getEvent(ctx.registry,ctx.event.content.employeeEventId);
+ if(employee?.kind!=='payroll.employee_recorded'||!employee.content.checkpoint?.state?.records?.employee?.id)ctx.fail('payroll_retained_employee_unavailable',{owner:'internal_review'});
+ const result=await execution.payrollConfiguration({...args(ctx,'payroll_configuration'),checkpoint:employee.content.checkpoint});
+ if(result.status!=='configuration_resolved')stop(ctx,result);
+ await next(ctx,'payroll.configuration_resolved',{checkpoint:result.checkpoint,facts:result.facts,index:0});
+}
 export async function payrollConfigurationResolved(ctx){
  const {checkpoint,index=0}=ctx.event.content;
  if(!checkpoint?.compiled?.rpcPlan?.steps)ctx.fail('payroll_source_configuration_unavailable',{owner:'internal_review'});
@@ -36,6 +76,9 @@ export async function payrollReviewPackageRequested(ctx){
  await ctx.enqueue('payroll.prepared',{documentId:ctx.event.content.documentId,sourceHash:ctx.event.content.sourceHash,result,records,artifactRequirements:['payslip','payroll_review_package'],evidence:usedEvidence(ctx.event.content.checkpoint)},{dependencies:[]});await ctx.finalize();
 }
 export const payrollCatalog={
+ 'payroll.employee_period_requested':{version:'1',handler:payrollEmployeePeriodRequested,dependencies:payrollDependencies,description:'Prepare one register month for one previously verified employee.'},
+ 'payroll.register_routed':{terminal:true,description:'Register scope resolved into independently scheduled employee periods; not a payroll calculation outcome.'},
+ 'payroll.employee_evidence_recorded':{terminal:true,description:'Retained employee identity is linked to separate period work.'},
  'payroll_inputs.received':{version:'3',handler:payrollReceived,dependencies:payrollDependencies,description:'Resolve source-backed payroll company and employee identity.'},
  'payroll.identity_resolved':{version:'2',handler:payrollIdentityResolved,dependencies:payrollDependencies,description:'Record and verify employee identity.'},
  'payroll.employee_recorded':{version:'1',handler:payrollEmployeeRecorded,dependencies:payrollDependencies,description:'Resolve contract, tax card and source configuration.'},

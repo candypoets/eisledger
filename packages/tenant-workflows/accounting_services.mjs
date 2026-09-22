@@ -1,4 +1,5 @@
 import {verifyOpeningMove} from './opening_native.mjs';
+import {verifySourceAllocation} from './accounting/workflows/imported_movement.mjs';
 import {CURRENCY_RATE_DEPENDENCIES} from './currency_rates.mjs';
 import {mkdirSync,writeFileSync,readFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
@@ -88,6 +89,9 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
       } else if(model==='eisledger.workforce.evidence'&&method==='create'&&args[0]?.company_id===registry.identity.companyId&&args[0]?.evidence_key){
         const found=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['evidence_key','=',args[0].evidence_key]]],{fields:Object.keys(args[0]),limit:2});
         if(found.length===1&&Object.entries(args[0]).every(([key,value])=>(key==='company_id'?rid(found[0][key]):found[0][key])===value))result=found[0].id;
+      } else if (model==='account.move'&&method==='write'&&args[0]?.length===1&&
+          await verifySourceAllocation({rpc:read,companyId:registry.identity.companyId,moveId:args[0][0],values:args[1]})) {
+        result=true;
       } else if (method === 'write' && args[0]?.length === 1 && args[1] && Object.keys(args[1]).length &&
           Object.keys(args[1]).every(key => reportInputFields.includes(key))) {
         const fields = [...Object.keys(args[1]), ...(model === 'res.company' ? [] : ['company_id'])];

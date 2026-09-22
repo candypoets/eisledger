@@ -1,4 +1,5 @@
 import {readFileSync} from 'node:fs';
+import {payrollPeriodSources,applyPayrollPeriodScope} from './payroll_scope.mjs';
 import {join} from 'node:path';
 import {PayrollEvidence} from './accounting/branching/payroll_evidence.mjs';
 import {ReadOnlyContext} from './accounting/branching/context.mjs';
@@ -50,7 +51,13 @@ export async function payrollEmployee(args){
  return {status:'employee_recorded',checkpoint:checkpointOf(evidence,context)};
 }
 export async function payrollConfiguration(args){
- const {evidence,context}=restore(args),{documents,tenant,companyId,workspace,save}=args;await refreshSources(evidence,documents);
+ const {evidence,context}=restore(args),{tenant,companyId,workspace,save}=args;let {documents}=args;
+ if(args.payrollScope){
+  const scoped=await payrollPeriodSources({documents,scope:args.payrollScope,employee:evidence.state.records.employee,jev:args.jev});
+  if(!scoped.documents)return {status:'unresolved',...scoped};documents=scoped.documents;evidence.state.payrollScope=args.payrollScope;
+ }
+ await refreshSources(evidence,documents);
+ if(args.payrollScope){applyPayrollPeriodScope(evidence,args.payrollScope);evidence.state.selectedSourceIds=documents.map(d=>d.id);}
  // A contract alone is not a payroll-period instruction. Defer period-specific
  // tax-card/configuration selection until its period is evidenced.
  if(!evidence.state.facts.period_start?.usable||!evidence.state.facts.period_end?.usable)return {status:'unresolved',reason:'payroll_period_inputs_required',waitingForPeriod:true,state:evidence.state};
@@ -100,7 +107,10 @@ export function periodInputs(state,fields){
  return {status:'supported',dateFrom:f.period_start.value,dateTo:f.period_end.value,values:{lu_paid_hours:f.period_paid.value,...(theoretical.owner==='source'?{lu_theoretical_hours:theoretical.value}:{}),...(route.owner==='source'?{lu_contract_scheduled_hours:route.value}:{})},scheduled:route,theoretical};
 }
 export async function payrollPeriod(args){
- const {evidence,context}=restore(args),{rpc,companyId}=args;await refreshSources(evidence,args.documents);const state=evidence.state,employeeId=state.records.employee.id;
+ const {evidence,context}=restore(args),{rpc,companyId}=args;
+ const documents=args.payrollScope?args.documents.filter(d=>evidence.state.selectedSourceIds?.includes(d.id)):args.documents;
+ await refreshSources(evidence,documents);if(args.payrollScope)applyPayrollPeriodScope(evidence,args.payrollScope);
+ const state=evidence.state,employeeId=state.records.employee.id;
  const [current]=await rpc('res.company','read',[[companyId],['resource_calendar_id',...Object.values(CONFIG_ROLES).map(r=>r.field)]]);
  const finalContext={};for(const kind of ['contract','tax_card']){finalContext[kind]=await context.fetch(kind,{tenant:args.tenant,companyId,employeeId});const selected=state.records[kind]?.id;if(selected)finalContext[kind].records=finalContext[kind].records.filter(r=>r.id===selected);}
  const contracts=finalContext.contract.records,cards=finalContext.tax_card.records;

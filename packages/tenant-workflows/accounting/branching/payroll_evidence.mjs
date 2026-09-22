@@ -47,7 +47,10 @@ export class PayrollEvidence {
  }
  async extractFacts(){for(const group of GROUPS){if(this.state.stopped)break;
   const fields=FIELDS.filter(f=>group.prefixes.some(p=>f.id===p||f.id.startsWith(p)));
-  const roles=new Set(fields.map(f=>f.role)),docs=this.state.documents.filter(d=>roles.has(d.role));
+  const roles=new Set(fields.map(f=>f.role)),scope=this.state.payrollScope;
+  const docs=this.state.documents.filter(d=>roles.has(d.role)&&(!scope||
+   (group.id==='period_inputs'?d.sourceOccurrenceId===scope.documentId:
+    ['employee_identity','contract_terms'].includes(group.id)?d.sourceOccurrenceId===scope.contractDocumentId:true)));
   if(!docs.length){this.handoff(group.id,'no_classified_source',{state:{requiredRoles:[...roles]},questions:{}});continue;}
   const candidates=docs.flatMap(extract).filter(c=>!this.omitCandidate||c.doc!==this.omitCandidate.doc||c.text!==this.omitCandidate.text),questions={evidence_status:statusQuestion};
   for(const f of fields){const eligible=candidates.filter(c=>docs.find(d=>d.id===c.doc).role===f.role&&c.types.includes(f.type));

@@ -98,12 +98,12 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  const ask=makeAsk({company,sources:sources??[document],contextDocuments,classificationContext,jev});
  const groups=await rpc('account.group','search_read',[[]],{fields:['id','name','code_prefix_start','code_prefix_end','parent_id'],limit:2001});
  if(groups.length>2000)return {...result,status:'unresolved',unresolved:['chart_hierarchy_incomplete']};
- let parent=false,chosenGroup;
+ let parent=false,chosenGroup;const groupPath=[];
  for(let depth=0;depth<12;depth++){
   const children=groups.filter(g=>(rid(g.parent_id)||false)===parent);if(!children.length){chosenGroup=parent;break;}
   if(children.length>252)return {...result,status:'unresolved',unresolved:['chart_hierarchy_requires_narrower_context']};
   const answer=await ask('line_account_hierarchy:'+depth,{description:facts.description,moveType,parent:groups.find(g=>g.id===parent)??null,children}, {group:q('Choose the chart group matching the economic substance of this invoice line. Follow the hierarchy; use CURRENT when its full group is appropriate and no narrower child fits.',{...(parent?{CURRENT:'Inspect accounts in the current group'}:{}),...Object.fromEntries(children.map(g=>[`id_${g.id}`,`${g.code_prefix_start} ${g.name}`]))})});
-  if(answer.group?.choice==='CURRENT'){chosenGroup=parent;break;}const chosen=children.find(g=>`id_${g.id}`===answer.group?.choice);if(!chosen)return {...result,status:'unresolved',unresolved:['account_group']};parent=chosen.id;
+  if(answer.group?.choice==='CURRENT'){chosenGroup=parent;break;}const chosen=children.find(g=>`id_${g.id}`===answer.group?.choice);if(!chosen)return {...result,status:'unresolved',unresolved:['account_group']};parent=chosen.id;groupPath.push(parent);
  }
  if(!chosenGroup)return {...result,status:'unresolved',unresolved:['account_group_depth']};
  const accountSchema=await rpc('account.account','fields_get',[],{attributes:['type']});const companyField=accountSchema.company_id?'company_id':'company_ids';
@@ -134,7 +134,21 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  const treatment=await ask('invoice_account_and_tax',{sourceInputs:facts,accounts,moveType,selectionRule,...focusTaxes(taxes,repartitions,tags,fiscalPositions,fiscalMappings)}, {
   account:q('Select the exact account for the evidenced economic substance.',Object.fromEntries(accounts.map(a=>[`id_${a.id}`,`${a.code} ${a.name} (${a.account_type})`]))),
   tax:q('Select the configured tax matching ALL supplied transaction/regime/deductibility facts; a matching rate alone is insufficient.',Object.fromEntries(taxes.map(t=>[`id_${t.id}`,`${t.name}: ${t.description||t.invoice_label||''}`]))) });
- const account=accounts.find(a=>`id_${a.id}`===treatment.account?.choice),tax=taxes.find(t=>`id_${t.id}`===treatment.tax?.choice);result.treatment={treatment,account,tax};
+ let account=accounts.find(a=>`id_${a.id}`===treatment.account?.choice);
+ // A plausible hierarchy label may lead to a leaf containing only unrelated
+ // assets/services. Expand to its ancestors rather than forcing an "Other"
+ // account from the wrong branch. This is bounded candidate retrieval only.
+ const accountRecovery=[],seenAccounts=new Set(accounts.map(a=>a.id));
+ if(!account)for(const ancestor of groupPath.slice(0,-1).reverse().slice(0,2)){
+  const broader=await rpc('account.account','search_read',[[[companyField,companyField==='company_id'?'=':'in',companyField==='company_id'?companyId:[companyId]],['group_id','child_of',ancestor],['deprecated','=',false]]],{fields:['id','name','code','account_type',companyField],limit:251});
+  if(broader.length>250)continue;
+  const candidates=broader.filter(a=>!seenAccounts.has(a.id));if(!candidates.length)continue;
+  for(const candidate of candidates)seenAccounts.add(candidate.id);
+  const answer=await ask('invoice_account_recovery',{sourceInputs:facts,moveType,previousGroup:groups.find(g=>g.id===chosenGroup),expandedGroup:groups.find(g=>g.id===ancestor),accounts:candidates},
+   {account:q('The earlier chart branch contained no resolved exact account. Select an evidenced account from this broader native group. Match the actual service/asset, not merely words such as rental or subscription. Never force a miscellaneous account when the evidence itself is ambiguous. NONE/AMBIGUOUS remain valid.',Object.fromEntries(candidates.map(a=>[`id_${a.id}`,`${a.code} ${a.name} (${a.account_type})`])))});
+  accountRecovery.push({groupId:ancestor,answer:answer.account});account=candidates.find(a=>`id_${a.id}`===answer.account.choice);if(account)break;
+ }
+ const tax=taxes.find(t=>`id_${t.id}`===treatment.tax?.choice);result.treatment={treatment,account,tax,...(accountRecovery.length?{accountRecovery}:{})};
  if(!account||!tax)return {...result,status:'unresolved',unresolved:['account_or_tax_treatment']};
  return {...result,status:'selected',account,tax};
 }

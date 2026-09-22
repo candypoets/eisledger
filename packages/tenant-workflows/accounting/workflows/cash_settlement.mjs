@@ -81,7 +81,7 @@ export async function cashSettlementRecord({checkpoint,rpc,save,registry}){
  const existing=[],allocations=[];
  for(const p of plans){const found=await rpc('account.bank.statement.line','search_read',[[['company_id','=',companyId],['journal_id','=',p.journal_id],['date','=',p.date],['payment_ref','=',p.payment_ref]]],{fields:['ref','amount'],limit:3});if(found.length&&(found.length!==1||found[0].amount!==p.amount))return issue('cash_possible_duplicate_movement');if(found.length&&found[0].ref!==p.ref){const allocated=await allocateImportedMovement({registry,rpc,companyId,id:found[0].id,plan:p,sourceHashes:checkpoint.sourceHashes??[],validateOnly:true});if(allocated.status!=='validated')return allocated;allocations.push(allocated);}existing.push(found[0]);}
  if(!existing[0]&&(target.reconciled||target.amount_residual!==incoming))return issue('cash_sale_already_paid_or_partial');
- for(const allocation of allocations)await rpc('account.bank.statement.line','write',[[allocation.id],allocation.values]);
+ for(const {operation} of allocations)await rpc(operation.model,operation.method,operation.args,operation.kwargs);
  const movements=[];let mutationPerformed=allocations.length>0;
  for(let i=0;i<plans.length;i++){
   const p=plans[i],id=existing[i]?.id??await rpc('account.bank.statement.line','create',[p],{context:{eisledger_defer_rules:true}});if(!existing[i])mutationPerformed=true;

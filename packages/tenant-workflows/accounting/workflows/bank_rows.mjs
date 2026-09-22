@@ -12,7 +12,7 @@ const q=(instructions,criteria)=>({type:'choice',instructions,criteria:{NONE:'No
 // Stage 1 — source mapping: table detection, column meaning, currency and
 // bank/journal identity. resolveBankJournal owns its native identity
 // read-backs; no statement or row is created here.
-export async function bankMapping({document,rpc,jev,companyId,save,withLock=mutexes()}){
+export async function bankMapping({document,rpc,jev,companyId,save,withLock=mutexes(),resolveIdentity=true}){
  const result={status:'started',sourceSha256:document.sourceSha256,limitations:['Statement totals do not verify the ledger opening entry.','Unmatched or split allocations remain unresolved; no balancing amounts are invented.']};
  const company=(await rpc('res.company','read',[[companyId],['name','currency_id','partner_id']]))[0];
  async function ask(node,context,questions){
@@ -53,15 +53,16 @@ export async function bankMapping({document,rpc,jev,companyId,save,withLock=mute
   accountCurrencyId=currencies[0].id;
  }
 
- const identityExcludedSpans=table.rows.flatMap(cells=>Object.values(indices).map(col=>cells[col]));
- const identity=await resolveBankJournal({document,company,companyId,rpc,ask,withLock,accountCurrencyId,excludedSpans:identityExcludedSpans,allowCash:true});
- if(identity.status!=='resolved')return {...result,...identity};
- result.bankIdentity=identity;save('bank-identity.json',identity);
  const rows=table.rows.map((cells,index)=>{
   const source=Object.fromEntries(Object.entries(indices).map(([key,col])=>[key,{...cells[col],sourceSha256:document.sourceSha256,textSha256:document.textSha256}]));
   if(sharedCurrency)source.currency=sharedCurrency;
   return {index,source};
  });
+ if(!resolveIdentity)return {...result,status:'mapped_unbound',company,rows};
+ const identityExcludedSpans=table.rows.flatMap(cells=>Object.values(indices).map(col=>cells[col]));
+ const identity=await resolveBankJournal({document,company,companyId,rpc,ask,withLock,accountCurrencyId,excludedSpans:identityExcludedSpans,allowCash:true});
+ if(identity.status!=='resolved')return {...result,...identity};
+ result.bankIdentity=identity;save('bank-identity.json',identity);
  return {...result,status:'mapped',journal:identity.journal,company,rows};
 }
 

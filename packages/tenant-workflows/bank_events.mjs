@@ -1,4 +1,5 @@
 import {requireCurrencyRates,CURRENCY_RATE_DEPENDENCIES} from './currency_rates.mjs';
+import {bankContextCatalog} from './bank_context_events.mjs';
 import {dateInput} from './accounting/workflows/values.mjs';
 import {verifySourceStatement} from './accounting/workflows/bank_statement.mjs';
 import {bankMapping, bankImport} from './accounting/workflows/bank_rows.mjs';
@@ -70,6 +71,7 @@ async function imported(ctx) {
 }
 
 export const bankCatalog = {
+  ...bankContextCatalog,
   'bank_statement.received': {version: '4', handler: received, description: 'Map source statement columns and bank identity.'},
   'bank_statement.mapped': {version: '3', handler: mapped, description: 'Import and read back source rows without reconciliation.'},
   'bank_statement.imported': {version: '1', handler: imported, description: 'Verify recorded row and statement outcomes; publish one payment batch.'},

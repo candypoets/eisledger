@@ -109,11 +109,11 @@ test('production POS settlement missing source fee parks without deriving or rec
   assert.equal(listEvents(f.registry, {kind: 'pos_settlement.planned'}).length, 0);
 });
 
-for (const imported of [false, true, 'ambiguous']) test(`production POS settlement ${imported === 'ambiguous' ? 'rejects ambiguous imported rows' : 'records ' + (imported ? 'an existing imported' : 'a new') + ' bank row before separate reconciliation'}`, async t => {
+for (const imported of [false, true, 'ambiguous', 'lost_reply']) test(`production POS settlement ${imported === 'ambiguous' ? 'rejects ambiguous imported rows' : 'records ' + (imported ? 'an existing imported' : 'a new') + ' bank row before separate reconciliation'}`, async t => {
   const f = fixture(t, 'pos_receipt', 'Receipt SALE-X');
-  const calls = []; let bank, reconciled = false, ambiguous = false;
+  const calls = []; let bank, reconciled = false, ambiguous = false, lost = false;
   const target = {id: 90, account_id: [4, 'Receivable'], partner_id: [3, 'Customer'], reconciled: false, amount_residual: 110};
-  const plan = {journal_id: 7, date: '2025-01-01', payment_ref: 'REMIT-X', amount: 107, partner_id: 3, ref: 'source-settlement', line_ids: [
+  const plan = {journal_id: 7, date: '2025-01-01', payment_ref: 'REMIT-X', amount: 107, partner_id: 3, ref: 'jev:settlement:source-settlement', line_ids: [
     [0, 0, {name: 'REMIT-X', account_id: 5, partner_id: 3, debit: 107, credit: 0}],
     [0, 0, {name: 'SALE-X', account_id: 4, partner_id: 3, debit: 0, credit: 110}],
     [0, 0, {name: 'REMIT-X', account_id: 6, partner_id: false, debit: 3, credit: 0, tax_ids: [[6, 0, []]]}],
@@ -131,13 +131,6 @@ for (const imported of [false, true, 'ambiguous']) test(`production POS settleme
         ];
         return 20;
       }
-      if (method === 'write') {
-        assert.ok(args[1].line_ids.every(command => command[0] !== 2), 'Odoo forbids deleting posted journal items');
-        assert.deepEqual(args[1].line_ids.slice(0, 2).map(command => command.slice(0, 2)), [[1, 100], [1, 101]]);
-        bank.ref = args[1].ref;
-        lines = plan.line_ids.map(([, , value], index) => ({...value, id: 100 + index, company_id: 1, parent_state: 'posted', tax_ids: []}));
-        return true;
-      }
       if (method === 'read') return [{...bank, is_reconciled: reconciled, amount_residual: reconciled ? 0 : 110}];
     }
     if (model === 'account.move.line') {
@@ -150,7 +143,18 @@ for (const imported of [false, true, 'ambiguous']) test(`production POS settleme
     if (model === 'account.account') return [{id: 4, company_id: 1, reconcile: true}];
     if (model === 'res.company') return [{id: 1, currency_id: [2, 'EUR']}];
     if (model === 'account.journal') return [{id: 7, company_id: 1, currency_id: 2, default_account_id: 5, suspense_account_id: 8}];
-    if (model === 'account.move') return [{id: 9, company_id: 1, amount_residual: reconciled ? 0 : 110}];
+    if (model === 'account.move') {
+      if (method === 'write') {
+        assert.ok(args[1].line_ids.every(command => command[0] !== 2), 'Odoo forbids deleting posted journal items');
+        assert.deepEqual(args[1].line_ids.slice(0, 2).map(command => command.slice(0, 2)), [[1, 100], [1, 101]]);
+        bank.ref = args[1].ref;
+        lines = plan.line_ids.map(([, , value], index) => ({...value, id: 100 + index, company_id: 1, parent_state: 'posted', tax_ids: []}));
+        if(imported==='lost_reply'&&!lost){lost=true;throw Error('reply lost after native allocation');}
+        return true;
+      }
+      if(args[0][0]===21)return [{id:21,company_id:1,ref:bank.ref,state:'posted'}];
+      return [{id:9,company_id:1,amount_residual:reconciled?0:110}];
+    }
     throw Error(`Unexpected settlement operation ${model}.${method}`);
   };
   if (imported) {
@@ -176,6 +180,11 @@ for (const imported of [false, true, 'ambiguous']) test(`production POS settleme
     assert.equal(calls.filter(call => call.model === 'account.bank.statement.line' && call.method === 'create').length, 1);
     return;
   }
+  if(imported==='lost_reply'){
+    assert.equal(getEvent(f.registry,'settlement-plan').bucket,'failed');
+    replayEvent(f.registry,'settlement-plan',{actor:'test',reason:'Recover committed allocation'});
+    await run(f,rpc,undefined,{maxDispatches:1});
+  }
   assert.equal(getEvent(f.registry, 'settlement-plan').bucket, 'finalized');
   assert.equal(bank.id, 20);
   assert.equal(calls.filter(call => call.method === 'reconcile').length, 0);
@@ -183,7 +192,7 @@ for (const imported of [false, true, 'ambiguous']) test(`production POS settleme
   await run(f, rpc);
   assert.equal(calls.filter(call => call.method === 'reconcile').length, 1);
   assert.equal(calls.filter(call => call.model === 'account.bank.statement.line' && call.method === 'create').length, 1);
-  if (imported) assert.equal(calls.filter(call => call.model === 'account.bank.statement.line' && call.method === 'write').length, 1);
+  if (imported) assert.equal(calls.filter(call => call.model === 'account.move' && call.method === 'write').length, 1);
   const completed = listEvents(f.registry, {kind: 'pos_settlement.completed'})[0];
   assert.equal(completed.content.result.complete, true);
   assert.deepEqual(completed.content.records, [{model: 'account.bank.statement.line', id: 20, state: 'reconciled'}]);

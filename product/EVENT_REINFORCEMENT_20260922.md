@@ -241,3 +241,54 @@ Remaining substantial work: payroll register-to-employee decomposition and sourc
 normalization, complete semantic assertions (including payroll calculations),
 all later emails, report availability beyond the scoped probes, and safe measured
 Jev/context reuse. No seven-by-eight clean result is claimed.
+
+## Batch 09 and focused round 11 recovery
+
+All seven onboarding emails passed. At email two, construction and lending passed
+handler/native record checks; the campaign stopped on the other accounts. The
+remaining failures were headerless bank-export ownership (consulting/takeover),
+monthly payroll registers treated as employee identity documents, international
+opening/account selection, and retail card allocation. Cash settlement passed.
+
+Round 11 changes and evidence:
+
+- Card allocation writes the complete posted journal move in one native RPC,
+  preserving Odoo balance validation. Nine actual card settlements completed in
+  the isolated batch-09 retail database and repeated recording recovered the same
+  IDs (`probes/card-recovery-round11`). A committed-write/lost-response regression
+  verifies exact native allocation before recovery; no blind mutation retry.
+- Headerless exports now map once, park for source-identified statement evidence,
+  then verify every row and native account before emitting corroboration. No bank
+  import or reconciliation is repeated. Actual handlers plus live Jev/native
+  read-only RPC corroborated all three exports in each of consulting and takeover
+  (`probes/bank-context-round11/*/verified-results.json`). Those probes seed the
+  historical failed exports; the next campaign must verify intake routing too.
+- Payroll registers route into independently scheduled employee-period events.
+  Retained contract aliases and explicit calendar months scope the work; unknown
+  employees remain pending while known employee children persist. The routing
+  regression caught that parked parents discard ordinary staged children; those
+  explicitly independent children now use durable enqueue. Cross-run replay,
+  child deduplication and immutable original provenance are tested. This does not
+  claim that missing payroll source/configuration inputs have been resolved.
+- Invoice selection can leave an unsuitable chart leaf without repeating tax
+  selection or forcing an arbitrary account. All three failed international
+  treatment handlers finalized with live Jev and read-only native Odoo
+  (`probes/invoice-round11/international`, 49 calls).
+- Opening questions distinguish source assertions from certification and internal
+  account matching from external IBAN authentication. The international opening
+  handler finalized in two live calls with native readback
+  (`probes/opening-round11/international`). Diagnostic ledger changes remain in
+  isolated historical databases; the next campaign starts from fresh clones.
+
+New kind paths: `bank_statement.context_requested -> context_mapped ->
+corroborated`; `payroll_inputs.received -> payroll.employee_period_requested ->`
+existing configuration/input/period/preparation stages, with terminal
+`payroll.register_routed` and `payroll.employee_evidence_recorded` distinguishing
+routing/identity evidence from actual payroll completion. Subscriptions are fixed
+at event creation; parking never changes them.
+
+The pre-routing-regression full JS suite passed 311 tests. The added routing
+regression passes separately; the complete suite is rerun before batch 10.
+Provisioning seven fresh clones took 3.31–3.90 seconds each. No client email was
+sent. Final optimization of Jev calls and complete seven-by-eight validation
+remain outstanding.

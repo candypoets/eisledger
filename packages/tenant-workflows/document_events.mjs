@@ -1,4 +1,5 @@
 import {openingDependencies} from './opening_events.mjs';
+import {bankContextDependencies} from './bank_context_events.mjs';
 import { extname } from "node:path";
 import { getEvent } from "../workflow-runtime/index.mjs";
 import { hash } from "../workflow-runtime/registry.mjs";
@@ -46,6 +47,12 @@ export async function documentClassified(ctx) {
   ctx.enqueue("document.archived", { documentId: plan.documentId, category: classification.category, ...archive },
     { caseId: ctx.event.caseId, durable: true });
   if (classification.reason) {
+    if(classification.kind==='bank_statement'&&classification.completeness==='single'&&
+      ['uncertain_classification','tenant_relationship_requires_review','tenant_role_unresolved'].includes(classification.reason)&&
+      (classification.scope==='unclear'||classification.scope==null||classification.companyRole==='NONE')){
+      ctx.enqueue('bank_statement.context_requested',{documentId:source.document_id,sourceHash:source.source_hash},{dependencies:bankContextDependencies});
+      ctx.finalize();return;
+    }
     ctx.enqueue("document.review_required", {reason:classification.reason,classification});
     ctx.finalize();return;
   }
