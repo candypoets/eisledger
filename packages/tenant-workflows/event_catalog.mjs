@@ -14,6 +14,7 @@ import {comparativeCatalog} from './comparative_events.mjs';
 import {bankCatalog} from './bank_events.mjs';
 import {vaultCatalog} from './vault_events.mjs';
 import {correspondenceCatalog} from './correspondence_events.mjs';
+import {correctionCatalog} from './correction_events.mjs';
 const stageChain=prefix=>({
  [`${prefix}.received`]:{version:'3',handler:handlers.invoiceReceived},
  [`${prefix}.extracted`]:{version:'2',handler:handlers.invoiceCounterpartyStage},
@@ -32,5 +33,5 @@ export const eventCatalog=defineEventCatalog({
  'document.period_required':{handler:documentPeriod,version:'2'},'document.period_resolved':{terminal:true},
  'tenant.context_verified':{terminal:true},
  ...stageChain('invoice'),...stageChain('credit_note'),...stageChain('pos_receipt'),
- ...openingCatalog,...comparativeCatalog,...workforceCatalog,...currencyRatesCatalog,...administrativeCorrespondenceCatalog,...posCatalog,...posAccountCorrectionCatalog,...bankCatalog,...payrollCatalog,...vaultCatalog,...correspondenceCatalog,
+ ...openingCatalog,...comparativeCatalog,...workforceCatalog,...currencyRatesCatalog,...administrativeCorrespondenceCatalog,...posCatalog,...posAccountCorrectionCatalog,...bankCatalog,...payrollCatalog,...correctionCatalog,...vaultCatalog,...correspondenceCatalog,
 });

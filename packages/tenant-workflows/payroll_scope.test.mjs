@@ -60,6 +60,23 @@ test('actual register routing retains partial work, deduplicates replay and reso
  assert.equal(getEvent(registry,'alice-employee').tags.run_id,'old');
 });
 
+test('actual payroll handler parks a bonus correction until period recovery is supported',async t=>{
+ const workspace=mkdtempSync(join(tmpdir(),'payroll-correction-'));
+ const registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'test',ledgerId:'isolated',companyId:1});
+ t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ const catalog=defineEventCatalog({...payrollCatalog,'document.classified':{terminal:true},'document.archived':{terminal:true}});
+ registry.createCase({caseId:'correction-doc',workflow:'document',version:'1'});
+ const text='Correction to December bonus instruction. EMP-A approved gross bonus replaces the earlier December register.';
+ const sourceHash=createHash('sha256').update(text).digest('hex');
+ const extraction=registry.addExtraction({documentId:'correction-doc',sourceHash,text,provenance:{sourcePath:'inbox/correction.pdf'}});
+ registry.attachEvidence('correction-doc',{...extraction,role:'document',expectedRevision:registry.case('correction-doc').revision});
+ upsertEvent(registry,{id:'classified',kind:'document.classified',caseId:'correction-doc',content:{classification:{scope:'tenant',kind:'payroll_inputs',sourceId:extraction.extractionId,sourceHash,category:'payroll_social'}}},{catalog});
+ upsertEvent(registry,{id:'archived',kind:'document.archived',caseId:'correction-doc',parentId:'classified',content:{documentId:'correction-doc',category:'payroll_social'}},{catalog});
+ upsertEvent(registry,{id:'correction',kind:'payroll_inputs.received',caseId:'correction-doc',content:{documentId:'correction-doc'},dependencies:payrollDependencies,tags:{run_id:'first'}},{catalog});
+ await runEventLoop(registry,catalog,{actor:'test',services:{workspace,runId:'second',rpc:()=>assert.fail('No native write before period recovery')}});
+ const event=getEvent(registry,'correction');assert.equal(event.bucket,'replayable');assert.equal(event.reason,'payroll_correction_requires_period_recovery');
+});
+
 test('tax-card questions bind each source explicitly to one employee',async()=>{
  const {payrollPeriodSources}=await import('./payroll_scope.mjs');
  const documents=[{id:'contract',text:'Alice EMP-A'},{id:'register',text:'2025-01'},
@@ -69,4 +86,18 @@ test('tax-card questions bind each source explicitly to one employee',async()=>{
   return {answers:{'card-a':{choice:'include'},'card-b':{choice:'exclude'}}};
  }}});
  assert.deepEqual(result.documents.map(d=>d.id),['contract','register','card-a']);
+});
+
+test('production payroll identity excludes another employee tax card until period configuration',async()=>{
+ const {payrollIdentity}=await import('./payroll_execution.mjs');
+ const documents=[
+  {id:'contract-b',kind:'payroll_inputs',text:'Employment contract Marc Klein. Employee EMP-B.',sourceSha256:'contract-hash',textSha256:'text-hash',sourcePath:'inbox/contract-b.pdf',messageId:'mail'},
+  {id:'card-a',kind:'tax_card',text:'Tax card Alice Weber. Employee EMP-A.',sourceSha256:'card-hash',textSha256:'card-text-hash',sourcePath:'inbox/card-a.pdf',messageId:'mail'},
+ ];
+ let aliases;
+ const result=await payrollIdentity({documents,tenant:'isolated',companyId:1,save:(name,value)=>{if(name==='source-aliases.json')aliases=value;},
+  rpc:async(_model,method)=>method==='fields_get'?{}:method==='describe_application'?{}:[],
+  jev:{ask:async packet=>({answers:Object.fromEntries(Object.entries(packet.questions).map(([key,question])=>[key,{choice:key==='evidence_status'?'missing':'NONE',confidence:1,probabilities:{[key==='evidence_status'?'missing':'NONE']:1}}]))})}});
+ assert.equal(result.status,'unresolved');
+ assert.deepEqual(aliases.map(a=>a.sourceOccurrenceId),['contract-b']);
 });

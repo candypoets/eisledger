@@ -4,6 +4,13 @@ import {numericInput} from './accounting/workflows/values.mjs';
 import {askDecision} from './accounting/workflows/decision_packet.mjs';
 const question=(instructions,criteria)=>({type:'choice',instructions,criteria:{NONE:'No evidenced value',AMBIGUOUS:'Conflicting evidence',...criteria}});
 export async function selectReportInputs({sources,request,annual,current={},jev}){
+ if(annual){
+  // Ordinary invoices and bank rows contain thousands of numbers but cannot
+  // establish a workforce average or annual presentation eligibility. Keep
+  // source-backed retrieval focused without calculating or assuming zero.
+  sources=sources.filter(d=>d.kind==='workforce_information'||/average\s+(?:staff|employees?|headcount)|staff\s+average|effectif\s+moyen|nombre\s+moyen\s+de\s+salari|workforce|headcount|salari|abbreviat|abr[eé]g[eé]|small.entity|eligib/i.test(d.text));
+  if(!current.average_staff_confirmed&&!sources.length)return {reason:'average_staff_required',owner:'client',request:`Please provide the evidenced average staff for ${request.values?.period_start??'the requested financial year'} to ${request.values?.period_end??'its end'}.`};
+ }
  const spans=sources.flatMap(d=>extractSpans(d).map(s=>({...s,sourceSha256:d.sourceSha256})));
  const buildFields=batchSpans=>{
  const candidates=(type,pattern=null)=>{const seen=new Set();return Object.fromEntries(batchSpans.filter(s=>s.types.includes(type)&&(!pattern||pattern.test(s.text))&&!seen.has(s.text)&&seen.add(s.text)).map(s=>[s.id,`${s.text} — ${s.context}`]));};

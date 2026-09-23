@@ -237,6 +237,7 @@ class Environment:
    if getattr(args,'live_correspondence',False):command+=['--live-correspondence']
    if args.files:command+=['--files',*args.files]
    if args.ocr_root:command+=['--ocr-root',str(args.ocr_root)]
+   if args.handler_concurrency:command+=['--handler-concurrency',str(args.handler_concurrency)]
   code_files=[p for folder in ['packages/tenant-workflows','packages/workflow-runtime'] for p in (ROOT/folder).rglob('*.mjs') if 'node_modules' not in p.parts]
   code={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(code_files)}
   with (path.parent/(label+'.log')).open('w') as log:
@@ -260,7 +261,7 @@ def main():
  up=sub.add_parser('up');up.add_argument('--port',type=int,default=18089);up.add_argument('--pool',type=int,default=2)
  sub.add_parser('logs');sub.add_parser('doctor');fill=sub.add_parser('fill');fill.add_argument('--pool',type=int,default=2)
  acquire=sub.add_parser('acquire');acquire.add_argument('run');acquire.add_argument('--company',required=True)
- run=sub.add_parser('run');run.add_argument('run');run.add_argument('--acceptance',action='store_true');run.add_argument('--live-correspondence',action='store_true');run.add_argument('--scenario');run.add_argument('--stage',type=int);run.add_argument('--label');run.add_argument('--files',nargs='*');run.add_argument('--ocr-root',type=Path)
+ run=sub.add_parser('run');run.add_argument('run');run.add_argument('--acceptance',action='store_true');run.add_argument('--live-correspondence',action='store_true');run.add_argument('--scenario');run.add_argument('--stage',type=int);run.add_argument('--label');run.add_argument('--files',nargs='*');run.add_argument('--ocr-root',type=Path);run.add_argument('--handler-concurrency',type=int,choices=range(1,33))
  destroy=sub.add_parser('destroy');destroy.add_argument('run')
  args=parser.parse_args()
  if hasattr(args,'run'):validate_run_name(args.run)

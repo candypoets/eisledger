@@ -13,7 +13,7 @@ from eisledger.odoo import OdooClient,OdooCredentials
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--manifest',type=Path);p.add_argument('--mock-odoo',action='store_true');p.add_argument('--workspace',type=Path);p.add_argument('--company');p.add_argument('--out',type=Path,required=True)
 p.add_argument('--stage-file',type=Path,help='Explicit synthetic extension fixture, with pinned source hashes');p.add_argument('--scenario',required=True);p.add_argument('--stage',type=int,required=True)
-p.add_argument('--live-correspondence',action='store_true');p.add_argument('--ocr-root',type=Path);p.add_argument('--files',nargs='*');p.add_argument('--live',action='store_true',required=True)
+p.add_argument('--live-correspondence',action='store_true');p.add_argument('--ocr-root',type=Path);p.add_argument('--files',nargs='*');p.add_argument('--live',action='store_true',required=True);p.add_argument('--handler-concurrency',type=int,choices=range(1,33),default=8)
 a=p.parse_args()
 node_executable=shutil.which('node')
 if not node_executable:raise RuntimeError('Node executable unavailable for event scenario')
@@ -60,7 +60,7 @@ else:
  c=OdooClient(OdooCredentials.from_file(Path(m['secret']),expected_tenant_id=m['tenant'],expected_database=m['database']))
  company=c.execute_kw('res.company','read',[[m['companyId']],['name','vat','fiscalyear_last_day','fiscalyear_last_month']])[0]
  ledger_id=c.execute_kw('ir.config_parameter','get_param',['database.uuid'])
-config={'codexExecutable':shutil.which('codex'),'liveCorrespondence':a.live_correspondence,'probe':'disposable-event-scenario/v1','mockOdoo':a.mock_odoo,'out':str(a.out.resolve()),'jobPath':str(job_path.resolve()),'workspace':str(workspace),'company':{'name':company['name'],'vat':company['vat'],'fiscalYearEnd':{'month':int(company['fiscalyear_last_month']),'day':company['fiscalyear_last_day']}},'identity':{'tenantId':m['tenant'],'ledgerId':ledger_id,'companyId':m['companyId']}}
+config={'codexExecutable':shutil.which('codex'),'liveCorrespondence':a.live_correspondence,'probe':'disposable-event-scenario/v1','mockOdoo':a.mock_odoo,'concurrency':a.handler_concurrency,'out':str(a.out.resolve()),'jobPath':str(job_path.resolve()),'workspace':str(workspace),'company':{'name':company['name'],'vat':company['vat'],'fiscalYearEnd':{'month':int(company['fiscalyear_last_month']),'day':company['fiscalyear_last_day']}},'identity':{'tenantId':m['tenant'],'ledgerId':ledger_id,'companyId':m['companyId']}}
 (a.out/'config.json').write_text(json.dumps(config));(a.out/'released-sources.json').write_text(json.dumps({**stage,'documents':sources,'selection':a.files or None},indent=2))
 env={**os.environ,'EISLEDGER_PYTHON':sys.executable}
 if not a.mock_odoo:env.update(EISLEDGER_ODOO_SECRET=m['secret'],EISLEDGER_TENANT_ID=m['tenant'],EISLEDGER_ODOO_DATABASE=m['database'])

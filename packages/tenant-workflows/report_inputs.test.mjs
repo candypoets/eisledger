@@ -31,6 +31,11 @@ test('uncertain NONE remains a missing client input, not a fabricated value or i
  assert.equal(r.reason,'average_staff_required');assert.equal(r.owner,'client');assert.equal(r.values,undefined);
 });
 
+test('unrelated transaction numbers do not trigger annual staff interpretation',async()=>{
+ const r=await selectReportInputs({sources:[source('Invoice 2025-12-08; total EUR 409.50'),source('Statement closing balance EUR 12000')],request:{values:{period_start:'2025-01-01',period_end:'2025-12-31'}},annual:true,jev:{ask:()=>assert.fail('No workforce evidence to interpret')}});
+ assert.equal(r.reason,'average_staff_required');assert.equal(r.owner,'client');
+});
+
 test('large report evidence covers every byte and selects a fact in a later window',async()=>{
  const {reportEvidenceBatches}=await import('./report_evidence.mjs');
  const {extractSpans}=await import('./accounting/workflows/extraction.mjs');

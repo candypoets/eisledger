@@ -28,7 +28,20 @@ def verify_reconciled_outcomes(events, job_id, native):
             bank_items = [item for item in items.values() if rid(item['move_id']) == rid(bank['move_id'])]
             selected = applied['reconciliation'].get('item_ids')
             if selected is None and applied['reconciliation'].get('status') == 'already_reconciled':
-                unverified.append({'eventId': event['id'], 'bankLineId': bank['id'], 'reason': 'Native recovery returned no selected items; not scored by this check'})
+                move = invoices.get(content.get('moveId'))
+                invoice_items = [item for item in items.values() if rid(item['move_id']) == content.get('moveId')]
+                invoice_links = {link for item in invoice_items for link in item['matched_debit_ids'] + item['matched_credit_ids']}
+                bank_links = {link for item in bank_items for link in item['matched_debit_ids'] + item['matched_credit_ids']}
+                shared = sorted(invoice_links & bank_links)
+                if (move and move.get('state') == 'posted' and move.get('amount_residual') == 0
+                        and bank.get('is_reconciled') is not False
+                        and reference_anchor(bank.get('payment_ref', ''), move.get('ref')) and shared):
+                    checked.append({'eventId': event['id'], 'invoiceMoveId': move['id'], 'bankLineId': bank['id'],
+                                    'status': 'already_reconciled', 'nativePartialReconcileIds': shared,
+                                    'reportedPartial': False})
+                else:
+                    unverified.append({'eventId': event['id'], 'bankLineId': bank['id'],
+                                       'reason': 'Already-reconciled applied outcome lacks an anchored native bank settlement link and zero-residual posted move'})
                 continue
             assert selected, 'Reconciliation outcome has no selected native items'
             assert any(rid(items[item_id]['move_id']) == content['moveId'] for item_id in selected), 'Selected items omit the claimed invoice'

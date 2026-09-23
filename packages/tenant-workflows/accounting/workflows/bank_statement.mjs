@@ -2,12 +2,15 @@ import {extractSpans} from './extraction.mjs';
 import {numericInput} from './values.mjs';
 import {hash} from '../mapping/packet.mjs';
 import {dateInput} from './values.mjs';
+import {hasCompleteEmptyTable} from './bank_empty.mjs';
 const rid=value=>Array.isArray(value)?value[0]:value;
 
 export async function createSourceStatement({document,rpc,ask,save,companyId,journalId,emptyStatement,withLock=async(_key,run)=>run()}){
  const bytes=Buffer.from(document.text);
  if(emptyStatement){
-  if(emptyStatement.assertion?.choice!=='no_movements'||!(emptyStatement.assertion.confidence>=0.9&&emptyStatement.assertion.probabilities?.no_movements>=0.9))throw Error('Empty statement assertion not verified');
+  const modelConfirmed=emptyStatement.assertion?.confidence>=0.9&&emptyStatement.assertion.probabilities?.no_movements>=0.9;
+  const sourceConfirmed=emptyStatement.assertion?.basis==='complete_empty_transaction_table'&&hasCompleteEmptyTable(document);
+  if(emptyStatement.assertion?.choice!=='no_movements'||!(modelConfirmed||sourceConfirmed))throw Error('Empty statement assertion not verified');
   for(const key of ['dateFrom','dateTo','currency']){
    const fact=emptyStatement.facts?.[key];
    if(!fact||fact.sourceSha256!==document.sourceSha256||fact.textSha256!==document.textSha256||bytes.subarray(fact.startByte,fact.endByte).toString()!==fact.text||fact.value!==(key==='currency'?fact.text:dateInput(fact.text)))throw Error('Empty statement source provenance mismatch');

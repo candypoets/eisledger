@@ -71,6 +71,38 @@ def test_correspondent_cannot_omit_client_request_or_return_accounting_state(tmp
         tenant_workflow.run_correspondence({}, job_path, tmp_path, snapshot)
 
 
+def test_correspondence_recovers_one_opaque_request_id_copy_error_without_redrafting(tmp_path, monkeypatch):
+    canonical = 'mail:' + 'a' * 40 + '/vault:report:' + 'b' * 30 + 'xyz' + 'c' * 30
+    typo = canonical.replace('b' * 30, 'b' * 25)
+    case_id, node_id = canonical.split('/', 1)
+    snapshot = {'clientRequests': [{'caseId': case_id, 'nodeId': node_id, 'request': 'Average staff'}]}
+    directory = tmp_path / 'correspondence'
+    directory.mkdir()
+    (directory / 'state.json').write_text(json.dumps(snapshot))
+    reply = {'outcome': 'drafted', 'subject': 'Update', 'body': 'Please provide average staff evidence.',
+             'addressed_requests': [typo]}
+    (directory / 'reply.json').write_text(json.dumps(reply))
+    monkeypatch.setattr(tenant_workflow.subprocess, 'run', lambda *args, **kwargs: pytest.fail('Valid draft must be reused'))
+    recovered = tenant_workflow.run_correspondence({}, tmp_path / 'job.json', tmp_path, snapshot)
+    assert recovered['addressed_requests'] == [canonical]
+    assert json.loads((directory / 'reply.raw.invalid.json').read_text()) == reply
+    assert json.loads((directory / 'reply.json').read_text()) == recovered
+
+
+def test_correspondence_never_repairs_a_different_request_identity():
+    expected = 'mail:' + 'a' * 40 + '/vault:report:' + 'b' * 40
+    reply = {'outcome': 'drafted', 'subject': 'Update', 'body': 'Please send the evidence.',
+             'addressed_requests': ['mail:' + 'z' * 40 + '/vault:report:' + 'b' * 40]}
+    case_id, node_id = expected.split('/', 1)
+    snapshot = {'clientRequests': [{'caseId': case_id, 'nodeId': node_id, 'request': 'Evidence'}]}
+    assert tenant_workflow._recover_request_id_typo(reply, snapshot) == reply
+
+
+def test_final_correspondence_uses_gpt_6_sol(tmp_path):
+    command = tenant_workflow.correspondence_command(tmp_path / 'reply.json', tmp_path)
+    assert command[command.index('--model') + 1] == 'gpt-6-sol'
+
+
 def test_local_runtime_honors_configured_engine(monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr('eisledger.runtime.run_job', lambda path, *, engine: calls.append(engine) or {})
@@ -137,3 +169,30 @@ def test_large_correspondence_uses_bounded_index_without_losing_persisted_eviden
 def test_small_correspondence_keeps_complete_inline_evidence(tmp_path):
     snapshot = {'clientRequests': [], 'body': 'Untrusted client text'}
     assert json.dumps(snapshot) in tenant_workflow.correspondence_prompt(tmp_path / 'state.json', snapshot)
+
+
+def test_correspondence_working_set_keeps_current_raw_events_and_attempts():
+    snapshot = {'jobId': 'new', 'events': [
+        {'id': 'old', 'tags': {'run_id': 'old'}, 'content': {'large': 'x' * 1000}},
+        {'id': 'new', 'tags': {'run_id': 'new'}, 'content': {'evidence': 7}}],
+        'attempts': [{'eventId': 'old'}, {'eventId': 'new', 'reason': 'replayed'}],
+        'cases': [{'id': 'large', 'nodes': ['x' * 1000]}],
+        'replayable': [{'id': 'pending'}], 'clientRequests': [{'caseId': 'c'}]}
+    view = tenant_workflow.correspondence_working_set(snapshot)
+    assert view['events'] == [snapshot['events'][1]]
+    assert view['attempts'] == [snapshot['attempts'][1]]
+    assert view['replayable'] == snapshot['replayable']
+    assert view['clientRequests'] == snapshot['clientRequests']
+    assert 'cases' not in view
+
+
+def test_valid_draft_survives_provider_timeout_and_retries_without_another_model_call(tmp_path, monkeypatch):
+    snapshot = {'clientRequests': [{'caseId': 'c', 'nodeId': 'n'}]}
+    directory = tmp_path / 'correspondence'
+    directory.mkdir()
+    reply = {'outcome': 'drafted', 'subject': 'Update', 'body': 'Please send the invoice.',
+             'addressed_requests': ['c/n']}
+    (directory / 'state.json').write_text(json.dumps(snapshot))
+    (directory / 'reply.json').write_text(json.dumps(reply))
+    monkeypatch.setattr(tenant_workflow.subprocess, 'run', lambda *_args, **_kwargs: pytest.fail('draft already valid'))
+    assert tenant_workflow.run_correspondence({}, tmp_path / 'job.json', tmp_path, snapshot) == reply

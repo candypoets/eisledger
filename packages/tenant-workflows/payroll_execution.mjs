@@ -32,7 +32,11 @@ export async function payrollIdentity({documents,rpc,jev,save,tenant,companyId})
  const metadata={fields:{},evidenceContracts:{},message:{id:primary[0].messageId,receivedAt:primary[0].receivedAt}};
  for(const model of ['hr.employee','hr.contract','eisledger.lu.tax.card','res.company','hr.payslip'])metadata.fields[model]=await rpc(model,'fields_get',[],{attributes:['type','required','relation','selection','help']});
  for(const [key,model] of [['company','res.company'],['taxCard','eisledger.lu.tax.card']])metadata.evidenceContracts[key]=await rpc('eisledger.authority.document','describe_application',[model]);
- const context=contextFor({tenant,rpc}),sources=sourceInputs(documents);
+ // Tax cards are period configuration, not evidence of this contract's new
+ // employee identity. Other employees' cards may arrive in the same email;
+ // matching them here can contaminate the identity packet before a period is
+ // known. The configuration stage reloads all currently archived sources.
+ const context=contextFor({tenant,rpc}),sources=sourceInputs(documents.filter(d=>d.kind!=='tax_card'));
  save('source-aliases.json',sources.map(d=>({id:d.id,sourceOccurrenceId:d.sourceOccurrenceId,sourceSha256:d.sourceSha256,textSha256:d.textSha256,sourcePath:d.sourcePath})));
  const evidence=new PayrollEvidence({tenant,companyId,documents:sources,metadata,context,evaluate:jev.ask});evidence.state.documents=sources;evidence.state.sourceMessageId=primary[0].messageId;
  await evidence.extractFacts();await evidence.match('company');await evidence.match('employee',['company']);

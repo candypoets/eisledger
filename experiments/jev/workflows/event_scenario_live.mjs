@@ -16,7 +16,7 @@ const registry=new Registry({path:join(config.workspace,'internal/workflows/regi
 // A multi-month batch must not share the tiny smoke-test envelope. This is
 // trusted lab policy, not a source-controlled request to increase its budget.
 const attachmentCount=JSON.parse(readFileSync(config.jobPath)).message.attachments.length;
-const limits={maxCalls:Math.min(3000,Math.max(300,attachmentCount*60)),maxSpend:Math.min(10,Math.max(1,attachmentCount*.15)),retryPolicy:{maxRetries:1}};
+const limits={maxCalls:Math.min(3000,Math.max(300,attachmentCount*60)),maxSpend:Math.min(10,Math.max(1,attachmentCount*.15)),retryPolicy:{maxRetries:3}};
 const evaluator=createJobJev({out:join(out,'jev'),limits});
 let active=0,peak=0,drafts=0;const audit={append:event=>appendFileSync(join(out,'rpc.jsonl'),JSON.stringify(event)+'\n',{mode:0o600})};
 const rpc=config.mockOdoo?async(model,method,args=[],kwargs={})=>{
@@ -47,12 +47,12 @@ try{
    // resolved Codex directory only for the correspondence subprocess.
    if(config.codexExecutable)env.PATH=dirname(config.codexExecutable)+':'+env.PATH;
    for(const key of ['TYPESAFE_API_KEY','EISLEDGER_TYPESAFE_KEY_FILE','EISLEDGER_ODOO_SECRET'])delete env[key];
-   await promisify(execFile)(process.env.EISLEDGER_PYTHON??'python3',['-m','eisledger.correspondence_provider',inputPath],{env,timeout:330000,maxBuffer:1024*1024});
+   await promisify(execFile)(process.env.EISLEDGER_PYTHON??'python3',['-m','eisledger.correspondence_provider',inputPath],{env,timeout:660000,maxBuffer:1024*1024});
    return JSON.parse(readFileSync(outputPath,'utf8'));
   }
   return {outcome:'drafted',subject:'Offline probe draft',body:'Synthetic draft adapter; not sent. See persisted findings.',addressed_requests:snapshot.clientRequests.map(r=>`${r.caseId}/${r.nodeId}`)};
  }});
- const evidence={...result,probe:{jev:'live TypeSafe',odoo:config.mockOdoo?'empty native-context mock; mutations unsupported':'fresh disposable native database',correspondence:config.liveCorrespondence?'live Codex gpt-5.6-sol; production provider and final handler; no delivery':'deterministic mock, persisted by production final handler; no delivery',peakParallelJev:peak,drafts,budget:evaluator.budget,accountInterpretations:interpretations?.budget??null},
+ const evidence={...result,probe:{jev:'live TypeSafe',odoo:config.mockOdoo?'empty native-context mock; mutations unsupported':'fresh disposable native database',correspondence:config.liveCorrespondence?'live Codex gpt-6-sol; production provider and final handler; no delivery':'deterministic mock, persisted by production final handler; no delivery',handlerConcurrency:config.concurrency??8,peakParallelJev:peak,drafts,budget:evaluator.budget,accountInterpretations:interpretations?.budget??null},
   attempts:registry.all('SELECT event_id,actor,outcome,reason,started_at,finished_at FROM event_attempts'),
   kinds:registry.all('SELECT kind,bucket,count(*) count FROM domain_events GROUP BY kind,bucket')};
  writeFileSync(join(out,'result.json'),JSON.stringify(evidence,null,2),{mode:0o600});

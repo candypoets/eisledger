@@ -50,7 +50,7 @@ try {
     await new Promise((resolve,reject)=>{
       const child=spawn(process.env.EISLEDGER_PYTHON??'python3',['-m','eisledger.correspondence_provider',inputPath],{env:environment,stdio:['ignore','ignore','pipe']});
       child.stderr.on('data',data=>appendFileSync(join(directory,'stderr.log'),data,{mode:0o600}));
-      const timer=setTimeout(()=>{child.kill('SIGTERM');reject(Error('Correspondence provider timeout'));},330000);
+      const timer=setTimeout(()=>{child.kill('SIGTERM');reject(Error('Correspondence provider timeout'));},660000);
       child.on('error',error=>{clearTimeout(timer);reject(error);});
       child.on('exit',code=>{clearTimeout(timer);code===0?resolve():reject(Error('Correspondence provider failed; see private diagnostic log'));});
     });

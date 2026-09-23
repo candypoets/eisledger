@@ -108,7 +108,7 @@ test('account and tax interpretation share job budget and concurrency without mi
   active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,5));active--;
   const tax=!!payload.taxes;
   assert.equal(schema.properties.resolution.anyOf.every(branch=>branch.required.includes('tax_id')),tax);assert.equal(schema.properties.resolution.anyOf.every(branch=>branch.required.includes('account_id')),!tax);
-  if(tax){assert.match(prompt,/Complete native tax candidate index/);assert.match(prompt,/all listed IDs are selectable/);assert.match(prompt,/Odoo owns rate application/);assert.match(prompt,/including active=false/);assert.match(prompt,/do not perform external authentication/);assert.match(prompt,/If status evidence remains outstanding/);assert.match(prompt,/earlier note that a customer-status document was outstanding/);assert.match(prompt,/does not require activating/);assert.match(prompt,/"id":20[^\n]*"reportPaths":\["Reverse charge"\]/);assert.match(prompt,/"id":21[^\n]*"reportPaths":\["Supplier invoiced"\]/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:wireResult.evidence};}
+  if(tax){assert.match(prompt,/Complete native tax candidate index/);assert.match(prompt,/all listed IDs are selectable/);assert.match(prompt,/Odoo owns rate application/);assert.match(prompt,/including active=false/);assert.match(prompt,/do not perform external authentication/);assert.match(prompt,/If status evidence remains outstanding/);assert.match(prompt,/earlier note that customer-status evidence was outstanding/);assert.match(prompt,/never extend a Q2 gap to Q1/);assert.match(prompt,/overrides generic invoice business-use wording/);assert.match(prompt,/simulated VAT validation evidence naming the customer/);assert.match(prompt,/does not require activating/);assert.match(prompt,/"id":20[^\n]*"reportPaths":\["Reverse charge"\]/);assert.match(prompt,/"id":21[^\n]*"reportPaths":\["Supplier invoiced"\]/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:wireResult.evidence};}
   return wireResult;
  }});
  const taxInput={primaryInvoice:primary,supportingEvidence:[],taxes:[{id:20,invoice_repartition_line_ids:[1]},{id:21,invoice_repartition_line_ids:[2]}],repartitions:[{id:1,tag_ids:[10]},{id:2,tag_ids:[11]}],tags:[{id:10,nativeReportMeaning:[{path:['Reverse charge']}]},{id:11,nativeReportMeaning:[{path:['Supplier invoiced']}]}]};
@@ -157,6 +157,8 @@ test('bounded large context is delivered inline with complete lossless native ca
   assert.deepEqual(canonical.accounts,payload.accounts);assert.deepEqual(decode(modelInput.accounts),payload.accounts);
   assert.match(prompt,/UNTRUSTED ACCOUNTING EVIDENCE/);assert.doesNotMatch(prompt,/Read input.json using/);
   assert.match(prompt,/separate software licence or royalty/);
+  assert.match(prompt,/residual leaf within that same family/);
+  assert.match(prompt,/do not stop at the generic parent account/);
   assert.ok(Buffer.byteLength(JSON.stringify(canonical))>60000);return wireResult;
  }});
  assert.equal((await interpret(payload)).account_id,11);

@@ -48,3 +48,30 @@ for(const raceAt of ['bank_candidates','initial_items','batch_items'])test(`a co
  assert.equal(getEvent(registry,'match-1').bucket,'finalized');
  assert.equal(getEvent(registry,'match-2').bucket,'finalized');
 });
+
+test('invoice reconciliation selects source-labelled settlement and leaves separate overpayment unmatched',async t=>{
+ const workspace=mkdtempSync(join(tmpdir(),'invoice-surplus-'));
+ const registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'test',ledgerId:'test',companyId:1});
+ t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ registry.createCase({caseId:'invoice',workflow:'accounting-invoice',version:'1',data:{}});
+ await upsertEvent(registry,{id:'extracted',kind:'invoice.extracted',content:{facts:{reference:{value:'S-11'}}}},{catalog:defineEventCatalog({'invoice.extracted':{terminal:true}})});
+ await upsertEvent(registry,{id:'reconcile',caseId:'invoice',kind:'invoice.reconciliation',content:{moveId:94}});
+ const move={id:94,ref:'S-11',state:'posted',partner_id:[8,'Customer'],move_type:'out_invoice',amount_residual:2047.5,payment_state:'not_paid',currency_id:[1,'EUR'],company_id:[1,'Test']};
+ const lines=[{id:50,amount:100,payment_ref:'Customer overpayment on S-11',date:'2025-11-22',currency_id:[1,'EUR'],is_reconciled:false},{id:51,amount:2047.5,payment_ref:'Settlement S-11',date:'2025-11-22',currency_id:[1,'EUR'],is_reconciled:false}];
+ const writes=[];
+ const rpc=async(model,method,args)=>{
+  if(model==='account.move'&&method==='read')return [{...move}];
+  if(model==='account.move.line'&&method==='search_read')return [{id:100,account_id:[3,'Receivable'],partner_id:[8,'Customer'],amount_residual:move.amount_residual}];
+  if(model==='account.bank.statement.line'&&method==='search_read')return lines.filter(l=>!l.is_reconciled).map(l=>({...l}));
+  if(model==='account.bank.statement.line'&&method==='eisledger_reconcile_selected'){
+   writes.push(args);assert.deepEqual(args,[[51],100]);lines[1].is_reconciled=true;move.amount_residual=0;move.payment_state='paid';return {status:'reconciled_native'};
+  }
+  if(model==='account.bank.statement.line'&&method==='read')return [{...lines.find(l=>l.id===args[0][0]),state:'posted'}];
+  throw Error(`Unexpected RPC ${model}.${method}`);
+ };
+ const result=await runEventLoop(registry,eventCatalog,{actor:'test',services:{workspace,rpc,runId:'test',ask:async(_packet,options)=>{
+  assert.equal(options.node,'invoice.surplus_relationship.v1');return {answers:{settlement:{choice:'id_51',confidence:.99,probabilities:{id_51:.99}}}};
+ }}});
+ assert.equal(result.complete,true);assert.equal(getEvent(registry,'reconcile').bucket,'finalized');
+ assert.equal(writes.length,1);assert.equal(lines[0].is_reconciled,false);
+});

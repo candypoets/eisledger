@@ -5,7 +5,7 @@ Create OUT/STOP to drain active emails and prevent admission of the next stage.
 """
 import sqlite3
 from campaign_failures import active_failed_ids
-import argparse, collections, concurrent.futures, datetime, hashlib, importlib.util, json, os, subprocess, sys, threading, time
+import argparse, collections, concurrent.futures, datetime, hashlib, importlib.util, json, os, shutil, subprocess, sys, threading, time
 from pathlib import Path
 from scenarios import SCENARIOS, PACK, release_stage
 ROOT=Path(__file__).resolve().parents[3]
@@ -23,8 +23,19 @@ parser.add_argument('--root',type=Path,required=True);parser.add_argument('--out
 parser.add_argument('--emails',type=int,choices=range(1,9),default=8)
 parser.add_argument('--resume-from',type=Path,help='Prior campaign with a validated contiguous checkpoint for every scenario')
 parser.add_argument('--start-email',type=int,choices=range(1,9),help='One-based next email; requires --resume-from when greater than one')
+parser.add_argument('--handler-concurrency',type=int,choices=range(1,33),default=8,
+                    help='Accounting handler limit per tenant job; vault remains serial')
 args=parser.parse_args()
 if not args.resume_from and args.start_email not in (None,1):parser.error('--start-email requires a retained campaign via --resume-from')
+node=shutil.which('node')
+if not node or subprocess.run([node,'--experimental-sqlite','-e','require("node:sqlite")'],
+                              capture_output=True).returncode:
+ parser.error('Node with built-in SQLite support is required before allocating tenants')
+ocr=args.ocr_root.resolve()
+if not (ocr/'usr/bin/tesseract').is_file():parser.error('OCR root has no usr/bin/tesseract')
+ocr_env={**os.environ,'LD_LIBRARY_PATH':str(ocr/'usr/lib/x86_64-linux-gnu')}
+if subprocess.run([str(ocr/'usr/bin/tesseract'),'--version'],env=ocr_env,
+                  capture_output=True).returncode:parser.error('OCR root tesseract cannot load its libraries')
 args.out.mkdir(parents=True,exist_ok=False)
 lock=threading.Lock();progress={};started=time.monotonic()
 def log(scenario,**fields):
@@ -45,7 +56,7 @@ def native_snapshot(manifest):
 for scenario in SCENARIOS:
  for stage in range(8):release_stage(scenario,stage)
 code={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for base in ['packages/tenant-workflows','packages/workflow-runtime'] for p in (ROOT/base).rglob('*.mjs') if 'node_modules' not in p.parts}
-module.save(args.out/'baseline.json',{'fixturePack':str(PACK),'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'codeHashes':code,'mode':'native Odoo, live Jev, live Codex final drafting; direct email-job intake, no mailbox transport/delivery'})
+module.save(args.out/'baseline.json',{'fixturePack':str(PACK),'commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),'codeHashes':code,'handlerConcurrency':args.handler_concurrency,'mode':'native Odoo, live Jev, live Codex final drafting; direct email-job intake, no mailbox transport/delivery'})
 manifests={};retained={};start_email=1
 if args.resume_from:
  start_email,retained=resume_campaign(args.resume_from,args.root,SCENARIOS,PACK,capture,args.start_email)
@@ -71,7 +82,7 @@ def scenario_run(scenario):
   log(scenario,state='running',email=index+1,stage=stage['stage_key'],attachments=len(stage['documents']))
   start=time.monotonic()
   with (args.out/f'{scenario}-{index+1:02d}.controller.log').open('w') as f:
-   process=subprocess.run(control('run',manifest['run'],'--scenario',scenario,'--stage',str(index),'--label',label,'--ocr-root',str(args.ocr_root),'--live-correspondence'),cwd=ROOT,stdout=f,stderr=f)
+   process=subprocess.run(control('run',manifest['run'],'--scenario',scenario,'--stage',str(index),'--label',label,'--ocr-root',str(args.ocr_root),'--handler-concurrency',str(args.handler_concurrency),'--live-correspondence'),cwd=ROOT,stdout=f,stderr=f)
   row={'email':index+1,'stage':stage['stage_key'],'attachments':len(stage['documents']),'exitCode':process.returncode,'seconds':round(time.monotonic()-start,2),'out':str(out)}
   if (out/'result.json').exists():
    d=json.loads((out/'result.json').read_text());snapshot=d['snapshot'];events=snapshot['events'];job=snapshot['jobId'];current=[e for e in events if e['tags'].get('run_id')==job]

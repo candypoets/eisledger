@@ -95,8 +95,8 @@ test('vault ledger-work handoff drains accounting before final correspondence wi
  const result=await f.run();
  assert.equal(result.execution.complete,true);assert.ok(result.execution.vault.some(pass=>pass.stopped==='phase_handoff'));
  assert.equal(listEvents(f.registry,{kind:'accounting.settled'}).length,1);
- const attempted=listEvents(f.registry,{kind:'invoice.received'})[0];assert.equal(attempted.bucket,'failed');
- assert.ok(result.snapshot.internalBlockers.some(b=>b.reason==='accounting_source_unavailable'));
+ const attempted=listEvents(f.registry,{kind:'invoice.received'})[0];assert.equal(attempted.bucket,'replayable');
+ assert.equal(attempted.reason,'accounting_source_unavailable');
  assert.ok(result.replyPath);
 });
 

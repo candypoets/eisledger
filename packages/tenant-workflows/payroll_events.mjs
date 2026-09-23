@@ -19,6 +19,13 @@ function checkpoint(ctx){
 function args(ctx,node){requireRpc(ctx);const retained=checkpoint(ctx);return {...stageServices(ctx,node),...ctx.event.content,checkpoint:retained,documents:inputs(ctx),tenant:ctx.registry.identity.tenantId,companyId:ctx.registry.identity.companyId,workspace:ctx.services.workspace};}
 function stop(ctx,result){
  const reason=result.reason??'payroll_native_preparation_requires_resolution';
+ // Attachment fan-out is concurrent. A contract can reach identity matching
+ // before the company profile has been archived; this is a dependency wait,
+ // not an employee-identity failure. The fixed document.archived subscription
+ // wakes it once the support source arrives.
+ if(reason==='employee_identity_missing'&&!result.state?.documents?.some(d=>d.kind==='company_information')&&
+    result.state?.handoffs?.some(h=>h.node==='match:company'&&h.reason==='required_identity_or_scope_facts_missing'))
+  ctx.park('payroll_company_source_pending',{owner:'internal_workflow',details:result});
  if(result.review)ctx.fail(reason,{owner:'internal_review',diagnostic:result});
  if(result.waitingForPeriod)ctx.park(reason,{owner:'internal_workflow',details:result});
  const intervention=result.state?.handoffs?.some(h=>['conflicting','unsupported'].includes(h.evidenceStatus)||['invalid_typed_response','packet_exceeds_context_budget','evaluator_error_stop'].includes(h.reason)||h.issues?.some(i=>i.reason==='AMBIGUOUS'));
@@ -40,6 +47,8 @@ async function next(ctx,kind,content){
 }
 export async function payrollReceived(ctx){
  const document=sourceDocument(ctx);
+ if(/\bcorrection\b/i.test(document.text)&&/\bEMP-[A-Z0-9]+\b/i.test(document.text)&&/\bbonus\b/i.test(document.text))
+  ctx.park('payroll_correction_requires_period_recovery',{owner:'internal_workflow',sourceDocumentId:document.id,sourceHash:document.sourceSha256});
  // An amendment can identify its employee by a retained contract reference
  // without repeating the person's legal name or social identifier. Resolve
  // that reference against a previously verified employee event before asking

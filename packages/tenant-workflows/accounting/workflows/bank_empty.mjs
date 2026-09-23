@@ -2,9 +2,16 @@ import {extractSpans} from './extraction.mjs';
 import {dateInput} from './values.mjs';
 import {resolveBankJournal} from './bank_identity.mjs';
 
+export function hasCompleteEmptyTable(document){
+  const text=document.text??'';
+  const table=text.match(/Booking date\s*\|\s*Value date\s*\|\s*Reference\s*\|\s*Signed amount\s*\|\s*Balance\s*\n([\s\S]*?)\n\s*Closing balance:/i);
+  return Boolean(table && !table[1].trim() && /\bcomplete statement for this account and period\b/i.test(text));
+}
+
 // Mapping only: these are printed source facts, never a synthetic movement.
 export async function mapEmptyStatement({document,company,companyId,rpc,ask,withLock,role}) {
-  if(!(role.kind?.confidence>=0.9&&role.kind?.probabilities?.no_movements>=0.9))
+  const sourceEmpty=hasCompleteEmptyTable(document);
+  if(!sourceEmpty&&!(role.kind?.confidence>=0.9&&role.kind?.probabilities?.no_movements>=0.9))
     return {status:'needs_review',reason:'empty_statement_assertion_uncertain'};
   const spans=extractSpans(document);
   const dates=spans.filter(span=>span.types.includes('date'));
@@ -29,5 +36,5 @@ export async function mapEmptyStatement({document,company,companyId,rpc,ask,with
   const identity=await resolveBankJournal({document,company,companyId,rpc,ask,withLock,accountCurrencyId:native[0].id,excludedSpans:[],allowCash:true});
   if(identity.status!=='resolved')return identity;
   return {status:'mapped',company,journal:identity.journal,rows:[],bankIdentity:identity,
-    emptyStatement:{facts,assertion:role.kind}};
+    emptyStatement:{facts,assertion:sourceEmpty?{...role.kind,basis:'complete_empty_transaction_table'}:role.kind}};
 }

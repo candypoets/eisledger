@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+from difflib import SequenceMatcher
 import subprocess
 
 from .document_extract import prepare_document_inputs
@@ -15,7 +16,22 @@ if not (ROOT / "packages/tenant-workflows/run.mjs").is_file():
     ROOT = Path("/opt/eisledger")
 
 
-def correspondence_prompt(snapshot_path: Path, snapshot: dict | None = None) -> str:
+def correspondence_working_set(snapshot: dict) -> dict:
+    """A lossless selection of the buckets relevant to this reply, with the full state retained."""
+    run_id = snapshot.get("jobId")
+    events = [event for event in snapshot.get("events", [])
+              if run_id is not None and event.get("tags", {}).get("run_id") == run_id]
+    event_ids = {event["id"] for event in events if "id" in event}
+    return {key: value for key, value in snapshot.items()
+            if key not in {"cases", "events", "attempts"}} | {
+        "events": events,
+        "attempts": [attempt for attempt in snapshot.get("attempts", [])
+                     if attempt.get("eventId") in event_ids or attempt.get("event_id") in event_ids],
+    }
+
+
+def correspondence_prompt(snapshot_path: Path, snapshot: dict | None = None,
+                          working_set_path: Path | None = None) -> str:
     prompt = (
         "Write one client email from the persisted Eisledger account buckets, immutable event tags and attempt history "
         f"whose provenance path is {snapshot_path}. "
@@ -45,7 +61,10 @@ def correspondence_prompt(snapshot_path: Path, snapshot: dict | None = None) -> 
                  for key, value in (snapshot or {}).items()}
         prompt += (
             "\nThe complete snapshot is stored in state.json at the provenance path above. "
-            "Read it using read-only local tools, selecting JSON sections and paging arrays to avoid "
+            + (f"A smaller faithful projection of this run's raw events, attempts, current backlog, "
+               f"requests and artifacts is at {working_set_path}. Read that first; use state.json "
+               "for older event or case details when a claim needs them. " if working_set_path else "") +
+            "Read JSON using read-only local tools, selecting sections and paging arrays to avoid "
             "tool-output truncation. Do not print the entire file in one command. "
             "Inspect all clientRequests, internalBlockers, pending/failed work, current-run outcomes, "
             "older work resolved this run, artifacts and administrativeCorrespondence; consult "
@@ -57,7 +76,7 @@ def correspondence_prompt(snapshot_path: Path, snapshot: dict | None = None) -> 
 
 
 def correspondence_command(final_path: Path, directory: Path) -> list[str]:
-    return ["codex", "exec", "--model", "gpt-5.6-sol", "--ephemeral",
+    return ["codex", "exec", "--model", "gpt-6-sol", "--ephemeral",
             "--skip-git-repo-check", "--sandbox", "read-only", "--ignore-user-config",
             "--color", "never", "--json", "--output-schema",
             str(ROOT / "agent_context/correspondence.schema.json"),
@@ -123,19 +142,62 @@ def run_correspondence(job: dict, job_path: Path, workspace: Path, snapshot: dic
     shutil.copyfile(ROOT / "agent_context/AGENTS.md", workspace / "AGENTS.md")
     shutil.copyfile(ROOT / "skills/client-correspondence/SKILL.md", directory / "client-correspondence.md")
     snapshot_path = directory / "state.json"
-    _save(snapshot_path, snapshot)
     final_path = directory / "reply.json"
+    try:
+        prior_state = json.loads(snapshot_path.read_text())
+        prior_reply = json.loads(final_path.read_text())
+    except (OSError, ValueError):
+        prior_state = prior_reply = None
+    if prior_state == snapshot and prior_reply is not None:
+        try:
+            recovered = _recover_request_id_typo(prior_reply, snapshot)
+            _validate_correspondence_reply(recovered, snapshot)
+            if recovered != prior_reply:
+                shutil.copyfile(final_path, directory / "reply.raw.invalid.json")
+                _save(final_path, recovered)
+            return recovered
+        except ValueError:
+            pass
+    _save(snapshot_path, snapshot)
+    working_set_path = directory / "working-set.json"
+    _save(working_set_path, correspondence_working_set(snapshot))
     final_path.unlink(missing_ok=True)
     # Credentials belong to the engine, not the correspondence subprocess's env.
     environment = {key: value for key, value in os.environ.items() if key not in {
         "TYPESAFE_API_KEY", "EISLEDGER_TYPESAFE_KEY_FILE", "EISLEDGER_ODOO_SECRET"}}
     with (directory / "events.jsonl").open("w") as events, (directory / "stderr.log").open("w") as stderr:
         completed = subprocess.run(correspondence_command(final_path.resolve(), directory.resolve()),
-            input=correspondence_prompt(snapshot_path.resolve(), snapshot), text=True, stdout=events, stderr=stderr,
-            env=environment, check=False, timeout=300)
+            input=correspondence_prompt(snapshot_path.resolve(), snapshot, working_set_path.resolve()), text=True, stdout=events, stderr=stderr,
+            env=environment, check=False, timeout=600)
     if completed.returncode or not final_path.is_file():
         raise RuntimeError("Correspondent did not produce a reply; persisted accounting state is retained")
     reply = json.loads(final_path.read_text())
+    recovered = _recover_request_id_typo(reply, snapshot)
+    if recovered != reply:
+        shutil.copyfile(final_path, directory / "reply.raw.invalid.json")
+        _save(final_path, recovered)
+        reply = recovered
+    _validate_correspondence_reply(reply, snapshot)
+    return reply
+
+
+def _recover_request_id_typo(reply: dict, snapshot: dict) -> dict:
+    """Repair one near-identical opaque request ID, never substantive reply text."""
+    addressed = reply.get("addressed_requests") if isinstance(reply, dict) else None
+    if not isinstance(addressed, list) or not all(isinstance(item, str) for item in addressed):
+        return reply
+    expected = {item["caseId"] + "/" + item["nodeId"] for item in snapshot["clientRequests"]}
+    missing, extra = expected - set(addressed), set(addressed) - expected
+    if len(missing) != 1 or len(extra) != 1 or len(addressed) != len(expected):
+        return reply
+    canonical, typo = next(iter(missing)), next(iter(extra))
+    if (canonical[:24] != typo[:24] or canonical[-24:] != typo[-24:]
+            or SequenceMatcher(None, canonical, typo, autojunk=False).ratio() < .95):
+        return reply
+    return {**reply, "addressed_requests": [canonical if item == typo else item for item in addressed]}
+
+
+def _validate_correspondence_reply(reply: dict, snapshot: dict) -> None:
     if set(reply) != {"outcome", "subject", "body", "addressed_requests"} or not all(isinstance(reply[key], str) and reply[key].strip() for key in ("subject", "body")):
         raise ValueError("Invalid correspondence result")
     if reply["outcome"] != "drafted":
@@ -144,7 +206,6 @@ def run_correspondence(job: dict, job_path: Path, workspace: Path, snapshot: dic
     addressed = reply["addressed_requests"]
     if not isinstance(addressed, list) or not all(isinstance(item, str) for item in addressed) or set(addressed) != expected:
         raise ValueError("Correspondent omitted or invented a client-input request")
-    return reply
 
 
 def run_workflow_job(job: dict, job_path: Path, workspace: Path, context: dict | None) -> dict:

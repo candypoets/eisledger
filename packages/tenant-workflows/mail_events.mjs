@@ -2,6 +2,7 @@ import {resolveReportIntent,unresolvedReportKinds} from './mail_report_intent.mj
 import {documentArchive} from './document_archive.mjs';
 import {hash} from '../workflow-runtime/registry.mjs';
 import { getEvent } from "../workflow-runtime/index.mjs";
+import {correctionDependencies} from './correction_events.mjs';
 
 // Mail event handlers. Ported from the former mail-intake workflow nodes
 // (engine.mjs history): triage, requested-work gate and evidence-import
@@ -72,15 +73,26 @@ export async function emailReceived(ctx) {
 export async function accountingRequested(ctx) {
   const parent = getEvent(ctx.registry, ctx.event.parentId);
   const routing = ctx.event.content;
-  const decisions = routing.decisions ?? {};
+  let decisions = routing.decisions ?? {};
   if (routing.route === "needs_review") ctx.fail("mail_intent_uncertain", { owner: "internal_review" });
   if (!ctx.services.rpc) ctx.block("tenant_odoo_connection_unavailable", { owner: "internal_workflow" });
-  if(unresolvedReportKinds(decisions).length)ctx.fail('report_request_intent_unresolved',{owner:'internal_review'});
+  if (decisions.correctExistingRecords !== false){
+    const documentIds=(parent?.content?.documents??[]).map(document=>document.documentId);
+    ctx.enqueue('accounting.correction_requested',{documentIds,requestingMailEventId:ctx.event.rootId},
+      {id:`${ctx.event.rootId}:correction`,dependencies:correctionDependencies});
+    ctx.finalize();return;
+  }
+  // One confirmed report request already gives this mail a supported route.
+  // Other report labels may overlap or remain uncertain; their individual
+  // request decisions are handled by the vault planner, not this mail gate.
   if (decisions.tvaPreparation === true || decisions.yearEndPreparation === true) {ctx.finalize();return;}
-  if (decisions.correctExistingRecords !== false)
-    ctx.fail("correction_request_requires_dedicated_path", { owner: "internal_review" });
+  if(unresolvedReportKinds(decisions).length){
+    decisions=await resolveReportIntent({decisions,message:parent?.content?.message,company:ctx.case.data.company,ask:(...args)=>ctx.ask(...args)});
+  }
+  if (decisions.tvaPreparation === true || decisions.yearEndPreparation === true) {ctx.finalize();return;}
   const attachments = parent?.content?.message?.attachments ?? [];
   if (!attachments.length) {
+    if(unresolvedReportKinds(decisions).length)ctx.fail('report_request_intent_unresolved',{owner:'internal_review'});
     if (decisions.accountingWork !== false) ctx.fail("message_requires_accounting_instruction_mapping", { owner: "internal_review" });
     ctx.finalize();return;
   }
@@ -122,14 +134,15 @@ export async function accountingRequested(ctx) {
     const support=ctx.registry.all("SELECT content FROM domain_events WHERE root_id=? AND kind='document.classified'",ctx.event.rootId)
       .map(r=>JSON.parse(r.content).classification).some(c=>c?.scope==='tenant'&&!c.reason&&['tax_card','employer','acd_employer','aaa_notice'].includes(c.kind));
     if(payrollBacklog&&support)ctx.park('supporting_evidence_awaiting_accounting',{owner:'internal_workflow'});
+    if(unresolvedReportKinds(decisions).length)ctx.fail('report_request_intent_unresolved',{owner:'internal_review'});
     ctx.fail("request_requires_supported_accounting_path", { owner: "internal_review" });
   }
   ctx.finalize();
 }
 
-// email.evidence_import: intake-recorded manifest health for one message. A
-// broken manifest fails as an intervention item; a repaired manifest revises
-// the same deterministic event and clears it.
+// email.evidence_import: immutable intake health for one attempt. A broken
+// manifest remains in history; a later successful import supersedes it for
+// current correspondence without revising the older event.
 export async function evidenceImport(ctx) {
   if (ctx.event.content.error)
     ctx.fail("evidence_import_failed", { owner: "internal_review", message: ctx.event.content.error });

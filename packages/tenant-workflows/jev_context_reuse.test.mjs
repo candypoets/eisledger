@@ -59,6 +59,6 @@ test('current company filing identity is shared across report periods; annual ev
  await selectReportInputs({...input,request:{kind:'year_end',values:{period_start:'2025-01-01',period_end:'2025-12-31'}}});
  assert.equal(calls,1);
  await selectReportInputs({...input,current:{name:'Tenant',vat:'LU12345678'},request:{kind:'vat'}});assert.equal(calls,2);
- for(const year of ['2024','2025'])await selectReportInputs({...input,annual:true,request:{values:{period_start:year+'-01-01',period_end:year+'-12-31'}}});
+ for(const year of ['2024','2025'])await selectReportInputs({...input,sources:[{...input.sources[0],text:'Average staff for 2024: 1; average staff for 2025: 2'}],annual:true,request:{values:{period_start:year+'-01-01',period_end:year+'-12-31'}}});
  assert.equal(calls,4,'annual staff and eligibility must retain period context');
 });

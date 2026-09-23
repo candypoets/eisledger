@@ -242,7 +242,10 @@ export function resultRecords(kind, result) {
 
 export function sourceDocument(ctx) {
   const primary = tenantDocuments(ctx.registry).find((d) => d.id === ctx.event.content.documentId);
-  if (!primary) ctx.review("accounting_source_unavailable", { owner: "internal_review" });
+  // A concurrent re-extraction may replace the case's current evidence before
+  // its archive event is published. The immutable accounting event already
+  // subscribes to document.archived, so wait for that publication.
+  if (!primary) ctx.park("accounting_source_unavailable", { owner: "internal_review" });
   return primary;
 }
 

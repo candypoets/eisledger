@@ -94,12 +94,13 @@ test('payroll identity consumes a separate company profile alongside employer re
  assert.equal(result.status,'identity_resolved');assert.equal(result.checkpoint.state.facts.company_rcs.source.sourceSha256,hash(profile));
 });
 
-test('contract-only onboarding retains employee and waits for payroll period before tax-card configuration',async t=>{
+test('configuration refresh recovers source period facts after identity-only extraction',async t=>{
  const f=fixture(t),identity=await execution.payrollIdentity(f),employee=await execution.payrollEmployee({...f,checkpoint:identity.checkpoint});
  delete employee.checkpoint.state.facts.period_start;delete employee.checkpoint.state.facts.period_end;
  employee.checkpoint.state.handoffs.push({node:'tax_card_inputs',reason:'unresolved_source_inputs',issues:[{reason:'AMBIGUOUS'}]});
  const result=await execution.payrollConfiguration({...f,checkpoint:employee.checkpoint});
- assert.equal(result.waitingForPeriod,true);assert.equal(result.reason,'payroll_period_inputs_required');assert.ok(result.state.records.employee.id);
+ assert.equal(result.status,'configuration_resolved');assert.ok(result.checkpoint.state.records.employee.id);
+ assert.equal(result.checkpoint.state.facts.period_start.usable,true);
 });
 
 

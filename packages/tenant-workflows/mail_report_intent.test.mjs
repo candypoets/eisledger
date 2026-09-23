@@ -34,6 +34,21 @@ test('actual mail handler persists a focused VAT request for the vault planner',
  assert.ok(listEvents(f.registry,{kind:'vault.scope_requested'}).some(e=>e.content.request.kind==='vat'));
 });
 
+test('actual mail gate accepts a confirmed annual request while VAT label stays uncertain',async t=>{
+ const {fixture}=await import('./email_fixture.mjs');
+ const {runTenantJob}=await import('./engine.mjs');
+ const {listEvents}=await import('../workflow-runtime/index.mjs');
+ const f=fixture(t),base=f.ask;
+ f.ask=async(packet,options)=>{
+  if(options.node==='mail.report_intent.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(key=>[key,key==='yearEndPreparation'?{choice:'requested',confidence:.87,probabilities:{requested:.92}}:{choice:'requested',confidence:.5,probabilities:{requested:.65}}]))};
+  const result=await base(packet,options);
+  if(options.node==='mail.routing.v1'){result.answers.yearEndPreparation={probability:.5};result.answers.tvaPreparation={probability:.5};}
+  return result;
+ };
+ await runTenantJob(f);
+ assert.equal(listEvents(f.registry,{kind:'email.accounting_requested'})[0].bucket,'finalized');
+});
+
 test('overlapping annual-accounts and financial-report labels do not add a blocker',async()=>{
  const {unresolvedReportKinds}=await import('./mail_report_intent.mjs');
  assert.deepEqual(unresolvedReportKinds({tvaPreparation:false,yearEndPreparation:true,financialReports:null}),[]);
@@ -47,4 +62,29 @@ test('focused report intent excludes attachment names and distinguishes bookkeep
   return {answers:{financialReports:{choice:'not_requested',confidence:1,probabilities:{not_requested:1}}}};
  }});
  assert.equal(result.financialReports,false);
+});
+test('year-close status question does not become an annual-accounts production request',async()=>{
+ const result=await resolveReportIntent({decisions:{yearEndPreparation:null},message:{subject:'Q4 records',body:'Here are October to December records. Please review what is still needed to close 2025.'},company:{name:'Test'},ask:async packet=>{
+  assert.match(packet.state.instructions,/what is still needed to close a year/);
+  return {answers:{yearEndPreparation:{choice:'not_requested',confidence:.87,probabilities:{not_requested:.91,requested:.03,unclear:.06}}}};
+ }});
+ assert.equal(result.yearEndPreparation,false);
+});
+test('explicit closing-package request clears the focused annual intent threshold',async()=>{
+ const result=await resolveReportIntent({decisions:{yearEndPreparation:null},message:{body:'Please complete the supported 2025 accounts and returns for review.'},company:{name:'Test'},ask:async()=>({answers:{yearEndPreparation:{choice:'requested',confidence:.87,probabilities:{requested:.92,not_requested:.07,unclear:.01}}}})});
+ assert.equal(result.yearEndPreparation,true);
+});
+test('uncertain report labels do not block an otherwise mapped invoice email',async t=>{
+ const {fixture}=await import('./email_fixture.mjs');
+ const {runTenantJob}=await import('./engine.mjs');
+ const {listEvents}=await import('../workflow-runtime/index.mjs');
+ const f=fixture(t),base=f.ask;
+ f.ask=async(packet,options)=>{
+  if(options.node==='mail.report_intent.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(key=>[key,{choice:'requested',confidence:.6,probabilities:{requested:.7,unclear:.3}}]))};
+  const result=await base(packet,options);
+  if(options.node==='mail.routing.v1')result.answers.yearEndPreparation={probability:.5};
+  return result;
+ };
+ await runTenantJob(f);const gate=listEvents(f.registry,{kind:'email.accounting_requested'})[0];assert.equal(gate.bucket,'finalized');
+ assert.equal(gate.content.decisions.yearEndPreparation,null);
 });

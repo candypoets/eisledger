@@ -7,11 +7,11 @@ import {Registry,defineEventCatalog,upsertEvent,runEventLoop,getEvent,listEvents
 import {bankCatalog,BANK_DEPENDENCIES} from './bank_events.mjs';
 import {executionServices} from './accounting_services.mjs';
 
-function fixture(t,{nativeEnd=300,confidence=1}={}){
+function fixture(t,{nativeEnd=300,confidence=1,sourceText}={}){
  const workspace=mkdtempSync(join(tmpdir(),'empty-bank-')),registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'test',ledgerId:'test',companyId:1});
  t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
  registry.createCase({caseId:'source',workflow:'bank-statement',version:'1'});
- const text='Bank statement\nHolder: Example SARL\nAccount: TEST-USD\nCurrency: USD\nPeriod: 2025-05-01 to 2025-05-31\nNo movements in this period.\nOpening balance: 300.00 USD\nClosing balance: 300.00 USD\n';
+ const text=sourceText??'Bank statement\nHolder: Example SARL\nAccount: TEST-USD\nCurrency: USD\nPeriod: 2025-05-01 to 2025-05-31\nNo movements in this period.\nOpening balance: 300.00 USD\nClosing balance: 300.00 USD\n';
  const extraction=registry.addExtraction({documentId:'source',sourceHash:'a'.repeat(64),text,provenance:{sourcePath:'inbox/statement.txt'}});
  registry.attachEvidence('source',{...extraction,role:'document',expectedRevision:registry.case('source').revision});
  const catalog=defineEventCatalog({...bankCatalog,'document.classified':{terminal:true},'document.archived':{terminal:true}});
@@ -88,6 +88,14 @@ test('uncertain no-movement meaning produces no native statement',async t=>{
  const f=fixture(t,{confidence:.7});await f.run();
  assert.equal(getEvent(f.registry,'empty').reason,'empty_statement_assertion_uncertain');
  assert.equal(f.calls.filter(c=>c.method==='create').length,0);
+});
+
+test('complete source statement with an explicitly empty transaction table verifies despite low model confidence',async t=>{
+ const sourceText='Bank statement\nHolder: Example SARL\nAccount: TEST-USD | Currency: USD\nPeriod 2025-05-01 through 2025-05-31\nOpening balance: 300.00 USD\nBooking date | Value date | Reference | Signed amount | Balance\n\nClosing balance: 300.00 USD\nComplete statement for this account and period.\n';
+ const f=fixture(t,{confidence:.48,sourceText});await f.run();
+ assert.equal(getEvent(f.registry,'empty').bucket,'finalized');
+ assert.equal(listEvents(f.registry,{kind:'bank_statement.completed'}).length,1);
+ assert.equal(listEvents(f.registry,{kind:'payments.updated'}).length,0);
 });
 
 for(const changed of [false,true])test(`lost empty statement creation requires exact native inputs on recovery (changed=${changed})`,async t=>{

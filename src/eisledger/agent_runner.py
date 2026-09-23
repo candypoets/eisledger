@@ -23,7 +23,7 @@ REQUIRED_ONBOARDING_FIELDS = {
 
 AGENT_INSTRUCTIONS = Path("/opt/eisledger/agent_context/AGENTS.md")
 RESULT_SCHEMA = Path("/opt/eisledger/agent_context/result.schema.json")
-CODEX_MODEL = "gpt-5.6-sol"
+CODEX_MODEL = "gpt-6-sol"
 
 PAYROLL_CASE_MODEL = "eisledger.lu.payroll.case"
 PAYROLL_PACKAGE_MODEL = "eisledger.lu.payroll.review.package"
