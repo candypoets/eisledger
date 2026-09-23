@@ -15,6 +15,8 @@ p.add_argument('--manifest',type=Path);p.add_argument('--mock-odoo',action='stor
 p.add_argument('--stage-file',type=Path,help='Explicit synthetic extension fixture, with pinned source hashes');p.add_argument('--scenario',required=True);p.add_argument('--stage',type=int,required=True)
 p.add_argument('--live-correspondence',action='store_true');p.add_argument('--ocr-root',type=Path);p.add_argument('--files',nargs='*');p.add_argument('--live',action='store_true',required=True)
 a=p.parse_args()
+node_executable=shutil.which('node')
+if not node_executable:raise RuntimeError('Node executable unavailable for event scenario')
 if a.ocr_root:
  ocr=a.ocr_root.resolve();os.environ.update(PATH=str(ocr/'usr/bin')+os.pathsep+os.environ['PATH'],LD_LIBRARY_PATH=str(ocr/'usr/lib/x86_64-linux-gnu'),TESSDATA_PREFIX=str(ocr/'usr/share/tesseract-ocr/5/tessdata'),OMP_THREAD_LIMIT='1')
 if a.mock_odoo:
@@ -62,4 +64,4 @@ config={'codexExecutable':shutil.which('codex'),'liveCorrespondence':a.live_corr
 (a.out/'config.json').write_text(json.dumps(config));(a.out/'released-sources.json').write_text(json.dumps({**stage,'documents':sources,'selection':a.files or None},indent=2))
 env={**os.environ,'EISLEDGER_PYTHON':sys.executable}
 if not a.mock_odoo:env.update(EISLEDGER_ODOO_SECRET=m['secret'],EISLEDGER_TENANT_ID=m['tenant'],EISLEDGER_ODOO_DATABASE=m['database'])
-subprocess.run(['node','--experimental-sqlite',str(ROOT/'experiments/jev/workflows/event_scenario_live.mjs'),str(a.out/'config.json')],env=env,cwd=ROOT,check=True)
+subprocess.run([node_executable,'--experimental-sqlite',str(ROOT/'experiments/jev/workflows/event_scenario_live.mjs'),str(a.out/'config.json')],env=env,cwd=ROOT,check=True)

@@ -151,6 +151,7 @@ for(const mode of ['selected','broader','screened_out','unresolved','missing_sou
  const run=()=>invoiceTreatment({document:{id:'receipt',text:'Domestic goods sale; VAT 17%'},facts:{description:{value:'Goods sale'}},moveType:'out_receipt',direction:'sale',companyId:1,company:{id:1},rpc,jev,interpretTax:async input=>{
   invocations++;
   assert.equal(input.candidateScope.completeCompanyTaxes,true);
+  assert.deepEqual(input.sourceInputs,{description:{value:'Goods sale'}});
   assert.deepEqual(input.taxes.map(t=>t.id),[20,21]);
   if(mode==='missing_source')return {decision:'unresolved',tax_id:null,rationale:'The required dated status is outstanding',blocker:{kind:'missing_source',request:'Please provide customer status evidence for Q2.'},evidence:[{document_id:'receipt',quote:'Domestic goods sale; VAT 17%'}]};
   return {decision:mode==='unresolved'?'unresolved':'selected',tax_id:mode==='unresolved'?null:mode==='invented'?999:21,rationale:'Source supports native goods-sale treatment',evidence:[{document_id:'receipt',quote:'Domestic goods sale; VAT 17%'}]};

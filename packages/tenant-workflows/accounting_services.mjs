@@ -118,6 +118,18 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
       } else if (model==='account.move'&&method==='write'&&args[0]?.length===1&&
           await verifySourceAllocation({rpc:read,companyId:registry.identity.companyId,moveId:args[0][0],values:args[1]})) {
         result=true;
+      } else if(model==='account.move.line'&&method==='write'&&args[0]?.length===1&&
+          Object.keys(args[1]??{}).length===1&&Number.isSafeInteger(args[1].account_id)) {
+        // A lost response after Odoo commits the account correction must not
+        // cause a blind second write. Check the exact posted income line.
+        const [line]=await read(model,'read',[args[0],['move_id','company_id','account_id']]);
+        const [move]=line?await read('account.move','read',[[rid(line.move_id)],['company_id','state','move_type']]):[];
+        const [account]=await read('account.account','read',[[args[1].account_id],['company_id','account_type','deprecated']]);
+        if(line?.id===args[0][0]&&rid(line.company_id)===registry.identity.companyId&&
+           rid(line.account_id)===args[1].account_id&&move?.state==='posted'&&
+           move.move_type==='out_receipt'&&rid(move.company_id)===registry.identity.companyId&&
+           account?.id===args[1].account_id&&rid(account.company_id)===registry.identity.companyId&&
+           account.account_type==='income'&&!account.deprecated)result=true;
       } else if (method === 'write' && args[0]?.length === 1 && args[1] && Object.keys(args[1]).length &&
           Object.keys(args[1]).every(key => reportInputFields.includes(key))) {
         const fields = [...Object.keys(args[1]), ...(model === 'res.company' ? [] : ['company_id'])];

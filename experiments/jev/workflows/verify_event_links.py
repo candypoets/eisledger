@@ -51,8 +51,19 @@ def verify_reconciled_outcomes(events, job_id, native):
             unverified.append({'eventId': event['id'], 'reason': 'No applied links in outcome; not scored by this check'})
     for event in recovered:
         move = invoices.get(event['content'].get('moveId'))
-        links = [link for link in checked if link['invoiceMoveId'] == event['content'].get('moveId')]
-        if not (move and move.get('state') == 'posted' and move.get('amount_residual') == 0 and links):
-            unverified.append({'eventId': event['id'], 'reason': 'Already-reconciled outcome lacks a verified native settlement link and zero-residual posted move'})
+        invoice_items = [item for item in items.values() if rid(item['move_id']) == event['content'].get('moveId')]
+        invoice_links = {link for item in invoice_items for link in item['matched_debit_ids'] + item['matched_credit_ids']}
+        native_links = []
+        for bank in banks.values():
+            if not (move and reference_anchor(bank.get('payment_ref', ''), move.get('ref'))):
+                continue
+            bank_items = [item for item in items.values() if rid(item['move_id']) == rid(bank['move_id'])]
+            shared = invoice_links & {link for item in bank_items for link in item['matched_debit_ids'] + item['matched_credit_ids']}
+            if shared:
+                native_links.append({'bankLineId': bank['id'], 'nativePartialReconcileIds': sorted(shared)})
+        if move and move.get('state') == 'posted' and move.get('amount_residual') == 0 and native_links:
+            checked.append({'eventId': event['id'], 'invoiceMoveId': move['id'], 'status': 'already_reconciled', 'nativeLinks': native_links, 'reportedPartial': False})
+        else:
+            unverified.append({'eventId': event['id'], 'reason': 'Already-reconciled outcome lacks an anchored native bank settlement link and zero-residual posted move'})
     return {'verifiedLinks': len(checked), 'partialSteps': sum(row['reportedPartial'] is True for row in checked),
             'unverifiedOutcomes': unverified, 'links': checked}

@@ -6,7 +6,7 @@ outbound delivery. The **JS runner** in `engine.mjs` supervises accounting and
 vault loops through `packages/workflow-runtime/events.mjs`, then dispatches the
 final Codex correspondence handler outside both loops.
 
-All Codex calls inside accounting and vault handlers use `gpt-5.6-luna`.
+All Codex calls inside accounting and vault handlers use `gpt-6-luna`.
 The final email-drafting handler uses `gpt-5.6-sol`. Existing Jev decisions
 remain on Jev; account and tax interpretation fallbacks share the Luna provider
 in `account_interpreter.mjs`, including in the live scenario harness.
