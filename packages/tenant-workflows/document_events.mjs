@@ -32,7 +32,9 @@ export async function documentClassified(ctx) {
   const classification = ctx.event.content.classification ?? getEvent(ctx.registry, ctx.event.parentId)?.result;
   if (!classification) ctx.fail("classification_unavailable", { owner: "internal_review" });
   if (classification.kind !== "correspondence" && classification.scope === "unrelated") ctx.skip("unrelated_document_retained_privately");
-  const source = ctx.evidence.find((e) => e.id === classification.sourceId);
+  const source = ctx.evidence.find((e) => e.id === classification.sourceId) ?? ctx.registry.extraction(classification.sourceId);
+  if(!source||(ctx.event.content.documentId&&source.document_id!==ctx.event.content.documentId)||source.source_hash!==classification.sourceHash)
+    ctx.fail('classification_source_unavailable',{owner:'internal_review'});
   const extension = extname(source.provenance.sourcePath).toLowerCase();
   if (!/^\.[a-z0-9]{1,10}$/.test(extension)) ctx.fail("unsupported_source_extension");
   const period = classification.category === "payroll_social" ? `/${classification.period ?? "undated"}` : "";
@@ -77,10 +79,17 @@ export async function documentClassified(ctx) {
     const caseKind = kind === "payroll_inputs" ? "payroll" : kind;
     const caseId = `accounting:${caseKind}:${hash([source.source_hash])}`;
     ensureAccountingCase(ctx.registry, { kind: caseKind, caseId, sourceIds: [source.document_id], intakeCaseId: ctx.event.caseId });
+    // The same bytes can arrive again under a new document occurrence. The
+    // economic event belongs to the source hash and keeps its original
+    // immutable documentId and creation run; the new occurrence is archived
+    // above without trying to replace that envelope.
+    const admitted = getEvent(ctx.registry, caseId);
+    if (admitted && (admitted.kind !== `${kind}.received` || admitted.content.sourceHash !== source.source_hash))
+      ctx.fail('accounting_source_identity_conflict', {caseId, sourceHash:source.source_hash});
     // Durable: accounting candidacy does not depend on fiscal-period dating.
     // The envelope pins the business identity (source file), not the
     // extraction, so re-classification deduplicates instead of conflicting.
-    ctx.enqueue(`${kind}.received`, { documentId: source.document_id, sourceHash: source.source_hash },
+    if (!admitted) ctx.enqueue(`${kind}.received`, { documentId: source.document_id, sourceHash: source.source_hash },
       { id: caseId, caseId, dependencies: kind === "opening_balance" ? openingDependencies : kind === "payroll_inputs" ? payrollDependencies : ["document.classified", "document.archived"], durable: true });
   }
   // Dating and economic-case linking are subsequent workflows. Never use
@@ -94,8 +103,8 @@ export async function documentPeriod(ctx){
  const rows=ctx.registry.all("SELECT id,content FROM domain_events WHERE case_id=? AND kind='document.classified' ORDER BY rowid DESC",ctx.event.caseId);
  const row=rows.find(r=>JSON.parse(r.content).classification),classification=row&&JSON.parse(row.content).classification;
  if(!classification)ctx.park('fiscal_period_resolution_required',{owner:'internal_workflow'});
- const source=ctx.evidence.find(e=>e.id===classification.sourceId&&e.document_id===ctx.event.content.documentId);
- if(!source)ctx.park('document_period_source_unavailable',{owner:'internal_workflow'});
+ const source=ctx.evidence.find(e=>e.id===classification.sourceId&&e.document_id===ctx.event.content.documentId)??ctx.registry.extraction(classification.sourceId);
+ if(!source||source.document_id!==ctx.event.content.documentId||source.source_hash!==classification.sourceHash)ctx.park('document_period_source_unavailable',{owner:'internal_workflow'});
  let facets=null,evidence=null,applicability='dated';
  if(classification.fiscalYear&&(classification.category!=='payroll_social'||classification.period))facets={fiscalYear:classification.fiscalYear,period:classification.period};
  else if(!PERIOD_KINDS.has(classification.kind))applicability='reference';

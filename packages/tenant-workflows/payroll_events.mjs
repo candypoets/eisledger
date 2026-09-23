@@ -40,6 +40,25 @@ async function next(ctx,kind,content){
 }
 export async function payrollReceived(ctx){
  const document=sourceDocument(ctx);
+ // An amendment can identify its employee by a retained contract reference
+ // without repeating the person's legal name or social identifier. Resolve
+ // that reference against a previously verified employee event before asking
+ // the ordinary new-contract extractor to establish a second identity.
+ if(/\bcontract amendment\b/i.test(document.text)){
+  const aliases=[...new Set(document.text.match(/\bEMP-[A-Z0-9]+\b/gi)??[])];
+  if(aliases.length===1){
+   const alias=aliases[0].toUpperCase(),documents=tenantDocuments(ctx.registry);
+   const candidates=ctx.registry.all("SELECT id,content FROM domain_events WHERE kind='payroll.employee_recorded' AND bucket='finalized' ORDER BY rowid").flatMap(row=>{
+    const content=JSON.parse(row.content),source=documents.find(d=>d.id===content.documentId),employee=content.checkpoint?.state?.records?.employee;
+    return source&&employee?.id&&new RegExp(`\\b${alias}\\b`,'i').test(source.text)?[{eventId:row.id,employeeId:employee.id,contractDocumentId:source.id}]:[];
+   });
+   if(candidates.length===1){
+    const native=await requireRpc(ctx)('hr.contract','search_read',[[['company_id','=',ctx.registry.identity.companyId],['employee_id','=',candidates[0].employeeId]]],{fields:['id','employee_id','company_id','date_start','date_end','state','wage'],limit:3});
+    if(!native.length)ctx.park('payroll_amendment_awaits_base_contract',{owner:'internal_workflow',sourceDocumentId:document.id,sourceHash:document.sourceSha256,alias,...candidates[0]});
+    ctx.fail('payroll_amendment_native_application_gap',{owner:'internal_review',sourceDocumentId:document.id,sourceHash:document.sourceSha256,alias,...candidates[0],nativeContractIds:native.map(row=>row.id)});
+   }
+  }
+ }
  if(payrollMonths(document).length){
   const documents=tenantDocuments(ctx.registry),candidates=[...new Map(ctx.registry.all("SELECT id,content FROM domain_events WHERE kind='payroll.employee_recorded' ORDER BY rowid").map(row=>{
    const content=JSON.parse(row.content),employee=content.checkpoint?.state?.records?.employee,source=documents.find(d=>d.id===content.documentId);

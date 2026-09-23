@@ -69,18 +69,28 @@ export async function runTenantJob({ registry, jobPath, workspace, company, ask,
     // First-pass document.received events come from the email.received
     // handler (spam never classifies). A later re-extraction of an already
     // routed document is new information and gets its own event here.
+    let newlyRegisteredExtraction=false;
     const publishCurrentDocuments = () => {
       const row=registry.all("SELECT content FROM domain_events WHERE kind='email.routed' AND root_id=? ORDER BY rowid DESC",mailCaseId)[0];
       const route=row?JSON.parse(row.content).route:getEvent(registry,mailCaseId)?.result?.route;
       if (route && route !== "spam")
-      for (const document of registered)
+      for (const document of registered) {
+        if(!getEvent(registry,`${document.caseId}:${document.extractionId}`))newlyRegisteredExtraction=true;
         upsertEvent(registry, { id: `${document.caseId}:${document.extractionId}`,
           kind: "document.received", caseId: document.caseId, parentId: mailCaseId,
           tags:getEvent(registry,`${document.caseId}:${document.extractionId}`)?.tags??{run_id:job.id},
           content: { documentId: document.documentId, extractionId: document.extractionId } },
           { actor, catalog: eventCatalog });
+      }
     };
     publishCurrentDocuments();
+    // A repaired extraction is new evidence for this same immutable email.
+    // Reassess only the failed routing gate that lacked a supported path; its
+    // broad document-kind subscriptions remain unchanged.
+    const requestGate=getEvent(registry,`${mailCaseId}:requested-work`);
+    if(existingMail&&newlyRegisteredExtraction&&requestGate?.bucket==='failed'&&
+       requestGate.reason==='request_requires_supported_accounting_path')
+      replayEvent(registry,requestGate.id,{actor,reason:'New source extraction for the same email'});
     const contextContent={identity:registry.identity,company};
     const contextId=`tenant-context:${hash(contextContent)}`;
     upsertEvent(registry,{id:contextId,kind:'tenant.context_verified',caseId:mailCaseId,parentId:mailCaseId,

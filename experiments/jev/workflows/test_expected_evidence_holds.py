@@ -23,7 +23,8 @@ def test_deliberate_hold_requires_real_pending_state_and_absent_ledger_effect():
 def test_release_requires_actual_new_source_not_broad_notification():
     event = {**held(), 'bucket': 'finalized'}
     selected = {'kind': 'invoice.treatment_selected', 'content': {}, 'tags': {'run_id': 'current', 'resolved_event_id': 'old', 'unblocked_by': [{'document_id': 'new-source'}]}}
-    source = {'kind': 'document.archived', 'content': {'documentId': 'new-source', 'sourceHash': STATUS_SOURCE}}
+    source = {'kind': 'document.classified', 'bucket': 'finalized', 'tags': {'run_id': 'current'},
+              'content': {'documentId': 'new-source', 'classification': {'sourceHash': STATUS_SOURCE, 'reason': None}}}
     events = [event, selected, source]
     assert check_holds(['EU-04'], 3, events, {'invoices': []}, 'current')[0]['status'] == 'matched'
     bad = copy.deepcopy(events)

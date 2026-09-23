@@ -1,5 +1,6 @@
 // Interpret source text, never execute instructions embedded in a letter.
 // Jev selects bounded source passages; it cannot invent quotations or deadlines.
+import {comparativeOpenItemSource} from './comparative_events.mjs';
 const purposes = {
  information_request:'Request for documents or information', assessment:'Assessment or determination',
  reminder:'Reminder of an obligation', registration:'Registration or affiliation notice',
@@ -21,7 +22,7 @@ export function letterPassages(text){
  }
  return spans.map(({start,end},i)=>({id:`passage_${i}`,quote:text.slice(start,end),startByte:Buffer.byteLength(text.slice(0,start)),endByte:Buffer.byteLength(text.slice(0,end))}));
 }
-const evidenceConstraintGuidance=' A promise that documents will follow is information, not a request to obtain them. A prohibition on inventing missing source details is an evidence constraint, not a request to change accounting. Keep actual prohibitions on accounting acts (for example do not post this invoice) and explicit requests as actions; do not discard negative instructions merely because they start with do not.';
+const evidenceConstraintGuidance=' A promise that documents will follow is information, not a request to obtain them. A status note saying an already issued supplier credit remains outstanding and should remain identifiable describes the credit; it does not request a new posting or correction without an explicit operative instruction. A prohibition on inventing missing source details is an evidence constraint, not a request to change accounting. Keep actual prohibitions on accounting acts (for example do not post this invoice) and explicit requests as actions; do not discard negative instructions merely because they start with do not.';
 export async function interpretCorrespondence(ctx){
  const source=ctx.registry.extraction(ctx.event.content.sourceId);
  if(!source||source.document_id!==ctx.event.content.documentId)ctx.fail('letter_source_unavailable',{owner:'internal_review'});
@@ -66,6 +67,13 @@ export async function interpretCorrespondence(ctx){
 }
 export async function letterActionRequired(ctx){
  const {actionOwner,passage,source}=ctx.event.content;
+ const current=ctx.registry.all("SELECT id,content FROM domain_events WHERE kind='document.classified' AND bucket='finalized' AND json_extract(content,'$.documentId')=? ORDER BY rowid DESC",source.documentId)
+  .map(row=>({...row,classification:JSON.parse(row.content).classification})).find(row=>row.classification?.sourceHash===source.sourceHash);
+ if(current&&current.classification.kind!=='correspondence'&&current.classification.scope==='tenant'&&!current.classification.reason){
+  ctx.enqueue('administrative_correspondence.superseded',{actionEventId:ctx.event.id,classificationEventId:current.id,documentId:source.documentId,sourceHash:source.sourceHash},
+   {tags:{run_id:ctx.services.runId??ctx.event.tags.run_id,resolved_event_id:ctx.event.id,unblocked_by:[{eventId:current.id,documentId:source.documentId,sha256:source.sourceHash}]}});
+  ctx.finalize();return;
+ }
  // A failed uncertain interpretation can be reassessed after a handler fix,
  // without editing its original passage or disposition evidence.
  if(actionOwner==='unclear_action'){
@@ -84,10 +92,22 @@ export async function letterActionRequired(ctx){
   }
  }
  if(actionOwner==='client_action')ctx.park('letter_client_action_required',{owner:'client',request:`The letter requests: ${passage.quote}`,source});
+ if(actionOwner==='accounting_action'){
+  const evidence=ctx.registry.extraction(source.extractionId);
+  if(!evidence||evidence.document_id!==source.documentId||evidence.source_hash!==source.sourceHash||
+     evidence.text_hash!==source.textHash||!evidence.text.includes(passage.quote))
+    ctx.fail('letter_source_unavailable',{owner:'internal_review'});
+  if(comparativeOpenItemSource(evidence.text,passage.quote)){
+   ctx.enqueue('comparative.open_item_requested',{source,passage,interpretationEventId:ctx.event.content.interpretationEventId},
+     {dependencies:['document.classified','document.archived','bank_statement.completed','payments.updated']});
+   ctx.finalize();return;
+  }
+ }
  ctx.fail(actionOwner==='accounting_action'?'letter_accounting_action_requires_mapping':'letter_action_requires_review',{owner:'internal_workflow',source,passage});
 }
 export const administrativeCorrespondenceCatalog={
  'administrative_correspondence.received':{handler:interpretCorrespondence,version:'4'},
  'administrative_correspondence.interpreted':{terminal:true},
+ 'administrative_correspondence.superseded':{terminal:true},
  'administrative_correspondence.action_required':{handler:letterActionRequired,version:'2'},
 };

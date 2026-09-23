@@ -60,10 +60,16 @@ def check_holds(refs, index, events, native, job_id):
             selected = [e for e in events if e['kind'] == 'invoice.treatment_selected'
                         and e['tags'].get('resolved_event_id') == old['id']]
             evidence_docs = {e['content'].get('documentId') for e in events
-                             if e['content'].get('sourceHash') == STATUS_SOURCE}
+                             if e['kind'] == 'document.classified' and e['bucket'] == 'finalized'
+                             and e['content'].get('classification', {}).get('sourceHash') == STATUS_SOURCE
+                             and e['content'].get('classification', {}).get('reason') is None}
+            evidence_runs = {e['tags'].get('run_id') for e in events
+                             if e['kind'] == 'document.classified' and e['bucket'] == 'finalized'
+                             and e['content'].get('classification', {}).get('sourceHash') == STATUS_SOURCE
+                             and e['content'].get('classification', {}).get('reason') is None}
             if old['bucket'] != 'finalized' or old['tags'].get('run_id') == job_id:
                 reasons.append('Earlier treatment did not resolve across runs')
-            if len(selected) != 1 or selected[0]['tags'].get('run_id') != job_id or not any(
+            if len(selected) != 1 or selected[0]['tags'].get('run_id') not in evidence_runs or not any(
                 e.get('document_id') in evidence_docs for e in selected[0]['tags'].get('unblocked_by', [])):
                 reasons.append('Resolution lacks the newly supplied status evidence and current run provenance')
         results.append({'reference': ref, 'phase': 'held' if index == 2 else 'released',

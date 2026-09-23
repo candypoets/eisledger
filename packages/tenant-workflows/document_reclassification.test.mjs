@@ -39,3 +39,42 @@ test('production relationship replay preserves one archive copy while classifica
  assert.equal(getEvent(registry,waiting.id).bucket,'finalized');
  assert.equal(listEvents(registry,{bucket:'failed'}).length,0);
 });
+
+test('reattached identical invoice archives the new occurrence without changing its economic event',async t=>{
+ const workspace=mkdtempSync(join(tmpdir(),'repeated-source-')),registry=new Registry({path:join(workspace,'internal/workflows/registry.sqlite'),tenantId:'test',ledgerId:'test',companyId:1});
+ t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ mkdirSync(join(workspace,'inbox'),{recursive:true});
+ const text='Invoice INV-01\nIssuer: Example SARL\nCustomer: Other SARL';
+ const catalog=defineEventCatalog({'document.classified':{handler:documentClassified},'document.archived':{terminal:true},'invoice.received':{terminal:true}});
+ const services={workspace,archive:documentArchive(workspace),runId:'first'};
+ for(const [documentId,runId] of [['first','first'],['second','second']]){
+  const path=`inbox/${documentId}.pdf`;writeFileSync(join(workspace,path),text);
+  registry.createCase({caseId:documentId,workflow:'document',version:'1',data:{company:{name:'Example SARL'}}});
+  const source=registry.addExtraction({documentId,sourceHash:digest(text),text,provenance:{sourcePath:path}});
+  registry.attachEvidence(documentId,{...source,role:'document',expectedRevision:registry.case(documentId).revision});
+  upsertEvent(registry,{id:`${documentId}-classified`,kind:'document.classified',caseId:documentId,content:{classification:{sourceId:source.extractionId,sourceHash:digest(text),kind:'invoice',scope:'tenant',completeness:'single',category:'sales_invoices',fiscalYear:'2025'}},tags:{run_id:runId}},{catalog});
+  await runEventLoop(registry,catalog,{actor:'test',services:{...services,runId}});
+ }
+ const received=listEvents(registry,{kind:'invoice.received'}),archives=listEvents(registry,{kind:'document.archived'});
+ assert.equal(received.length,1);assert.equal(received[0].content.documentId,'first');assert.equal(received[0].tags.run_id,'first');
+ assert.deepEqual(archives.map(e=>e.content.documentId).sort(),['first','second']);
+ assert.equal(listEvents(registry,{bucket:'failed'}).length,0);
+});
+
+test('older classification can replay from its immutable extraction after case evidence advances',async t=>{
+ const workspace=mkdtempSync(join(tmpdir(),'older-extraction-')),registry=new Registry({path:join(workspace,'internal/workflows/registry.sqlite'),tenantId:'test',ledgerId:'test',companyId:1});
+ t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});mkdirSync(join(workspace,'inbox'),{recursive:true});
+ registry.createCase({caseId:'document',workflow:'document',version:'1',data:{company:{name:'Example SARL'}}});
+ const oldText='Invoice OLD-01',newText='Invoice OLD-01 corrected';
+ for(const [text,path] of [[oldText,'inbox/old.pdf'],[newText,'inbox/new.pdf']])writeFileSync(join(workspace,path),text);
+ const old=registry.addExtraction({documentId:'document',sourceHash:digest(oldText),text:oldText,provenance:{sourcePath:'inbox/old.pdf'}});
+ registry.attachEvidence('document',{...old,role:'document',expectedRevision:registry.case('document').revision});
+ const catalog=defineEventCatalog({'document.classified':{handler:documentClassified},'document.archived':{terminal:true}});
+ upsertEvent(registry,{id:'old-classified',kind:'document.classified',caseId:'document',content:{documentId:'document',classification:{sourceId:old.extractionId,sourceHash:digest(oldText),kind:'supporting',scope:'tenant',completeness:'single',category:'company_records',fiscalYear:'2025'}},tags:{run_id:'old'}},{catalog});
+ const newer=registry.addExtraction({documentId:'document',sourceHash:digest(newText),text:newText,provenance:{sourcePath:'inbox/new.pdf'}});
+ registry.attachEvidence('document',{...newer,role:'document',expectedRevision:registry.case('document').revision});
+ await runEventLoop(registry,catalog,{actor:'test',services:{workspace,archive:documentArchive(workspace),runId:'new'}});
+ assert.equal(getEvent(registry,'old-classified').bucket,'finalized');
+ assert.equal(getEvent(registry,'old-classified').tags.run_id,'old');
+ assert.equal(readFileSync(join(workspace,listEvents(registry,{kind:'document.archived'})[0].content.path),'utf8'),oldText);
+});

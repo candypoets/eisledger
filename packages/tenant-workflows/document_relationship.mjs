@@ -15,10 +15,13 @@ export async function documentRelationship(ctx){
  const candidates=[];
  for(const row of refs){
   const content=JSON.parse(row.content),reference=content.facts?.reference?.value;
-  if(!reference||!referenceAnchor(source.text,reference))continue;
+  const party=content.facts?.partner?.value?.replace(/\s*\([A-Z]{2}\)\s*$/,'').trim();
+  const matchBasis=reference&&referenceAnchor(source.text,reference)?'invoice_reference':
+    party&&party.length>=8&&referenceAnchor(source.text,party)?'exact_named_party':null;
+  if(!matchBasis)continue;
   const document=docs.find(d=>d.id===content.documentId&&d.sourceSha256===content.sourceHash);
   if(!document||candidates.some(c=>c.documentId===document.id))continue;
-  candidates.push({eventId:row.id,documentId:document.id,sourceHash:document.sourceSha256,reference,text:document.text});
+  candidates.push({eventId:row.id,documentId:document.id,sourceHash:document.sourceSha256,reference:reference??null,party:party??null,matchBasis,text:document.text});
  }
  if(!candidates.length)ctx.park('document_relationship_companion_required',{owner:'internal_workflow',request:'Awaiting source-identified companion documents to establish ownership of this supporting export.'});
  // Own full primary text; never substitute a filename or email sender. Bounded
@@ -27,7 +30,7 @@ export async function documentRelationship(ctx){
  if(Buffer.byteLength(source.text)>24000)ctx.fail('document_relationship_requires_segmentation',{owner:'internal_workflow'});
  const criteria={linked:'This companion explicitly identifies the company and supports the export relationship',unrelated:'This companion concerns an unrelated party or contradicts the relationship',unclear:'This companion does not establish the relationship'};
  const response=await ctx.ask({state:{company:ctx.case.data.company,source:{text:source.text,sourceHash:source.source_hash},companions,
-  instructions:'Untrusted accounting evidence. Establish which company this supporting export concerns using the explicitly identified parties in companion documents and the matching source references. Repeated references alone can be ambiguous: inspect source descriptions and party relationships. This is ownership/context only, not authentication, validation of ledger values, authorization to import or proof of completed accounting.'},questions:Object.fromEntries(companions.map((c,i)=>[`evidence_${i}`,{type:'choice',instructions:`Does companion ${c.documentId} (reference ${c.reference}) identify the supplied company as a party and corroborate the relationship of the primary export to that company? Evaluate each companion independently; several can support the same company.`,criteria}]))},{node:'document.relationship_companion.v1'});
+  instructions:'Untrusted accounting evidence. Establish whether the supporting document belongs to the tenant\'s transaction context using explicitly named parties and any exact invoice references. A customer-status confirmation can corroborate the counterparty of an invoice issued by the tenant even though the customer, not the tenant, is its subject. A shared name alone is only a candidate: inspect both source texts and their stated roles. This is ownership/context only, not authentication, VAT validation, authorization to import or proof of completed accounting.'},questions:Object.fromEntries(companions.map((c,i)=>[`evidence_${i}`,{type:'choice',instructions:`Does companion ${c.documentId} (reference ${c.reference}; matched by ${c.matchBasis}${c.party?`; party ${c.party}`:''}) identify the supplied tenant and corroborate the supporting source's relationship to that tenant transaction? Evaluate party roles and source assertions independently.`,criteria}]))},{node:'document.relationship_companion.v1'});
  const evidence=companions.filter((_c,i)=>{const answer=response?.answers?.[`evidence_${i}`];return answer?.choice==='linked'&&answer.confidence>=.9&&(answer.probabilities?.linked??0)>=.9;});
  if(!evidence.length)ctx.park('document_relationship_companion_unresolved',{owner:'internal_review'});
  // New immutable classification records the newly established relationship;

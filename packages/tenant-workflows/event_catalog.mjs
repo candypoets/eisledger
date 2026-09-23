@@ -10,6 +10,7 @@ import {handlers} from './accounting_events.mjs';
 import {payrollCatalog} from './payroll_events.mjs';
 import {posCatalog} from './pos_events.mjs';
 import {posAccountCorrectionCatalog} from './pos_account_correction.mjs';
+import {comparativeCatalog} from './comparative_events.mjs';
 import {bankCatalog} from './bank_events.mjs';
 import {vaultCatalog} from './vault_events.mjs';
 import {correspondenceCatalog} from './correspondence_events.mjs';
@@ -31,5 +32,5 @@ export const eventCatalog=defineEventCatalog({
  'document.period_required':{handler:documentPeriod,version:'2'},'document.period_resolved':{terminal:true},
  'tenant.context_verified':{terminal:true},
  ...stageChain('invoice'),...stageChain('credit_note'),...stageChain('pos_receipt'),
- ...openingCatalog,...workforceCatalog,...currencyRatesCatalog,...administrativeCorrespondenceCatalog,...posCatalog,...posAccountCorrectionCatalog,...bankCatalog,...payrollCatalog,...vaultCatalog,...correspondenceCatalog,
+ ...openingCatalog,...comparativeCatalog,...workforceCatalog,...currencyRatesCatalog,...administrativeCorrespondenceCatalog,...posCatalog,...posAccountCorrectionCatalog,...bankCatalog,...payrollCatalog,...vaultCatalog,...correspondenceCatalog,
 });

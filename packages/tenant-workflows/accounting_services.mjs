@@ -1,4 +1,4 @@
-import {verifyOpeningMove} from './opening_native.mjs';
+import {verifyOpeningMove,verifyComparativeMove} from './opening_native.mjs';
 import {verifySourceAllocation} from './accounting/workflows/imported_movement.mjs';
 import {CURRENCY_RATE_DEPENDENCIES} from './currency_rates.mjs';
 import {mkdirSync,writeFileSync,readFileSync,existsSync} from 'node:fs';
@@ -108,6 +108,9 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
       } else if(model==='account.move'&&method==='create'&&args[0]?.company_id===registry.identity.companyId&&args[0]?.ref?.startsWith('Eisledger opening ')){
         const matches=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['ref','=',args[0].ref]]],{fields:['id'],limit:2});
         if(matches.length===1&&await verifyOpeningMove(read,args[0],matches[0].id))result=matches[0].id;
+      } else if(model==='account.move'&&method==='create'&&args[0]?.company_id===registry.identity.companyId&&args[0]?.ref?.startsWith('Eisledger comparative ')){
+        const matches=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['ref','=',args[0].ref]]],{fields:['id'],limit:2});
+        if(matches.length===1&&await verifyComparativeMove(read,args[0],matches[0].id))result=matches[0].id;
       } else if(model==='account.bank.statement'&&method==='create'&&args[0]?.eisledger_empty_source_hash&&args[0]?.eisledger_empty_journal_id){
         const values=args[0];
         const found=await read(model,'search_read',[[['company_id','=',registry.identity.companyId],['name','=',values.name],['eisledger_empty_source_hash','=',values.eisledger_empty_source_hash],['journal_id','=',values.eisledger_empty_journal_id]]],{fields:[...Object.keys(values),'company_id','line_ids'],limit:2});

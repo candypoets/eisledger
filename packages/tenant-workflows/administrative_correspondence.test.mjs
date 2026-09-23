@@ -127,3 +127,15 @@ for(const decision of ['no_action','possible_action'])test(`uncertain action rea
  assert.equal(resolutions.length,decision==='no_action'?1:0);
  if(resolutions.length){assert.equal(resolutions[0].tags.run_id,'letter-run');assert.deepEqual(resolutions[0].tags.unblocked_by,[{document_id:f.source.document_id,extraction_id:f.source.id}]);}
 });
+
+test('a later source-bound non-letter classification resolves an older failed letter action',async t=>{
+ const f=fixture(t,{accounting:true});await f.run();
+ const action=listEvents(f.registry,{kind:'administrative_correspondence.action_required'}).find(e=>e.content.actionOwner==='accounting_action');
+ assert.equal(action.bucket,'failed');const original=getEvent(f.registry,action.id);
+ upsertEvent(f.registry,{id:'corrected-form',kind:'document.classified',caseId:f.caseId,content:{documentId:f.source.document_id,classification:{sourceId:f.source.id,sourceHash:f.source.source_hash,kind:'supporting',scope:'tenant',completeness:'single',category:'company_records',fiscalYear:'2026'}},tags:{run_id:'new-run'}},{catalog:eventCatalog});
+ f.services.runId='new-run';await f.run();replayEvent(f.registry,action.id,{actor:'job:new-run',reason:'Corrected source form'});await f.run();
+ const after=getEvent(f.registry,action.id);for(const key of ['id','timestamp','kind','content','dependencies','tags'])assert.deepEqual(after[key],original[key]);
+ assert.equal(after.bucket,'finalized');const outcome=listEvents(f.registry,{kind:'administrative_correspondence.superseded'})[0];
+ assert.equal(outcome.content.actionEventId,action.id);assert.equal(outcome.tags.run_id,'new-run');assert.equal(outcome.tags.resolved_event_id,action.id);
+ assert.deepEqual(outcome.tags.unblocked_by,[{eventId:'corrected-form',documentId:f.source.document_id,sha256:f.source.source_hash}]);
+});

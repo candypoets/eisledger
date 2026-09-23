@@ -84,14 +84,34 @@ export async function accountingRequested(ctx) {
     if (decisions.accountingWork !== false) ctx.fail("message_requires_accounting_instruction_mapping", { owner: "internal_review" });
     ctx.finalize();return;
   }
-  const tree = ctx.registry.all("SELECT * FROM domain_events WHERE root_id=? ORDER BY created_at,id", ctx.event.rootId)
-    .map((row) => ({ id: row.id, kind: row.kind, bucket: row.bucket }));
+  const tree = ctx.registry.all("SELECT * FROM domain_events WHERE root_id=? ORDER BY rowid", ctx.event.rootId)
+    .map((row) => ({ id: row.id, kind: row.kind, bucket: row.bucket, caseId: row.case_id,
+      parentId: row.parent_id, content: JSON.parse(row.content) }));
   const documents = tree.filter((event) => event.kind === "document.received");
   if (!documents.length) ctx.fail("request_requires_supported_accounting_path", { owner: "internal_review" });
   if (tree.some((event) => ["document.received", "document.classified"].includes(event.kind) && event.bucket === "ready"))
     ctx.park("awaiting_document_classification");
   const accounting = tree.filter((event) => ACCOUNTING_EVENT_KINDS.has(event.kind));
   if (!accounting.length) {
+    // A message can simply deliver the outstanding evidence. Confirm the
+    // latest extraction of every supplied document was classified and
+    // archived; that acknowledges intake without claiming older accounting
+    // work has resolved. Older pending events and failures remain visible.
+    const latestClassifications=new Map();
+    for(const event of tree)if(event.kind==='document.classified')latestClassifications.set(event.caseId,event);
+    const suppliedCases=new Set(documents.map(event=>event.caseId));
+    if([...suppliedCases].some(caseId=>latestClassifications.get(caseId)?.content.classification?.reason&&
+       tree.some(event=>event.caseId===caseId&&event.kind==='document.relationship_required'&&
+         ['ready','replayable'].includes(event.bucket))))
+      ctx.park('supporting_document_relationship_pending',{owner:'internal_workflow'});
+    const evidenceOnly=decisions.accountingWork!==true&&decisions.accountingQuestion!==true&&
+      decisions.correctExistingRecords===false&&decisions.tvaPreparation!==true&&
+      decisions.yearEndPreparation!==true&&decisions.financialReports!==true;
+    if(evidenceOnly&&[...suppliedCases].every(caseId=>{
+      const classified=latestClassifications.get(caseId);
+      return classified?.bucket==='finalized'&&!classified.content.classification?.reason&&
+        tree.some(event=>event.kind==='document.archived'&&event.parentId===classified.id&&event.bucket==='finalized');
+    })) {ctx.finalize();return;}
     // A follow-up can supply a tax card for payroll rooted in an earlier email.
     // Only verified consumption completes this gate; a broad wake is not proof.
     const sources = new Set(documents.map(e=>getEvent(ctx.registry,e.id).content.documentId));
