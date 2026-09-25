@@ -44,6 +44,23 @@ test('gross recording uses native inclusive tax and does not mutate immutable so
  assert.equal(result.status,'draft_recorded');assert.equal(values.invoice_line_ids[0][2].price_unit,120);assert.deepEqual(values.invoice_line_ids[0][2].tax_ids,[[6,0,[16]]]);assert.equal(line.taxId,6);
 });
 
+test('gross expense without a VAT claim sends an empty native tax selection',async()=>{
+ const {invoiceRecord}=await import('./accounting/workflows/invoice.mjs');
+ const line={description:{value:'Rail fare'},printed_amount:{value:'97.00'},quantityInput:1,unitPriceInput:97,basis:'gross',accountId:5,taxId:null,taxDisposition:'gross_no_deduction'};
+ let values;
+ const rpc=async(model,method,args)=>{
+  if(model==='account.account')return [{id:5,account_type:'expense'}];
+  if(model==='account.move'&&method==='search_read')return [];
+  if(model==='account.tax')throw Error('No tax should be selected');
+  if(model==='account.move'&&method==='create'){values=args[0];return 9;}
+  if(model==='account.move'&&method==='read')return [{id:9,company_id:[1,'Company'],move_type:'in_invoice',partner_id:[3,'Supplier'],ref:'FARE-9',invoice_date:'2026-04-19',currency_id:[1,'EUR'],amount_untaxed:97,amount_tax:0,amount_total:97,state:'draft',invoice_line_ids:[10]}];
+  if(model==='account.move.line')return [{id:10,company_id:[1,'Company'],move_id:[9,'Invoice'],account_id:[5,'Travel'],tax_ids:[],name:'Rail fare',quantity:1,price_unit:97,price_subtotal:97,price_total:97}];
+  throw Error(model+'.'+method);
+ };
+ const result=await invoiceRecord({document:{},facts:{partner:{value:'Supplier'},reference:{value:'FARE-9'},date:{value:'2026-04-19'},net:{value:'80.00'},tax:{value:'17.00'},total:{value:'97.00'}},moveType:'in_invoice',partnerId:3,newPartner:false,currencyId:1,lines:[line],rpc,companyId:1});
+ assert.equal(result.status,'draft_recorded');assert.deepEqual(values.invoice_line_ids[0][2].tax_ids,[[6,0,[]]]);
+});
+
 test('a discount sign separated from its number by currency is still exact numeric evidence',async()=>{
  const {quotedNumberMatches}=await import('./invoice_structure.mjs');
  assert.equal(quotedNumberMatches('-12.50','Discount - €12.50'),true);

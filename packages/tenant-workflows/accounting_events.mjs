@@ -5,6 +5,7 @@ import {dateInput} from './accounting/workflows/values.mjs';
 import {getEvent} from '../workflow-runtime/index.mjs';
 import {invoiceExtraction,invoiceCounterparty,invoiceTreatment,invoiceRecord,invoicePost,invoiceTaxCatalog} from './accounting/workflows/invoice.mjs';
 import {invoiceLineAccountEligible} from './invoice_assessment_interpreter.mjs';
+import {tryJevInvoiceFastPath} from './invoice_jev_fastpath.mjs';
 import {applyInvoiceCompanyIdentity} from './invoice_company_identity.mjs';
 import {paymentEvidence,paymentSources,plausiblePayment} from './payment_evidence.mjs';
 import {assessPaymentRelationship} from './payment_relationship.mjs';
@@ -118,9 +119,12 @@ async function invoiceCounterpartyStage(ctx) {
     if(partners.length>30)stopStage(ctx,{status:'needs_review',unresolved:['partner_candidate_pagination']});
     const source=d=>Object.fromEntries(['id','text','kind','sourceSha256','textSha256'].filter(key=>d[key]!==undefined).map(key=>[key,d[key]]));
     const invoiceLines=content.lines?.length?content.lines:[{description:content.facts.description,quantity:content.facts.quantity,unit_price:content.facts.unit_price}];
-    const input={company,transaction:{direction:content.direction,moveType:content.moveType},facts:content.facts,lines:invoiceLines.map((line,index)=>({line_index:index,...line})),primaryInvoice:{...source(primary),text:content.sourcePart?.text??primary.text},supportingEvidence:contextDocuments.map(source),sourcePages:content.sourcePart?.pages??null,document:primary,accounts:eligibleAccounts,partners,...catalog};
-    assessment=await ctx.services.assessInvoice(input);
+    const input={company,transaction:{direction:content.direction,moveType:content.moveType,relationshipUnresolved:content.relationshipUnresolved===true},facts:content.facts,lines:invoiceLines.map((line,index)=>({line_index:index,...line})),primaryInvoice:{...source(primary),text:content.sourcePart?.text??primary.text},supportingEvidence:contextDocuments.map(source),sourcePages:content.sourcePart?.pages??null,document:primary,accounts:eligibleAccounts,partners,...catalog};
+    let fastPath=null;
+    try{fastPath=await tryJevInvoiceFastPath(input,services.jev);}catch(error){services.save('invoice-fast-path-error.json',{message:error.message});}
+    assessment=fastPath??await ctx.services.assessInvoice(input);
     services.save('invoice-assessment.json',assessment);
+    if(assessment.companyRelationship.status!=='supported')stopStage(ctx,{status:assessment.companyRelationship.request?'needs_client_input':'needs_review',reason:'invoice_company_relationship_unresolved',unresolved:[assessment.companyRelationship],...(assessment.companyRelationship.request?{clientRequest:assessment.companyRelationship.request}:{})});
     if(assessment.tenantIdentity){
       const identity=await applyInvoiceCompanyIdentity({identity:assessment.tenantIdentity,services,withLock:ctx.services.withLock});
       services.save('invoice-company-identity.json',identity);
@@ -161,7 +165,7 @@ async function invoiceTreatmentStage(ctx) {
   const services = stageServices(ctx, "treatment");
   if(content.assessment){
     const treatments=content.assessment.lines;
-    const lines=content.lines?.length?content.lines.map((line,index)=>({...line,accountId:treatments[index].account_id,taxId:treatments[index].tax_id})):null;
+    const lines=content.lines?.length?content.lines.map((line,index)=>({...line,accountId:treatments[index].account_id,taxId:treatments[index].tax_id,taxDisposition:treatments[index].tax_disposition})):null;
     const evidence=[...content.assessment.partner.evidence,...treatments.flatMap(line=>line.evidence)];
     services.save('invoice-treatment.json',content.assessment);
     ctx.enqueue(`${prefix}.treatment_selected`,{...content,lines,accountId:treatments[0].account_id,taxId:treatments[0].tax_id,...(evidence.length?{treatmentEvidence:evidence}:{})},{dependencies:EVIDENCE_DEPENDENCIES,tags:resolutionTags(ctx,[{document_id:primary.id,sha256:primary.sourceSha256},...evidence])});
@@ -270,6 +274,7 @@ async function invoicePostStage(ctx) {
     id: content.moveId, values: content.values, verifiedInvoice: readback, facts: content.facts, sourceLines:content.sourceLines,
     request: invoiceClientRequest(ctx),
     rpc: services.rpc, jev: services.jev, company, sources: [primary], contextDocuments, companyId: services.companyId,
+    assessPostingScope:ctx.services.assessPostingScope,
     classificationContext: content.classificationContext ?? null,
   });
   if (!["posted_verified", "draft_verified"].includes(result.status)) stopStage(ctx, result);
