@@ -88,4 +88,10 @@ rerun results: **432 JavaScript tests passed** and **1,274 Python tests passed**
 - Original email and eight unchanged attachments submitted through HTTP intake.
 - Agent image: `sha256:ea194783b13053b1b89dd4d5d8bfee447881585f7ffabfe0cb2d27a9b921f814`.
 - Private request, response and run metadata: `missing-nine/live-3eeb2e1/`.
-- Live result pending.
+- Live job completed successfully as an orchestration job. Accounting result:
+  **9 extracted, 5 posted, 4 blocked**. Posted: FIHCO 18.32, Weezevent 7.50
+  and 10.00, Nexus 50.00, March parking 4.60. Blocked: SNCF account selection,
+  Amazon towels account selection, Dropbox tax treatment, January parking
+  jurisdiction. No attachment readback failure recurred.
+- Orchestrator success does not mean the accounting request was completed.
+  See `ACTINO_MAIN_TRACE_COMPARISON_20260925.md` for the log-level comparison.
