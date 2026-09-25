@@ -31,6 +31,7 @@ export const eventCatalog=defineEventCatalog({
  'email.received':{handler:emailReceived,version:'5'},'email.routed':{terminal:true},'email.spam':{terminal:true},
  'email.accounting_requested':{handler:accountingRequested,version:'5'},'email.evidence_import':{handler:evidenceImport,version:'2'},
  ...mailHintCatalog,...invoiceStructureCatalog,
+ 'invoice.company_updated':{terminal:true},
  'document.received':{handler:documentReceived,version:'19'},'document.classified':{handler:documentClassified,version:'6'},
  'document.relationship_required':{handler:documentRelationship,version:'1',description:'Establish supporting-source ownership from identifiable companion evidence across account runs; no ledger import.'},
  'document.archived':{terminal:true},'document.review_required':{handler:documentReview,version:'1'},

@@ -7,7 +7,7 @@ import {getEvent} from '../workflow-runtime/index.mjs';
 import {hash} from '../workflow-runtime/registry.mjs';
 import {extractBankPdf} from './bank_pdf.mjs';
 import {currentBankHints} from './bank_hints.mjs';
-export const EVIDENCE_DEPENDENCIES=['document.classified','document.archived',...CURRENCY_RATE_DEPENDENCIES];
+export const EVIDENCE_DEPENDENCIES=['document.classified','document.archived','invoice.company_updated',...CURRENCY_RATE_DEPENDENCIES];
 const reads = new Set(["read", "search", "search_read", "fields_get", "search_count", "read_group", "inspect", "get_param", "describe_application", "inspect_coverage"]);
 export const clean = (x) => JSON.parse(JSON.stringify(x));
 export const rid = (v) => (Array.isArray(v) ? v[0] : v);

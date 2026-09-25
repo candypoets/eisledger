@@ -10,7 +10,7 @@ import { payrollDependencies } from "./payroll_events.mjs";
 import { ensureAccountingCase } from "./accounting_services.mjs";
 import {PERIOD_KINDS,PERIOD_DEPENDENCIES,downstreamDocumentDates,dateFacets} from './document_period.mjs';
 
-export const documentClassificationDependencies=Object.freeze(['hint.company']);
+export const documentClassificationDependencies=Object.freeze(['hint.company','invoice.company_updated']);
 
 // document.received: register-derived classification of one source
 // occurrence (the former document-intake classify node). Always emits

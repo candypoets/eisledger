@@ -139,14 +139,14 @@ export async function invoiceExtraction({documents,contextDocuments=[],rpc,jev,c
 
 // Stage 2 — counterparty: partner match and duplicate business-identity
 // detection (including the identical-move short-circuit). No Odoo mutation.
-export async function invoiceCounterparty({document,facts,moveType,currencyId,rpc,jev,companyId,company,sources,contextDocuments=[],classificationContext=null}){
+export async function invoiceCounterparty({document,facts,moveType,currencyId,rpc,jev,companyId,company,sources,contextDocuments=[],classificationContext=null,partnerSelection=null}){
  const result={status:'started',unresolved:[]};
  const ask=makeAsk({company,sources:sources??[document],contextDocuments,classificationContext,jev});
  const partners=await rpc('res.partner','search_read',[[['name','ilike',facts.partner.value],'|',['company_id','=',false],['company_id','=',companyId]]],{fields:['name','vat','company_id','is_company'],limit:31});
  if(partners.length>30)return {...result,status:'unresolved',unresolved:['partner_candidate_pagination']};
  // Extraction already established the exact source designation. An empty
  // scoped query needs no further semantic choice (including anonymous POS sales).
- const partnerChoice=partners.length===0?{partner:{choice:'NEW'}}:await ask('counterparty_match',{sourceName:facts.partner,completeCandidates:partners},{partner:q('Select the exact counterparty, or NEW only when no candidate matches.',{NEW:'Create a source-backed partner with the exact supplied name',...Object.fromEntries(partners.map(p=>[`id_${p.id}`,p.name]))})});
+ const partnerChoice=partnerSelection!==null?{partner:{choice:partnerSelection==='NEW'?'NEW':`id_${partnerSelection}`}}:partners.length===0?{partner:{choice:'NEW'}}:await ask('counterparty_match',{sourceName:facts.partner,completeCandidates:partners},{partner:q('Select the exact counterparty, or NEW only when no candidate matches.',{NEW:'Create a source-backed partner with the exact supplied name',...Object.fromEntries(partners.map(p=>[`id_${p.id}`,p.name]))})});
  const partnerId=partners.find(p=>`id_${p.id}`===partnerChoice.partner?.choice)?.id;
  if(!partnerId&&partnerChoice.partner?.choice!=='NEW')return {...result,status:'unresolved',unresolved:['counterparty']};
  // Detect duplicate business identity before any creation. A new-name party still

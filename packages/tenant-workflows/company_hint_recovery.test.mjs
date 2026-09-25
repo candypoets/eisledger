@@ -64,7 +64,7 @@ test('mail interpretation publishes hints before document dispatch without waiti
  let release;const classified=new Promise(resolve=>{release=resolve;});let seen=false;
  const catalog=defineEventCatalog({...mailHintCatalog,'email.received':{terminal:true},
   'hint.company':{handler:async ctx=>{await classified;ctx.finalize();}},
-  'document.received':{handler:async ctx=>{assert.equal(listEvents(registry,{kind:'hint.company'}).length,1);assert.deepEqual(ctx.event.dependencies,['hint.company']);seen=true;release();ctx.finalize();}}});
+  'document.received':{handler:async ctx=>{assert.equal(listEvents(registry,{kind:'hint.company'}).length,1);assert.deepEqual(ctx.event.dependencies,documentClassificationDependencies);seen=true;release();ctx.finalize();}}});
  upsertEvent(registry,{id:'mail',caseId:'mail',kind:'email.received',content:{message:{body:'ACME SARL'},documents:[{caseId:'doc',documentId:'doc',extractionId:'source'}]}},{catalog,actor:'test'});
  upsertEvent(registry,{id:'interpret',caseId:'mail',parentId:'mail',kind:'email.interpret_requested',content:{}},{catalog,actor:'test'});
  await runEventLoop(registry,catalog,{actor:'test',concurrency:2,services:{interpretMail:async()=>({goal:null,hints:[{kind:'company',quote:'ACME SARL',text:'ACME SARL'}]})}});

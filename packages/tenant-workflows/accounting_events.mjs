@@ -4,6 +4,8 @@ import {requireCurrencyRates} from './currency_rates.mjs';
 import {dateInput} from './accounting/workflows/values.mjs';
 import {getEvent} from '../workflow-runtime/index.mjs';
 import {invoiceExtraction,invoiceCounterparty,invoiceTreatment,invoiceRecord,invoicePost,invoiceTaxCatalog} from './accounting/workflows/invoice.mjs';
+import {invoiceLineAccountEligible} from './invoice_assessment_interpreter.mjs';
+import {applyInvoiceCompanyIdentity} from './invoice_company_identity.mjs';
 import {paymentEvidence,paymentSources,plausiblePayment} from './payment_evidence.mjs';
 import {assessPaymentRelationship} from './payment_relationship.mjs';
 import {sourceDocument,requireRpc,stageServices,executionServices,readCompany,selectStageContext,attachSources,clean,rid,EVIDENCE_DEPENDENCIES} from './accounting_services.mjs';
@@ -44,6 +46,10 @@ async function invoiceReceived(ctx) {
   const prefix = ctx.event.kind.split(".")[0];
   const primary = sourceDocument(ctx);
   requireRpc(ctx);
+  if(prefix!=='pos_receipt'&&ctx.services.interpretInvoiceStructure){
+    ctx.enqueue('invoice.structure_requested',{documentId:primary.id,sourceId:primary.classification.sourceId,sourceHash:primary.sourceSha256,classification:primary.classification,fromExtraction:true},{dependencies:['hint.company']});
+    ctx.finalize();return;
+  }
   const services = stageServices(ctx, "extract");
   const contextDocuments = await selectStageContext(ctx, services, primary);
   let extraction;
@@ -89,10 +95,48 @@ async function invoiceCounterpartyStage(ctx) {
     ctx.fail('company_identity_requires_review',{owner:'internal_review'});
   }
   const contextDocuments = await selectStageContext(ctx, services, primary);
+  let assessment=null;
+  if(prefix!=='pos_receipt'&&ctx.services.assessInvoice){
+    const originatingMail=getEvent(ctx.registry,ctx.event.rootId)?.content?.message;
+    if(originatingMail?.body)contextDocuments.push({id:ctx.event.rootId,kind:'correspondence',text:originatingMail.body});
+    const groups=await services.rpc('account.group','search_read',[[]],{fields:['id','name','code_prefix_start','code_prefix_end','parent_id'],limit:2001});
+    if(groups.length>2000)stopStage(ctx,{status:'needs_review',unresolved:['chart_hierarchy_incomplete']});
+    const accountSchema=await services.rpc('account.account','fields_get',[],{attributes:['type']});
+    const companyField=accountSchema.company_id?'company_id':'company_ids';
+    const accounts=await services.rpc('account.account','search_read',[[[companyField,companyField==='company_id'?'=':'in',companyField==='company_id'?services.companyId:[services.companyId]],['deprecated','=',false]]],{fields:['id','name','code','account_type','group_id',companyField],limit:2001});
+    if(accounts.length>2000||accounts.some(a=>companyField==='company_id'?rid(a.company_id)!==services.companyId:!a.company_ids?.includes(services.companyId)))stopStage(ctx,{status:'needs_review',unresolved:['company_chart_candidates_incomplete']});
+    const groupById=new Map(groups.map(group=>[group.id,group]));
+    const eligibleAccounts=accounts.filter(a=>invoiceLineAccountEligible(a,content.direction)).map(a=>{
+      const group=groupById.get(rid(a.group_id));
+      return {id:a.id,code:a.code,name:a.name,account_type:a.account_type,group:group?.name??null,parent:groupById.get(rid(group?.parent_id))?.name??null};
+    });
+    if(!eligibleAccounts.length)stopStage(ctx,{status:'needs_review',unresolved:['no_configured_account_candidate']});
+    const catalog=await invoiceTaxCatalog({rpc:services.rpc,companyId:services.companyId,company,moveType:content.moveType,direction:content.direction});
+    if(catalog.status==='unresolved')stopStage(ctx,catalog);
+    if(!catalog.taxes.length)stopStage(ctx,{status:'needs_review',unresolved:['no_configured_tax_candidate']});
+    const partners=await services.rpc('res.partner','search_read',[[['name','ilike',content.facts.partner.value],'|',['company_id','=',false],['company_id','=',services.companyId]]],{fields:['name','vat','company_id','is_company'],limit:31});
+    if(partners.length>30)stopStage(ctx,{status:'needs_review',unresolved:['partner_candidate_pagination']});
+    const source=d=>Object.fromEntries(['id','text','kind','sourceSha256','textSha256'].filter(key=>d[key]!==undefined).map(key=>[key,d[key]]));
+    const invoiceLines=content.lines?.length?content.lines:[{description:content.facts.description,quantity:content.facts.quantity,unit_price:content.facts.unit_price}];
+    const input={company,transaction:{direction:content.direction,moveType:content.moveType},facts:content.facts,lines:invoiceLines.map((line,index)=>({line_index:index,...line})),primaryInvoice:{...source(primary),text:content.sourcePart?.text??primary.text},supportingEvidence:contextDocuments.map(source),sourcePages:content.sourcePart?.pages??null,document:primary,accounts:eligibleAccounts,partners,...catalog};
+    assessment=await ctx.services.assessInvoice(input);
+    services.save('invoice-assessment.json',assessment);
+    if(assessment.tenantIdentity){
+      const identity=await applyInvoiceCompanyIdentity({identity:assessment.tenantIdentity,services,withLock:ctx.services.withLock});
+      services.save('invoice-company-identity.json',identity);
+      if(identity.status==='updated')ctx.enqueue('invoice.company_updated',{documentId:primary.id,sourceHash:primary.sourceSha256,companyId:identity.companyId,name:identity.name,vat:identity.vat,evidence:identity.evidence},{durable:true});
+      if(identity.status==='conflict')stopStage(ctx,{status:'needs_review',unresolved:['invoice_company_vat_conflicts_with_odoo']});
+    }
+    const unresolved=assessment.lines.filter(line=>line.decision!=='selected');
+    if(unresolved.length){
+      const request=unresolved.find(line=>line.blocker?.kind==='missing_source')?.blocker?.request;
+      stopStage(ctx,{status:request?'needs_client_input':'needs_review',reason:'invoice_assessment_unresolved',unresolved:unresolved.map(line=>({line_index:line.line_index,blocker:line.blocker})),...(request?{clientRequest:request}:{})});
+    }
+  }
   const result = await invoiceCounterparty({
     document: primary, facts: content.facts, moveType: content.moveType, currencyId: content.currencyId,
     rpc: services.rpc, jev: services.jev, companyId: services.companyId, company,
-    sources: [primary], contextDocuments, classificationContext: content.classificationContext ?? null,
+    sources: [primary], contextDocuments, classificationContext: content.classificationContext ?? null,partnerSelection:assessment?.partner?.choice??null,
   });
   if (result.status === "existing_source_verified") {
     const records = [{ model: "account.move", id: result.readback.id, state: result.readback.state }];
@@ -104,7 +148,7 @@ async function invoiceCounterpartyStage(ctx) {
     return;
   }
   if (result.status !== "resolved") stopStage(ctx, result);
-  ctx.enqueue(`${prefix}.counterparty_resolved`, { ...content, partnerId: result.partnerId, newPartner: result.newPartner }, {dependencies:EVIDENCE_DEPENDENCIES});
+  ctx.enqueue(`${prefix}.counterparty_resolved`, { ...content, partnerId: result.partnerId, newPartner: result.newPartner,...(assessment?{assessment}:{}) }, {dependencies:EVIDENCE_DEPENDENCIES});
   ctx.finalize();
 }
 
@@ -115,6 +159,14 @@ async function invoiceTreatmentStage(ctx) {
   const content = ctx.event.content;
   const primary = sourceDocument(ctx);
   const services = stageServices(ctx, "treatment");
+  if(content.assessment){
+    const treatments=content.assessment.lines;
+    const lines=content.lines?.length?content.lines.map((line,index)=>({...line,accountId:treatments[index].account_id,taxId:treatments[index].tax_id})):null;
+    const evidence=[...content.assessment.partner.evidence,...treatments.flatMap(line=>line.evidence)];
+    services.save('invoice-treatment.json',content.assessment);
+    ctx.enqueue(`${prefix}.treatment_selected`,{...content,lines,accountId:treatments[0].account_id,taxId:treatments[0].tax_id,...(evidence.length?{treatmentEvidence:evidence}:{})},{dependencies:EVIDENCE_DEPENDENCIES,tags:resolutionTags(ctx,[{document_id:primary.id,sha256:primary.sourceSha256},...evidence])});
+    ctx.finalize();return;
+  }
   const company = await readCompany(services, ["name", "vat", "company_registry", "country_id", "currency_id"]);
   const contextDocuments = await selectStageContext(ctx, services, primary);
   const originatingMail=getEvent(ctx.registry,ctx.event.rootId)?.content?.message;
