@@ -189,3 +189,28 @@ test('production treatment screens a complete tax catalog in bounded larger batc
  assert.deepEqual(batches.map(b=>b.length),[18,1]);
  assert.deepEqual(batches.flat(),taxes.map(t=>'tax_'+t.id));
 });
+
+test('source-cited tax interpreter sees every eligible native tax without Jev screening',async()=>{
+ const taxes=Array.from({length:19},(_,i)=>({id:20+i,name:'Tax '+i,company_id:1,invoice_repartition_line_ids:[]}));
+ const taxNodes=[];
+ const rpc=async(model,method)=>{
+  if(method==='fields_get')return model==='account.account'?{company_id:{}}:{};
+  if(model==='account.group')return [{id:1,name:'Expenses',code_prefix_start:'6',parent_id:false}];
+  if(model==='account.account')return [{id:10,name:'Services',code:'610000',account_type:'expense',company_id:1}];
+  if(model==='account.tax')return taxes;
+  if(model==='account.fiscal.position')return [];
+  throw Error(`${model}.${method}`);
+ };
+ const jev={ask:async(_packet,{node})=>{
+  if(node.startsWith('tax_')||node==='invoice_tax_selection')throw Error('Tax screening must not run');
+  taxNodes.push(node);
+  if(node.startsWith('line_account_hierarchy'))return {answers:{group:decision('id_1')}};
+  if(node==='invoice_account_selection')return {answers:{account:decision('id_10')}};
+  throw Error(`Unexpected decision ${node}`);
+ }};
+ let interpretations=0;
+ const result=await invoiceTreatment({document:{id:'invoice',text:'Company service invoice; VAT 17%'},facts:{description:{value:'Service'}},moveType:'in_invoice',direction:'purchase',companyId:1,company:{id:1},rpc,jev,
+  interpretTax:async input=>{interpretations++;assert.deepEqual(input.taxes.map(t=>t.id),taxes.map(t=>t.id));return {decision:'selected',tax_id:38,rationale:'Supported by the invoice and native configuration',evidence:[{document_id:'invoice',quote:'Company service invoice; VAT 17%'}]};}});
+ assert.equal(result.status,'selected');assert.equal(result.tax.id,38);assert.equal(interpretations,1);
+ assert.ok(taxNodes.every(node=>!node.startsWith('tax_')));
+});

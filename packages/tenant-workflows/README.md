@@ -8,8 +8,10 @@ final Codex correspondence handler outside both loops.
 
 All Codex calls inside accounting and vault handlers use `gpt-6-luna`.
 The final email-drafting handler uses `gpt-6-sol`. Existing Jev decisions
-remain on Jev; account and tax interpretation fallbacks share the Luna provider
-in `account_interpreter.mjs`, including in the live scenario harness.
+remain on Jev. Tax selection goes directly to the source-cited Luna interpreter
+with the complete eligible native tax catalog; no Jev tax screening runs in
+production. Account interpretation also uses the Luna provider in
+`account_interpreter.mjs`.
 
 ## Durable contract
 
@@ -244,8 +246,9 @@ keep each ID bound to its scope, repartitions and report meanings. An unresolved
 second assessment remains a blocker; this does not create or activate taxes,
 select a rate by name, or change Odoo's ownership of calculations.
 
-When Jev cannot evaluate tax screening, the same source-cited tax fallback sees
-the full catalog; partial screening never excludes candidates from that fallback.
+Tax selection receives the full eligible catalog in one source-cited decision.
+The legacy Jev tax questions remain only for callers that intentionally omit
+the tax interpreter; the production runner always supplies it.
 Mail quote corrections preserve separate process logs for each invocation.
 Follow-up job budgets include retained extracted sources, so an email without
 attachments can resume the existing batch under the usual bounded limits.

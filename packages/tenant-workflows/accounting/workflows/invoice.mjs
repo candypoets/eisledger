@@ -231,31 +231,34 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  const allTaxes=taxes;let interpretedTax=null,taxInterpretation=null;
  const interpretTaxChoice=async()=>{
   if(!interpretTax||!allTaxes.length)return null;
-  // Screening is advisory: fallback must see every installed candidate rather
-  // than being forced to choose among a prematurely narrowed subset.
+  // Give the source-cited interpreter the complete eligible native catalog.
+  // Filtering tax IDs through independent yes/no calls can discard the right
+  // treatment before the accounting decision is made.
   if(allTaxes.some(t=>rid(t.company_id)!==companyId))throw Error('Tax interpretation candidate company mismatch');
   const input={company,transaction:{direction,moveType},sourceInputs:facts,priorClassification:classificationContext,primaryInvoice:source(document),supportingEvidence:contextDocuments.map(source),candidateScope:{completeCompanyTaxes:true},
    ...focusTaxes(allTaxes,repartitions,tags,fiscalPositions,fiscalMappings)};
   const response=validateTaxInterpretation(await interpretTax(input),input);
-  taxInterpretation={decision:response.decision,evidence:response.evidence,...(response.blocker?{blocker:response.blocker,rationale:response.rationale}:{})};
+  taxInterpretation={decision:response.decision,evidence:response.evidence,rationale:response.rationale,...(response.blocker?{blocker:response.blocker}:{})};
   return response.decision==='selected'?allTaxes.find(t=>t.id===response.tax_id):null;
  };
- const retained=[];
- try{
- for(let i=0;i<taxes.length;i+=18){
-  const batch=taxes.slice(i,i+18);
-  const screened=await ask('tax_applicability:'+i,{sourceInputs:facts,moveType,selectionRule,...focusTaxes(batch,repartitions,tags,fiscalPositions,fiscalMappings)},Object.fromEntries(batch.map(t=>[`tax_${t.id}`,q(`Does supplied tax ${t.id} (${taxLabel(t,repartitions,tags,repartitionField)}) match the source transaction's jurisdiction, supply type, charged tax, deductibility and regime?`,{yes:'Compatible with all supplied evidence',no:'Contradicts supplied evidence',unclear:'Insufficient information to exclude this candidate'})])));
-  for(const t of batch)if(screened[`tax_${t.id}`]?.choice!=='no')retained.push(t);
- }
- }catch(error){
-  if(error.name!=='JevDecisionError'||!interpretTax)throw error;
-  // A provider context rejection is not an accounting decision. Discard partial
-  // screening and let the existing source-cited fallback see the full catalog.
-  retained.length=0;
- }
- taxes=retained;
  const sourceBlocker=()=>taxInterpretation?.blocker?.kind==='missing_source'?{...result,status:'needs_client_input',reason:'tax_source_evidence_required',clientRequest:taxInterpretation.blocker.request,treatment:{taxInterpretation}}:null;
- if(!taxes.length){interpretedTax=await interpretTaxChoice(allTaxes);if(sourceBlocker())return sourceBlocker();if(!interpretedTax)return {...result,status:'unresolved',unresolved:['no_supported_tax_candidate']};taxes=[interpretedTax];}
+ if(interpretTax){
+  interpretedTax=await interpretTaxChoice();
+  if(sourceBlocker())return sourceBlocker();
+  if(!interpretedTax)return {...result,status:'needs_review',unresolved:['tax_interpretation_unresolved'],treatment:{taxInterpretation}};
+  taxes=[interpretedTax];
+ }else{
+  // Compatibility for callers that intentionally provide no tax interpreter.
+  // The production runner always supplies one.
+  const retained=[];
+  for(let i=0;i<taxes.length;i+=18){
+   const batch=taxes.slice(i,i+18);
+   const screened=await ask('tax_applicability:'+i,{sourceInputs:facts,moveType,selectionRule,...focusTaxes(batch,repartitions,tags,fiscalPositions,fiscalMappings)},Object.fromEntries(batch.map(t=>[`tax_${t.id}`,q(`Does supplied tax ${t.id} (${taxLabel(t,repartitions,tags,repartitionField)}) match the source transaction's jurisdiction, supply type, charged tax, deductibility and regime?`,{yes:'Compatible with all supplied evidence',no:'Contradicts supplied evidence',unclear:'Insufficient information to exclude this candidate'})])));
+   for(const t of batch)if(screened[`tax_${t.id}`]?.choice!=='no')retained.push(t);
+  }
+  taxes=retained;
+  if(!taxes.length)return {...result,status:'needs_review',unresolved:['no_supported_tax_candidate']};
+ }
  // Account and tax choice have distinct candidate context. Repeating every
  // account in both state and criteria alongside all tax repartitions exceeded
  // the provider's token window on a real broad-chart recovery.
@@ -281,7 +284,7 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  }
  if((!account||!certain(accountDecision)||!invoiceAccountDirectionCompatible(account,direction))&&!interpretedAccount){const interpreted=await interpret();if(interpreted)account=interpreted;}
  let tax=taxes.find(t=>`id_${t.id}`===treatment.tax?.choice);
- if((!tax||!certain(treatment.tax))&&!interpretedTax){interpretedTax=await interpretTaxChoice(taxes);if(interpretedTax)tax=interpretedTax;}
+ if((!tax||!certain(treatment.tax))&&!interpretedTax){interpretedTax=await interpretTaxChoice();if(interpretedTax)tax=interpretedTax;}
  result.treatment={treatment,account,tax,...(accountRecovery.length?{accountRecovery}:{}),...(accountInterpretation?{accountInterpretation}:{}),...(taxInterpretation?{taxInterpretation}:{})};
  if(sourceBlocker())return {...sourceBlocker(),treatment:result.treatment};
  if(account&&!invoiceAccountDirectionCompatible(account,direction))return {...result,status:'needs_review',unresolved:['account_direction_requires_review']};
