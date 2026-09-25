@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateInvoiceStructure,structuralDate} from './invoice_structure.mjs';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {validateInvoiceStructure,structuralDate,createInvoiceStructureInterpreter} from './invoice_structure.mjs';
 const q=(value,page=1)=>({value,quote:value,page});
 const doc=()=>({pages:[1],kind:'invoice',relationship:'buyer',relationship_evidence:'Client requests bookkeeping.',fields:{partner:q('Supplier'),reference:q('A1'),date:q('2026-04-19'),due:null,currency:q('EUR'),net:null,tax:null,total:q('50.00')},date_iso:'2026-04-19',due_iso:null,date_reason:'Printed ISO date',lines:[{description:q('Subscription'),quantity:null,unit_price:null,printed_amount:q('50.00'),basis:'gross',amount_only:true}],discounts:[],complete:true,issues:[]});
 const input={document:{id:'doc',sourceSha256:'source',pages:[{page:1,sha256:'image1'},{page:2,sha256:'image2'}]}};
@@ -74,4 +77,16 @@ test('invoice context retrieval excludes duplicated operational metadata',async(
  let called=0;
  const result=await selectInvoiceContext({document:{id:'invoice',text:'Subscription',classification:{trace:'x'.repeat(50000)},sourcePart:{text:'x'.repeat(50000)}},company:{name:'Company'},candidates:[{id:'policy',text:'Business use of software'}],jev:{ask:async packet=>{called++;assert.ok(JSON.stringify(packet).length<5000);return {answers:{policy:{choice:'include'}}};}}});
  assert.equal(called,1);assert.equal(result[0].id,'policy');
+});
+test('a timed-out Luna structure read retries once with Sol',async()=>{
+ const out=mkdtempSync(join(tmpdir(),'invoice-structure-timeout-'));const calls=[];
+ try{
+  const interpret=createInvoiceStructureInterpreter({out,execute:async({model})=>{
+   calls.push(model);
+   if(model==='gpt-6-luna')throw Object.assign(Error('Timed out'),{code:'interpretation_timeout'});
+   return {documents:[],other_document:true,notes:'No invoice in the source'};
+  }});
+  assert.deepEqual(await interpret({document:{id:'source',text:'Other document',sourceSha256:'source',extraction:{images:[]}},company:{},request:{currentMessage:''}}),[]);
+  assert.deepEqual(calls,['gpt-6-luna','gpt-6-sol']);
+ }finally{rmSync(out,{recursive:true,force:true});}
 });

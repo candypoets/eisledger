@@ -123,11 +123,19 @@ Return only the schema.\n`+JSON.stringify(wire);
    let correction='';
    for(let attempt=0;attempt<2;attempt++){
     const folder=join(directory,'call-'+attempt);mkdirSync(folder);const output=join(folder,'output.json');let response;
-    if(execute)response=await execute({input:wire,prompt:prompt+correction,schema:invoiceStructureSchema,images:imagePaths,directory:folder});
-    else{
-     const env={...process.env};for(const key of ['TYPESAFE_API_KEY','EISLEDGER_TYPESAFE_KEY_FILE','EISLEDGER_ODOO_SECRET','ODOO_PASSWORD','ODOO_ADMIN_PASSWORD','PGPASSWORD'])delete env[key];
-     await runInterpretationProcess({executable,args:['exec',...imagePaths.flatMap(path=>['--image',path]),'--model',model,'--config','model_reasoning_effort="high"','--ephemeral','--skip-git-repo-check','--sandbox','read-only','--ignore-user-config','--color','never','--json','--output-schema',join(scratch,'schema.json'),'--output-last-message',output,'--cd',scratch,'-'],env,prompt:prompt+correction,directory:folder,timeoutMs});
-     response=JSON.parse(readFileSync(output,'utf8'));
+    try{
+     if(execute)response=await execute({input:wire,prompt:prompt+correction,schema:invoiceStructureSchema,images:imagePaths,directory:folder,model});
+     else{
+      const env={...process.env};for(const key of ['TYPESAFE_API_KEY','EISLEDGER_TYPESAFE_KEY_FILE','EISLEDGER_ODOO_SECRET','ODOO_PASSWORD','ODOO_ADMIN_PASSWORD','PGPASSWORD'])delete env[key];
+      await runInterpretationProcess({executable,args:['exec',...imagePaths.flatMap(path=>['--image',path]),'--model',model,'--config','model_reasoning_effort="high"','--ephemeral','--skip-git-repo-check','--sandbox','read-only','--ignore-user-config','--color','never','--json','--output-schema',join(scratch,'schema.json'),'--output-last-message',output,'--cd',scratch,'-'],env,prompt:prompt+correction,directory:folder,timeoutMs});
+      response=JSON.parse(readFileSync(output,'utf8'));
+     }
+    }catch(error){
+     if(error.code==='interpretation_timeout'&&model==='gpt-6-luna'){
+      writeFileSync(join(directory,'timeout-fallback.json'),JSON.stringify({primaryModel:model,fallbackModel:'gpt-6-sol',reason:error.code}));
+      return createInvoiceStructureInterpreter({out:join(directory,'timeout-fallback'),executable,model:'gpt-6-sol',verifyScans:false,omitOcr,execute,timeoutMs})(input);
+     }
+     throw error;
     }
     try{const documents=validateInvoiceStructure(response,input);writeFileSync(join(directory,'validated.json'),JSON.stringify(documents));return await verify(documents);}
     catch(error){if(attempt){if(verifyScans&&scanned)return await verify(null,error);throw error;}correction='\nCorrect this validation failure without guessing: '+error.message+'\nPreserve every business document and all already correct fields. Repair only the failing representations; never omit another invoice to satisfy validation. Previous untrusted response: '+JSON.stringify(response);}

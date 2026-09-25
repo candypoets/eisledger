@@ -75,11 +75,12 @@ export function validateInvoiceAssessment(response,input){
   }else throw Error('Invalid invoice assessment decision');
   if(line.discount){
    if(row.decision==='selected'){
-    if(!evidence.some(e=>e.document_id===input.primaryInvoice.id&&compact(e.quote).includes(compact(line.description.value))))throw Error('Discount needs source label evidence');
+    const discountLabel=line.description.source?.quote??line.description.value;
+    if(!evidence.some(e=>e.document_id===input.primaryInvoice.id&&compact(e.quote).includes(compact(discountLabel))))throw Error('Discount needs source label evidence');
     if(row.discount_scope==='linked_charge'){
      if(!Number.isSafeInteger(row.adjusts_line_index)||row.adjusts_line_index<0||row.adjusts_line_index>=input.lines.length||input.lines[row.adjusts_line_index].discount||
       typeof row.link_quote!=='string'||!row.link_quote.trim()||!input.primaryInvoice.text.includes(row.link_quote)||
-      !compact(row.link_quote).includes(compact(line.description.value))||!compact(row.link_quote).includes(compact(input.lines[row.adjusts_line_index].description.value)))throw Error('Linked discount needs explicit source relation');
+      !compact(row.link_quote).includes(compact(discountLabel))||!compact(row.link_quote).includes(compact(input.lines[row.adjusts_line_index].description.source?.quote??input.lines[row.adjusts_line_index].description.value)))throw Error('Linked discount needs explicit source relation');
     }else if(row.discount_scope==='invoice_level'){
      const account=input.accounts.find(a=>a.id===row.account_id);
      if(row.adjusts_line_index!==null||row.link_quote!==null||!/(?:RDR|discount|rebate|refund|remise|ristourne|allowance)/i.test(account?.name??''))throw Error('Invoice-level discount needs a configured discount account');

@@ -22,6 +22,10 @@ test('assessment rejects isolated discounts and unsupported native choices',()=>
  assert.throws(()=>validateInvoiceAssessment({...response,lines:[choice(0,999),choice(1,11),choice(2,12,'invoice_level')]},input),/native treatment/);
  assert.throws(()=>validateInvoiceAssessment({...response,lines:[choice(0,10),choice(1,11)]},input),/omitted/);
 });
+test('discount evidence checks the printed label when extraction uses a semantic description',()=>{
+ const semantic={...input,primaryInvoice:{...input.primaryInvoice,text:'Invoice for towel, delivery 1.49 and Discount Inc VAT 1.49'},lines:[...input.lines.slice(0,2),{...input.lines[2],description:{value:'Discount including VAT',source:{quote:'Discount Inc VAT'}}}]};
+ assert.equal(validateInvoiceAssessment(response,semantic).lines[2].discount_scope,'invoice_level');
+});
 test('assessment accepts only source-cited tenant VAT for the tenant role',()=>{
  const withIdentity={...input,primaryInvoice:{id:'invoice',text:'Buyer Actino SARL TVA LU12345678. Invoice for towel, delivery 1.49 and delivery discount 1.49'}};
  const tenant_identity={name:'Actino SARL',vat:'LU12345678',role:'buyer',name_quote:'Actino SARL',vat_quote:'TVA LU12345678',rationale:'Printed buyer identity',evidence};
