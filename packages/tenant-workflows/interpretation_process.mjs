@@ -1,11 +1,17 @@
 import {spawn} from 'node:child_process';
 import {appendFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {semaphore} from './accounting/workflows/concurrency.mjs';
+
+// Invoice and account interpreters each have their own queue, but run in one
+// resource-bounded worker. Share admission so their native CLI thread pools do
+// not together exhaust the container's process limit and starve Odoo RPCs.
+const admitProcess=semaphore(2);
 
 // CLI launchers may wrap Node and a native process. Own the entire process
 // group so a timed-out wrapper cannot leave its interpretation running.
 export function runInterpretationProcess({executable,args,env,prompt,directory,timeoutMs}){
- return new Promise((resolve,reject)=>{
+ return admitProcess(()=>new Promise((resolve,reject)=>{
   const grouped=process.platform!=='win32',started=performance.now();
   const child=spawn(executable,args,{env,detached:grouped,stdio:['pipe','pipe','pipe']});
   let timedOut=false,launchFailed=false,killTimer;
@@ -28,5 +34,5 @@ export function runInterpretationProcess({executable,args,env,prompt,directory,t
    else reject(Object.assign(Error(timedOut?'Interpretation process timed out':'Interpretation process failed'),{code:timedOut?'interpretation_timeout':'interpretation_process_failed'}));
   });
   child.stdin.end(prompt);
- });
+ }));
 }

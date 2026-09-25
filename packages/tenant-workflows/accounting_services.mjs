@@ -5,6 +5,8 @@ import {mkdirSync,writeFileSync,readFileSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {getEvent} from '../workflow-runtime/index.mjs';
 import {hash} from '../workflow-runtime/registry.mjs';
+import {extractBankPdf} from './bank_pdf.mjs';
+import {currentBankHints} from './bank_hints.mjs';
 export const EVIDENCE_DEPENDENCIES=['document.classified','document.archived',...CURRENCY_RATE_DEPENDENCIES];
 const reads = new Set(["read", "search", "search_read", "fields_get", "search_count", "read_group", "inspect", "get_param", "describe_application", "inspect_coverage"]);
 export const clean = (x) => JSON.parse(JSON.stringify(x));
@@ -45,7 +47,7 @@ export function tenantDocuments(registry) {
       sourceSha256: extraction.source_hash, textSha256: extraction.text_hash,
       sourcePath: extraction.provenance.sourcePath, archivePath: content.path ?? null,
       messageId: extraction.provenance.messageId, receivedAt: extraction.provenance.receivedAt,
-      kind: classification.kind, classification,
+      kind: classification.kind, classification, extraction: extraction.provenance.extractionContext,
     });
   }
   return [...documents.values()];
@@ -80,10 +82,13 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
       const { operation, model, method, args } = op.intent;
       let result;
       const reportInputFields = model === 'res.company'
-        ? ['l10n_lu_ecdf_interface','l10n_lu_ecdf_file_prefix','l10n_lu_ecdf_matricule','company_registry','vat']
+        ? ['name','l10n_lu_ecdf_interface','l10n_lu_ecdf_file_prefix','l10n_lu_ecdf_matricule','company_registry','vat']
         : model === 'lu.annual.accounts'
           ? ['average_staff','average_staff_confirmed','small_entity_confirmed','xml_source_evidence_json'] : [];
-      if(model==='res.partner'&&method==='create'&&args.length===1&&args[0]?.company_id===registry.identity.companyId&&
+      if(model==='account.tax'&&['eisledger_price_included','eisledger_price_excluded'].includes(method)&&args.length===1&&args[0]?.length===1){
+        // Native operation is explicitly idempotent under a company row lock.
+        result=await rpc(model,method,args);
+      } else if(model==='res.partner'&&method==='create'&&args.length===1&&args[0]?.company_id===registry.identity.companyId&&
           typeof args[0].name==='string'&&args[0].name.trim()&&Object.keys(args[0]).every(key=>['name','company_id'].includes(key))){
         // Recover only the exact minimal counterparty identity this handler
         // creates. Missing, archived, foreign or duplicate matches remain
@@ -180,7 +185,7 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
     const completed = prior.get(operation);
     // Stable creation/posting operations resume from their local checkpoint.
     // Rule application deliberately runs again as new counterparties arrive.
-    if (["create", "action_post"].includes(method) && completed && !completed.uncertain && "result" in completed) {
+    if (["create", "action_post", "eisledger_price_included", "eisledger_price_excluded"].includes(method) && completed && !completed.uncertain && "result" in completed) {
       prior.delete(operation);
       return clean(completed.result);
     }
@@ -201,6 +206,8 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
       return op&&!op.uncertain&&Object.hasOwn(op,'result')?{known:true,value:clean(op.result)}:{known:false};
     },
     rpc: auditedRpc, jev: { ask: (packet, options) => ctx.ask(clean(packet), options) }, companyId: registry.identity.companyId,
+    extractBankPdf: document => extractBankPdf({document,workspace}),
+    bankHints:currentBankHints(ctx),
     audit: { append: (event) => emit("accounting_audit", event) }, withLock,
     save: (name, value) => {
       const base = join(folder, `${sequence++}-${name}`);
@@ -226,7 +233,7 @@ async function attachSource({ rpc, document, model, id, workspace }) {
   const name = `evidence-${document.sourceSha256}`;
   const existing = await rpc("ir.attachment", "search_read", [[["res_model", "=", model], ["res_id", "=", id], ["name", "=", name]]], { fields: ["res_model", "res_id", "datas"], context: { bin_size: false }, limit: 2 });
   if (existing.length > 1) throw Error("Duplicate source attachment requires review");
-  const attachmentId = existing[0]?.id ?? await rpc("ir.attachment", "create", [{ name, res_model: model, res_id: id, type: "binary", datas: bytes.toString("base64") }]);
+  const attachmentId = existing[0]?.id ?? await rpc("ir.attachment", "create", [{ name, res_model: model, res_id: id, type: "binary", datas: bytes.toString("base64") }], { context: { image_no_postprocess: true } });
   const row = (await rpc("ir.attachment", "read", [[attachmentId], ["res_model", "res_id", "datas"]], { context: { bin_size: false } }))[0];
   if (row?.res_model !== model || row.res_id !== id || !Buffer.from(row.datas ?? "", "base64").equals(bytes)) throw Error("Source attachment readback mismatch");
   return { id: attachmentId, sourceHash: document.sourceSha256 };
@@ -246,7 +253,7 @@ export function sourceDocument(ctx) {
   // its archive event is published. The immutable accounting event already
   // subscribes to document.archived, so wait for that publication.
   if (!primary) ctx.park("accounting_source_unavailable", { owner: "internal_review" });
-  return primary;
+  return ctx.event.content.sourcePart?{...primary,text:ctx.event.content.sourcePart.text,textSha256:hash(ctx.event.content.sourcePart.text)}:primary;
 }
 
 export function requireRpc(ctx) {
@@ -278,9 +285,10 @@ export async function selectStageContext(ctx, services, primary) {
   const prefix = ctx.event.kind.split(".")[0];
   const candidates = tenantDocuments(ctx.registry)
     .filter((d) => d.id !== primary.id)
-    .map((d) => ({ ...d, primary: false, origin: "tenant source" }));
+    .map(({extraction, ...d}) => ({ ...d, primary: false, origin: "tenant source" }));
   if (!candidates.length) return [];
   const company = await readCompany(services, ["name", "vat", "currency_id"]);
   const select = prefix.startsWith("pos_") ? selectPosContext : selectInvoiceContext;
-  return select({ document: primary, company, candidates, jev: services.jev });
+  const {extraction, ...evidence} = primary;
+  return select({ document: evidence, company, candidates, jev: services.jev });
 }

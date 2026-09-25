@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+from io import BytesIO
+from PIL import Image
 import json
 import subprocess
 from pathlib import Path
@@ -115,9 +117,9 @@ def test_png_is_ocr_processed_and_normalized_for_visual_input(tmp_path: Path) ->
     workspace = tmp_path / "workspace"
     job_dir = tmp_path / "job"
     job_dir.mkdir()
-    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + (100).to_bytes(4, "big") + (
-        50
-    ).to_bytes(4, "big") + b"fixture"
+    image_bytes = BytesIO()
+    Image.new("RGB", (100, 50), "white").save(image_bytes, format="PNG")
+    png = image_bytes.getvalue()
     item = attachment(workspace, png, "scan.png")
     item["content_type"] = "image/png"
     tools = FakeDocumentTools()
@@ -130,16 +132,16 @@ def test_png_is_ocr_processed_and_normalized_for_visual_input(tmp_path: Path) ->
     assert record["detected_content_type"] == "image/png"
     assert (record["image_width"], record["image_height"]) == (100, 50)
     assert len(record["ocr_text_paths"]) == 1
-    assert [command[0] for command in tools.commands] == ["tesseract"]
+    assert [command[0] for command in tools.commands] == ["tesseract"] * 5
 
 
 def test_job_visual_input_limit_fails_closed_for_later_images(tmp_path: Path) -> None:
     workspace = tmp_path / "workspace"
     job_dir = tmp_path / "job"
     job_dir.mkdir()
-    png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + (20).to_bytes(4, "big") + (
-        20
-    ).to_bytes(4, "big") + b"fixture"
+    image_bytes = BytesIO()
+    Image.new("RGB", (20, 20), "white").save(image_bytes, format="PNG")
+    png = image_bytes.getvalue()
     items = []
     for index in range(MAX_PREPARED_PAGES_PER_JOB + 1):
         item = attachment(workspace, png, f"scan-{index:02d}.png")
@@ -155,7 +157,7 @@ def test_job_visual_input_limit_fails_closed_for_later_images(tmp_path: Path) ->
     records = json.loads(prepared.manifest_path.read_text())["attachments"]
     assert all(record["status"] == "processed" for record in records[:-1])
     assert records[-1]["status"] == "job_page_limit_exceeded"
-    assert len(tools.commands) == MAX_PREPARED_PAGES_PER_JOB
+    assert len(tools.commands) == MAX_PREPARED_PAGES_PER_JOB * 5
 
 
 def test_long_pdf_prepares_every_page_but_bounds_initial_input(tmp_path: Path) -> None:
@@ -260,3 +262,26 @@ def test_csv_manifest_is_accepted_by_actual_js_intake(tmp_path: Path) -> None:
     assert documents[0]['warnings'] == []
     assert documents[0]['text'] == 'date,reference,amount\n2025-01-02,INV-1,117.00\n'
     assert documents[0]['extractionContext']['visualReviewStatus'] == 'not_applicable'
+
+
+def test_manifest_retains_all_pages_for_retry_after_original_job_is_removed(tmp_path: Path) -> None:
+    import shutil
+
+    workspace, job_dir = tmp_path / 'workspace', tmp_path / 'job'
+    job_dir.mkdir()
+    item = attachment(workspace, b'%PDF-1.7\nretained page fixture')
+    inbound = {'id': 'pages', 'message': {'external_message_id': '<pages@test.invalid>', 'attachments': [item]}}
+    prepare_document_inputs(inbound, workspace, job_dir, runner=FakeDocumentTools(pages=2))
+    root = Path(__file__).resolve().parents[1] / 'packages/tenant-workflows'
+    script = "const {documentsFromManifest}=await import(process.argv[1]); process.stdout.write(JSON.stringify(documentsFromManifest(JSON.parse(process.argv[2]))[0].extractionContext));"
+    result = subprocess.run(['node', '--experimental-sqlite', '--input-type=module', '-e', script, (root / 'document_manifest.mjs').as_uri(), json.dumps({'job': inbound, 'workspace': str(workspace), 'jobDirectory': str(job_dir)})], capture_output=True, text=True, check=True)
+    extraction = json.loads(result.stdout)
+    shutil.rmtree(job_dir)
+    invocation = tmp_path / 'invocation'
+    invocation.mkdir()
+    script = "const {prepareInvoicePages}=await import(process.argv[1]); process.stdout.write(JSON.stringify(prepareInvoicePages({extraction:JSON.parse(process.argv[2])},process.argv[3])));"
+    result = subprocess.run(['node', '--input-type=module', '-e', script, (root / 'invoice_pages.mjs').as_uri(), json.dumps(extraction), str(invocation)], capture_output=True, text=True, check=True)
+    pages = json.loads(result.stdout)
+    assert [p['page'] for p in pages] == [1, 2]
+    assert all(Path(p['path']).suffix == '.jpg' for p in pages)
+    assert all(Path(p['path']).read_bytes() == b'\xff\xd8\xffpage' for p in pages)

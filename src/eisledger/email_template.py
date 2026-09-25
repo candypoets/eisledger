@@ -3,6 +3,8 @@ from html import escape
 from string import Template
 from urllib.parse import urlsplit
 
+from .company import is_internal_company_placeholder
+
 _TEMPLATE = Template('''
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Eisledger — $subject</title></head>
@@ -51,6 +53,11 @@ def render_agent_reply(*, subject: str, body: str, company: str, recipient: str,
     except ValueError:
         valid_link = False
     template = _TEMPLATE.template
+    if not company.strip() or is_internal_company_placeholder(company):
+        template = template.replace(
+            '<tr><td style="font-family:Arial,Helvetica,sans-serif;color:#302b27;padding:22px 0 8px;font-size:12px;line-height:20px;color:#746b63">$company</td></tr>\n',
+            '',
+        )
     if not valid_link:
         start = template.index('<tr><td><table role="presentation"')
         end = template.index('<tr><td style="font-family:Arial,Helvetica,sans-serif;color:#302b27;border-top:1px solid #dcd5cc', start)

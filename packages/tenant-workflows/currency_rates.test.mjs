@@ -113,3 +113,15 @@ test('a wrong-currency foreign journal or missing rate blocks bank writes',async
   assert.equal(writes,0);
  }
 });
+
+test('large statement checks every distinct source date within native request bounds',async()=>{
+ const requested=Array.from({length:65},(_,i)=>({currency:'USD',date_from:new Date(Date.UTC(2023,0,i+1)).toISOString().slice(0,10)}));
+ const seen=[];
+ const ctx={registry:{identity:{companyId:1}},event:{dependencies:['currency_rates.updated']},
+  read:async(_key,fn)=>fn(),services:{rpc:async(model,method,args)=>{
+   assert.equal(model,'eisledger.currency.rates');assert.equal(method,'inspect_coverage');
+   assert.ok(args[1].length<=32);seen.push(...args[1]);return {status:'covered',company_id:1,evidence:[]};
+  }}};
+ const result=await requireCurrencyRates(ctx,[...requested,...requested],{currency_id:[126,'EUR']});
+ assert.equal(result.status,'covered');assert.deepEqual(seen,requested);
+});

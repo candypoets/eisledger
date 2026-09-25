@@ -7,6 +7,9 @@ import {correspondenceSnapshot} from './correspondence.mjs';
 
 export async function correspondenceRequested(ctx){
  const {job,mailCaseId,currentCaseIds}=ctx.event.content;
+ const interpreter=ctx.registry.get("SELECT bucket FROM domain_events WHERE id=?",`${mailCaseId}:interpret`);
+ if(interpreter?.bucket!=='finalized'&&interpreter)
+  ctx.fail('mail_interpretation_incomplete',{owner:'internal_workflow'});
  // Read directly from account buckets and immutable events at draft time.
  const snapshot=correspondenceSnapshot(ctx.registry,{job,mailCaseId,currentCaseIds});
  const directory=join(ctx.services.workspace,'internal/correspondence');mkdirSync(directory,{recursive:true,mode:0o700});

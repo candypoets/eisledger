@@ -21,11 +21,25 @@ export function correspondenceSnapshot(registry,{job,mailCaseId,currentCaseIds=[
  if(missingSupport.length)clientRequests.push({caseId:unmatched.caseId??unmatched.id,nodeId:unmatched.id,eventId:unmatched.id,
   request:'Please provide supporting documents or clarify the nature of the remaining unmatched bank transactions. They may include invoice payments, fees, transfers, or other items.',findings:missingSupport});
  const records=[...new Map(current.flatMap(e=>e.content.records??e.content.output?.records??[]).map(r=>[`${r.model}:${r.id}`,r])).values()];
+ const reconciliations=current.filter(e=>e.kind.endsWith('.reconciled')&&e.bucket==='finalized').map(e=>{
+  const value=e.content,fee=value.reconciliation?.settlement_fee;
+  const posted=events.find(p=>p.kind.endsWith('.posted')&&p.content.result?.posted?.id===value.moveId)?.content.result.posted;
+  return {eventId:e.id,moveId:value.moveId,invoiceRef:value.invoiceRef??value.settled?.ref??posted?.ref??null,
+   bankLineId:value.bankLineId??null,status:value.status??value.reconciliation?.status??null,
+   paymentState:value.settled?.payment_state??null,residual:value.settled?.amount_residual??null,
+   ...(value.reconciliation?.settlement_allocation?{settlementAllocation:value.reconciliation.settlement_allocation}:{}),
+   ...(fee?{feeAllocation:{accountId:fee.account_id,amount:fee.amount,currencyId:fee.currency_id},evidenceEventIds:fee.evidence.map(h=>h.eventId)}:{})};
+ });
  const payrollCases=current.filter(e=>e.kind==='payroll.prepared').flatMap(e=>e.content.result?.continuation?.finalInspection?.cases??[]);
  const published=events.filter(e=>e.kind==='vault.artifact_published'&&e.bucket==='finalized');
  const byScope=new Map();for(const e of published)byScope.set(e.content.preparedEventId??hash(e.content.request??{event:e.id}),e);
  const artifacts=[...new Map([...byScope.values()].flatMap(e=>e.content.artifacts??[]).map(a=>[a.path,a])).values()];
  const routing=events.find(e=>e.kind==='email.routed'&&e.content.messageId===mailCaseId)?.content??getEvent(registry,mailCaseId)?.result??null;
+ const mailInterpretation=events.find(e=>e.kind==='email.interpreted'&&e.content.source?.mailEventId===mailCaseId&&e.bucket==='finalized')?.content??null;
+ const hints=events.filter(e=>['hint.recorded','hint.company_researched','hint.company_existing'].includes(e.kind)&&e.bucket==='finalized').map(e=>e.content);
+ const sourceInventory=events.filter(e=>e.kind==='email.received'&&e.bucket==='finalized').flatMap(e=>
+  (e.content.message?.attachments??[]).map(a=>({mailEventId:e.id,filename:a.filename,sha256:a.sha256,
+    received:true,archived:events.some(x=>x.kind==='document.archived'&&x.bucket==='finalized'&&x.content.sha256===a.sha256)})));
  const internalBlockers=failed.map(e=>({caseId:e.caseId??e.id,nodeId:e.id,status:'failed',reason:e.reason,owner:e.detail?.owner??'internal_workflow',diagnosticEventId:e.id}));
  const accountingFollowUp=(unmatched?.content.findings??[]).filter(f=>f.owner==='internal_workflow');
  if(accountingFollowUp.length)internalBlockers.push({caseId:unmatched.caseId??unmatched.id,nodeId:unmatched.id,status:'pending',reason:'unmatched_bank_accounting_followup',owner:'internal_workflow',diagnosticEventId:unmatched.id,findings:accountingFollowUp});
@@ -36,10 +50,11 @@ export function correspondenceSnapshot(registry,{job,mailCaseId,currentCaseIds=[
   resolvedEarlier:current.filter(e=>e.tags?.resolved_event_id&&getEvent(registry,e.tags.resolved_event_id)?.tags?.run_id!==job.id).map(e=>({eventId:e.id,resolvedEventId:e.tags.resolved_event_id,evidence:e.tags.unblocked_by??[]})),
   administrativeCorrespondence:current.filter(e=>e.kind==='administrative_correspondence.interpreted'&&e.bucket==='finalized').map(e=>({eventId:e.id,...e.content})),
   clientRequests,internalBlockers,replayable:pending.map(e=>({eventId:e.id,caseId:e.caseId,kind:e.kind,reason:e.reason,dependencies:e.dependencies,tags:e.tags})),
-  unmatchedFinding:unmatched?.content??null,accounting:{records,artifacts,payrollCases},
+  unmatchedFinding:unmatched?.content??null,accounting:{records,reconciliations,artifacts,payrollCases},mailInterpretation,hints,sourceInventory,
   archived:current.filter(e=>e.kind==='document.archived'&&e.bucket==='finalized').map(e=>({caseId:e.caseId,...e.content})),
   accountingComplete:!current.some(e=>['replayable','failed','ready'].includes(e.bucket)&&!e.kind.startsWith('correspondence.')),
-  conversation:{messageId:job.message.external_message_id,subject:job.message.subject??'',body:job.message.body??''},
+  conversation:{messageId:job.message.external_message_id,subject:job.message.subject??'',body:job.message.body??'',
+   sender:job.message.sender??null,senderDisplayName:job.message.sender_display_name??null},
   previousCorrespondence:events.filter(e=>e.kind==='correspondence.drafted').map(e=>e.content),previousDeliveries:job.previous_correspondence??[],
   delivery:routing?.route==='spam'?'suppress_spam':'reply',status:clientRequests.length?'needs_client_input':'bookkeeping_in_progress'};
 }

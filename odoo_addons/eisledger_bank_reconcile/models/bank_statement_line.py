@@ -1,5 +1,11 @@
+import math
+
 from odoo import api, fields, models
 from odoo.exceptions import UserError
+
+
+class SettlementBreakdownMismatch(Exception):
+    pass
 
 
 class BankStatementLine(models.Model):
@@ -63,7 +69,7 @@ class BankStatementLine(models.Model):
             )
             items.invalidate_recordset()
 
-    def _eisledger_apply_match(self, result):
+    def _eisledger_apply_match(self, result, settlement_fee=None, settlement_allocation=None):
         """Use OCA's native preparation/calculation and accounting executor."""
         self.ensure_one()
         liquidity, suspense, other = self._seek_for_lines()
@@ -81,12 +87,130 @@ class BankStatementLine(models.Model):
         self.reconcile_data_info = self._recompute_suspense_line(data, auxiliary_id, self.manual_reference)
         for line in result.get('amls', self.env['account.move.line']):
             self._add_account_move_line(line, keep_current=True)
+        allocation = None
+        if settlement_allocation:
+            allocation = self._eisledger_allocate_mixed(settlement_allocation)
+        if settlement_fee and not self.reconcile_data_info.get('can_reconcile'):
+            self._eisledger_allocate_confirmed_fee(settlement_fee)
         if not self.reconcile_data_info.get('can_reconcile'):
-            return {'status': 'unresolved', 'reason': 'native_plan_incomplete'}
+            suspense = [line for line in self.reconcile_data_info.get('data', [])
+                        if line.get('kind') == 'suspense']
+            difference = ({'amount': self.company_id.currency_id.round(suspense[0]['amount']),
+                           'currency_id': self.company_id.currency_id.id,
+                           'currency': self.company_id.currency_id.name}
+                          if len(suspense) == 1 else None)
+            return {'status': 'unresolved', 'reason': 'native_plan_incomplete',
+                    'difference': difference}
         self.reconcile_bank_line()
         self.invalidate_recordset()
+        if settlement_fee or settlement_allocation:
+            items = result.get('amls')
+            items.invalidate_recordset()
+            if not self.is_reconciled or any(not item.reconciled for item in items):
+                raise UserError('Confirmed full settlement did not reconcile; transaction rolled back.')
         return {'status': 'reconciled_native' if self.is_reconciled else 'unresolved',
-                'is_reconciled': self.is_reconciled}
+                'is_reconciled': self.is_reconciled,
+                **({'settlement_fee': settlement_fee} if settlement_fee else {}),
+                **({'settlement_allocation': allocation} if allocation else {})}
+
+    def _eisledger_allocate_confirmed_fee(self, proof):
+        """Classify OCA's calculated residual; do not derive a balancing amount."""
+        currency = self.company_id.currency_id
+        suspense = [line for line in self.reconcile_data_info.get('data', [])
+                    if line.get('kind') == 'suspense']
+        evidence = proof.get('evidence') or []
+        if (proof.get('full_settlement') is not True
+                or proof.get('entire_difference_is_fee') is not True
+                or not evidence or any(not e.get('eventId') or not e.get('quote') for e in evidence)
+                or len(suspense) != 1 or suspense[0]['amount'] <= 0
+                or proof.get('currency_id') != currency.id
+                or not isinstance(proof.get('amount'), (int, float))
+                or currency.compare_amounts(suspense[0]['amount'], proof['amount']) != 0):
+            raise UserError('Fee clarification does not cover the current native difference.')
+        account = self.env['account.account'].browse(proof.get('account_id')).exists()
+        if (len(account) != 1 or account.company_id != self.company_id
+                or account.deprecated or account.account_type != 'expense'):
+            raise UserError('Fee account must be an active expense account in this company.')
+        # Use the same native manual-line path as the reconciliation UI. OCA
+        # retains currency amounts and recomputes the plan; no rate or fee is inferred.
+        self.manual_reference = suspense[0]['reference']
+        self._process_manual_reconcile_from_line(suspense[0])
+        self.manual_account_id = account
+        self.manual_name = 'Bank transfer fee — client-confirmed settlement'
+        self._onchange_manual_reconcile_vals()
+
+    def _eisledger_allocate_mixed(self, proof):
+        """Validate source components against OCA's plan, using native currencies.
+
+        Called inside a savepoint: inconsistent evidence rolls back even transient
+        reconciliation UI state. Never infer that an unexplained balance is FX.
+        """
+        currency = self.company_id.currency_id
+        evidence = proof.get('evidence') or []
+        if proof.get('full_settlement') is not True or not evidence:
+            raise UserError('Full settlement and source evidence are required.')
+        evidence_by_id = {e.get('eventId'): e.get('quote', '') for e in evidence}
+        components = []
+        for kind in ('fee', 'fx'):
+            fact = proof.get(kind) or {}
+            quote = fact.get('quote')
+            amount = fact.get('amount')
+            if (not quote or quote not in evidence_by_id.get(fact.get('hint_id'), '')
+                    or not fact.get('amount_literal') or fact['amount_literal'] not in quote
+                    or not fact.get('currency') or fact['currency'] not in quote
+                    or isinstance(amount, bool) or not isinstance(amount, (int, float))
+                    or not math.isfinite(amount) or amount <= 0):
+                raise UserError('Allocation requires source-bound positive amount facts.')
+            source_currency = self.env['res.currency'].with_context(active_test=False).search([
+                ('name', '=', fact['currency'])], limit=1)
+            if not source_currency or not source_currency.active:
+                raise UserError('Allocation currency is unavailable.')
+            if source_currency != currency:
+                coverage = self.env['eisledger.currency.rates'].inspect_coverage(self.company_id.id, [{
+                    'currency': source_currency.name, 'date_from': self.date.isoformat()}])
+                if coverage['status'] != 'covered':
+                    raise UserError('Allocation currency rate coverage is missing.')
+            account = self.env['account.account'].browse(fact.get('account_id')).exists()
+            direction = fact.get('direction') if kind == 'fx' else 'loss'
+            if direction not in ('loss', 'gain'):
+                raise UserError('FX direction must be explicit.')
+            expected_type = 'income' if direction == 'gain' else 'expense'
+            if (len(account) != 1 or account.company_id != self.company_id
+                    or account.deprecated or account.account_type != expected_type):
+                raise UserError('Allocation account is incompatible with the company or treatment.')
+            native_amount = source_currency._convert(amount, currency, self.company_id, self.date)
+            if direction == 'gain':
+                native_amount = -native_amount
+            components.append((kind, account, native_amount))
+        if components[0][1] == components[1][1]:
+            raise UserError('Fees and FX require distinct accounts.')
+        recorded = []
+        for kind, account, amount in components:
+            suspense = [line for line in self.reconcile_data_info.get('data', [])
+                        if line.get('kind') == 'suspense']
+            if len(suspense) != 1:
+                raise SettlementBreakdownMismatch('No unique remaining native difference.')
+            # After the fee is inserted, OCA computes the remainder. The explicit
+            # FX source component must equal it at the currency's precision.
+            if kind == 'fx' and currency.compare_amounts(suspense[0]['amount'], amount):
+                raise SettlementBreakdownMismatch('Explicit FX component disagrees with the native remainder.')
+            self.manual_reference = suspense[0]['reference']
+            self._process_manual_reconcile_from_line(suspense[0])
+            self.manual_account_id = account
+            self.manual_name = ('Bank transfer fee' if kind == 'fee' else 'Foreign exchange difference') + ' — client-confirmed settlement'
+            self.manual_amount = amount
+            # Odoo supplies the foreign representation. Avoid a second rounded
+            # conversion overwriting the already verified company-currency input.
+            self.manual_amount_in_currency = currency._convert(
+                amount, self.manual_in_currency_id or currency, self.company_id, self.date)
+            self.previous_manual_amount_in_currency = self.manual_amount_in_currency
+            self._onchange_manual_reconcile_vals()
+            recorded.append({'kind': kind, 'account_id': account.id,
+                             'amount': amount, 'currency_id': currency.id})
+        if (not self.reconcile_data_info.get('can_reconcile')
+                or any(line.get('kind') == 'suspense' for line in self.reconcile_data_info.get('data', []))):
+            raise SettlementBreakdownMismatch('The allocation leaves an unexplained native balance.')
+        return {'components': recorded, 'evidence': evidence, 'source': proof}
 
     def eisledger_apply_reconcile_rules(self):
         if not self:
@@ -119,7 +243,7 @@ class BankStatementLine(models.Model):
             results.append(dict(audit, **line._eisledger_apply_match(match)))
         return results
 
-    def eisledger_reconcile_selected(self, item_id):
+    def eisledger_reconcile_selected(self, item_id, allow_cross_currency=False, settlement_fee=None, settlement_allocation=None):
         """Apply evidence-selected items together; Odoo computes all amounts."""
         self.ensure_one()
         self._eisledger_lock()
@@ -135,18 +259,46 @@ class BankStatementLine(models.Model):
                 item.company_id != self.company_id
                 or item.parent_state != 'posted' or item.reconciled
                 or item.account_id.account_type not in ('asset_receivable', 'liability_payable')
-                or item.currency_id != currency
+                or (item.currency_id != currency and not allow_cross_currency)
                 or (item.amount_residual < 0) != (self.amount < 0)
                 for item in items)):
             return {'status': 'unresolved', 'reason': 'selected_item_no_longer_eligible',
                     'item_ids': ids}
+        if any(item.currency_id != currency for item in items):
+            # The caller establishes the payment relationship. Odoo/OCA owns
+            # conversions and exchange differences; never accept a fallback rate.
+            requested = [{'currency': currency.name, 'date_from': self.date.isoformat()}]
+            requested.extend({'currency': item.currency_id.name,
+                              'date_from': day.isoformat()}
+                             for item in items for day in (item.date, self.date))
+            requested = [row for row in requested
+                         if row['currency'] != self.company_id.currency_id.name]
+            for offset in range(0, len(requested), 32):
+                proof = self.env['eisledger.currency.rates'].inspect_coverage(
+                    self.company_id.id, requested[offset:offset + 32])
+                if proof['status'] != 'covered':
+                    return {'status': 'unresolved', 'reason': 'cross_currency_rate_coverage_missing'}
         if len(items) > 1:
             from .reconcile_model import reference_spans
             references = items.mapped('move_id.ref')
             if (len(set(references)) != len(items)
                     or len(reference_spans(self.payment_ref or '', references)) != len(items)):
                 return {'status': 'unresolved', 'reason': 'batch_reference_conflict'}
-        result = self._eisledger_apply_match({'amls': items})
+        if (settlement_fee or settlement_allocation) and (len(items) != 1 or self.amount >= 0
+                               or items.move_id.move_type != 'in_invoice'):
+            return {'status': 'unresolved', 'reason': 'fee_settlement_scope_unsupported'}
+        if settlement_fee and settlement_allocation:
+            raise UserError('Only one settlement treatment may be supplied.')
+        if settlement_allocation:
+            try:
+                with self.env.cr.savepoint():
+                    result = self._eisledger_apply_match({'amls': items}, settlement_allocation=settlement_allocation)
+            except SettlementBreakdownMismatch as error:
+                return {'status': 'unresolved', 'reason': 'settlement_breakdown_inconsistent',
+                        'detail': str(error), 'item_ids': items.ids}
+        else:
+            result = (self._eisledger_apply_match({'amls': items}, settlement_fee=settlement_fee)
+                      if settlement_fee else self._eisledger_apply_match({'amls': items}))
         result['item_ids'] = items.ids
         result['partial'] = any(not item.reconciled for item in items)
         return result

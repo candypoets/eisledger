@@ -1,3 +1,4 @@
+import {documentClassificationDependencies} from './document_events.mjs';
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { upsertEvent, runEventLoop, getEvent, replayEvent, enqueueAtFixedPoint } from "../workflow-runtime/index.mjs";
@@ -11,7 +12,7 @@ import { projectLegacyExecution } from "./legacy_projection.mjs";
 import { correspondenceSnapshot } from "./correspondence.mjs";
 import {readFileSync as readReply,existsSync} from "node:fs";
 
-export async function runTenantJob({ registry, jobPath, workspace, company, ask, rpc, concurrency = 8, draftReply = null, interpretAccount = null, interpretTax = null, maxDispatches = 1024, maxHandoffs = 8 }) {
+export async function runTenantJob({ registry, jobPath, workspace, company, ask, rpc, concurrency = 8, draftReply = null, interpretAccount = null, interpretTax = null, interpretMail = null, interpretInvoice = null, interpretInvoiceStructure = null, resolveCompanyHint = null, resolveBankRelationship = null, interpretInvoiceSettlement = null, interpretPayment = null, interpretDocument = null, companyResearch = null, maxDispatches = 1024, maxHandoffs = 8 }) {
   const job = JSON.parse(readFileSync(jobPath, "utf8"));
   if (job.tenant?.id !== registry.identity.tenantId) throw Error("Tenant workflow identity mismatch");
   const archive = documentArchive(workspace);
@@ -73,11 +74,14 @@ export async function runTenantJob({ registry, jobPath, workspace, company, ask,
     const publishCurrentDocuments = () => {
       const row=registry.all("SELECT content FROM domain_events WHERE kind='email.routed' AND root_id=? ORDER BY rowid DESC",mailCaseId)[0];
       const route=row?JSON.parse(row.content).route:getEvent(registry,mailCaseId)?.result?.route;
+      const interpreted=registry.get("SELECT id FROM domain_events WHERE kind='email.interpreted' AND root_id=?",mailCaseId);
+      if(interpretMail&&!interpreted)return;
       if (route && route !== "spam")
       for (const document of registered) {
         if(!getEvent(registry,`${document.caseId}:${document.extractionId}`))newlyRegisteredExtraction=true;
         upsertEvent(registry, { id: `${document.caseId}:${document.extractionId}`,
           kind: "document.received", caseId: document.caseId, parentId: mailCaseId,
+          dependencies:getEvent(registry,`${document.caseId}:${document.extractionId}`)?.dependencies??documentClassificationDependencies,
           tags:getEvent(registry,`${document.caseId}:${document.extractionId}`)?.tags??{run_id:job.id},
           content: { documentId: document.documentId, extractionId: document.extractionId } },
           { actor, catalog: eventCatalog });
@@ -96,7 +100,7 @@ export async function runTenantJob({ registry, jobPath, workspace, company, ask,
     upsertEvent(registry,{id:contextId,kind:'tenant.context_verified',caseId:mailCaseId,parentId:mailCaseId,
       content:contextContent,tags:getEvent(registry,contextId)?.tags??{run_id:job.id}},{actor,catalog:eventCatalog});
     const services={ask,rpc,archive,workspace,withLock:mutexes(),rowAdmission:semaphore(concurrency),concurrency,
-      receivedHistory:job.previous_correspondence??[],runId:job.id,job,draftReply,interpretAccount,interpretTax};
+      receivedHistory:job.previous_correspondence??[],runId:job.id,job,draftReply,interpretAccount,interpretTax,interpretMail,interpretInvoice,interpretInvoiceStructure,resolveCompanyHint,resolveBankRelationship,interpretInvoiceSettlement,interpretPayment,interpretDocument,companyResearch};
     const execution={accounting:[],vault:[],correspondence:null,complete:false,stopped:null};
     let remaining=maxDispatches,handoffs=0,plannedHandoff=0;
     const dispatch=async(phase,extra={})=>{

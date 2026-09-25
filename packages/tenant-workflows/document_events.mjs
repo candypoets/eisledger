@@ -1,3 +1,4 @@
+import {dispatchStructuredInvoices} from './invoice_structure_events.mjs';
 import {openingDependencies} from './opening_events.mjs';
 import {bankContextDependencies} from './bank_context_events.mjs';
 import {relationshipDependencies} from './document_relationship.mjs';
@@ -9,15 +10,35 @@ import { payrollDependencies } from "./payroll_events.mjs";
 import { ensureAccountingCase } from "./accounting_services.mjs";
 import {PERIOD_KINDS,PERIOD_DEPENDENCIES,downstreamDocumentDates,dateFacets} from './document_period.mjs';
 
+export const documentClassificationDependencies=Object.freeze(['hint.company']);
+
 // document.received: register-derived classification of one source
 // occurrence (the former document-intake classify node). Always emits
 // document.classified carrying the outcome; the classification itself is the
 // finalized result. The envelope references the current extraction so a
 // re-extracted source earns a new dispatch.
 export async function documentReceived(ctx) {
-  const classification = await classifyDocument(ctx);
-  ctx.enqueue("document.classified", { documentId: ctx.event.content.documentId, sourceId: classification.sourceId, classification },
-    { id: `${ctx.event.id}:classified`, caseId: ctx.event.caseId });
+  // Case evidence stays immutable. Each attempt reads the current native identity.
+  let company=ctx.case.data.company;
+  if(ctx.services.rpc){
+    const [current]=await ctx.read({model:'res.company',method:'read',purpose:'classification_identity'},()=>
+      ctx.services.rpc('res.company','read',[[ctx.registry.identity.companyId],['name','company_registry','vat']]));
+    if(!current||current.id!==ctx.registry.identity.companyId)ctx.fail('company_context_unavailable',{owner:'internal_workflow'});
+    company={...company,name:current.name,companyRegistry:current.company_registry??null,vat:current.vat??null};
+  }
+  const classification = await classifyDocument({...ctx,case:{...ctx.case,data:{...ctx.case.data,company}}});
+  if(classification.reason==='company_identity_required')
+    ctx.park('company_identity_required',{owner:'internal_workflow',documentId:ctx.event.content.documentId});
+  if(ctx.services.interpretInvoiceStructure&&ctx.services.admitAccounting!==false&&
+     (classification.kind==='expense_receipt'||classification.completeness==='mixed'&&['invoice','credit_note','expense_receipt','NONE'].includes(classification.kind)||
+      classification.reason&&['invoice','credit_note','NONE',null].includes(classification.kind)||
+      classification.reason&&/\.(jpe?g|png)$/i.test(ctx.registry.extraction(classification.sourceId)?.provenance.sourcePath??''))){
+    ctx.enqueue('invoice.structure_requested',{documentId:ctx.event.content.documentId,sourceId:classification.sourceId,sourceHash:classification.sourceHash,classification},{dependencies:['hint.company']});
+    ctx.finalize();return;
+  }
+  ctx.enqueue("document.classified", { documentId: ctx.event.content.documentId, sourceId: classification.sourceId, classification,companyContext:company },
+    { id: `${ctx.event.id}:classified`, caseId: ctx.event.caseId,
+      tags:{run_id:ctx.services.runId??ctx.event.tags.run_id??null,resolved_event_id:ctx.event.id} });
   ctx.finalize();
 }
 
@@ -50,6 +71,10 @@ export async function documentClassified(ctx) {
   }
   ctx.enqueue("document.archived", { documentId: plan.documentId, category: classification.category, ...archive },
     { caseId: ctx.event.caseId, durable: true });
+  if(ctx.event.content.invoiceStructures){
+    await dispatchStructuredInvoices(ctx,ctx.event.content.invoiceStructures,{id:source.document_id,sourceSha256:source.source_hash,intakeCaseId:ctx.event.caseId,text:source.text,extraction:source.provenance.extractionContext});
+    ctx.finalize();return;
+  }
   if (classification.reason) {
     if(classification.kind==='supporting'&&classification.completeness==='single'&&
       ['uncertain_classification','tenant_relationship_requires_review'].includes(classification.reason)&&
@@ -90,7 +115,7 @@ export async function documentClassified(ctx) {
     // The envelope pins the business identity (source file), not the
     // extraction, so re-classification deduplicates instead of conflicting.
     if (!admitted) ctx.enqueue(`${kind}.received`, { documentId: source.document_id, sourceHash: source.source_hash },
-      { id: caseId, caseId, dependencies: kind === "opening_balance" ? openingDependencies : kind === "payroll_inputs" ? payrollDependencies : ["document.classified", "document.archived"], durable: true });
+      { id: caseId, caseId, dependencies: kind === "opening_balance" ? openingDependencies : kind === "payroll_inputs" ? payrollDependencies : kind==='bank_statement'?['document.classified','document.archived','hint.bank']:["document.classified", "document.archived"], durable: true });
   }
   // Dating and economic-case linking are subsequent workflows. Never use
   // a filename, current year, or email date as a fiscal-year assignment.

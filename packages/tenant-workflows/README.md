@@ -39,12 +39,40 @@ incomplete run, never a settlement assertion.
 
 ## Kind catalog
 
-`event_catalog.mjs` and its imported catalogs are authoritative (105 kinds). Principal paths:
+`event_catalog.mjs` and its imported catalogs are authoritative. Principal paths:
+
+After spam routing, Luna extracts an email-stated goal and source-quoted hints.
+`hint.company` uses a second focused Luna extraction to identify a quoted name
+or RCS, reads the tenant's Odoo company identity, and queries the shared,
+read-only STATEC research service. The same recoverable hint handler fills the
+assigned Odoo company only when its name is empty or a known placeholder and its
+RCS is absent, and verifies the native readback before finalizing. Its
+`hint.recorded` outcome retains research and write evidence. Existing named
+companies remain unchanged. New work emits no `hint.company_researched` or
+`hint.company_updated`; their catalog entries remain for persisted legacy events.
+
+Mail interpretation publishes hints before first-pass document dispatch.
+Classifiers may run concurrently with company research. `document.received`
+subscribes to `hint.company` at creation and reads current Odoo identity on each
+attempt, without changing the case's original company snapshot. Unknown identity
+parks classification; finalizing the hint wakes it, including if finalization
+races with parking. Finalized classification is not replayed. Public historical
+filings establish neither current tax status nor accounting balances. Other hint
+kinds retain source-bound context for later domain reconciliation.
+
+TODO: Link `hint.invoice` to a classified attachment or existing Odoo invoice
+using explicit source identifiers and a bounded candidate choice. Feed a unique,
+source-quoted link into invoice treatment before posting; leave ambiguous links
+for review and retry when new evidence arrives. The final correspondent may
+describe the hint and settled result but must not reclassify the invoice.
 
 Document-period tasks subscribe at creation to the relevant extraction and payroll/opening kinds. They verify retained date occurrences and publish immutable period outcomes used by vault facets. They do not move originals or change dependencies. Reference-only documents need no mandatory fiscal-period task; broad wakes are never treated as date evidence.
 
 ```text
 email.received -> email.routed / email.spam
+              -> email.interpret_requested -> email.interpreted
+                                          -> hint.company (research + native identity write) -> hint.recorded
+                                          -> hint.invoice / hint.bank / hint.other -> hint.recorded
               -> email.evidence_import / email.accounting_requested
               -> document.received -> document.classified -> document.archived
                                                          -> document.review_required
@@ -147,3 +175,106 @@ node --experimental-sqlite --test packages/tenant-workflows/*.test.mjs
 
 See [migration and historical validation](../../product/TENANT_WORKFLOW_MIGRATION.md).
 This architecture change does not deploy, merge or establish new live coverage.
+
+Invoice source extraction keeps confident Jev selections. Missing or low-confidence fields
+are passed to `invoice_interpreter.mjs` (Luna) with every original prepared page
+and supplementary complete invoice text. Bounded Jev extraction failures use the
+same fallback. Page bytes are hash-verified and retained in the tenant workspace
+for retries. The fallback can supply only requested fields, with either exact
+text quotations or page-numbered visual transcriptions. Visual transcriptions
+retain the image hash; they are model observations, not OCR-verified quotations.
+Luna must explicitly distinguish an absent optional field from an unreadable or
+ambiguous printed value. Only confirmed absence can leave a due date to Odoo or
+omit net/tax comparison;
+printed totals and line amounts are verified against Odoo's native calculations. When
+line structure is unresolved, it returns separate source-backed lines through the
+same treatment, Odoo recording and readback stages. Incomplete lines remain
+unresolved; no quantities, unit prices or amounts are calculated by the extractor.
+
+### PDF bank row extraction
+
+When delimited-text mapping fails, the runner uses `eisledger.bank_pdf` with
+pdfplumber on the original, hash-verified PDF. Recognized layouts include dated
+transaction blocks with signed movement and balance cells, and conventional
+right-aligned amount or debit/credit tables with English, French or German
+headers. No bank/customer name, invoice reference or monetary value selects the
+parser. Each extracted row is checked against the retained text, with source
+hash, exact quotation, page and geometry preserved. Repeated transaction IDs
+are retained (refunds can reuse an ID); economic duplicate detection stays in
+the workflow runtime.
+
+This is not universal PDF support: image-only PDFs, unknown layouts, ambiguous
+cells, and unsupported table continuations remain explicit review cases. This
+adapter extracts source inputs only. Account ownership, currency-rate coverage,
+Odoo import, native balance verification and reconciliation retain their existing
+boundaries. A personal account is not converted into a company bank account by
+successfully extracting its rows.
+
+Pending bank relationship events subscribe to `hint.bank`. On their next attempt
+they read source-validated hints from SQLite using the **current execution run
+ID**, not the statement's original run ID. The existing bank handler uses a
+source-bound Luna assessment for this free-text relationship; supporting hint
+IDs must belong to the supplied current-run evidence. An applicable clarification produces
+the existing `document.classified` event with the hint IDs, quotations and
+relationship decision attached as evidence. Normal bank admission/import then
+continues; `payments.updated` wakes waiting invoice reconciliation. The original
+statement event is immutable. No separate bank-hint accounting handler or
+clarification event family is introduced. Unresolved relationships expose a
+client-owned question to the final correspondent.
+
+### Invoice batch recovery
+
+Invoice extraction gives Luna a response schema containing only the requested
+scalar properties and, when requested, source invoice lines. Accepted facts stay
+immutable. Invalid source evidence receives one correction attempt, then a
+replayable `invoice_extraction_response_invalid` internal blocker.
+
+Uncertain document kind, category or textual completeness can use the
+read-only document interpreter after focused Jev assessment. Its decisions must
+use supported alternatives and source passage IDs, resolved to exact source
+quotations without model transcription. Classification of an
+economic document cannot establish the tenant's role while its company name is
+still the provisioning placeholder. Supporting pages and payment slips are
+assessed separately from whether the file establishes a billed obligation;
+mixed or incomplete documents retain their review boundary.
+
+A tax interpreter claiming a configuration gap receives one independent review
+with the full native candidate set, including archived taxes. Candidate indices
+keep each ID bound to its scope, repartitions and report meanings. An unresolved
+second assessment remains a blocker; this does not create or activate taxes,
+select a rate by name, or change Odoo's ownership of calculations.
+
+When Jev cannot evaluate tax screening, the same source-cited tax fallback sees
+the full catalog; partial screening never excludes candidates from that fallback.
+Mail quote corrections preserve separate process logs for each invocation.
+Follow-up job budgets include retained extracted sources, so an email without
+attachments can resume the existing batch under the usual bounded limits.
+
+### Bank hints for invoice payment differences
+
+An identified invoice/payment pair with an incomplete native reconciliation plan
+emits `invoice.payment_difference`. Its immutable content retains the invoice,
+bank line, selected payable item and payment-relationship evidence. The pending
+step subscribes to `hint.bank` and reads source-validated hints from the current
+execution run, even when the invoice originated in an older run.
+
+The correspondent receives the specific invoice/payment identifiers and Odoo's
+unallocated amount as a client-owned clarification request. A scoped confirmation
+of full settlement and that the entire difference is a bank transfer fee can
+select a native expense account. Generic fee statements, partial explanations,
+FX explanations and conflicting evidence do not authorize fee allocation.
+
+Odoo rechecks the selected payable and current difference under native locks.
+Its reconciliation UI methods allocate the already-calculated suspense line and
+recompute the plan; the runner/model never derives a fee or exchange rate. Full
+settlement is verified before the native transaction returns and again on readback.
+The outcome retains the current run and exact source hint evidence. This first
+recovery path covers a single outgoing supplier-invoice payment. An explicit
+mixed fee/FX breakdown can now resolve it: Luna copies positive source amount
+literals, explicit ISO currencies and FX gain/loss direction, and selects distinct
+native accounts. Odoo converts the fee, recomputes the remainder and checks the
+explicit FX component against it. An inconsistent split rolls back under a native
+savepoint and requests transfer evidence; vague mixed explanations remain client
+questions. FX-only, partial payments and missing account configuration remain
+internal work. Neither the model nor runner computes a balancing component.
+Completed correspondence snapshots include both native allocation components.

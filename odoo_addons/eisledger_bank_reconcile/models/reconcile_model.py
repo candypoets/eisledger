@@ -6,15 +6,28 @@ from odoo import models
 def reference_spans(text, references):
     """Exact business identifiers and their byte spans in unchanged source text."""
     occurrences = {}
+    labelled = re.search(r'(?:\bReference|\bRéférence|\bVerwendungszweck)\s*:\s*([^\n|]+)', text, re.I)
+    if labelled:
+        start, end = labelled.span(1)
+    else:
+        start, end = 0, len(text.split(' | ')[0])
+        metadata = re.search(r'\bTransaction\s*:', text[:end], re.I)
+        if metadata:
+            end = metadata.start()
+    narrative = text[start:end]
     for reference in set(references):
         if not reference or reference != reference.strip():
             continue
         pattern = r'(?<![\w./-])' + re.escape(reference) + r'(?![\w./-])'
-        matches = list(re.finditer(pattern, text))
+        if re.fullmatch(r'[\d\s./-]+', reference) and not labelled and narrative.strip() != reference:
+            invoice_label = re.search(r'(?:\binvoices?|\bfactures?|\brechnungen?)\s*(?:no\.?|number|n°|nr\.?|#)?\s*[:#]?\s*([^|\n]+)', narrative, re.I)
+            if not invoice_label or not re.search(pattern, invoice_label.group(1)):
+                continue
+        matches = list(re.finditer(pattern, narrative))
         if matches:
             occurrences[reference] = [{'text': m.group(),
-                'startByte': len(text[:m.start()].encode()),
-                'endByte': len(text[:m.end()].encode())} for m in matches]
+                'startByte': len(text[:start + m.start()].encode()),
+                'endByte': len(text[:start + m.end()].encode())} for m in matches]
     return occurrences
 
 

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import mimetypes
 import os
 import tempfile
+import zipfile
 from email.headerregistry import Address
 from email.message import EmailMessage
 from pathlib import Path
@@ -12,6 +15,46 @@ from .models import InboundMail
 from .util import safe_component, utcnow
 
 MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+MAX_ARCHIVE_MEMBERS = 256
+MAX_ARCHIVE_BYTES = 100 * 1024 * 1024
+MAX_ARCHIVE_DEPTH = 3
+
+
+def _archive_members(content: bytes, *, parent: str, depth: int = 1,
+                     budget: list[int] | None = None):
+    """Yield bounded regular files without trusting archive paths as disk paths."""
+    if budget is None:
+        budget = [0, 0]
+    if depth > MAX_ARCHIVE_DEPTH:
+        raise ValueError("ZIP nesting exceeds the intake limit")
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            for member in archive.infolist():
+                name = member.filename.replace("\\", "/")
+                parts = name.split("/")
+                if (name.startswith("/") or any(part in {"", ".", ".."} for part in parts if part)
+                        or (parts and ":" in parts[0])):
+                    raise ValueError("ZIP member has an unsafe path")
+                if member.is_dir():
+                    continue
+                if (member.flag_bits & 1 or (member.external_attr >> 16) & 0o170000 == 0o120000):
+                    raise ValueError("Encrypted or symlinked ZIP member")
+                budget[0] += 1
+                budget[1] += member.file_size
+                if (budget[0] > MAX_ARCHIVE_MEMBERS or budget[1] > MAX_ARCHIVE_BYTES
+                        or member.file_size > MAX_ATTACHMENT_BYTES):
+                    raise ValueError("ZIP expansion exceeds the intake limit")
+                with archive.open(member) as stream:
+                    data = stream.read(member.file_size + 1)
+                if len(data) != member.file_size:
+                    raise ValueError("ZIP member size changed during extraction")
+                provenance = parent + "!" + name
+                if name.lower().endswith(".zip") and data.startswith(b"PK"):
+                    yield from _archive_members(data, parent=provenance, depth=depth + 1, budget=budget)
+                elif not Path(name).name.startswith(".DS_Store") and not name.startswith("__MACOSX/"):
+                    yield provenance, Path(name).name, data
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError) as exc:
+        raise ValueError("ZIP archive cannot be expanded") from exc
 
 
 class WorkspaceManager:
@@ -135,6 +178,8 @@ class WorkspaceManager:
         self._ownership(message_dir)
 
         stored: list[dict] = []
+        archive_budget = [0, 0]
+        expanded_hashes: set[str] = set()
         for index, attachment in enumerate(mail.attachments, start=1):
             content = attachment.content
             if len(content) > MAX_ATTACHMENT_BYTES:
@@ -155,6 +200,35 @@ class WorkspaceManager:
                     "sha256": digest,
                 }
             )
+            if Path(attachment.filename).suffix.lower() == ".zip":
+                try:
+                    members = list(_archive_members(
+                        content, parent=attachment.filename, budget=archive_budget
+                    ))
+                except ValueError as exc:
+                    stored[-1]["archive_error"] = str(exc)
+                    continue
+                for member_path, member_name, member_content in members:
+                    member_digest = hashlib.sha256(member_content).hexdigest()
+                    if member_digest in expanded_hashes:
+                        continue
+                    expanded_hashes.add(member_digest)
+                    member_type = mimetypes.guess_type(member_name)[0] or "application/octet-stream"
+                    member_file = message_dir / (
+                        f"{index:02d}_zip_{len(stored):03d}_"
+                        + safe_component(member_name, "archive-member")
+                    )
+                    self._write_bytes(member_file, member_content)
+                    self._ownership(member_file)
+                    stored.append({
+                        "filename": member_name,
+                        "stored_path": str(member_file.relative_to(root)),
+                        "content_type": member_type,
+                        "size": len(member_content),
+                        "sha256": member_digest,
+                        "archive_parent_sha256": digest,
+                        "archive_member_path": member_path,
+                    })
         raw_path = message_dir / "message.eml"
         self._write_bytes(raw_path, mail.raw)
         self._ownership(raw_path)

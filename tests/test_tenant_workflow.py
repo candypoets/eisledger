@@ -71,6 +71,33 @@ def test_correspondent_cannot_omit_client_request_or_return_accounting_state(tmp
         tenant_workflow.run_correspondence({}, job_path, tmp_path, snapshot)
 
 
+def test_goal_document_request_requires_stated_goal_and_visible_body_text():
+    reply = {'outcome': 'drafted', 'subject': '2023 accounts',
+             'body': 'Please send the 2023 bank statements.', 'addressed_requests': [],
+             'goal_document_requests': ['Please send the 2023 bank statements.']}
+    snapshot = {'clientRequests': [], 'mailInterpretation': {'goal': {'text': 'Review 2023 accounts', 'quote': 'Review 2023 accounts'}}}
+    tenant_workflow._validate_correspondence_reply(reply, snapshot)
+    reply['body'] = 'Please send the 2023 bank statements, including Wise.'
+    reply['goal_document_requests'] = ['Please send the 2023 bank statements.']
+    tenant_workflow._validate_correspondence_reply(reply, snapshot)
+    with pytest.raises(ValueError, match='stated goal'):
+        tenant_workflow._validate_correspondence_reply(reply, {'clientRequests': []})
+    reply['goal_document_requests'] = ['Please send the 2022 bank statements.']
+    with pytest.raises(ValueError, match='Invalid goal-specific'):
+        tenant_workflow._validate_correspondence_reply(reply, snapshot)
+
+
+def test_goal_document_request_allows_minor_french_paraphrase_in_same_paragraph():
+    reply = {'outcome': 'drafted', 'subject': 'Courriers reçus',
+             'body': 'Bonjour.\n\nPourriez-vous envoyer les réponses ou décisions reçues à la suite de ces trois courriers, ainsi que les justificatifs des éventuels règlements ?\n\nMerci.',
+             'addressed_requests': [],
+             'goal_document_requests': [
+                 'Les réponses ou décisions reçues à la suite des trois courriers, si vous les avez.',
+                 'Les justificatifs des éventuels règlements liés à ces trois courriers, si vous les avez.']}
+    snapshot = {'clientRequests': [], 'mailInterpretation': {'goal': {'text': 'Review letters', 'quote': 'Review letters'}}}
+    tenant_workflow._validate_correspondence_reply(reply, snapshot)
+
+
 def test_correspondence_recovers_one_opaque_request_id_copy_error_without_redrafting(tmp_path, monkeypatch):
     canonical = 'mail:' + 'a' * 40 + '/vault:report:' + 'b' * 30 + 'xyz' + 'c' * 30
     typo = canonical.replace('b' * 30, 'b' * 25)
@@ -168,7 +195,48 @@ def test_large_correspondence_uses_bounded_index_without_losing_persisted_eviden
 
 def test_small_correspondence_keeps_complete_inline_evidence(tmp_path):
     snapshot = {'clientRequests': [], 'body': 'Untrusted client text'}
-    assert json.dumps(snapshot) in tenant_workflow.correspondence_prompt(tmp_path / 'state.json', snapshot)
+    prompt = tenant_workflow.correspondence_prompt(tmp_path / 'state.json', snapshot)
+    assert json.dumps(snapshot) in prompt
+    assert "Later inbound emails in the snapshot are background context" in prompt
+    assert "ledger or vault access link is unavailable" in prompt
+
+
+def test_correspondence_inlines_normal_accounting_snapshot_without_shell(tmp_path):
+    snapshot = {'clientRequests': [], 'body': 'evidence' * 14000}
+    prompt = tenant_workflow.correspondence_prompt(tmp_path / 'state.json', snapshot)
+    assert json.dumps(snapshot) in prompt
+    assert 'no shell or file reads are needed' in prompt
+
+
+def test_large_history_inlines_bounded_current_working_set(tmp_path):
+    snapshot = {'jobId': 'current', 'clientRequests': [], 'currentCaseIds': [],
+                'events': [
+                    {'id': 'old', 'tags': {'run_id': 'old'}, 'content': {'text': 'x' * 300000}},
+                    {'id': 'current', 'tags': {'run_id': 'current'}, 'content': {'fact': 'received'}}],
+                'attempts': []}
+    prompt = tenant_workflow.correspondence_prompt(tmp_path / 'state.json', snapshot)
+    assert 'CORRESPONDENCE WORKING SET' in prompt
+    assert '"fact": "received"' in prompt
+    assert 'x' * 100 not in prompt
+    assert 'no shell or file reads are needed' in prompt
+
+
+def test_correspondence_brief_distinguishes_received_from_archived():
+    snapshot = {'mailCaseId': 'mail:one', 'currentCaseIds': ['mail:one', 'document:one'],
+                'conversation': {'subject': '2023 records'},
+                'events': [
+                    {'kind': 'email.received', 'caseId': 'mail:one', 'bucket': 'finalized'},
+                    {'kind': 'email.accounting_requested', 'caseId': 'mail:one',
+                     'content': {'attachments': [{'filename': 'ledger.pdf', 'sha256': 'abc'}]}},
+                ],
+                'archived': [], 'internalBlockers': [{'caseId': 'document:one',
+                                                     'reason': 'execution_error', 'owner': 'internal_workflow'}],
+                'clientRequests': [], 'accounting': {'records': [], 'artifacts': []}}
+    brief = tenant_workflow.correspondence_brief(snapshot)
+    assert brief['currentAttachments'] == [{'filename': 'ledger.pdf', 'contentType': None,
+                                            'received': True, 'archived': False}]
+    assert brief['currentInternalBlockers'] == [
+        {'reason': 'execution_error', 'owner': 'internal_workflow'}]
 
 
 def test_correspondence_working_set_keeps_current_raw_events_and_attempts():
@@ -196,3 +264,14 @@ def test_valid_draft_survives_provider_timeout_and_retries_without_another_model
     (directory / 'reply.json').write_text(json.dumps(reply))
     monkeypatch.setattr(tenant_workflow.subprocess, 'run', lambda *_args, **_kwargs: pytest.fail('draft already valid'))
     assert tenant_workflow.run_correspondence({}, tmp_path / 'job.json', tmp_path, snapshot) == reply
+
+
+def test_correspondence_brief_exposes_completed_reconciliation_despite_other_blockers():
+    settlement = {'invoiceRef': 'INV-A', 'paymentState': 'paid', 'residual': 0,
+                  'feeAllocation': {'accountId': 40, 'amount': 1.25, 'currencyId': 1}}
+    brief = tenant_workflow.correspondence_brief({
+        'accounting': {'reconciliations': [settlement]}, 'accountingComplete': False,
+        'clientRequests': [{'request': 'Clarify another invoice'}]})
+    assert brief['verifiedReconciliations'] == [settlement]
+    assert not brief['accountingComplete']
+    assert brief['clientRequests'] == [{'request': 'Clarify another invoice'}]

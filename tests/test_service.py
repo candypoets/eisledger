@@ -9,6 +9,7 @@ from pathlib import Path
 from eisledger.agent_runner import VerifiedPayrollDelivery, run_job
 from eisledger.config import Settings
 from eisledger.models import MockMail
+from eisledger.runtime import LocalAgentRuntime
 from eisledger.service import EisledgerService
 
 
@@ -299,6 +300,23 @@ def test_jobs_are_serialized_per_tenant(tmp_path: Path) -> None:
     assert service.store.get_job(second["id"])["status"] == "succeeded"
 
 
+def test_later_recovery_thread_does_not_block_earlier_job(tmp_path: Path) -> None:
+    service = EisledgerService(settings(tmp_path), runtime=ConcurrencyRuntime())
+    service.create_client("client@example.com")
+    first, _ = service.receive_mail(mail("<first-recovery@example>"))
+    second, _ = service.receive_mail(mail("<second-recovery@example>"))
+    later = threading.Thread(target=service.process_job, args=(second["id"],), daemon=True)
+    earlier = threading.Thread(target=service.process_job, args=(first["id"],), daemon=True)
+    later.start()
+    time.sleep(0.05)
+    earlier.start()
+    earlier.join(timeout=5)
+    later.join(timeout=5)
+    assert not earlier.is_alive() and not later.is_alive()
+    assert service.store.get_job(first["id"])["status"] == "succeeded"
+    assert service.store.get_job(second["id"])["status"] == "succeeded"
+
+
 def test_different_emails_receive_distinct_tenants(tmp_path: Path) -> None:
     service = EisledgerService(settings(tmp_path))
     service.create_client("a@example.com")
@@ -415,3 +433,43 @@ def test_runtime_failure_still_queues_one_client_reply(tmp_path):
     assert len(replies) == 1
     assert "could not finish" in replies[0]["body"]
     assert "private internal error" not in replies[0]["body"]
+
+
+def test_failed_job_retry_preserves_unsent_notice_and_sends_distinct_reply(tmp_path):
+    class FailingRuntime:
+        def run(self, *args):
+            raise RuntimeError("temporary runtime failure")
+
+    service = EisledgerService(settings(tmp_path), runtime=FailingRuntime())
+    service.create_client("client@example.com")
+    job, _ = service.receive_mail(mail("<retry-after-failure@example>"))
+    assert service.process_job(job["id"])["status"] == "failed"
+    failure = service.store.list_outbound(job["tenant_id"])[0]
+    assert failure["delivery_status"] == "pending"
+
+    service.store.retry_failed_job(job["id"])
+    assert service.store.get_outbound(failure["id"])["delivery_status"] == "superseded"
+    assert service.process_job(job["id"])["status"] == "failed"
+    service.store.retry_failed_job(job["id"])
+    service.runtime = LocalAgentRuntime("deterministic")
+    assert service.process_job(job["id"])["status"] == "succeeded"
+
+    replies = service.store.list_outbound(job["tenant_id"])
+    assert len(replies) == 2
+    recovered = next(reply for reply in replies if reply["id"] != failure["id"])
+    assert recovered["delivery_status"] == "pending"
+    assert recovered["external_message_id"] != failure["external_message_id"]
+    assert recovered["body"] != failure["body"]
+    assert service.store.claim_delivery()["id"] == recovered["id"]
+
+
+def test_tenant_jobs_claim_in_received_order(tmp_path):
+    service = EisledgerService(settings(tmp_path))
+    service.create_client("client@example.com")
+    first, _ = service.receive_mail(mail("<first-in-order@example>"))
+    second, _ = service.receive_mail(mail("<second-in-order@example>"))
+    assert not service.store.start_job(second["id"])
+    assert service.store.start_job(first["id"])
+    assert not service.store.start_job(second["id"])
+    service.store.finish_job(first["id"], {})
+    assert service.store.start_job(second["id"])

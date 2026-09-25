@@ -5,7 +5,8 @@
     "outcome": {"type": "string", "enum": ["drafted", "cannot_draft"]},
     "subject": {"type": "string", "minLength": 1},
     "body": {"type": "string", "minLength": 1},
-    "addressed_requests": {"type": "array", "items": {"type": "string"}}
+    "addressed_requests": {"type": "array", "items": {"type": "string"}},
+    "goal_document_requests": {"type": "array", "items": {"type": "string"}}
   },
-  "required": ["outcome", "subject", "body", "addressed_requests"]
+  "required": ["outcome", "subject", "body", "addressed_requests", "goal_document_requests"]
 }

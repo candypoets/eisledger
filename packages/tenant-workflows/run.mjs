@@ -1,7 +1,16 @@
+import {createInvoiceStructureInterpreter} from './invoice_structure.mjs';
+import {createInvoiceSettlementInterpreter} from './invoice_settlement_interpreter.mjs';
+import {createDocumentInterpreter} from './document_interpreter.mjs';
+import {createPaymentInterpreter} from './payment_interpreter.mjs';
+import {createBankRelationshipInterpreter} from './bank_relationship_interpreter.mjs';
+import {createInvoiceInterpreter} from './invoice_interpreter.mjs';
 import {createAccountingInterpreter} from './account_interpreter.mjs';
+import {createMailInterpreter} from './mail_interpreter.mjs';
+import {createCompanyHintInterpreter} from './company_hint_interpreter.mjs';
+import {createCompanyResearch} from './company_research_client.mjs';
 import {spawn} from 'node:child_process';
 import {readFileSync, mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Registry} from '../workflow-runtime/index.mjs';
 import {runTenantJob} from './engine.mjs';
@@ -26,6 +35,18 @@ export function createJobJev({out,limits={},initialize=jevEvaluator}) {
   return {ask:context.ask,get budget(){return evaluator?.budget??null;},get contextReuse(){return {...context.stats};}};
 }
 
+export function retainedJobSourceCount(registry,incomingCount){
+ // Follow-up mail can resume the entire retained batch without attachments.
+ // Size the existing bounded policy from retained sources as well as intake.
+ return Math.max(incomingCount,registry.get('SELECT COUNT(DISTINCT document_id) AS count FROM extractions')?.count??0);
+}
+export function jobLimitsForSources(sourceCount, overrides={}) {
+  if(!Number.isSafeInteger(sourceCount)||sourceCount<0)throw Error('Invalid document source count');
+  return {maxCalls:Math.min(3000,Math.max(300,sourceCount*60)),
+    maxSpend:Math.min(10,Math.max(1,sourceCount*.15)),
+    retryPolicy:{maxRetries:3},...overrides};
+}
+
 async function main() {
 const config = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const registry = new Registry({path: join(config.workspace, 'internal/workflows/registry.sqlite'),
@@ -34,7 +55,9 @@ try {
   const parent = join(config.workspace, 'internal/jev');
   mkdirSync(parent, {recursive: true, mode: 0o700});
   const out = mkdtempSync(join(parent, 'job-'));
-  const evaluator = createJobJev({out,limits:config.jevLimits});
+  const sourceCount=JSON.parse(readFileSync(join(dirname(config.jobPath),'document-extraction.json'),'utf8')).attachments.length;
+  const limits=jobLimitsForSources(retainedJobSourceCount(registry,sourceCount),config.jevLimits);
+  const evaluator = createJobJev({out,limits});
   const ask = evaluator.ask;
   const rpc=config.liveOdoo?tenantRpc({identity:config.identity,audit:{append:event=>appendFileSync(join(out,'odoo.jsonl'),JSON.stringify(event)+'\n',{mode:0o600})}}):null;
   if(rpc){
@@ -57,7 +80,16 @@ try {
     return JSON.parse(readFileSync(outputPath,'utf8'));
   };
   const interpretations=rpc?createAccountingInterpreter({out:join(out,'account-interpretation'),maxCalls:config.accountInterpretationLimits?.maxCalls??128,concurrency:config.accountInterpretationLimits?.concurrency??2}):null;
-  const result = await runTenantJob({...config, registry, ask, rpc,draftReply,interpretAccount:interpretations?.account,interpretTax:interpretations?.tax});
+  const interpretDocument=createDocumentInterpreter({out:join(out,'document-interpretation')});
+  const interpretInvoiceSettlement=createInvoiceSettlementInterpreter({out:join(out,'invoice-settlement-interpretation')});
+  const interpretPayment=createPaymentInterpreter({out:join(out,'payment-interpretation')});
+  const interpretInvoiceStructure=createInvoiceStructureInterpreter({out:join(out,'invoice-structure')});
+  const interpretInvoice=createInvoiceInterpreter({out:join(out,'invoice-interpretation')});
+  const interpretMail=createMailInterpreter({out:join(out,'mail-interpretation')});
+  const resolveBankRelationship=createBankRelationshipInterpreter({out:join(out,'bank-relationship-interpretation')});
+  const resolveCompanyHint=createCompanyHintInterpreter({out:join(out,'company-hint-interpretation')});
+  const companyResearch=createCompanyResearch();
+  const result = await runTenantJob({...config, registry, ask, rpc,draftReply,interpretMail,interpretInvoiceStructure,interpretInvoice,resolveCompanyHint,resolveBankRelationship,interpretInvoiceSettlement,interpretPayment,interpretDocument,companyResearch,interpretAccount:interpretations?.account,interpretTax:interpretations?.tax});
   writeFileSync(config.outputPath, JSON.stringify({...result, budget: evaluator?.budget ?? null,accountInterpretations:interpretations?.budget??null}) + '\n', {mode: 0o600, flush: true});
 } finally { registry.close(); }
 

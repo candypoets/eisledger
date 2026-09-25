@@ -1,3 +1,4 @@
+import {currencyRequirementBatches} from './accounting/workflows/currency_requirements.mjs';
 import {hash} from '../workflow-runtime/registry.mjs';
 import {getEvent} from '../workflow-runtime/index.mjs';
 
@@ -13,9 +14,10 @@ export async function requireCurrencyRates(ctx, requested, company) {
   if(company.currency_id[1]!=='EUR')ctx.fail('currency_rate_non_eur_base_not_supported',{owner:'internal_workflow'});
   if (!ctx.event.dependencies.includes('currency_rates.updated'))
     ctx.fail('currency_rate_subscription_missing',{owner:'internal_workflow'});
-  const requestedRates = [...new Map(foreign.map(r=>[JSON.stringify(r),r])).values()].sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  const proofs=[];
+  for(const requestedRates of currencyRequirementBatches(foreign)){
   const proof = await ctx.read({model:MODEL,method:'inspect_coverage',requested:requestedRates},()=>ctx.services.rpc(MODEL,'inspect_coverage',[ctx.registry.identity.companyId,requestedRates]));
-  if (proof.status === 'covered' && proof.company_id === ctx.registry.identity.companyId) return proof;
+  if (proof.status === 'covered' && proof.company_id === ctx.registry.identity.companyId) {proofs.push(proof);continue;}
   const requestId=`currency-rates:${hash({companyId:ctx.registry.identity.companyId,requested:requestedRates})}`;
   const existing=getEvent(ctx.registry,requestId);
   if(existing?.bucket==='finalized')ctx.fail('currency_rate_coverage_drift',{owner:'internal_review',proof,acquisitionEventId:requestId});
@@ -23,6 +25,8 @@ export async function requireCurrencyRates(ctx, requested, company) {
     dependencies:['email.received','currency_rates.retry_requested','currency_rates.updated'],
     tags:existing?.tags??{run_id:ctx.services.runId??ctx.event.tags.run_id}});
   ctx.park('currency_rates_required',{owner:'internal_workflow',requested:requestedRates,acquisitionEventId:requestId});
+  }
+  return {status:'covered',company_id:ctx.registry.identity.companyId,evidence:proofs.flatMap(p=>p.evidence??[])};
 }
 
 export async function currencyRatesRequested(ctx) {

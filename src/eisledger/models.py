@@ -24,6 +24,7 @@ class InboundMail:
     references: tuple[str, ...] = ()
     to_emails: tuple[str, ...] = ()
     cc_emails: tuple[str, ...] = ()
+    from_name: str | None = None
 
 
 @dataclass(frozen=True)

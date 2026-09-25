@@ -12,6 +12,7 @@ async function received(ctx) {
   const services = stageServices(ctx, 'bank.map');
   const mapped = await bankMapping({...services, document});
   if (mapped.status !== 'mapped') {
+    if(mapped.reason==='bank_account_identity_or_holder_missing')ctx.park(mapped.reason,{owner:'client',request:'Please clarify which company the bank account on this statement is used for, and whether it includes personal transactions.'});
     if (mapped.status === 'needs_client_input') ctx.park(mapped.reason ?? 'bank_mapping_inputs_missing', {output: clean(mapped)});
     ctx.fail(mapped.reason ?? 'bank_mapping_unsupported', {output: clean(mapped)});
   }

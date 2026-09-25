@@ -1,3 +1,5 @@
+import {invoiceStructureCatalog} from './invoice_structure_events.mjs';
+import {invoicePaymentDifference} from './invoice_payment_difference.mjs';
 import {openingCatalog} from './opening_events.mjs';
 import {documentRelationship} from './document_relationship.mjs';
 import {workforceCatalog} from './workforce_events.mjs';
@@ -5,6 +7,7 @@ import {currencyRatesCatalog} from './currency_rates.mjs';
 import {administrativeCorrespondenceCatalog} from './administrative_correspondence.mjs';
 import {defineEventCatalog} from '../workflow-runtime/index.mjs';
 import {emailReceived,accountingRequested,evidenceImport} from './mail_events.mjs';
+import {mailHintCatalog} from './mail_hint_events.mjs';
 import {documentReceived,documentClassified,documentReview,documentPeriod} from './document_events.mjs';
 import {handlers} from './accounting_events.mjs';
 import {payrollCatalog} from './payroll_events.mjs';
@@ -16,18 +19,19 @@ import {vaultCatalog} from './vault_events.mjs';
 import {correspondenceCatalog} from './correspondence_events.mjs';
 import {correctionCatalog} from './correction_events.mjs';
 const stageChain=prefix=>({
- [`${prefix}.received`]:{version:'3',handler:handlers.invoiceReceived},
+ [`${prefix}.received`]:{version:'6',handler:handlers.invoiceReceived},
  [`${prefix}.extracted`]:{version:'2',handler:handlers.invoiceCounterpartyStage},
- [`${prefix}.counterparty_resolved`]:{version:'14',handler:handlers.invoiceTreatmentStage},
- [`${prefix}.treatment_selected`]:{version:'4',handler:handlers.invoiceRecordStage},
- [`${prefix}.recorded`]:{version:'4',handler:handlers.invoicePostStage},
+ [`${prefix}.counterparty_resolved`]:{version:'17',handler:handlers.invoiceTreatmentStage},
+ [`${prefix}.treatment_selected`]:{version:'5',handler:handlers.invoiceRecordStage},
+ [`${prefix}.recorded`]:{version:'5',handler:handlers.invoicePostStage},
  [`${prefix}.posted`]:{terminal:true},[`${prefix}.draft_approved`]:{terminal:true},[`${prefix}.source_verified`]:{terminal:true},
- ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'5'},[`${prefix}.reconciled`]:{terminal:true}}),
+ ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'7'},[`${prefix}.payment_difference`]:{handler:invoicePaymentDifference,version:'4'},[`${prefix}.reconciled`]:{terminal:true}}),
 });
 export const eventCatalog=defineEventCatalog({
- 'email.received':{handler:emailReceived,version:'4'},'email.routed':{terminal:true},'email.spam':{terminal:true},
- 'email.accounting_requested':{handler:accountingRequested,version:'4'},'email.evidence_import':{handler:evidenceImport,version:'2'},
- 'document.received':{handler:documentReceived,version:'14'},'document.classified':{handler:documentClassified,version:'6'},
+ 'email.received':{handler:emailReceived,version:'5'},'email.routed':{terminal:true},'email.spam':{terminal:true},
+ 'email.accounting_requested':{handler:accountingRequested,version:'5'},'email.evidence_import':{handler:evidenceImport,version:'2'},
+ ...mailHintCatalog,...invoiceStructureCatalog,
+ 'document.received':{handler:documentReceived,version:'19'},'document.classified':{handler:documentClassified,version:'6'},
  'document.relationship_required':{handler:documentRelationship,version:'1',description:'Establish supporting-source ownership from identifiable companion evidence across account runs; no ledger import.'},
  'document.archived':{terminal:true},'document.review_required':{handler:documentReview,version:'1'},
  'document.period_required':{handler:documentPeriod,version:'2'},'document.period_resolved':{terminal:true},

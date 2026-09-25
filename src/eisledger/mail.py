@@ -115,6 +115,9 @@ def parse_inbound(raw: bytes) -> InboundMail:
         sender = normalize_email(addresses[0][1])
     except ValueError as exc:
         raise MailParseError("Inbound sender address is malformed") from exc
+    sender_name = addresses[0][0].strip()
+    if not sender_name or len(sender_name) > 120 or any(ord(char) < 32 for char in sender_name):
+        sender_name = None
 
     attachments: list[InboundAttachment] = []
     body_parts: list[str] = []
@@ -155,6 +158,7 @@ def parse_inbound(raw: bytes) -> InboundMail:
         references=_thread_message_ids(message, "References"),
         to_emails=_recipient_addresses(message, "To"),
         cc_emails=_recipient_addresses(message, "Cc"),
+        from_name=sender_name,
     )
 
 

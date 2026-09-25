@@ -454,7 +454,13 @@ class Store(ContributorStoreMixin):
                    WHERE id = ? AND status = 'queued'
                    AND NOT EXISTS (SELECT 1 FROM jobs active
                                    WHERE active.tenant_id=jobs.tenant_id
-                                   AND active.status='running')""",
+                                   AND active.status='running')
+                   AND NOT EXISTS (SELECT 1 FROM jobs earlier
+                                   WHERE earlier.tenant_id=jobs.tenant_id
+                                   AND earlier.status='queued'
+                                   AND (earlier.created_at < jobs.created_at
+                                        OR (earlier.created_at=jobs.created_at
+                                            AND earlier.id < jobs.id)))""",
                 (utcnow(), job_id),
             )
         return cursor.rowcount == 1
@@ -473,6 +479,49 @@ class Store(ContributorStoreMixin):
                 """UPDATE jobs SET status = 'failed', error = ?, finished_at = ?
                    WHERE id = ?""",
                 (error[:4000], utcnow(), job_id),
+            )
+
+    def retry_failed_job(self, job_id: str) -> None:
+        """Replay a failed job while retaining its unsent failure reply as evidence."""
+        with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            job = connection.execute(
+                "SELECT tenant_id, status FROM jobs WHERE id=?", (job_id,)
+            ).fetchone()
+            if job is None or job["status"] != "failed":
+                raise ValueError("Only a failed job can be retried")
+            active = connection.execute(
+                "SELECT 1 FROM jobs WHERE tenant_id=? AND status='running' LIMIT 1",
+                (job["tenant_id"],),
+            ).fetchone()
+            if active:
+                raise ValueError("Another tenant job is running")
+            outbound_id = f"mail_{job_id.removeprefix('job_')}"
+            outbound = connection.execute(
+                "SELECT job_id, delivery_status, delivery_attempts FROM outbound_deliveries WHERE id=?",
+                (outbound_id,),
+            ).fetchone()
+            if outbound is not None:
+                if outbound["job_id"] != job_id or (
+                    outbound["delivery_status"] != "superseded"
+                    and not (outbound["delivery_status"] == "pending"
+                             and outbound["delivery_attempts"] == 0)
+                ):
+                    raise ValueError("The failed reply cannot be safely superseded")
+                if outbound["delivery_status"] == "pending":
+                    connection.execute(
+                        "UPDATE outbound_deliveries SET delivery_status='superseded' WHERE id=?",
+                        (outbound_id,),
+                    )
+            connection.execute(
+                """UPDATE jobs SET status='queued', error=NULL, started_at=NULL,
+                   finished_at=NULL WHERE id=?""", (job_id,),
+            )
+            connection.execute(
+                """INSERT INTO audit_events (tenant_id, event_type, details_json, created_at)
+                   VALUES (?, 'job.retry_queued', ?, ?)""",
+                (job["tenant_id"], json.dumps({"job_id": job_id,
+                 "superseded_outbound_id": outbound_id if outbound is not None else None}, sort_keys=True), utcnow()),
             )
 
     def recoverable_jobs(self) -> list[str]:

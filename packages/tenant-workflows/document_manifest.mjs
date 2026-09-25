@@ -1,5 +1,5 @@
-import {readFileSync, realpathSync, lstatSync} from 'node:fs';
-import {dirname, join, relative, resolve, sep} from 'node:path';
+import {readFileSync, realpathSync, lstatSync, mkdirSync, copyFileSync} from 'node:fs';
+import {dirname, join, relative, resolve, sep, extname} from 'node:path';
 import {upsertEvent, runEventLoop} from '../workflow-runtime/index.mjs';
 import {registerDocument, digest} from './document_intake.mjs';
 import {documentArchive} from './document_archive.mjs';
@@ -60,6 +60,14 @@ export function documentsFromManifest({job, jobDirectory, workspace}) {
     const embedded = row.embedded_text_path ? artifact(row.embedded_text_path, 'text') : null;
     const ocr = row.ocr_text_paths.map(path => artifact(path, 'text'));
     const images = row.page_images.map(path => artifact(path, 'image'));
+    // Retry runs must retain their original pages after the job mount changes.
+    const pageRoot = join(workspace, 'internal', 'evidence', 'document-pages', attachment.sha256);
+    mkdirSync(pageRoot, {recursive: true, mode: 0o700});
+    const durableImages = images.map((image, index) => {
+      const name = `page-${index + 1}-${image.sha256}${extname(image.path)}`;
+      copyFileSync(join(jobDirectory, image.path), join(pageRoot, name));
+      return {...image, path: relative(workspace, join(pageRoot, name))};
+    });
     if (row.status === 'processed' && (!Number.isInteger(row.page_count) || images.length !== row.page_count))
       warnings.push('Prepared image coverage does not match page count.');
     const hasEmbedded = Boolean(embedded?.text.trim());
@@ -78,7 +86,7 @@ export function documentsFromManifest({job, jobDirectory, workspace}) {
         completeOcrFallback: !hasEmbedded && row.status === 'processed' &&
           Number.isInteger(row.page_count) && row.page_count > 0 &&
           images.length === row.page_count && ocr.length === row.page_count && ocr.every(page => page.text.trim()),
-        embedded, ocr, images}};
+        embedded, ocr, images:durableImages, imageRoot:resolve(workspace)}};
   });
 }
 

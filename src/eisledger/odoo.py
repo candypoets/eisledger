@@ -229,7 +229,7 @@ class OdooProvisioner:
                 "admin_username": f"admin+{tenant['id']}@eisledger.internal",
                 "admin_password": secrets.token_urlsafe(42),
                 "company": {
-                    "name": tenant.get("legal_name") or f"Eisledger tenant {tenant['id']}",
+                    "name": tenant.get("legal_name") or "Company name pending verification",
                     "email": tenant["email"],
                 },
             }

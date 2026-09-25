@@ -1,0 +1,60 @@
+# Separate Jeff installation. Select with COMPOSE_FILE=compose.yaml:compose.jeff.yaml
+# and COMPOSE_PROJECT_NAME=eisledger-jeff (see the local, ignored .env).
+services:
+  orchestrator:
+    image: eisledger-jeff-orchestrator:local
+
+  orchestrator-test:
+    image: eisledger-jeff-orchestrator:local
+
+  agent-image:
+    image: eisledger-jeff-agent:local
+
+  odoo-bootstrap-image:
+    image: eisledger-jeff-odoo-bootstrap:local
+
+  odoo-jeff:
+    image: eisledger-odoo-validation:xmlschema-4.2.0
+    restart: unless-stopped
+    env_file:
+      - /root/odoo-docker/.env
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - 'export HOST="$${ODOO_DB_HOST:?required}" USER="$${ODOO_DB_USER:?required}" PASSWORD="$${ODOO_DB_PASSWORD:?required}"; exec /entrypoint.sh odoo --config /etc/odoo/odoo.conf'
+    volumes:
+      - /root/odoo-docker/odoo-data:/var/lib/odoo
+      - /srv/eisledger-jeff/odoo-config:/etc/odoo:ro
+      - ${EISLEDGER_ODOO_HOST_ADDONS:-/srv/eisledger-jeff/odoo-addons}:/mnt/extra-addons:ro
+    networks:
+      - odoo-api
+      - odoo-db
+
+  vault:
+    image: eisledger-jeff-vault:local
+    environment:
+      EISLEDGER_MAIL_ADDRESS: jeff@eisledger.com
+    labels: !override
+      traefik.enable: "true"
+      traefik.docker.network: traefik-net
+      traefik.http.routers.eisledger-jeff-vault.rule: Host(`${EISLEDGER_VAULT_HOST:-vault.eisledger.com}`)
+      traefik.http.routers.eisledger-jeff-vault.entrypoints: web
+      traefik.http.services.eisledger-jeff-vault.loadbalancer.server.port: "8080"
+    networks: !override
+      - default
+      - traefik-net
+    ports:
+      - "127.0.0.1:${EISLEDGER_VAULT_PORT:-18086}:8080"
+
+  vault-test:
+    image: eisledger-jeff-vault:local
+    ports: !override
+      - "127.0.0.1:${EISLEDGER_TEST_VAULT_PORT:-18088}:8080"
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.252.77.0/24
+  odoo-db:
+    external: true
+    name: odoo-docker_default

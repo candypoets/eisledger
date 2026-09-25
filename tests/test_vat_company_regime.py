@@ -68,3 +68,11 @@ def test_vault_uses_odoo_regime_despite_conflicting_workspace(tmp_path):
     assert company_profile(tmp_path, {}, ledger)["vat_filing_frequency"] == "Monthly with annual return"
     ledger["companies"][0]["l10n_lu_vat_filing_regime"] = "unknown"
     assert company_profile(tmp_path, {}, ledger)["vat_filing_frequency"] == "Needs confirmation"
+
+
+def test_vault_hides_provisioning_name_until_company_identity_is_verified(tmp_path):
+    (tmp_path / "company").mkdir()
+    (tmp_path / "company/profile.json").write_text('{}')
+    ledger = {"source": "odoo", "companies": [
+        {"name": "Eisledger tenant tnt_2ed6d998614f1cc1d121"}]}
+    assert company_profile(tmp_path, {}, ledger)["legal_name"] == "Your Eisledger workspace"

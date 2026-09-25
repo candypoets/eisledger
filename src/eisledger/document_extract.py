@@ -8,6 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
+from PIL import Image, ImageOps
 
 
 MAX_PDF_PAGES = 200
@@ -242,7 +243,6 @@ def _process_pdf(
                 "-l",
                 str(page_count),
                 "-layout",
-                "-nopgbrk",
                 str(source),
                 str(embedded_text),
             ],
@@ -310,6 +310,41 @@ def _process_pdf(
     return details, images, rendered_bytes
 
 
+def _orient_image(runner: ToolRunner, source: Path, target: Path) -> dict[str, Any]:
+    """Normalize EXIF and select an OCR-readable rotation without altering evidence."""
+    with Image.open(source) as raw:
+        exif_orientation = raw.getexif().get(274, 1)
+        normalized = ImageOps.exif_transpose(raw).convert("RGB")
+        preview = normalized.copy()
+        preview.thumbnail((2000, 2000))
+        scores = []
+        for angle in (0, 90, 180, 270):
+            probe = target.with_name(f"orientation-{angle}.jpg")
+            preview.rotate(-angle, expand=True).save(probe, quality=90)
+            try:
+                result = _run_checked(runner, ["tesseract", str(probe), "stdout", "-l", OCR_LANGUAGES, "--psm", "11", "tsv"])
+                score = 0.0
+                for row in result.stdout.splitlines()[1:]:
+                    columns = row.split("\t")
+                    if len(columns) == 12:
+                        try:
+                            confidence = float(columns[10])
+                        except ValueError:
+                            continue
+                        if confidence >= 50:
+                            score += confidence * len(columns[11].strip())
+                scores.append((score, angle))
+            except DocumentToolError:
+                scores.append((0, angle))
+            finally:
+                probe.unlink(missing_ok=True)
+        angle = max(scores, key=lambda pair: pair[0])[1]
+        normalized = normalized.rotate(-angle, expand=True)
+        normalized.save(target, **({"quality": 95} if target.suffix == ".jpg" else {}))
+        return {"exif_orientation": exif_orientation, "clockwise_rotation": angle,
+                "orientation_scores": [{"angle": a, "score": v} for v, a in scores]}
+
+
 def _process_image(
     runner: ToolRunner,
     source: Path,
@@ -347,7 +382,16 @@ def _process_image(
         details["status"] = "image_limit_exceeded"
         details["warnings"].append("The image exceeded the visual-input limit.")
         return details, [], 0
-    shutil.copyfile(source, image)
+    try:
+        details["image_transform"] = _orient_image(runner, source, image)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        details["status"] = "invalid_image"
+        return details, [], 0
+    image_size = image.stat().st_size
+    if image_size > MAX_RENDERED_PAGE_BYTES or rendered_budget + image_size > MAX_RENDERED_JOB_BYTES:
+        image.unlink(missing_ok=True)
+        details["status"] = "image_limit_exceeded"
+        return details, [], 0
     details["page_images"].append(str(image))
     ocr_path = output / "image.ocr.txt"
     try:

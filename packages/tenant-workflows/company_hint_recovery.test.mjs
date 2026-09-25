@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {Registry,defineEventCatalog,upsertEvent,runEventLoop,getEvent,listEvents,eventAttempts} from '../workflow-runtime/index.mjs';
+import {documentReceived,documentClassificationDependencies} from './document_events.mjs';
+import {mailHintCatalog} from './mail_hint_events.mjs';
+
+for(const during of [false,true])test(`company hint wakes classification ${during?'when identity commits during classification':'from an earlier run'} using fresh Odoo context`,async t=>{
+ const workspace=mkdtempSync(join(tmpdir(),'company-wake-'));
+ const registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'test',ledgerId:'test-ledger',companyId:1});
+ t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ const placeholder={name:'Company name pending verification'};
+ registry.createCase({caseId:'doc',workflow:'document-intake',version:'6',data:{company:placeholder}});
+ registry.createCase({caseId:'mail',workflow:'mail-intake',version:'1'});
+ const source=registry.addExtraction({documentId:'doc',sourceHash:'a'.repeat(64),text:'Invoice to ACME SARL for supplied services.',provenance:{status:'processed',warnings:[],sourcePath:'inbox/invoice.pdf',textKind:'embedded'}});
+ registry.attachEvidence('doc',{...source,role:'document',expectedRevision:registry.case('doc').revision});
+ const catalog=defineEventCatalog({...mailHintCatalog,'email.received':{terminal:true},'document.received':{handler:documentReceived},'document.classified':{terminal:true}});
+ const add=(event,run='original')=>upsertEvent(registry,{...event,tags:{run_id:run}},{catalog,actor:run});
+ add({id:'document',caseId:'doc',kind:'document.received',dependencies:documentClassificationDependencies,content:{documentId:'doc',extractionId:source.extractionId}});
+ const original=getEvent(registry,'document');
+ let native={id:1,...placeholder,company_registry:false,vat:false},writes=0,release;
+ const updated=new Promise(resolve=>{release=resolve;});
+ const contexts=[];
+ const services={workspace,runId:'original',archive:{verifySource:async()=>true},
+  rpc:async(model,method,args)=>{assert.equal(model,'res.company');if(method==='read')return [{...native}];Object.assign(native,args[1]);writes++;return true;},
+  resolveCompanyHint:async()=>({name:'ACME SARL',rcs:'B123'}),
+  companyResearch:{searchRcs:async()=>({results:[{rcs_number:'B123',legal_name:'ACME SARL'}]}),profile:async()=>({rcs_number:'B123',legal_name:'ACME SARL',identity_filing_id:'f'}),filing:async()=>({filing_id:'f',rcs_number:'B123',legal_name:'ACME SARL',sources:[{archive_sha256:'b'.repeat(64)}]})},
+  ask:async packet=>{
+   contexts.push(packet.state.company.name);
+   if(during&&packet.state.company.name===placeholder.name)await updated;
+   const values={kind:'invoice',category:'purchase_invoices',companyRole:'buyer',scope:'tenant',completeness:'single',documentDate:'NONE',accountingPeriod:'NONE',periodBasis:'NONE'};
+   return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:values[k],confidence:1,probabilities:{[values[k]]:1}}]))};
+  }};
+ const addHint=()=>{
+  add({id:'mail-source',caseId:'mail',kind:'email.received',content:{message:{body:'ACME SARL B123',subject:''}}},'reply');
+  add({id:'hint',caseId:'mail',kind:'hint.company',content:{hint:{kind:'company',text:'ACME SARL B123',quote:'ACME SARL B123'},source:{mailEventId:'mail-source'},index:0}},'reply');
+ };
+ if(!during){
+  await runEventLoop(registry,catalog,{services,actor:'original'});
+  assert.equal(getEvent(registry,'document').bucket,'replayable');
+  assert.equal(listEvents(registry,{kind:'document.classified'}).length,0);
+  addHint();
+ }else addHint();
+ await runEventLoop(registry,catalog,{services:{...services,runId:'reply'},actor:'reply',concurrency:2,
+  onOutcome:event=>{if(event.id==='hint'){assert.equal(native.name,'ACME SARL');release();}}});
+ assert.equal(writes,1);
+ const final=getEvent(registry,'document');assert.equal(final.bucket,'finalized',JSON.stringify({events:listEvents(registry).map(e=>({kind:e.kind,bucket:e.bucket,reason:e.reason,detail:e.detail})),contexts,native}));
+ assert.deepEqual(final.content,original.content);assert.deepEqual(final.dependencies,original.dependencies);assert.deepEqual(final.tags,original.tags);
+ assert.equal(eventAttempts(registry,'document').length,2);
+ assert.ok(contexts.includes(placeholder.name));assert.ok(contexts.includes('ACME SARL'));
+ assert.equal(registry.case('doc').data.company.name,placeholder.name);
+ const classification=listEvents(registry,{kind:'document.classified'});assert.equal(classification.length,1);assert.equal(classification[0].content.classification.reason,null);assert.equal(classification[0].tags.run_id,'reply');assert.equal(classification[0].content.companyContext.name,'ACME SARL');
+ assert.equal(listEvents(registry,{kind:'hint.company_updated'}).length,0);assert.equal(listEvents(registry,{kind:'hint.company_researched'}).length,0);
+ await runEventLoop(registry,catalog,{services,actor:'repeat'});assert.equal(eventAttempts(registry,'document').length,2);
+});
+
+test('mail interpretation publishes hints before document dispatch without waiting for company lookup',async t=>{
+ const workspace=mkdtempSync(join(tmpdir(),'mail-hint-order-'));
+ const registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'test',ledgerId:'test',companyId:1});
+ t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ registry.createCase({caseId:'mail',workflow:'mail',version:'1'});registry.createCase({caseId:'doc',workflow:'document',version:'1'});
+ let release;const classified=new Promise(resolve=>{release=resolve;});let seen=false;
+ const catalog=defineEventCatalog({...mailHintCatalog,'email.received':{terminal:true},
+  'hint.company':{handler:async ctx=>{await classified;ctx.finalize();}},
+  'document.received':{handler:async ctx=>{assert.equal(listEvents(registry,{kind:'hint.company'}).length,1);assert.deepEqual(ctx.event.dependencies,['hint.company']);seen=true;release();ctx.finalize();}}});
+ upsertEvent(registry,{id:'mail',caseId:'mail',kind:'email.received',content:{message:{body:'ACME SARL'},documents:[{caseId:'doc',documentId:'doc',extractionId:'source'}]}},{catalog,actor:'test'});
+ upsertEvent(registry,{id:'interpret',caseId:'mail',parentId:'mail',kind:'email.interpret_requested',content:{}},{catalog,actor:'test'});
+ await runEventLoop(registry,catalog,{actor:'test',concurrency:2,services:{interpretMail:async()=>({goal:null,hints:[{kind:'company',quote:'ACME SARL',text:'ACME SARL'}]})}});
+ assert.equal(seen,true);assert.equal(getEvent(registry,'doc:source').parentId,'mail');
+});

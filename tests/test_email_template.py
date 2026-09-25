@@ -62,6 +62,16 @@ def test_line_breaks_survive_without_css_whitespace_support():
     assert '<!--[if mso]>' in html
 
 
+def test_internal_tenant_placeholder_never_appears_in_reply_html():
+    internal = 'Eisledger tenant tnt_2ed6d998614f1cc1d121'
+    html = render_agent_reply(subject='Update', body='Received your documents.',
+                              company=internal, recipient='owner@example.com',
+                              ledger_url=None, expiry_minutes=60)
+    assert internal not in html
+    assert '$company' not in html
+    assert 'Received your documents.' in html
+
+
 def test_missing_or_unsafe_link_has_no_button():
     for url in (None, 'javascript:alert(1)', 'https://[invalid',
                 'https://user:password@example.com/v/token',

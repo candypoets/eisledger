@@ -116,3 +116,110 @@ test('received email and unsent reply are downloadable immutable correspondence 
  await runTenantJob(options);assert.equal(calls,1);
  assert.deepEqual(listEvents(f.registry,{kind:'correspondence.drafted'})[0].content.archive,draft);
 });
+
+test('routed mail persists a source-bound goal and typed hints before final correspondence',async t=>{
+ const f=fixture(t);
+ f.job.message.subject='EXAMPLECO 2023 accounts';
+ f.job.message.body='Please review our 2023 accounting. EXAMPLECO S.à r.l.-S is the company. The transfer paid invoice 17.';
+ writeFileSync(f.jobPath,JSON.stringify(f.job));
+ let calls=0;
+ const interpretation={goal:{text:'Review the 2023 accounting',quote:'Please review our 2023 accounting'},hints:[
+  {kind:'company',text:'The company is EXAMPLECO S.à r.l.-S',quote:'EXAMPLECO S.à r.l.-S is the company'},
+  {kind:'bank',text:'A transfer paid invoice 17',quote:'The transfer paid invoice 17'}]};
+ const odoo={id:1,name:'Company name pending verification',company_registry:false},writes=[];
+ const rpc=async(model,method,args)=>{
+  if(model==='res.company'&&method==='read')return [{...odoo}];
+  if(model==='res.company'&&method==='write'){Object.assign(odoo,args[1]);writes.push(args[1]);return true;}
+  throw Error(`Unexpected RPC: ${model}.${method}`);
+ };
+ const result=await runTenantJob({...f,ask:judge({accountingWork:true}),rpc,interpretMail:async()=>{calls++;return interpretation;},
+  resolveCompanyHint:async()=>({name:'EXAMPLECO S.à r.l.-S',rcs:null,rationale:'Exact source name'}),
+  companyResearch:{searchName:async name=>({results:name==='EXAMPLECO'?[{rcs_number:'B999532',legal_name:'EXAMPLECO S.AR.L.-S',published_names:['EXAMPLECO S.AR.L.-S']}]:[],matching:'name search'}),
+   profile:async()=>({rcs_number:'B999532',legal_name:'EXAMPLECO S.AR.L.-S',identity_filing_id:'filing-1',identity_deposited_at:'2025-01-01',published_names:['EXAMPLECO S.AR.L.-S']}),
+   filing:async()=>({filing_id:'filing-1',rcs_number:'B999532',legal_name:'EXAMPLECO S.AR.L.-S',sources:[{archive_sha256:'a'.repeat(64),member:'filing.xml'}]})},
+  draftReply:async({snapshot})=>{assert.deepEqual(snapshot.mailInterpretation.goal,interpretation.goal);assert.equal(snapshot.hints.length,2);
+   return {outcome:'drafted',subject:'Your 2023 accounts',body:'We received your request.',addressed_requests:[]};}});
+ assert.equal(calls,1);
+ assert.deepEqual(result.snapshot.mailInterpretation.goal,interpretation.goal);
+ assert.deepEqual(result.snapshot.hints.map(h=>h.hint.kind).sort(),['bank','company']);
+ assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).length,2);
+ assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).find(e=>e.content.hint?.kind==='company').content.status,'name_candidate_only');
+ assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).find(e=>e.content.hint?.kind==='company').content.queryUsed.name,'EXAMPLECO');
+ assert.deepEqual(writes,[{name:'EXAMPLECO S.AR.L.-S',company_registry:'B999532'}]);
+ assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).find(e=>e.content.disposition==='verified_company').content.odoo.companyRegistry,'B999532');
+ await runTenantJob({...f,ask:()=>{throw Error('Already routed');},interpretMail:()=>{throw Error('Already interpreted');}});
+ assert.equal(calls,1);
+});
+
+test('failed mail interpretation cannot send a fallback reply',async t=>{
+ const f=fixture(t);let drafts=0;
+ const result=await runTenantJob({...f,ask:judge({accountingWork:true}),
+  interpretMail:async()=>{throw Error('Model unavailable');},
+  draftReply:async()=>{drafts++;return {outcome:'drafted',subject:'Fallback',body:'Generic update',addressed_requests:[]};}});
+ assert.equal(drafts,0);
+ assert.equal(result.replyPath,null);
+ assert.ok(result.snapshot.events.some(item=>item.kind==='correspondence.requested'&&item.reason==='mail_interpretation_incomplete'));
+});
+
+test('company hint does not replace a conflicting Odoo identity',async t=>{
+ const f=fixture(t);f.job.message.body='The company is ACME SARL, RCS B123.';writeFileSync(f.jobPath,JSON.stringify(f.job));
+ const writes=[];
+ const rpc=async(model,method)=>{
+  if(model==='res.company'&&method==='read')return [{id:1,name:'Different S.A.',company_registry:'B999'}];
+  if(model==='res.company'&&method==='write'){writes.push(1);return true;}
+  throw Error(`Unexpected RPC: ${model}.${method}`);
+ };
+ const result=await runTenantJob({...f,ask:judge({accountingWork:true}),rpc,
+  interpretMail:async()=>({goal:null,hints:[{kind:'company',text:'Company identity',quote:'ACME SARL, RCS B123'}]}),
+  resolveCompanyHint:async()=>({name:'ACME SARL',rcs:'B123',rationale:'Quoted identity'}),
+  companyResearch:{searchRcs:async()=>({results:[{rcs_number:'B123',legal_name:'ACME SARL',published_names:['ACME SARL']}]}),
+   profile:async()=>({rcs_number:'B123',legal_name:'ACME SARL',identity_filing_id:'filing-1',identity_deposited_at:'2025-01-01',published_names:['ACME SARL']}),
+   filing:async()=>({filing_id:'filing-1',rcs_number:'B123',legal_name:'ACME SARL',sources:[{archive_sha256:'a'.repeat(64)}]})}});
+ assert.deepEqual(writes,[]);
+ assert.equal(listEvents(f.registry,{kind:'hint.company_updated'}).length,0);
+ assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).filter(e=>e.content.disposition==='unchanged_existing_company').length,1);
+ assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).find(e=>e.content.hint?.kind==='company').content.status,'odoo_rcs_conflict');
+ assert.ok(result.snapshot.hints.some(h=>h.status==='odoo_rcs_conflict'));
+});
+
+test('company hint leaves an already named Odoo company unchanged even with missing RCS',async t=>{
+ const f=fixture(t);f.job.message.body='The company is ACME SARL, RCS B123.';writeFileSync(f.jobPath,JSON.stringify(f.job));
+ const writes=[];
+ const rpc=async(model,method)=>{
+  if(model==='res.company'&&method==='read')return [{id:1,name:'ACME SARL',company_registry:false}];
+  if(model==='res.company'&&method==='write'){writes.push(1);return true;}
+  throw Error(`Unexpected RPC: ${model}.${method}`);
+ };
+ await runTenantJob({...f,ask:judge({accountingWork:true}),rpc,
+  interpretMail:async()=>({goal:null,hints:[{kind:'company',text:'Company identity',quote:'ACME SARL, RCS B123'}]}),
+  resolveCompanyHint:async()=>({name:'ACME SARL',rcs:'B123',rationale:'Quoted identity'}),
+  companyResearch:{searchRcs:async()=>({results:[{rcs_number:'B123',legal_name:'ACME SARL',published_names:['ACME SARL']}]}),
+   profile:async()=>({rcs_number:'B123',legal_name:'ACME SARL',identity_filing_id:'filing-1',identity_deposited_at:'2025-01-01',published_names:['ACME SARL']}),
+   filing:async()=>({filing_id:'filing-1',rcs_number:'B123',legal_name:'ACME SARL',sources:[{archive_sha256:'a'.repeat(64)}]})}});
+ assert.deepEqual(writes,[]);
+ assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).find(e=>e.content.disposition==='unchanged_existing_company').content.odoo.name,'ACME SARL');
+ assert.equal(listEvents(f.registry,{kind:'hint.company_updated'}).length,0);
+});
+
+test('company identity write recovers after Odoo commits but loses the response',async t=>{
+ const f=fixture(t);f.job.message.body='The company is ACME SARL, RCS B123.';writeFileSync(f.jobPath,JSON.stringify(f.job));
+ const odoo={id:1,name:'Company name pending verification',company_registry:false};let writes=0,lose=true;
+ const rpc=async(model,method,args)=>{
+  if(model==='res.company'&&method==='read')return [{...odoo}];
+  if(model==='res.company'&&method==='write'){Object.assign(odoo,args[1]);writes++;if(lose){lose=false;throw Error('Response lost');}return true;}
+  throw Error(`Unexpected RPC: ${model}.${method}`);
+ };
+ const options={...f,ask:judge({accountingWork:true}),rpc,
+  interpretMail:async()=>({goal:null,hints:[{kind:'company',text:'Company identity',quote:'ACME SARL, RCS B123'}]}),
+  resolveCompanyHint:async()=>({name:'ACME SARL',rcs:'B123',rationale:'Quoted identity'}),
+  companyResearch:{searchRcs:async()=>({results:[{rcs_number:'B123',legal_name:'ACME SARL',published_names:['ACME SARL']}]}),
+   profile:async()=>({rcs_number:'B123',legal_name:'ACME SARL',identity_filing_id:'filing-1',identity_deposited_at:'2025-01-01',published_names:['ACME SARL']}),
+   filing:async()=>({filing_id:'filing-1',rcs_number:'B123',legal_name:'ACME SARL',sources:[{archive_sha256:'a'.repeat(64)}]})}};
+ await runTenantJob(options);
+ const researched=listEvents(f.registry,{kind:'hint.company'})[0];
+ assert.equal(researched.bucket,'failed');assert.equal(writes,1);
+ replayEvent(f.registry,researched.id,{actor:'test',reason:'Retry after uncertain Odoo response'});
+ await runTenantJob(options);
+ assert.equal(writes,1);
+ assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).filter(e=>e.content.disposition==='verified_company').length,1);
+});

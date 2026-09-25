@@ -77,6 +77,7 @@ function fixture(t,{nativeRulesReconcile=false,partial=true}={}){
  const invoiceText='Invoice INV-840\nSeller: Example SARL\nCustomer: Acme SARL\nDate: 2025-01-02\nDue: 2025-01-31\nCurrency: EUR\nDescription: Consulting\nQuantity: 1\nUnit price: 100.00\nNet: 100.00\nTax: 17.00\nTotal: 117.00\n';
  const ask=async(packet,{node}={})=>{
   questions.push(node);
+  if(node==='invoice.payment_single.v2')return {answers:{relationship:{choice:'payment',confidence:1,probabilities:{payment:1}}}};
   if(node==='bank.unmatched_source_context.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'NONE',confidence:1}]))};
   if(node==='mail.routing.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='accountingWork'?1:0}]))};
   if(node==='retrieve_invoice_context')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{choice:'exclude',confidence:1,probabilities:{exclude:1,include:0}}]))};
@@ -192,7 +193,7 @@ test('lost native posting response recovers from read-back without reposting',as
  const losingRpc=async(model,method,...rest)=>{const result=await f.rpc(model,method,...rest);if(model==='account.move'&&method==='action_post'&&!lost){lost=true;throw Error('posting response lost after native commit');}return result;};
  await runTenantJob({...f,...f.mailJob('job-invoice','<inv@test.invalid>',{invoice:true}),rpc:losingRpc});
  const recorded=listEvents(f.registry,{kind:'invoice.recorded'})[0];
- assert.equal(lost,true);assert.equal(f.move.state,'posted');assert.equal(recorded.bucket,'failed');
+ assert.equal(lost,true,JSON.stringify(recorded?.detail));assert.equal(f.move.state,'posted');assert.equal(recorded.bucket,'failed');
  assert.equal(listEvents(f.registry,{kind:'invoice.posted'}).length,0,'no unverified completion escaped failed attempt');
  f.reopen();replayEvent(f.registry,recorded.id,{actor:'operator',reason:'recover committed native posting'});
  const result=await runTenantJob({...f,...f.mailJob('job-recover','<recover-post@test.invalid>',{})});
@@ -203,14 +204,14 @@ test('lost native posting response recovers from read-back without reposting',as
  assert.ok(!result.snapshot.internalBlockers.some(b=>b.reason==='prior_accounting_mutations_require_reconciliation'));
 });
 
-test('invoice source gaps park with immutable subscriptions and no accounting write',async t=>{
+test('invoice source gaps remain internal failures without a structure interpreter or accounting write',async t=>{
  const f=fixture(t,{});
  const ask=async(packet,options)=>options?.node==='invoice_source_inputs'
   ?{answers:Object.fromEntries(Object.keys(packet.questions).map(key=>[key,{choice:'NONE',confidence:1,probabilities:{NONE:1}}]))}
   :f.ask(packet,options);
  await runTenantJob({...f,...f.mailJob('job-invoice','<inv@test.invalid>',{invoice:true}),ask});
  const event=listEvents(f.registry,{kind:'invoice.received'})[0];
- assert.equal(event.bucket,'replayable');
+ assert.equal(event.bucket,'failed');
  assert.match(event.reason,/partner|reference|date/);
  assert.deepEqual(event.dependencies,['document.archived','document.classified']);
  assert.equal(Object.hasOwn(event.detail,'dependencies'),false);
@@ -232,7 +233,7 @@ for (const amount of [40,117]) test(`lost reconciliation response recovers nativ
   return result;
  };
  await runTenantJob({...f,rpc:losingRpc,...f.mailJob('lost','<lost@test.invalid>')});
- assert.equal(lost,true);
+ assert.equal(lost,true,JSON.stringify(event().detail));
  assert.equal(event().bucket,'failed');
  f.reopen();replayEvent(f.registry,event().id,{actor:'operator',reason:'check incomplete recovery evidence'});
  const missingLinks=async(...args)=>args[0]==='account.partial.reconcile'?[]:f.rpc(...args);
@@ -270,7 +271,7 @@ for(const relationship of ['instalments','ambiguous'])test(`two payments already
  await runTenantJob({...f,...f.mailJob('bank40','<bank40@test.invalid>',{bank:'40.00',ref:'Settlement INV-840 part 1',date:'2025-01-31'})});
  f.reopen();await runTenantJob({...f,...f.mailJob('bank77','<bank77@test.invalid>',{bank:'77.00',ref:'Settlement INV-840 part 2',date:'2025-02-02'})});
  assert.equal(f.calls.filter(c=>c.method==='eisledger_reconcile_selected').length,0);
- const ask=async(packet,options)=>options.node==='invoice.payment_relationship.v1'?{answers:{relationship:{choice:relationship,confidence:1,probabilities:{[relationship]:1}}}}:f.ask(packet,options);
+ const ask=async(packet,options)=>options.node==='invoice.payment_multiple.v2'?{answers:{relationship:{choice:relationship==='ambiguous'?'unresolved':relationship,confidence:1,probabilities:{[relationship==='ambiguous'?'unresolved':relationship]:1}}}}:f.ask(packet,options);
  f.reopen();await runTenantJob({...f,ask,...f.mailJob('invoice','<invoice@test.invalid>',{invoice:true})});
  const event=listEvents(f.registry,{kind:'invoice.reconciliation'})[0];
  if(relationship==='ambiguous'){
@@ -298,7 +299,7 @@ for(const kind of ['account','tax'])test(`actual ${kind} interpretation stays in
  release();const completed=await running;
  assert.equal(completed.execution.complete,true);assert.ok(completed.replyPath);assert.equal(f.move.state,'posted');assert.equal(invocations,1);assert.equal(drafts,1);
  const selected=listEvents(f.registry).find(e=>e.kind==='invoice.treatment_selected');
- assert.equal(selected.content.treatment,undefined);assert.equal(selected.content.accountId,5);assert.equal(selected.content[kind==='tax'?'taxEvidence':'accountEvidence'][0].quote,'Consulting');
+ assert.equal(selected.content.treatment,undefined);assert.equal(selected.content.accountId,5);assert.equal(selected.content.treatmentEvidence[0].quote,'Consulting');
  const creations=f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length;
  f.reopen();const retried=await runTenantJob({...f,ask,...service,draftReply});
  assert.equal(retried.execution.complete,true);assert.equal(invocations,1);assert.equal(drafts,1);

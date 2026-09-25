@@ -17,6 +17,10 @@ ODOO_COMPANY_FIELDS = (
 )
 
 
+def is_internal_company_placeholder(value: object) -> bool:
+    return isinstance(value, str) and value.startswith("Eisledger tenant tnt_")
+
+
 def intake_profile(workspace: Path, tenant: dict) -> dict:
     path = workspace / "company/profile.json"
     value = {}
@@ -52,6 +56,8 @@ def company_profile(workspace: Path, tenant: dict, ledger: dict) -> dict:
                              ("rcs_number", "company_registry")):
         if internal in available:
             value = company.get(internal)
+            if public == "legal_name" and is_internal_company_placeholder(value):
+                continue
             profile[public] = value[:500] if isinstance(value, str) and value.strip() else None
     if {"street", "zip", "city"} <= available:
         country = company.get("country_id")

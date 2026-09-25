@@ -4,13 +4,13 @@ import {resolveCashJournal} from './cash_identity.mjs';
 const rid=v=>Array.isArray(v)?v[0]:v;
 
 // A currency and a default journal name do not establish bank-account identity.
-export async function resolveBankJournal({document,company,companyId,rpc,ask,excludedSpans=[],withLock=async(_key,run)=>run(),accountCurrencyId=rid(company.currency_id),allowCash=false}){
+export async function resolveBankJournal({document,company,companyId,rpc,ask,excludedSpans=[],withLock=async(_key,run)=>run(),accountCurrencyId=rid(company.currency_id),allowCash=false,bankHints=[]}){
  const spans=extractSpans(document).filter(s=>(s.types.includes('identifier')||s.types.includes('phrase'))&&!excludedSpans.some(e=>s.startByte<e.endByte&&s.endByte>e.startByte));
  if(spans.length>250)return {status:'unresolved',reason:'bank_identity_requires_source_segmentation'};
- const answer=await ask('bank_account_source_identity',{candidates:spans},{
+ const answer=await ask('bank_account_source_identity',{candidates:spans,bankHints,priorRelationshipEvidence:document.classification?.bankRelationshipEvidence??null},{
   ...(allowCash?{kind:{type:'choice',instructions:'Does this source record movements on a bank account or in a physical cashbook? A cash-to-bank deposit is two distinct accounts; classify the account whose movements THIS statement lists.',criteria:{bank:'Bank account statement',cash:'Cashbook or cash account statement',NONE:'Account type is not established',AMBIGUOUS:'Conflicting account type'}}}:{}),
   account:{type:'choice',instructions:'Select the exact account number or account identifier explicitly identifying this entire statement. Never select a transaction reference, currency alone, statement number, or an assumed default account.',criteria:{NONE:'Account identity is absent',AMBIGUOUS:'Account identity is ambiguous',...Object.fromEntries(spans.map(s=>[s.id,`${s.text}: ${s.context}`]))}},
-  owner:{type:'choice',instructions:'Does the source explicitly identify the tenant company as this account’s holder?',criteria:{yes:'Explicitly our company',no:'Another holder or insufficient evidence'}}
+  owner:{type:'choice',instructions:'Does the statement name the company as holder, OR does applicable explicit client clarification establish that this account is used for the company bookkeeping? Consider the supplied bank hints and prior reviewed relationship evidence. Sole ownership of the company alone or merely sending the statement is insufficient. Preserve the printed holder identity. An explicitly personal account without a clear company-account relationship or contradictory evidence requires review. Personal spending allocated to the shareholder account does not by itself invalidate an explicit company-account clarification.',criteria:{yes:'Company account relationship established by statement or explicit client clarification',no:'Another holder without applicable clarification, unresolved personal account relationship, or insufficient evidence'}}
  });
  const span=spans.find(s=>s.id===answer.account.choice);
  if(!span||answer.owner.choice!=='yes')return {status:'unresolved',reason:'bank_account_identity_or_holder_missing'};

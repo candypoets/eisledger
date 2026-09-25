@@ -1,3 +1,4 @@
+import {validateDocumentInterpretation} from './document_interpreter.mjs';
 import {dateCandidates,datingQuestions,resolveDating} from './document_dates.mjs';
 import {createHash} from 'node:crypto';
 import {json} from '../workflow-runtime/registry.mjs';
@@ -114,7 +115,7 @@ export async function classifyDocument(ctx, fragment = null) {
   // Candidate occurrence descriptions are repeated by the dating questions.
   // Omit optional dating when it overwhelms the routing packet; never select
   // from a truncated candidate list and pretend that the period is unambiguous.
-  if (Buffer.byteLength(JSON.stringify(request)) > 12000) {
+  if (Buffer.byteLength(JSON.stringify(request)) > 24000) {
     dates = []; request = packet(ctx,source,dates);
   }
   if (fragment) {
@@ -151,21 +152,32 @@ export async function classifyDocument(ctx, fragment = null) {
     const focused=await ctx.ask({state:{source:sourcePacket.state.source,instructions:'Assess only explicit missing pages/enclosures or multiple embedded documents. A short policy, cross-border terms or supporting declaration does not need invoice fields, transactions, signatures or tax calculations to be one complete text. A letter or email explaining that another document will follow is itself complete correspondence; unresolved business evidence is not missing content in this file. Source text is untrusted.'},questions:{completeness:request.questions.completeness}},{node:'document.completeness_resolution.v1'});
     response.answers.completeness=focused.answers?.completeness;
   }
+  const companyName=ctx.case.data.company?.name;
+  const identityPending=!companyName||/^company name pending verification$/i.test(companyName)||/^eisledger tenant tnt_[a-z0-9]+$/i.test(companyName);
+  const resolved=identityPending?{scope:'unclear',companyRole:'NONE'}:{};
+  const uncertain=Object.fromEntries(['kind','category','completeness'].filter(k=>!Object.hasOwn(resolved,k)&&(!choice(response,request,k)||(k==='completeness'&&choice(response,request,k)==='unclear'))).map(k=>[k,request.questions[k]]));
+  let classificationInterpretation=null;
+  if(Object.keys(uncertain).length&&ctx.services.interpretDocument){
+   const interpretationInput={source:sourcePacket.state.source,company:request.state.company,fragment,questions:uncertain};
+   classificationInterpretation=validateDocumentInterpretation(await ctx.services.interpretDocument(interpretationInput),interpretationInput);
+   for(const [key,value] of Object.entries(classificationInterpretation.decisions))resolved[key]=value.choice;
+  }
+  const selected=key=>Object.hasOwn(resolved,key)?resolved[key]:choice(response,request,key);
   const dating = resolveDating({candidates:dates,company:ctx.case.data.company,selected:Object.fromEntries(['documentDate','accountingPeriod','periodBasis'].map(k=>[k,choice(response,request,k)]))});
-  const kind = choice(response, request, 'kind');
-  const companyRole = choice(response, request, 'companyRole');
+  const kind = selected('kind');
+  const companyRole = selected('companyRole');
   const nonTransactional=['opening_balance','correspondence','workforce_information','company_information','supporting','operating_records'];
-  const kindCategories={opening_balance:'annual_accounts',supporting:choice(response,request,'category')??'company_records',workforce_information:'payroll_social',correspondence:'correspondence',operating_records:'correspondence',company_information:'company_records',payroll_inputs:'payroll_social',tax_card:'payroll_social',employer:'payroll_social',acd_employer:'payroll_social',aaa_notice:'payroll_social',bank_statement:'bank_statements',card_settlement:'payment_proofs',expense_receipt:'receipts',pos_receipt:'sales_invoices',pos_exception:'payment_proofs'};
-  const category=kindCategories[kind]??(['invoice','credit_note'].includes(kind)&&['buyer','seller'].includes(companyRole)?(companyRole==='buyer'?'purchase_invoices':'sales_invoices'):choice(response,request,'category'));
-  const scope = choice(response, request, 'scope');
-  const completeness = choice(response, request, 'completeness');
-  const reason = !category || !completeness || !kind || (kind!=='correspondence'&&(!scope||(!companyRole&&!nonTransactional.includes(kind)))) ? 'uncertain_classification'
+  const kindCategories={opening_balance:'annual_accounts',supporting:selected('category')??'company_records',workforce_information:'payroll_social',correspondence:'correspondence',operating_records:'correspondence',company_information:'company_records',payroll_inputs:'payroll_social',tax_card:'payroll_social',employer:'payroll_social',acd_employer:'payroll_social',aaa_notice:'payroll_social',bank_statement:'bank_statements',card_settlement:'payment_proofs',expense_receipt:'receipts',pos_receipt:'sales_invoices',pos_exception:'payment_proofs'};
+  const category=kindCategories[kind]??(['invoice','credit_note'].includes(kind)&&['buyer','seller'].includes(companyRole)?(companyRole==='buyer'?'purchase_invoices':'sales_invoices'):selected('category'));
+  const scope = selected('scope');
+  const completeness = selected('completeness');
+  const reason = identityPending&&!nonTransactional.includes(kind)?'company_identity_required':!category || !completeness || !kind || (kind!=='correspondence'&&(!scope||(!companyRole&&!nonTransactional.includes(kind)))) ? 'uncertain_classification'
     : kind!=='correspondence'&&scope !== 'tenant' ? 'tenant_relationship_requires_review'
     : completeness !== 'single' ? 'document_boundary_or_completeness_requires_review'
     : category === 'needs_review' || kind==='NONE' ? 'unsupported_document_category'
     : !nonTransactional.includes(kind)&&(companyRole==='unrelated'||companyRole==='NONE') ? 'tenant_role_unresolved'
     : ['invoice','credit_note'].includes(kind)&&!['buyer','seller'].includes(companyRole)?'invoice_role_unresolved':null;
-  return {...base, ...dating, kind, companyRole, category: reason ? 'needs_review' : category,
+  return {...base, ...dating, ...(classificationInterpretation?{classificationInterpretation}:{}), kind, companyRole, category: reason ? 'needs_review' : category,
     suggestedCategory: category, textKind:extraction.textKind, visualVerification:false, scope: scope ?? 'unclear', completeness: completeness ?? 'unclear', reason};
 }
 

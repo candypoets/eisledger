@@ -105,7 +105,7 @@ def test_job_start_serializes_tenant_across_service_instances(rejected):
     first, _ = recover_owner_cc(service, **args)
     with service.store.connect() as db:
         db.execute("INSERT INTO jobs(id,tenant_id,message_id,status,created_at) VALUES (?,?,?,?,?)",
-                   ("job_another", tenant["id"], first["message_id"], "queued", "2026-09-08"))
+                   ("job_another", tenant["id"], first["message_id"], "queued", "2099-01-01"))
     assert service.store.start_job(first["id"])
     assert not service.store.start_job("job_another")
     service.store.finish_job(first["id"], {})

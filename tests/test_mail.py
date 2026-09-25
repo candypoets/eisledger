@@ -190,6 +190,7 @@ def test_parse_normal_mime_thread_headers_and_preserve_exact_raw(
     parsed = parse_inbound(raw)
     assert parsed.message_id == "<incoming@example.com>"
     assert parsed.from_email == "client@example.com"
+    assert parsed.from_name == "Client"
     assert parsed.subject == "Café supplier invoice"
     assert "Please review" in parsed.text
     assert parsed.attachments[0].filename == "../invoice.pdf"
@@ -208,6 +209,29 @@ def test_parse_normal_mime_thread_headers_and_preserve_exact_raw(
     stored_raw = service.workspaces.workspace(job["tenant_id"]) / message["raw_path"]
     assert stored_raw.read_bytes() == raw
     assert Path(message["attachments"][0]["stored_path"]).name == "01_invoice.pdf"
+
+
+def test_parse_inbound_decodes_personal_sender_name() -> None:
+    parsed = parse_inbound(
+        raw_mail(sender="Alex Martin <client@example.com>", attachment=False)
+    )
+    assert parsed.from_name == "Alex Martin"
+    assert parse_inbound(raw_mail(sender="client@example.com", attachment=False)).from_name is None
+
+
+def test_job_passes_preserved_sender_name_to_correspondent(tmp_path: Path) -> None:
+    import json
+
+    service = EisledgerService(settings(tmp_path))
+    tenant, _ = service.create_client("client@example.com")
+    evidence = establish_profile(service, tenant)
+    job, _ = service.receive_raw_mail(
+        raw_mail(sender="Alex Martin <client@example.com>", attachment=False),
+        evidence,
+    )
+    service.process_job(job["id"])
+    payload = json.loads((service.workspaces.job_directory(job["id"]) / "job.json").read_text())
+    assert payload["message"]["sender_display_name"] == "Alex Martin"
 
 
 def test_malformed_thread_header_is_preserved_but_not_trusted() -> None:

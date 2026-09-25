@@ -3,8 +3,16 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,readdirSync,rmSync,mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {createJobJev} from './run.mjs';
+import {createJobJev,jobLimitsForSources} from './run.mjs';
 import {createJevEvaluator} from './jev_core.mjs';
+
+test('document batches receive bounded classification capacity',()=>{
+ assert.deepEqual(jobLimitsForSources(0),{maxCalls:300,maxSpend:1,retryPolicy:{maxRetries:3}});
+ assert.equal(jobLimitsForSources(36).maxCalls,2160);
+ assert.ok(Math.abs(jobLimitsForSources(36).maxSpend-5.4)<1e-9);
+ assert.deepEqual(jobLimitsForSources(256),{maxCalls:3000,maxSpend:10,retryPolicy:{maxRetries:3}});
+ assert.equal(jobLimitsForSources(36,{maxCalls:20}).maxCalls,20);
+});
 
 test('actual job wrapper shares first initialization, budget and files without serializing requests',async t=>{
  const root=mkdtempSync(join(tmpdir(),'job-jev-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
@@ -43,4 +51,12 @@ test('job wrapper reuses exact context without another budget reservation and re
  const audit=JSON.parse(readFileSync(join(root,'context-reuse.jsonl'),'utf8'));
  const original=JSON.parse(readFileSync(join(root,'0-request.json'),'utf8'));assert.equal(audit.packetSha256,original.sha256);
  await job.ask({...packet,state:{source:'corrected'}},{node:'retrieve_invoice_context'});assert.equal(calls,2);assert.equal(job.budget.calls,2);
+});
+
+test('follow-up budgets include retained documents when the email has no attachments',async()=>{
+ const {retainedJobSourceCount,jobLimitsForSources}=await import('./run.mjs');
+ const count=retainedJobSourceCount({get:()=>({count:36})},0);
+ assert.equal(count,36);assert.equal(jobLimitsForSources(count).maxCalls,2160);
+ assert.equal(jobLimitsForSources(count,{maxCalls:5}).maxCalls,5);
+ assert.equal(retainedJobSourceCount({get:()=>({count:2})},6),6);
 });

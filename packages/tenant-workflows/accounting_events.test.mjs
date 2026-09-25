@@ -58,13 +58,14 @@ function fixture(t,{losePostingReply=false}={}){
   }
   if(model==='ir.attachment'){
    if(method==='search_read')return attachments;
-   if(method==='create'){const row={...args[0],id:20+attachments.length};attachments.push(row);return row.id;}
+   if(method==='create'){assert.equal(kwargs.context?.image_no_postprocess,true,'original evidence must bypass Odoo image resizing');const row={...args[0],id:20+attachments.length};attachments.push(row);return row.id;}
    if(method==='read')return attachments.filter(a=>args[0].includes(a.id));
   }
   throw Error(`Unexpected RPC ${model}.${method}`);
  };
  const ask=async(packet,{node}={})=>{
   questions.push(node);
+  if(node==='invoice.payment_single.v2')return {answers:{relationship:{choice:'payment',confidence:1,probabilities:{payment:1}}}};
   if(node==='mail.routing.v1')return {answers:Object.fromEntries(Object.keys(packet.questions).map(k=>[k,{probability:k==='accountingWork'?1:0}]))};
   const fixed={kind:'invoice',companyRole:'seller',category:'sales_invoices',scope:'tenant',completeness:'single',documentDate:'NONE',accountingPeriod:'NONE',periodBasis:'NONE',coverage:'covered',partner:'id_3',group:'id_4',tax_6:'yes',account:'id_5',tax:'id_6'};
   if(packet.state.source?.text.startsWith('ccy,'))Object.assign(fixed,{kind:'bank_statement',companyRole:'account_holder',category:'bank_statements'});
@@ -155,7 +156,7 @@ test('historical invoice success does not complete a new body-only accounting in
  assert.equal(f.calls.filter(c=>c.method==='action_post').length,1);
 });
 
-for (const [choice,bucket] of [['NONE','replayable'],['AMBIGUOUS','failed']]) {
+for (const [choice,bucket] of [['NONE','failed'],['AMBIGUOUS','failed']]) {
  test(`real invoice extraction keeps ${choice} source facts ${bucket}`,async t=>{
   const f=fixture(t),ask=f.ask;
   f.ask=async(packet,options)=>{

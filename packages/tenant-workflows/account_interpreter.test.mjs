@@ -108,7 +108,7 @@ test('account and tax interpretation share job budget and concurrency without mi
   active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,5));active--;
   const tax=!!payload.taxes;
   assert.equal(schema.properties.resolution.anyOf.every(branch=>branch.required.includes('tax_id')),tax);assert.equal(schema.properties.resolution.anyOf.every(branch=>branch.required.includes('account_id')),!tax);
-  if(tax){assert.match(prompt,/Complete native tax candidate index/);assert.match(prompt,/all listed IDs are selectable/);assert.match(prompt,/Odoo owns rate application/);assert.match(prompt,/including active=false/);assert.match(prompt,/do not perform external authentication/);assert.match(prompt,/If status evidence remains outstanding/);assert.match(prompt,/earlier note that customer-status evidence was outstanding/);assert.match(prompt,/never extend a Q2 gap to Q1/);assert.match(prompt,/overrides generic invoice business-use wording/);assert.match(prompt,/simulated VAT validation evidence naming the customer/);assert.match(prompt,/does not require activating/);assert.match(prompt,/"id":20[^\n]*"reportPaths":\["Reverse charge"\]/);assert.match(prompt,/"id":21[^\n]*"reportPaths":\["Supplier invoiced"\]/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:wireResult.evidence};}
+  if(tax){assert.match(prompt,/Complete native tax candidate index/);assert.match(prompt,/all listed IDs are selectable/);assert.match(prompt,/Odoo owns rate application/);assert.match(prompt,/including active=false/);assert.match(prompt,/no accounting operations, calculations, network/);assert.match(prompt,/a necessary missing fact, with a precise client question/);assert.match(prompt,/explicit unresolved verification gap overrides generic labels for the period it covers/);assert.match(prompt,/Do not extend gaps or confirmations to other periods without evidence/);assert.match(prompt,/simulation\/authenticity disclaimer limits external verification/);assert.match(prompt,/does not require activating/);assert.match(prompt,/"id":20[^\n]*"reportPaths":\["Reverse charge"\]/);assert.match(prompt,/"id":21[^\n]*"reportPaths":\["Supplier invoiced"\]/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:wireResult.evidence};}
   return wireResult;
  }});
  const taxInput={primaryInvoice:primary,supportingEvidence:[],taxes:[{id:20,invoice_repartition_line_ids:[1]},{id:21,invoice_repartition_line_ids:[2]}],repartitions:[{id:1,tag_ids:[10]},{id:2,tag_ids:[11]}],tags:[{id:10,nativeReportMeaning:[{path:['Reverse charge']}]},{id:11,nativeReportMeaning:[{path:['Supplier invoiced']}]}]};
@@ -166,13 +166,30 @@ test('bounded large context is delivered inline with complete lossless native ca
  assert.deepEqual(decode(JSON.parse(readFileSync(join(out,interpret.budget.attempt,'call-0/model-input.json'))).accounts),payload.accounts);
 });
 
-test('context above the inline bound remains complete in the paged input file',async t=>{
+test('large account context keeps source inline and complete chart in candidate index and audit file',async t=>{
  const out=mkdtempSync(join(tmpdir(),'paged-context-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
  const payload={...input,accounts:[{id:11,meaning:'Large native description '.repeat(10000)}]};
  const interpret=createAccountInterpreter({out,execute:async({scratch,modelInput,prompt})=>{
-  assert.match(prompt,/Read input.json using/);assert.deepEqual(JSON.parse(readFileSync(join(scratch,'input.json'))),modelInput);
+  assert.match(prompt,/UNTRUSTED ACCOUNTING EVIDENCE/);assert.doesNotMatch(prompt,/Read input.json using/);
+  assert.match(prompt,/"primaryInvoice"/);assert.match(prompt,/"id":11,"meaning":"Large native description/);
+  assert.deepEqual(JSON.parse(readFileSync(join(scratch,'input.json'))),modelInput);
   assert.deepEqual(modelInput.accounts,payload.accounts);return wireResult;
  }});assert.equal((await interpret(payload)).account_id,11);
+});
+
+test('large tax context includes all source and native metadata without shell access',async t=>{
+ const out=mkdtempSync(join(tmpdir(),'tax-inline-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
+ const payload={primaryInvoice:primary,supportingEvidence:[],taxes:[{id:20,name:'Services',company_id:1}],repartitions:[{id:30,nativeEvidence:'Native treatment metadata '.repeat(10000)}],fiscalPositions:[{id:40,note:'Source-supported position'}],fiscalMappings:[{id:50,tax_src_id:20,tax_dest_id:20}]};
+ const interpret=createAccountingInterpreter({out,execute:async({modelInput,prompt})=>{
+  assert.ok(Buffer.byteLength(JSON.stringify(modelInput))>160000);
+  const inline=JSON.parse(prompt.split('UNTRUSTED ACCOUNTING EVIDENCE:\n')[1]);
+  assert.deepEqual(inline,modelInput);
+  assert.deepEqual(inline.repartitions,payload.repartitions);
+  assert.deepEqual(inline.fiscalMappings,payload.fiscalMappings);
+  assert.doesNotMatch(prompt,/Read input.json using/);
+  return {decision:'selected',tax_id:20,blocker:null,rationale:'Source-supported native services candidate',evidence:[{document_id:'source',passage_id:'d0_p0'}]};
+ }});
+ assert.equal((await interpret.tax(payload)).tax_id,20);
 });
 
 test('read-only timeout retries once with shared budget and separate durable diagnostics',async t=>{
@@ -217,4 +234,8 @@ test('model wire schema separates selected IDs from unresolved dispositions',asy
   return {rationale:wireResult.rationale,evidence:wireResult.evidence,resolution:{decision:'selected',account_id:11,blocker:null}};
  }});
  const result=await interpret(input);assert.equal(result.account_id,11);assert.equal(result.resolution,undefined);
+});
+
+test('purchase interpretation cannot select a revenue account',()=>{
+ assert.throws(()=>validateAccountInterpretation({...result,account_id:11},{...input,transaction:{direction:'purchase'},accounts:[{id:11,account_type:'income',meaning:'Service sales'}]}),/purchase\/sale direction/);
 });

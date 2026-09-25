@@ -1,4 +1,6 @@
+import io
 import json
+from PIL import Image
 from pathlib import Path
 import subprocess
 
@@ -42,8 +44,11 @@ def prepared(tmp_path, image=False):
     workspace = tmp_path / 'tenants/manifest-test/workspace'
     job_dir = tmp_path / 'jobs/job-1'
     job_dir.mkdir(parents=True)
-    png = b'\x89PNG\r\n\x1a\n' + b'\x00' * 8 + (20).to_bytes(4, 'big') * 2 + b'fixture'
-    jpeg = b'\xff\xd8\xff\xc0\x00\x11\x08\x00\x14\x00\x14' + b'\x00' * 10 + b'\xff\xd9'
+    png_buffer, jpeg_buffer = io.BytesIO(), io.BytesIO()
+    image_fixture = Image.new('RGB', (20, 20), 'white')
+    image_fixture.save(png_buffer, format='PNG')
+    image_fixture.save(jpeg_buffer, format='JPEG')
+    png, jpeg = png_buffer.getvalue(), jpeg_buffer.getvalue()
     content = jpeg if image == 'jpeg' else png if image else b'%PDF-1.7\nfixture'
     filename = 'scan.jpg' if image == 'jpeg' else 'scan.png' if image else 'invoice.pdf'
     item = attachment(workspace, content, filename)

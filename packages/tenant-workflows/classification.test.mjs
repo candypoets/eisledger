@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classifyDocument,digest} from './document_intake.mjs';
+import {dateCandidates} from './document_dates.mjs';
 function context(text,ask){return {case:{data:{company:{name:'Example SARL'},evidenceContext:[]}},
  evidence:[{id:'source',role:'document',text,source_hash:digest(text),text_hash:digest(text),provenance:{status:'processed',warnings:[],textKind:'embedded'}}],
  ask,read:async(_,fn)=>fn(),services:{archive:{verifySource:async()=>true}}};}
@@ -29,6 +30,26 @@ test('date-heavy small statement is classified without inflated date questions',
   return answers(p);
  }));
  assert.equal(called,2);assert.equal(result.kind,'bank_statement');assert.equal(result.reason,null);assert.equal(result.fiscalYear,null);
+});
+test('ordinary invoice dates survive packet sizing and select the printed issue date',async()=>{
+ const text='Invoice Example SARL\nInvoice Date 25 Apr 2023\nDue Date 30 Apr 2023\n'+
+  'Description of the supplied service and the named customer. '.repeat(36);
+ assert.deepEqual(dateCandidates({text,source_hash:'source',text_hash:'text'}).map(row=>row.value),
+  ['2023-04-25','2023-04-30']);
+ const ctx=context(text,async packet=>{
+  const result=answers(packet,{kind:'invoice',companyRole:'seller',category:'sales_invoices',
+    documentDate:'date_0',accountingPeriod:'date_0',periodBasis:'document_date'});
+  for(const name of ['documentDate','accountingPeriod','periodBasis'])if(result.answers[name])
+   result.answers[name]={choice:result.answers[name].choice,confidence:.95,
+    probabilities:{[result.answers[name].choice]:.95}};
+  if(packet.questions.kind)assert.ok(packet.questions.documentDate,'issue-date question was silently dropped');
+  return result;
+ });
+ ctx.case.data.company.fiscalYearEnd={month:12,day:31};
+ const classification=await classifyDocument(ctx);
+ assert.equal(classification.documentDate.value,'2023-04-25');
+ assert.equal(classification.fiscalYear,'2023');
+ assert.equal(classification.reason,null);
 });
 test('routing accepts moderate certainty but retains uncertain and unrelated review',async()=>{
  for(const [probability,confidence,scope,expected] of [[.74,.69,'tenant',null],[.69,.9,'tenant','uncertain_classification'],[.9,.64,'tenant','uncertain_classification'],[.95,.95,'unrelated','tenant_relationship_requires_review']]){

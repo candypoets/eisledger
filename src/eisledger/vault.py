@@ -797,6 +797,14 @@ class VaultService:
         self._lock = threading.RLock()
 
     def company_name(self, tenant: dict) -> str:
+        from .company import is_internal_company_placeholder
+
+        def client_name(value: object) -> str:
+            if (not isinstance(value, str) or is_internal_company_placeholder(value)
+                    or value in {"Your company", "Your Eisledger workspace", "Company name pending verification"}):
+                return ""
+            return value
+
         subject = self.store.get_vault_subject_by_tenant(tenant["id"])
         if subject:
             root = self.settings.resolved_vault_public_root / "subjects" / subject["id"] / "current"
@@ -808,11 +816,11 @@ class VaultService:
                     from fastapi import HTTPException
                     try:
                         payload = json.loads(_safe_file(root, reference["path"]).read_bytes())
-                        return payload["company"].get("legal_name") or "Your company"
+                        return client_name(payload["company"].get("legal_name"))
                     except (OSError, ValueError, KeyError, TypeError, HTTPException):
                         # A failed optional Vault view must not prevent the accounting reply.
-                        return "Your company"
-        return intake_profile(self.workspaces.workspace(tenant["id"]), tenant)["legal_name"] or "Your company"
+                        return ""
+        return client_name(intake_profile(self.workspaces.workspace(tenant["id"]), tenant)["legal_name"])
 
     def after_job(
         self,

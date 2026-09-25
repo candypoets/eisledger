@@ -1,5 +1,6 @@
 // Transport typing only. Source literals/spans are retained separately. No totals,
 // rates, signs, rounding or accounting calculations are derived here.
+import {dateCandidates} from '../../document_dates.mjs';
 const canonical=s=>{
  const sign=s.startsWith('-')?'-':'',unsigned=s.replace(/^[+-]/,'');
  const [whole,fraction='']=unsigned.split('.'),w=whole.replace(/^0+(?=\d)/,''),f=fraction.replace(/0+$/,'');
@@ -21,10 +22,20 @@ export function numericInput(literal){
 }
 // Date representation conversion only; all three components must be explicit.
 export function dateInput(literal){
- const match=typeof literal==='string'&&literal.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
- if(!match||Number(match[1])<1)return null;
- const normalized=`${match[1]}-${match[2].padStart(2,'0')}-${match[3].padStart(2,'0')}`;
+ if(typeof literal!=='string')return null;
+ const found=dateCandidates({text:literal,source_hash:'',text_hash:''}).filter(candidate=>
+  candidate.kind==='date'&&candidate.text===literal);
+ const iso=literal.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+ if(found.length!==1&&!iso)return null;
+ const normalized=found.length===1?found[0].value:
+  `${iso[1]}-${iso[2].padStart(2,'0')}-${iso[3].padStart(2,'0')}`;
  const date=new Date(normalized+'T00:00:00Z');
  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===normalized?normalized:null;
 }
 
+// Explicit printed currency designators, not a guess from supplier geography.
+export function currencyLookup(literal){
+ const aliases={'US$':'USD','$US':'USD','CA$':'CAD','$CA':'CAD','AU$':'AUD','$AU':'AUD','NZ$':'NZD','$NZ':'NZD','HK$':'HKD','$HK':'HKD'};
+ const value=aliases[literal]??literal;
+ return {field:/^[€£$]$/.test(value)?'symbol':'name',value};
+}

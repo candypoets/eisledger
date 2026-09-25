@@ -42,7 +42,7 @@ for(const raceAt of ['bank_candidates','initial_items','batch_items'])test(`a co
   if(model==='account.bank.statement.line'&&method==='read')return [{...line}];
   throw Error(`Unexpected RPC ${model}.${method}`);
  };
- const result=await runEventLoop(registry,eventCatalog,{actor:'test',concurrency:2,services:{workspace,rpc,runId:'test',ask:async()=>({answers:{relationship:{choice:'batch',confidence:1,probabilities:{batch:1}}}})}});
+ const result=await runEventLoop(registry,eventCatalog,{actor:'test',concurrency:2,services:{workspace,rpc,runId:'test',ask:async(_packet,options)=>{const choice=options.node==='invoice.payment_single.v2'?'payment':'batch';return {answers:{relationship:{choice,confidence:1,probabilities:{[choice]:1}}}};}}});
  assert.equal(result.complete,true);
  assert.equal(writes,1);
  assert.equal(getEvent(registry,'match-1').bucket,'finalized');
@@ -69,8 +69,8 @@ test('invoice reconciliation selects source-labelled settlement and leaves separ
   if(model==='account.bank.statement.line'&&method==='read')return [{...lines.find(l=>l.id===args[0][0]),state:'posted'}];
   throw Error(`Unexpected RPC ${model}.${method}`);
  };
- const result=await runEventLoop(registry,eventCatalog,{actor:'test',services:{workspace,rpc,runId:'test',ask:async(_packet,options)=>{
-  assert.equal(options.node,'invoice.surplus_relationship.v1');return {answers:{settlement:{choice:'id_51',confidence:.99,probabilities:{id_51:.99}}}};
+ const result=await runEventLoop(registry,eventCatalog,{actor:'test',services:{workspace,rpc,runId:'test',ask:async(packet,options)=>{
+  assert.equal(options.node,'invoice.payment_single.v2');const choice=packet.state.payments[0].raw.includes('overpayment')?'unrelated':'payment';return {answers:{relationship:{choice,confidence:.99,probabilities:{[choice]:.99}}}};
  }}});
  assert.equal(result.complete,true);assert.equal(getEvent(registry,'reconcile').bucket,'finalized');
  assert.equal(writes.length,1);assert.equal(lines[0].is_reconciled,false);

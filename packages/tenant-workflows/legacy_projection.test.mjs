@@ -198,6 +198,7 @@ test('legacy v1 cases project into events without re-executing finalized work', 
   };
   const ask = async (packet, {node} = {}) => {
     questions.push(node);
+  if(node==='invoice.payment_single.v2')return {answers:{relationship:{choice:'payment',confidence:1,probabilities:{payment:1}}}};
     if (node === 'mail.routing.v1') return {answers: Object.fromEntries(Object.keys(packet.questions).map(k => [k, {probability: k === 'accountingQuestion' ? 1 : 0}]))};
     if (node === 'retrieve_invoice_context')
       return {answers: Object.fromEntries(Object.keys(packet.questions).map(k => [k, {choice: 'exclude', confidence: 1, probabilities: {exclude: 1, include: 0}}]))};

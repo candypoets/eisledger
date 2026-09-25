@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Protocol
 
@@ -68,6 +69,9 @@ class DockerAgentRuntime:
         environment = {
             "EISLEDGER_WORKSPACE": "/workspace",
             "EISLEDGER_AGENT_ENGINE": self.engine,
+            "EISLEDGER_COMPANY_RESEARCH_URL": os.getenv(
+                "EISLEDGER_COMPANY_RESEARCH_URL", "http://company-research:8080"
+            ),
         }
         if self.engine in {"codex", "jev"}:
             if not self.codex_home.is_dir():

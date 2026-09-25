@@ -130,7 +130,7 @@ test('source-dated treatment can select an installed archived tax without activa
  assert.equal(selected.status,'selected');assert.equal(selected.tax.id,20);assert.equal(selected.tax.active,false);
 });
 
-for(const mode of ['selected','broader','screened_out','unresolved','missing_source','foreign','invented'])test(`production tax interpretation boundary: ${mode}`,async()=>{
+for(const mode of ['selected','broader','screened_out','provider_rejected','unresolved','missing_source','foreign','invented'])test(`production tax interpretation boundary: ${mode}`,async()=>{
  let invocations=0;const calls=[];
  const taxes=[{id:20,name:'Special use tax',company_id:1,invoice_repartition_line_ids:[]},{id:21,name:'Goods sale tax',company_id:mode==='foreign'?2:1,active:false,invoice_repartition_line_ids:[]}];
  const rpc=async(model,method)=>{
@@ -145,6 +145,7 @@ for(const mode of ['selected','broader','screened_out','unresolved','missing_sou
  const jev={ask:async(packet,{node})=>{
   if(node.startsWith('line_account_hierarchy'))return {answers:{group:decision('id_1')}};
   if(node==='invoice_account_selection')return {answers:{account:decision('id_10')}};
+  if(node.startsWith('tax_applicability')&&mode==='provider_rejected')throw Object.assign(Error('Provider context window exceeded'),{name:'JevDecisionError'});
   if(node.startsWith('tax_applicability'))return {answers:{tax_20:decision(mode==='screened_out'?'no':'yes'),tax_21:decision(mode==='broader'||mode==='screened_out'?'no':'yes')}};
   assert.equal(node,'invoice_tax_selection');return {answers:{tax:{choice:'id_20',confidence:.3,probabilities:{id_20:.4,NONE:.6}}}};
  }};

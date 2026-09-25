@@ -1,3 +1,4 @@
+import {documentClassificationDependencies} from './document_events.mjs';
 import {resolveReportIntent,unresolvedReportKinds} from './mail_report_intent.mjs';
 import {documentArchive} from './document_archive.mjs';
 import {hash} from '../workflow-runtime/registry.mjs';
@@ -55,11 +56,13 @@ export async function emailReceived(ctx) {
     : Object.values(decisions).some((value) => value === null) ? "needs_review" : decisions.spam ? "spam" : "correspondence";
   if (route === "spam") ctx.enqueue("email.spam", { subject: message.subject }, { caseId: ctx.event.caseId });
   else {
-    for (const document of ctx.event.content.documents ?? [])
+    if(ctx.services.interpretMail)
+      ctx.enqueue('email.interpret_requested',{}, {id:`${ctx.event.id}:interpret`,caseId:ctx.event.caseId});
+    if(!ctx.services.interpretMail)for (const document of ctx.event.content.documents ?? [])
       ctx.enqueue("document.received", { documentId: document.documentId, extractionId: document.extractionId },
-        { id: `${document.caseId}:${document.extractionId}`, caseId: document.caseId });
+        { id: `${document.caseId}:${document.extractionId}`, caseId: document.caseId,dependencies:documentClassificationDependencies });
     if (route === "accounting" || route === "needs_review")
-      ctx.enqueue("email.accounting_requested", { route, decisions, attachments: message.attachments }, { id: `${ctx.event.id}:requested-work`, caseId: ctx.event.caseId, dependencies:["document.classified","document.archived","invoice.posted","bank_statement.completed","payroll.prepared"] });
+      ctx.enqueue("email.accounting_requested", { route, decisions, attachments: message.attachments }, { id: `${ctx.event.id}:requested-work`, caseId: ctx.event.caseId, dependencies:["document.classified","document.archived","invoice.posted","bank_statement.completed","payroll.prepared","email.interpreted","hint.company"] });
   }
   const archive=documentArchive(ctx.services.workspace).publishText(`archive/correspondence/undated/inbound-${hash(ctx.event.id)}.txt`,
     `Received correspondence\nSubject: ${message.subject??''}\nMessage-ID: ${message.external_message_id??ctx.event.id}\n\n${message.body??''}\n\nAttachments: ${(message.attachments??[]).map(a=>a.filename).join(', ')}\n`);
@@ -100,8 +103,10 @@ export async function accountingRequested(ctx) {
     .map((row) => ({ id: row.id, kind: row.kind, bucket: row.bucket, caseId: row.case_id,
       parentId: row.parent_id, content: JSON.parse(row.content) }));
   const documents = tree.filter((event) => event.kind === "document.received");
+  if(tree.some(event=>event.kind==='email.interpret_requested'&&['ready','replayable'].includes(event.bucket)))
+    ctx.park('awaiting_mail_interpretation',{owner:'internal_workflow'});
   if (!documents.length) ctx.fail("request_requires_supported_accounting_path", { owner: "internal_review" });
-  if (tree.some((event) => ["document.received", "document.classified"].includes(event.kind) && event.bucket === "ready"))
+  if (tree.some((event) => ["document.received", "document.classified"].includes(event.kind) && ["ready","replayable"].includes(event.bucket)))
     ctx.park("awaiting_document_classification");
   const accounting = tree.filter((event) => ACCOUNTING_EVENT_KINDS.has(event.kind));
   if (!accounting.length) {

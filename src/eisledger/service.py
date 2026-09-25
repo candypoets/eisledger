@@ -966,23 +966,28 @@ class EisledgerService:
         job = self.store.get_job(job_id)
         if not job:
             raise KeyError(job_id)
-        lock = self.tenant_lock(job["tenant_id"])
-        with lock:
+        # Claim the oldest queued job before taking the process-local lock.
+        # Recovery threads can start out of order; a later job holding this
+        # lock while waiting would prevent the earlier job from ever claiming.
+        while not self.store.start_job(job_id):
             job = self.store.get_job(job_id)
             if job["status"] != "queued":
                 return job
-            while not self.store.start_job(job_id):
-                job = self.store.get_job(job_id)
-                if job["status"] != "queued":
-                    return job
-                # An operator recovery process may own this tenant's active
-                # job. Keep this queued work waiting rather than dropping its
-                # scheduling notification when the cross-process claim loses.
-                time.sleep(0.25)
+            # Another worker may own this tenant's active job. Keep queued
+            # work waiting rather than losing its scheduling notification.
+            time.sleep(0.25)
+        lock = self.tenant_lock(job["tenant_id"])
+        with lock:
             tenant = self.store.get_tenant(job["tenant_id"])
             message = self.store.get_message(job["message_id"])
             self.store.set_tenant_status(tenant["id"], "working")
             try:
+                inbound_identity = parse_inbound(
+                    self.workspaces.read_inbound(tenant["id"], message["raw_path"])
+                )
+                if (inbound_identity.message_id != message["external_message_id"]
+                        or inbound_identity.from_email != message["sender"]):
+                    raise ValueError("Preserved inbound identity does not match the job")
                 self.workspaces.prepare_for_agent(tenant["id"])
                 job_dir = self.workspaces.job_directory(job_id)
                 job_path = job_dir / "job.json"
@@ -993,6 +998,7 @@ class EisledgerService:
                     "previous_correspondence": [
                         {key: item.get(key) for key in ("job_id", "external_message_id", "subject", "body", "delivery_status")}
                         for item in self.store.list_outbound(tenant["id"])[-20:]
+                        if item["delivery_status"] != "superseded"
                     ],
                     "workspace": str(self.workspaces.workspace(tenant["id"])),
                     "tenant": {
@@ -1002,7 +1008,7 @@ class EisledgerService:
                         "odoo_database": tenant["odoo_database"],
                         "odoo_provisioner": self.settings.odoo_provisioner,
                     },
-                    "message": message,
+                    "message": {**message, "sender_display_name": inbound_identity.from_name},
                 }
                 job_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
                 self.workspaces._ownership(job_path)
@@ -1065,7 +1071,19 @@ class EisledgerService:
                 # workspace owner. Re-apply the read-only vault group boundary
                 # before building references that the unprivileged gateway serves.
                 self.workspaces.prepare_vault_view(tenant["id"])
-                outbound_id = f"mail_{job_id.removeprefix('job_')}"
+                base_outbound_id = f"mail_{job_id.removeprefix('job_')}"
+                previous_outbound = self.store.get_outbound(base_outbound_id)
+                # An operator may replay a failed job after superseding its
+                # unsent technical-failure reply. Preserve that raw message
+                # and use a distinct identity for the successful reply.
+                recovered_reply = bool(
+                    previous_outbound
+                    and previous_outbound["delivery_status"] == "superseded"
+                )
+                outbound_id = (
+                    f"{base_outbound_id}_recovered"
+                    if recovered_reply else base_outbound_id
+                )
                 reply = result["reply"]
                 inbound = parse_inbound(
                     self.workspaces.read_inbound(tenant["id"], message["raw_path"])
@@ -1090,7 +1108,8 @@ class EisledgerService:
                         )
                     sender = self.settings.mail_sender or "books@eisledger.invalid"
                     domain = sender.rsplit("@", 1)[-1]
-                    external_message_id = f"<reply-{job_id}@{domain}>"
+                    suffix = "-recovered" if recovered_reply else ""
+                    external_message_id = f"<reply-{job_id}{suffix}@{domain}>"
                     delivered_body = reply["body"]
                     if vault_access:
                         vault_url, _ = vault_access

@@ -11,9 +11,25 @@ export function dateCandidates(source) {
   const valid=(y,m,d)=>{const dt=new Date(`${y}-${m}-${d}T00:00:00Z`);return !Number.isNaN(dt.valueOf())&&dt.toISOString().slice(0,10)===`${y}-${m}-${d}`;};
   for(const m of text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g))if(valid(m[1],m[2],m[3]))add(m,m[0],'date');else occupied.push([m.index,m.index+m[0].length]);
   for(const m of text.matchAll(/\b(\d{2})\.(\d{2})\.(\d{4})\b/g))if(valid(m[3],m[2],m[1]))add(m,`${m[3]}-${m[2]}-${m[1]}`,'date');else occupied.push([m.index,m.index+m[0].length]);
+  // Slash dates are accepted only when calendar validity determines one date.
+  // 03/03 is unambiguous; 02/04 requires additional evidence and stays unresolved.
+  for(const m of text.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)){
+    const a=m[1].padStart(2,'0'),b=m[2].padStart(2,'0'),y=m[3];
+    const possibilities=[...new Set([[y,b,a],[y,a,b]].filter(parts=>valid(...parts)).map(parts=>parts.join('-')))];
+    if(possibilities.length===1)add(m,possibilities[0],'date');
+    else occupied.push([m.index,m.index+m[0].length]);
+  }
   for(const m of text.matchAll(/\b(\d{4})-(0[1-9]|1[0-2])\b/g))add(m,m[0],'month');
-  const months=['january|janvier|januar','february|février|februar','march|mars|märz','april|avril','may|mai','june|juin|juni','july|juillet|juli','august|août','september|septembre','october|octobre|oktober','november|novembre','december|décembre|dezember'];
+  const months=['january|janvier|januar|janv|jan','february|février|februar|févr|feb','march|märz|mars|mar',
+    'april|avril|avr|apr','may|mai','june|juin|jun','july|juillet|jul','august|août|aug',
+    'september|septembre|sept|sep','october|octobre|oktober|oct|okt',
+    'november|novembre|nov','december|décembre|dezember|déc|dec|dez'];
   months.forEach((names,i)=>{for(const m of text.matchAll(new RegExp(`\\b(\\d{1,2})\\s+(?:${names})\\s+(\\d{4})\\b`,'giu'))){
+    const month=String(i+1).padStart(2,'0'),day=m[1].padStart(2,'0');
+    if(valid(m[2],month,day))add(m,`${m[2]}-${month}-${day}`,'date');
+    else occupied.push([m.index,m.index+m[0].length]);
+  }});
+  months.forEach((names,i)=>{for(const m of text.matchAll(new RegExp(`\\b(?:${names})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?[,]?[\\s]+(\\d{4})\\b`,'giu'))){
     const month=String(i+1).padStart(2,'0'),day=m[1].padStart(2,'0');
     if(valid(m[2],month,day))add(m,`${m[2]}-${month}-${day}`,'date');
     else occupied.push([m.index,m.index+m[0].length]);
