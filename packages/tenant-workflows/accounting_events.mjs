@@ -3,7 +3,7 @@ import {selectedBatchItems} from './invoice_batch_matching.mjs';
 import {requireCurrencyRates} from './currency_rates.mjs';
 import {dateInput} from './accounting/workflows/values.mjs';
 import {getEvent} from '../workflow-runtime/index.mjs';
-import {invoiceExtraction,invoiceCounterparty,invoiceTreatment,invoiceRecord,invoicePost} from './accounting/workflows/invoice.mjs';
+import {invoiceExtraction,invoiceCounterparty,invoiceTreatment,invoiceRecord,invoicePost,invoiceTaxCatalog} from './accounting/workflows/invoice.mjs';
 import {paymentEvidence,paymentSources,plausiblePayment} from './payment_evidence.mjs';
 import {assessPaymentRelationship} from './payment_relationship.mjs';
 import {sourceDocument,requireRpc,stageServices,executionServices,readCompany,selectStageContext,attachSources,clean,rid,EVIDENCE_DEPENDENCIES} from './accounting_services.mjs';
@@ -119,6 +119,23 @@ async function invoiceTreatmentStage(ctx) {
   const contextDocuments = await selectStageContext(ctx, services, primary);
   const originatingMail=getEvent(ctx.registry,ctx.event.rootId)?.content?.message;
   if(originatingMail?.body)contextDocuments.push({id:ctx.event.rootId,kind:'correspondence',text:originatingMail.body});
+  const invoiceLines=content.lines?.length?content.lines:[null];
+  let selectedTaxes=null;
+  if(ctx.services.interpretInvoiceTaxes){
+    const catalog=await invoiceTaxCatalog({rpc:services.rpc,companyId:services.companyId,company,moveType:content.moveType,direction:content.direction});
+    if(catalog.status==='unresolved')stopStage(ctx,catalog);
+    if(!catalog.taxes.length)stopStage(ctx,{status:'needs_review',unresolved:['no_configured_tax_candidate']});
+    const source=d=>Object.fromEntries(['id','text','kind','sourceSha256','textSha256'].filter(key=>d[key]!==undefined).map(key=>[key,d[key]]));
+    const input={company,transaction:{direction:content.direction,moveType:content.moveType},sourceInputs:content.facts,lines:invoiceLines.map((line,index)=>({line_index:index,...(line??{description:content.facts.description,quantity:content.facts.quantity,unit_price:content.facts.unit_price})})),priorClassification:content.classificationContext??null,primaryInvoice:source(primary),supportingEvidence:contextDocuments.map(source),...catalog};
+    selectedTaxes=await ctx.services.interpretInvoiceTaxes(input);
+    services.save('invoice-tax-interpretation.json',selectedTaxes);
+    const unresolved=selectedTaxes.filter(line=>line.decision!=='selected');
+    if(unresolved.length){
+      const request=unresolved.find(line=>line.blocker?.kind==='missing_source')?.blocker?.request;
+      stopStage(ctx,{status:request?'needs_client_input':'needs_review',reason:'invoice_tax_treatment_unresolved',unresolved:unresolved.map(line=>({line_index:line.line_index,blocker:line.blocker})),...(request?{clientRequest:request}:{})});
+    }
+    selectedTaxes=selectedTaxes.map(line=>({tax:catalog.taxes.find(tax=>tax.id===line.tax_id),interpretation:{decision:line.decision,rationale:line.rationale,evidence:line.evidence}}));
+  }
   const options={
     document: primary, moveType: content.moveType, direction: content.direction,
     rpc: services.rpc, jev: services.jev, companyId: services.companyId, company,
@@ -131,9 +148,9 @@ async function invoiceTreatmentStage(ctx) {
     }:null, classificationContext: content.classificationContext ?? null,
   };
   const lineTreatments=[];
-  for(const line of content.lines?.length?content.lines:[null]){
+  for(const [index,line] of invoiceLines.entries()){
     if(line?.discount){
-      if(lineTreatments.length&&new Set(lineTreatments.map(t=>JSON.stringify([t.account.id,t.tax.id]))).size===1){
+      if(lineTreatments.length&&new Set(lineTreatments.map(t=>JSON.stringify([t.account.id,t.tax.id]))).size===1&&(!selectedTaxes||selectedTaxes[index].tax.id===lineTreatments[0].tax.id)){
         lineTreatments.push(lineTreatments[0]);continue;
       }
       // Distinct purchase accounts can use a source-supported commercial
@@ -142,7 +159,7 @@ async function invoiceTreatmentStage(ctx) {
 
     }
     const facts=line?{...content.facts,description:line.description,quantity:line.quantity,unit_price:line.unit_price,...(line.discount?{invoiceDiscount:true}:{})}:content.facts;
-    const result=await invoiceTreatment({...options,facts});
+    const result=await invoiceTreatment({...options,facts,preselectedTax:selectedTaxes?.[index]?.tax??null,taxInterpretationInput:selectedTaxes?.[index]?.interpretation??null});
     if(result.status!=='selected')stopStage(ctx,{...result,line:line?.description?.value??null});
     lineTreatments.push(result);
   }

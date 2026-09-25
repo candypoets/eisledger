@@ -5,6 +5,7 @@ import {createPaymentInterpreter} from './payment_interpreter.mjs';
 import {createBankRelationshipInterpreter} from './bank_relationship_interpreter.mjs';
 import {createInvoiceInterpreter} from './invoice_interpreter.mjs';
 import {createAccountingInterpreter} from './account_interpreter.mjs';
+import {createInvoiceTaxInterpreter} from './invoice_tax_interpreter.mjs';
 import {createMailInterpreter} from './mail_interpreter.mjs';
 import {createCompanyHintInterpreter} from './company_hint_interpreter.mjs';
 import {createCompanyResearch} from './company_research_client.mjs';
@@ -80,6 +81,7 @@ try {
     return JSON.parse(readFileSync(outputPath,'utf8'));
   };
   const interpretations=rpc?createAccountingInterpreter({out:join(out,'account-interpretation'),maxCalls:config.accountInterpretationLimits?.maxCalls??128,concurrency:config.accountInterpretationLimits?.concurrency??2}):null;
+  const interpretInvoiceTaxes=rpc?createInvoiceTaxInterpreter({out:join(out,'invoice-tax-interpretation')}):null;
   const interpretDocument=createDocumentInterpreter({out:join(out,'document-interpretation')});
   const interpretInvoiceSettlement=createInvoiceSettlementInterpreter({out:join(out,'invoice-settlement-interpretation')});
   const interpretPayment=createPaymentInterpreter({out:join(out,'payment-interpretation')});
@@ -89,7 +91,7 @@ try {
   const resolveBankRelationship=createBankRelationshipInterpreter({out:join(out,'bank-relationship-interpretation')});
   const resolveCompanyHint=createCompanyHintInterpreter({out:join(out,'company-hint-interpretation')});
   const companyResearch=createCompanyResearch();
-  const result = await runTenantJob({...config, registry, ask, rpc,draftReply,interpretMail,interpretInvoiceStructure,interpretInvoice,resolveCompanyHint,resolveBankRelationship,interpretInvoiceSettlement,interpretPayment,interpretDocument,companyResearch,interpretAccount:interpretations?.account,interpretTax:interpretations?.tax});
+  const result = await runTenantJob({...config, registry, ask, rpc,draftReply,interpretMail,interpretInvoiceStructure,interpretInvoice,resolveCompanyHint,resolveBankRelationship,interpretInvoiceSettlement,interpretPayment,interpretDocument,companyResearch,interpretAccount:interpretations?.account,interpretTax:interpretations?.tax,interpretInvoiceTaxes});
   writeFileSync(config.outputPath, JSON.stringify({...result, budget: evaluator?.budget ?? null,accountInterpretations:interpretations?.budget??null}) + '\n', {mode: 0o600, flush: true});
 } finally { registry.close(); }
 

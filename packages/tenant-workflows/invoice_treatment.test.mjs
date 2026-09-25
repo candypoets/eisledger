@@ -214,3 +214,23 @@ test('source-cited tax interpreter sees every eligible native tax without Jev sc
  assert.equal(result.status,'selected');assert.equal(result.tax.id,38);assert.equal(interpretations,1);
  assert.ok(taxNodes.every(node=>!node.startsWith('tax_')));
 });
+
+test('invoice-wide preselected tax avoids per-line tax model calls and repeats no catalog read',async()=>{
+ const tax={id:20,name:'Native purchase tax',company_id:1,type_tax_use:'purchase',invoice_repartition_line_ids:[]};
+ const calls=[];
+ const rpc=async(model,method)=>{
+  calls.push(model+'.'+method);
+  if(model==='account.group')return [{id:1,name:'Expenses',code_prefix_start:'6',parent_id:false}];
+  if(model==='account.account'&&method==='fields_get')return {company_id:{}};
+  if(model==='account.account')return [{id:10,name:'Service expense',code:'610000',account_type:'expense',group_id:[1,'Expenses'],company_id:1}];
+  throw Error('Unexpected RPC '+model+'.'+method);
+ };
+ const jev={ask:async(_packet,{node})=>{
+  if(node==='line_account_hierarchy:0')return {answers:{group:decision('id_1')}};
+  if(node==='invoice_account_selection')return {answers:{account:decision('id_10')}};
+  throw Error('Tax decision must be invoice-wide: '+node);
+ }};
+ const result=await invoiceTreatment({document:{id:'source',text:'Service expense'},facts:{description:{value:'Service expense'}},moveType:'in_invoice',direction:'purchase',companyId:1,company:{id:1},rpc,jev,preselectedTax:tax,taxInterpretationInput:{decision:'selected',rationale:'Source-supported',evidence:[{document_id:'source',quote:'Service expense'}]}});
+ assert.equal(result.status,'selected');assert.equal(result.tax.id,20);assert.equal(result.treatment.taxInterpretation.rationale,'Source-supported');
+ assert.ok(calls.every(call=>!call.startsWith('account.tax.')));
+});

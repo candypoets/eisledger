@@ -163,9 +163,27 @@ export async function invoiceCounterparty({document,facts,moveType,currencyId,rp
  return {...result,status:'resolved',partnerId:partnerId??null,newPartner:!partnerId,domain};
 }
 
+export async function invoiceTaxCatalog({rpc,companyId,company,moveType,direction}){
+ const taxSchema=await rpc('account.tax','fields_get',[],{attributes:['type']});
+ const taxFields=['active','name','description','invoice_label','amount','amount_type','type_tax_use','tax_scope','company_id','price_include','tax_group_id','children_tax_ids','invoice_repartition_line_ids','refund_repartition_line_ids','tax_exigibility','country_id'].filter(k=>taxSchema[k]);
+ let taxes=await rpc('account.tax','search_read',[[['company_id','=',companyId],['type_tax_use','=',direction]]],{fields:taxFields,limit:251,context:{active_test:false}});
+ if(taxes.length>250)return {status:'unresolved',unresolved:['tax_candidates_require_narrowing']};
+ taxes=await describeInstalledTaxes({taxes,rpc,companyId});
+ const repartitionField=moveType.endsWith('_refund')?'refund_repartition_line_ids':'invoice_repartition_line_ids';
+ const repartitionIds=[...new Set(taxes.flatMap(t=>t[repartitionField]??[]))];
+ const repartitions=repartitionIds.length?await rpc('account.tax.repartition.line','read',[repartitionIds,['factor_percent','repartition_type','account_id','tag_ids','document_type']]):[];
+ const tagIds=[...new Set(repartitions.flatMap(r=>r.tag_ids))];
+ const tags=await describeTaxTags({tags:tagIds.length?await rpc('account.account.tag','read',[tagIds,['name','applicability']]):[],rpc,countryId:rid(company?.country_id)});
+ const fiscalPositions=await rpc('account.fiscal.position','search_read',[[['company_id','=',companyId]]],{fields:['name','note','country_id','country_group_id','vat_required','auto_apply','tax_ids'],limit:251});
+ if(fiscalPositions.length>250)return {status:'unresolved',unresolved:['fiscal_positions_require_narrowing']};
+ const mappingIds=[...new Set(fiscalPositions.flatMap(p=>p.tax_ids))];
+ const fiscalMappings=mappingIds.length?await rpc('account.fiscal.position.tax','read',[mappingIds,['position_id','tax_src_id','tax_dest_id']]):[];
+ return {taxes,repartitions,tags,fiscalPositions,fiscalMappings,repartitionField};
+}
+
 // Stage 3 — treatment: chart-of-accounts hierarchy and tax selection.
 // No Odoo mutation.
-export async function invoiceTreatment({document,facts,moveType,direction,rpc,jev,companyId,company,sources,contextDocuments=[],classificationContext=null,interpretAccount=null,interpretTax=null}){
+export async function invoiceTreatment({document,facts,moveType,direction,rpc,jev,companyId,company,sources,contextDocuments=[],classificationContext=null,interpretAccount=null,interpretTax=null,preselectedTax=null,taxInterpretationInput=null}){
  const result={status:'started',unresolved:[]};
  // Operational paths, intake IDs and classifier probability tables are not
  // accounting evidence. Keep source text and content-addressed provenance;
@@ -211,24 +229,13 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
  const accountSchema=await rpc('account.account','fields_get',[],{attributes:['type']});const companyField=accountSchema.company_id?'company_id':'company_ids';
  let accounts=interpretedAccount?[interpretedAccount]:await rpc('account.account','search_read',[[[companyField,companyField==='company_id'?'=':'in',companyField==='company_id'?companyId:[companyId]],['group_id','child_of',chosenGroup],['deprecated','=',false]]],{fields:['id','name','code','account_type','group_id',companyField],limit:251});
  if(accounts.length>250){if(!await interpret())return {...result,status:'unresolved',unresolved:['account_candidates_require_narrowing']};accounts=[interpretedAccount];}
- const taxSchema=await rpc('account.tax','fields_get',[],{attributes:['type']});
- const taxFields=['active','name','description','invoice_label','amount','amount_type','type_tax_use','tax_scope','company_id','price_include','tax_group_id','children_tax_ids','invoice_repartition_line_ids','refund_repartition_line_ids','tax_exigibility','country_id'].filter(k=>taxSchema[k]);
- let taxes=await rpc('account.tax','search_read',[[['company_id','=',companyId],['type_tax_use','=',direction]]],{fields:taxFields,limit:251,context:{active_test:false}});
- if(taxes.length>250)return {...result,status:'unresolved',unresolved:['tax_candidates_require_narrowing']};
- taxes=await describeInstalledTaxes({taxes,rpc,companyId});
- const repartitionField=moveType.endsWith('_refund')?'refund_repartition_line_ids':'invoice_repartition_line_ids';
- const repartitionIds=[...new Set(taxes.flatMap(t=>t[repartitionField]??[]))];
- const repartitions=repartitionIds.length?await rpc('account.tax.repartition.line','read',[repartitionIds,['factor_percent','repartition_type','account_id','tag_ids','document_type']]):[];
- const tagIds=[...new Set(repartitions.flatMap(r=>r.tag_ids))];
- const tags=await describeTaxTags({tags:tagIds.length?await rpc('account.account.tag','read',[tagIds,['name','applicability']]):[],rpc,countryId:rid(company?.country_id)});
- const fiscalPositions=await rpc('account.fiscal.position','search_read',[[['company_id','=',companyId]]],{fields:['name','note','country_id','country_group_id','vat_required','auto_apply','tax_ids'],limit:251});
- if(fiscalPositions.length>250)return {...result,status:'unresolved',unresolved:['fiscal_positions_require_narrowing']};
- const mappingIds=[...new Set(fiscalPositions.flatMap(p=>p.tax_ids))];
- const fiscalMappings=mappingIds.length?await rpc('account.fiscal.position.tax','read',[mappingIds,['position_id','tax_src_id','tax_dest_id']]):[];
+ const catalog=preselectedTax?null:await invoiceTaxCatalog({rpc,companyId,company,moveType,direction});
+ if(catalog?.status==='unresolved')return {...result,...catalog};
+ let {taxes,repartitions,tags,fiscalPositions,fiscalMappings,repartitionField}=catalog??{taxes:[preselectedTax],repartitions:[],tags:[],fiscalPositions:[],fiscalMappings:[],repartitionField:moveType.endsWith('_refund')?'refund_repartition_line_ids':'invoice_repartition_line_ids'};
  // Archived localization taxes can be required by source-dated transactions.
  // Odoo supports explicit existing tax IDs; do not activate all archived taxes.
  const selectionRule='For ordinary paid customer sales, reject candidates specifically reporting private use, own use or supplies free of charge. An anonymous retail customer is not a private-use or free-supply transaction. An explicit source statement that required status evidence for this transaction period is outstanding overrides a generic counterparty label or evidence for another period. Do not infer that missing status; choose NONE/AMBIGUOUS when it changes the treatment. Unrelated missing evidence does not block this treatment. Candidate active=false means hidden from default searches, not evidence that its treatment is wrong for this source date. Select an existing tax only when the transaction evidence supports its dated treatment. Use the installed tax scope, tax repartition and fiscal-position conditions, not just rate or abbreviated name. Repartition metadata describes Odoo treatment; do not calculate any tax yourself.';
- const allTaxes=taxes;let interpretedTax=null,taxInterpretation=null;
+ const allTaxes=taxes;let interpretedTax=preselectedTax,taxInterpretation=taxInterpretationInput;
  const interpretTaxChoice=async()=>{
   if(!interpretTax||!allTaxes.length)return null;
   // Give the source-cited interpreter the complete eligible native catalog.
@@ -242,7 +249,10 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
   return response.decision==='selected'?allTaxes.find(t=>t.id===response.tax_id):null;
  };
  const sourceBlocker=()=>taxInterpretation?.blocker?.kind==='missing_source'?{...result,status:'needs_client_input',reason:'tax_source_evidence_required',clientRequest:taxInterpretation.blocker.request,treatment:{taxInterpretation}}:null;
- if(interpretTax){
+ if(preselectedTax){
+  if(rid(preselectedTax.company_id)!==companyId||preselectedTax.type_tax_use!==direction)return {...result,status:'needs_review',unresolved:['preselected_tax_scope_mismatch']};
+  taxes=[preselectedTax];
+ }else if(interpretTax){
   interpretedTax=await interpretTaxChoice();
   if(sourceBlocker())return sourceBlocker();
   if(!interpretedTax)return {...result,status:'needs_review',unresolved:['tax_interpretation_unresolved'],treatment:{taxInterpretation}};
