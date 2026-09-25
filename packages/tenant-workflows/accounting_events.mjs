@@ -165,7 +165,7 @@ async function invoiceTreatmentStage(ctx) {
   const services = stageServices(ctx, "treatment");
   if(content.assessment){
     const treatments=content.assessment.lines;
-    const lines=content.lines?.length?content.lines.map((line,index)=>({...line,accountId:treatments[index].account_id,taxId:treatments[index].tax_id,taxDisposition:treatments[index].tax_disposition})):null;
+    const lines=content.lines?.length?content.lines.map((line,index)=>({...line,accountId:treatments[index].account_id,taxId:treatments[index].tax_id,taxDisposition:treatments[index].tax_disposition,discountScope:treatments[index].discount_scope,adjustsLineIndex:treatments[index].adjusts_line_index})):null;
     const evidence=[...content.assessment.partner.evidence,...treatments.flatMap(line=>line.evidence)];
     services.save('invoice-treatment.json',content.assessment);
     ctx.enqueue(`${prefix}.treatment_selected`,{...content,lines,accountId:treatments[0].account_id,taxId:treatments[0].tax_id,...(evidence.length?{treatmentEvidence:evidence}:{})},{dependencies:EVIDENCE_DEPENDENCIES,tags:resolutionTags(ctx,[{document_id:primary.id,sha256:primary.sourceSha256},...evidence])});

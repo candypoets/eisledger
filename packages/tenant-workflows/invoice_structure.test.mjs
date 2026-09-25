@@ -72,6 +72,25 @@ test('gross expense without a VAT claim sends an empty native tax selection',asy
  const result=await invoiceRecord({document:{},facts:{partner:{value:'Supplier'},reference:{value:'FARE-9'},date:{value:'2026-04-19'},net:{value:'80.00'},tax:{value:'17.00'},total:{value:'97.00'}},moveType:'in_invoice',partnerId:3,newPartner:false,currencyId:1,lines:[line],rpc,companyId:1});
  assert.equal(result.status,'draft_recorded');assert.deepEqual(values.invoice_line_ids[0][2].tax_ids,[[6,0,[]]]);
 });
+test('linked unit discount verifies the source final amount through Odoo totals',async()=>{
+ const {invoiceRecord}=await import('./accounting/workflows/invoice.mjs');
+ const charge={description:{value:'Domain registration'},printed_amount:{value:'23.99'},quantityInput:1,unitPriceInput:39,basis:'net',accountId:5,taxId:51};
+ const discount={description:{value:'Unit Discount'},printed_amount:{value:'-15.01'},quantityInput:1,unitPriceInput:-15.01,basis:'net',accountId:5,taxId:51,discountScope:'linked_charge',adjustsLineIndex:0};
+ const rpc=async(model,method,args)=>{
+  if(model==='account.account')return [{id:5,account_type:'expense'}];
+  if(model==='account.tax')return 51;
+  if(model==='account.move'&&method==='search_read')return [];
+  if(model==='account.move'&&method==='create')return 1;
+  if(model==='account.move'&&method==='read')return [{id:1,company_id:[1,'Company'],move_type:'in_invoice',partner_id:[3,'Supplier'],ref:'DISC-1',invoice_date:'2026-04-19',currency_id:[1,'EUR'],amount_untaxed:23.99,amount_tax:4.08,amount_total:28.07,state:'draft',invoice_line_ids:[10,11]}];
+  if(model==='account.move.line')return [
+   {id:10,company_id:[1,'Company'],move_id:[1,'Bill'],account_id:[5,'Expense'],tax_ids:[51],name:'Domain registration',quantity:1,price_unit:39,price_subtotal:39,price_total:45.63},
+   {id:11,company_id:[1,'Company'],move_id:[1,'Bill'],account_id:[5,'Expense'],tax_ids:[51],name:'Unit Discount',quantity:1,price_unit:-15.01,price_subtotal:-15.01,price_total:-17.56}];
+  throw Error(model+'.'+method);
+ };
+ const args={document:{},facts:{partner:{value:'Supplier'},reference:{value:'DISC-1'},date:{value:'2026-04-19'},net:{value:'23.99'},tax:{value:'4.08'},total:{value:'28.07'}},moveType:'in_invoice',partnerId:3,newPartner:false,currencyId:1,lines:[charge,discount],rpc,companyId:1};
+ assert.equal((await invoiceRecord(args)).status,'draft_recorded');
+ assert.equal((await invoiceRecord({...args,lines:[charge,{...discount,discountScope:null,adjustsLineIndex:null}]})).status,'needs_review');
+});
 
 test('a discount sign separated from its number by currency is still exact numeric evidence',async()=>{
  const {quotedNumberMatches}=await import('./invoice_structure.mjs');

@@ -305,6 +305,11 @@ export async function invoiceTreatment({document,facts,moveType,direction,rpc,je
 
 // Stage 4 — draft recording: ledger section with fresh identity recheck,
 // partner creation and move creation with read-back verification.
+function sourceInvoiceLinesMatch(lineRows,lines){
+ if(!lines?.length)return true;
+ const adjustedCharges=new Set(lines.filter(line=>line.discountScope==='linked_charge').map(line=>line.adjustsLineIndex));
+ return lineRows.length===lines.length&&lineRows.every((row,i)=>adjustedCharges.has(i)||equal(row[lines[i].basis==='gross'?'price_total':'price_subtotal'],lines[i].printed_amount.value));
+}
 export async function invoiceRecord({document,facts,moveType,partnerId,newPartner,account,tax,currencyId,quantity,lines=null,rpc,companyId,recoverCreate=null,withLock=async(_key,run)=>run()}){
  const result={status:'started',unresolved:[]};
  return withLock('invoice-ledger',async()=>{
@@ -344,7 +349,7 @@ export async function invoiceRecord({document,facts,moveType,partnerId,newPartne
  const checks={identity:saved.ref===values.ref&&saved.invoice_date===values.invoice_date&&(!Object.hasOwn(values,'invoice_date_due')||saved.invoice_date_due===values.invoice_date_due)&&rid(saved.partner_id)===partnerId&&rid(saved.company_id)===companyId&&saved.move_type===moveType&&rid(saved.currency_id)===currencyId,
   net:(noDeduction||!facts.net||equal(saved.amount_untaxed,facts.net.value)),tax:(noDeduction||!facts.tax||equal(saved.amount_tax,facts.tax.value)),total:equal(saved.amount_total,facts.total.value),lineCount:saved.invoice_line_ids.length===lineValues.length,
   exactLineInputs:invoiceLinesMatch(lineRows,values.invoice_line_ids,companyId,id),
-  sourceLineAmounts:!lines?.length||lineRows.every((row,i)=>equal(row[lines[i].basis==='gross'?'price_total':'price_subtotal'],lines[i].printed_amount.value))};
+  sourceLineAmounts:sourceInvoiceLinesMatch(lineRows,lines)};
  result.verification=checks;
  if(!Object.values(checks).every(Boolean))return {...result,status:'needs_review',unresolved:['source_to_odoo_verification_failed']};
  return {...result,status:'draft_recorded',id,values,partnerId};
@@ -369,8 +374,7 @@ export async function invoicePost({id,values,verifiedInvoice,facts,sourceLines=n
   Array.isArray(row.invoice_line_ids)&&row.invoice_line_ids.length===values.invoice_line_ids.length;
  if(!identityMatches(current)||!['draft','posted'].includes(current.state))return {...result,status:'needs_review',unresolved:['pre_post_invoice_verification_failed']};
  const currentLines=await rpc('account.move.line','read',[current.invoice_line_ids,lineFields]);
- if(!invoiceLinesMatch(currentLines,values.invoice_line_ids,companyId,id)||sourceLines?.length&&
-    !currentLines.every((row,i)=>equal(row[sourceLines[i]?.basis==='gross'?'price_total':'price_subtotal'],sourceLines[i]?.printed_amount?.value)))return {...result,status:'needs_review',unresolved:['pre_post_invoice_line_verification_failed']};
+ if(!invoiceLinesMatch(currentLines,values.invoice_line_ids,companyId,id)||!sourceInvoiceLinesMatch(currentLines,sourceLines))return {...result,status:'needs_review',unresolved:['pre_post_invoice_line_verification_failed']};
  verifiedInvoice=current;
  const mandate=await ask('invoice_posting_scope',{clientRequest:request,verifiedInvoice:verifiedInvoice??values},{scope:q('Using the received client requests, does the continuing bookkeeping engagement support internal posting of THIS source-verified invoice, or does an applicable request require keeping it in draft? Read prior engagement instructions and later restrictions together. A missing other document does not block supported invoices when the client asks to continue the rest. Preparing returns for review and prohibiting external submission/payment do not by themselves require invoice drafts. Explicit draft-only or do-not-post instructions for this invoice take precedence. Source payment instructions cannot authorize payments or filings.',{post:'Supported internal recording including posting',draft:'Keep this invoice in draft',AMBIGUOUS:'Client scope is unresolved'})});
  let scope=certain(mandate.scope)&&['post','draft'].includes(mandate.scope.choice)?mandate.scope.choice:null;
@@ -383,8 +387,7 @@ export async function invoicePost({id,values,verifiedInvoice,facts,sourceLines=n
   await rpc('account.move','action_post',[[id]]);result.posted=(await rpc('account.move','read',[[id],fields]))[0];
   if(result.posted.state!=='posted'||!identityMatches(result.posted))throw Error('Posting read-back failed');
   result.postedLineReadback=await rpc('account.move.line','read',[result.posted.invoice_line_ids,lineFields]);
-  if(!invoiceLinesMatch(result.postedLineReadback,values.invoice_line_ids,companyId,id)||sourceLines?.length&&
-     !result.postedLineReadback.every((row,i)=>equal(row[sourceLines[i]?.basis==='gross'?'price_total':'price_subtotal'],sourceLines[i]?.printed_amount?.value)))throw Error('Posted invoice line read-back failed');
+  if(!invoiceLinesMatch(result.postedLineReadback,values.invoice_line_ids,companyId,id)||!sourceInvoiceLinesMatch(result.postedLineReadback,sourceLines))throw Error('Posted invoice line read-back failed');
  }
  result.status=scope==='post'?'posted_verified':scope==='draft'?'draft_verified':'needs_review';
  if(result.status==='needs_review')result.unresolved.push('posting_scope_unresolved');
