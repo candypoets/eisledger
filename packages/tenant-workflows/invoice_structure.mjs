@@ -77,10 +77,9 @@ export function validateInvoiceStructure(response,input){
    if(row.unit_price)numericInput(row.unit_price.value);
    const quantityInput=l.amount_only?1:numericInput(row.quantity.value);
    const discountedSingleUnit=!d.discounts.length&&!l.amount_only&&l.basis==='net'&&quantityInput===1&&
-    /\b(?:unit|line)\s+discount\b/i.test(row.unit_price.source.quote)&&
     row.printed_amount.value!==row.unit_price.value;
-   // For a single-unit line with a printed discount column, the printed final line
-   // amount is the effective unit price. Odoo still owns tax and total calculation.
+   // With one unit and no separate discount line, the printed final net line amount
+   // is the effective unit price. Odoo still owns tax and total calculation.
    const unitPriceInput=numericInput(l.amount_only||discountedSingleUnit?row.printed_amount.value:row.unit_price.value);
    return {...row,basis:l.basis,amountOnly:l.amount_only,quantityInput,unitPriceInput};
   });

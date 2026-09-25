@@ -28,7 +28,7 @@ test('printed final amount becomes the Odoo input for a discounted single-unit l
  const d=doc();d.lines=[{description:q('Domain registration'),quantity:q('1.00'),unit_price:{value:'39.00',quote:'Unit Price Unit Discount Amount EUR\nDomain registration 1.00 39.00 15.01 23.99',page:1},printed_amount:{value:'23.99',quote:'Domain registration 1.00 39.00 15.01 23.99',page:1},basis:'net',amount_only:false}];
  assert.equal(validateInvoiceStructure({documents:[d],other_document:true},input)[0].lines[0].unitPriceInput,23.99);
  d.lines[0].unit_price.quote='Unit Price Amount EUR\nDomain registration 1.00 39.00 23.99';
- assert.equal(validateInvoiceStructure({documents:[d],other_document:true},input)[0].lines[0].unitPriceInput,39);
+ assert.equal(validateInvoiceStructure({documents:[d],other_document:true},input)[0].lines[0].unitPriceInput,23.99);
  d.lines[0].unit_price.quote='Unit Price Unit Discount Amount EUR\nDomain registration 1.00 39.00 15.01 23.99';
  d.discounts=[{description:q('Unit Discount'),amount:q('15.01'),basis:'net'}];
  assert.equal(validateInvoiceStructure({documents:[d],other_document:true},input)[0].lines[0].unitPriceInput,39);
