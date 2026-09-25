@@ -29,6 +29,9 @@ test('printed final amount becomes the Odoo input for a discounted single-unit l
  assert.equal(validateInvoiceStructure({documents:[d],other_document:true},input)[0].lines[0].unitPriceInput,23.99);
  d.lines[0].unit_price.quote='Unit Price Amount EUR\nDomain registration 1.00 39.00 23.99';
  assert.equal(validateInvoiceStructure({documents:[d],other_document:true},input)[0].lines[0].unitPriceInput,39);
+ d.lines[0].unit_price.quote='Unit Price Unit Discount Amount EUR\nDomain registration 1.00 39.00 15.01 23.99';
+ d.discounts=[{description:q('Unit Discount'),amount:q('15.01'),basis:'net'}];
+ assert.equal(validateInvoiceStructure({documents:[d],other_document:true},input)[0].lines[0].unitPriceInput,39);
 });
 test('discounts and multiple obligations retain independent evidence',()=>{
  const a=doc(),b=doc();a.discounts=[{description:q('Discount'),amount:q('-15.00'),basis:'gross'}];b.fields.reference=q('B2');

@@ -38,6 +38,11 @@ test('invoice-level gross discount may use the inclusive variant of the same nat
  const wrongRate={...variants,taxes:[variants.taxes[0],{...variants.taxes[1],amount:8}]};
  assert.throws(()=>validateInvoiceAssessment(inclusive,wrongRate),/uniform supported tax/);
 });
+test('sole item can have an explicitly printed unit discount',()=>{
+ const discounted={...input,primaryInvoice:{id:'invoice',text:'Unit Price Unit Discount Amount EUR\nDomain registration 1.00 39.00 15.01 23.99\nUnit Discount 15.01'},lines:[{line_index:0,description:{value:'Domain registration',source:{quote:'Domain registration'}}},{line_index:1,description:{value:'Unit Discount',source:{quote:'Unit Discount 15.01'}},discount:true}]};
+ const selected={...response,lines:[choice(0,10),{...choice(1,10,'linked_charge',0,'Unit Discount')} ]};
+ assert.equal(validateInvoiceAssessment(selected,discounted).lines[1].discount_scope,'linked_charge');
+});
 test('assessment accepts only source-cited tenant VAT for the tenant role',()=>{
  const withIdentity={...input,primaryInvoice:{id:'invoice',text:'Buyer Actino SARL TVA LU12345678. Invoice for towel, delivery 1.49 and delivery discount 1.49'}};
  const tenant_identity={name:'Actino SARL',vat:'LU12345678',role:'buyer',name_quote:'Actino SARL',vat_quote:'TVA LU12345678',rationale:'Printed buyer identity',evidence};

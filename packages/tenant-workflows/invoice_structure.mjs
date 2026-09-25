@@ -76,7 +76,7 @@ export function validateInvoiceStructure(response,input){
    if(row.quantity)numericInput(row.quantity.value);
    if(row.unit_price)numericInput(row.unit_price.value);
    const quantityInput=l.amount_only?1:numericInput(row.quantity.value);
-   const discountedSingleUnit=!l.amount_only&&l.basis==='net'&&quantityInput===1&&
+   const discountedSingleUnit=!d.discounts.length&&!l.amount_only&&l.basis==='net'&&quantityInput===1&&
     /\b(?:unit|line)\s+discount\b/i.test(row.unit_price.source.quote)&&
     row.printed_amount.value!==row.unit_price.value;
    // For a single-unit line with a printed discount column, the printed final line
