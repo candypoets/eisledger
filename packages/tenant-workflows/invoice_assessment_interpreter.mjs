@@ -7,6 +7,20 @@ import {runInterpretationProcess} from './interpretation_process.mjs';
 import {compactEvidence} from './accounting/workflows/decision_packet.mjs';
 
 const compact=value=>String(value??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+const nativeId=value=>Array.isArray(value)?value[0]:value;
+function sameTaxTreatment(input,discount,charge){
+ if(discount.tax_id===charge.tax_id)return true;
+ if(discount.tax_disposition!=='native'||charge.tax_disposition!=='native')return false;
+ const left=input.taxes.find(t=>t.id===discount.tax_id),right=input.taxes.find(t=>t.id===charge.tax_id);
+ return !!left&&!!right&&left.amount_type==='percent'&&right.amount_type==='percent'&&
+  left.amount===right.amount&&left.type_tax_use===right.type_tax_use&&
+  nativeId(left.company_id)===nativeId(right.company_id)&&
+  nativeId(left.country_id)===nativeId(right.country_id)&&
+  nativeId(left.tax_group_id)===nativeId(right.tax_group_id)&&
+  left.tax_exigibility===right.tax_exigibility&&
+  // A VAT-inclusive source discount may need the gross-price variant of the same Odoo tax.
+  left.price_include!==right.price_include;
+}
 export function invoiceLineAccountEligible(account,direction){
  const kind=account?.account_type;
  return invoiceAccountDirectionCompatible(account,direction)&&
@@ -36,7 +50,7 @@ export function validateInvoiceAssessment(response,input){
  let companyRelationship={...relationship,evidence:relationshipEvidence};
  if(relationship.status==='supported'&&(!primaryRelationshipEvidence||input.transaction.relationshipUnresolved&&!mailRelationshipEvidence))
   companyRelationship={status:'unresolved',rationale:'The company relationship lacks source and client-request citations.',request:null,evidence:relationshipEvidence};
- if(companyRelationship.status==='supported'&&companyRelationship.request!==null)throw Error('Supported invoice relationship cannot request client input');
+ if(companyRelationship.status==='supported')companyRelationship={...companyRelationship,request:null};
  if(companyRelationship.status==='unresolved'&&companyRelationship.request!==null&&typeof companyRelationship.request!=='string')throw Error('Invalid company relationship question');
  const partner=response.partner,partnerEvidence=sourceEvidence(partner?.evidence);
  if(typeof partner?.rationale!=='string'||!partner.rationale.trim()||!partnerEvidence.some(e=>e.document_id===input.primaryInvoice.id))throw Error('Partner choice lacks source evidence');
@@ -97,7 +111,7 @@ export function validateInvoiceAssessment(response,input){
   if(row.discount_scope==='linked_charge'){
    const charge=lines[row.adjusts_line_index];
    if(charge.decision!=='selected'||row.account_id!==charge.account_id||row.tax_id!==charge.tax_id)throw Error('Linked discount treatment must match its identified charge');
-  }else if(lines.some(other=>!input.lines[other.line_index].discount&&other.decision==='selected'&&other.tax_id!==row.tax_id))throw Error('Invoice-level discount needs a uniform supported tax');
+  }else if(lines.some(other=>!input.lines[other.line_index].discount&&other.decision==='selected'&&!sameTaxTreatment(input,row,other)))throw Error('Invoice-level discount needs a uniform supported tax');
  }
  return {companyRelationship,tenantIdentity,identityWarning,partner:{...partner,evidence:partnerEvidence},lines};
 }

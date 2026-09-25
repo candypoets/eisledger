@@ -75,7 +75,14 @@ export function validateInvoiceStructure(response,input){
    if(!l.amount_only&&(!row.quantity||!row.unit_price))throw Error('Quantity-priced line lacks source inputs');
    if(row.quantity)numericInput(row.quantity.value);
    if(row.unit_price)numericInput(row.unit_price.value);
-   return {...row,basis:l.basis,amountOnly:l.amount_only,quantityInput:l.amount_only?1:numericInput(row.quantity.value),unitPriceInput:numericInput(l.amount_only?row.printed_amount.value:row.unit_price.value)};
+   const quantityInput=l.amount_only?1:numericInput(row.quantity.value);
+   const discountedSingleUnit=!l.amount_only&&l.basis==='net'&&quantityInput===1&&
+    /\b(?:unit|line)\s+discount\b/i.test(row.unit_price.source.quote)&&
+    row.printed_amount.value!==row.unit_price.value;
+   // For a single-unit line with a printed discount column, the printed final line
+   // amount is the effective unit price. Odoo still owns tax and total calculation.
+   const unitPriceInput=numericInput(l.amount_only||discountedSingleUnit?row.printed_amount.value:row.unit_price.value);
+   return {...row,basis:l.basis,amountOnly:l.amount_only,quantityInput,unitPriceInput};
   });
   const context=(d.context_quotes??[]).map(q=>cite({...q,value:q.quote},'context'));
   const discounts=d.discounts.map(v=>{const amount=cite(v.amount,'discount.amount'),description=cite(v.description,'discount.description',true);numericInput(amount.value);return {amount,description,basis:v.basis};});
