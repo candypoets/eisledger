@@ -78,4 +78,14 @@ Broader test execution exposed stale transport fixtures and expectations:
 renamed payment relationship nodes, unified treatment evidence, internal source
 gap ownership, generalized prompt wording, invalid image bytes, and FIFO queue
 ordering. These fixtures were corrected without relaxing posting checks. Final
-rerun counts are recorded below when available.
+rerun results: **432 JavaScript tests passed** and **1,274 Python tests passed**
+(one third-party Starlette deprecation warning).
+
+### Committed fresh replay
+
+- Implementation commit: `3eeb2e1`.
+- Tenant: `tnt_58f47f9c146628e2286c`; job: `job_6dff6557897b4ce09e4c`.
+- Original email and eight unchanged attachments submitted through HTTP intake.
+- Agent image: `sha256:ea194783b13053b1b89dd4d5d8bfee447881585f7ffabfe0cb2d27a9b921f814`.
+- Private request, response and run metadata: `missing-nine/live-3eeb2e1/`.
+- Live result pending.

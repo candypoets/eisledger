@@ -163,9 +163,9 @@ test('legacy v1 cases project into events without re-executing finalized work', 
     if (method === 'fields_get') return {acc_number: {}, partner_id: {}, currency_id: {}, company_id: {}, name: {}, description: {}, invoice_repartition_line_ids: {}, refund_repartition_line_ids: {}, type_tax_use: {}};
     if (model === 'res.currency') return [{id: 2, name: 'EUR'}];
     if (model === 'res.partner') return [{id: 3, name: 'Supplier SARL', company_id: [1, 'Example SARL']}];
-    if (model === 'account.group') return [{id: 4, name: 'Services', code_prefix_start: '70', code_prefix_end: '70', parent_id: false}];
-    if (model === 'account.account') return [{id: 5, name: 'Services', code: '700000', account_type: 'income', company_id: [1, 'Example SARL']}];
-    if (model === 'account.tax') return [{id: 6, name: 'Sales VAT', company_id: [1, 'Example SARL'], invoice_repartition_line_ids: [], refund_repartition_line_ids: []}];
+    if (model === 'account.group') return [{id: 4, name: 'Services', code_prefix_start: '61', code_prefix_end: '61', parent_id: false}];
+    if (model === 'account.account') return [{id: 5, name: 'Services', code: '610000', account_type: 'expense', company_id: [1, 'Example SARL']}];
+    if (model === 'account.tax') return [{id: 6, name: 'Purchase VAT', company_id: [1, 'Example SARL'], invoice_repartition_line_ids: [], refund_repartition_line_ids: []}];
     if (model === 'account.fiscal.position') return [];
     if (model === 'account.move') {
       if (method === 'search_read') return move ? [move] : [];
