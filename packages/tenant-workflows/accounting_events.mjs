@@ -6,6 +6,7 @@ import {getEvent} from '../workflow-runtime/index.mjs';
 import {invoiceExtraction,invoiceCounterparty,invoiceTreatment,invoiceRecord,invoicePost,invoiceTaxCatalog} from './accounting/workflows/invoice.mjs';
 import {invoiceLineAccountEligible} from './invoice_assessment_interpreter.mjs';
 import {tryJevInvoiceFastPath} from './invoice_jev_fastpath.mjs';
+import {recentInvoiceChoices} from './invoice_candidate_history.mjs';
 import {applyInvoiceCompanyIdentity} from './invoice_company_identity.mjs';
 import {paymentEvidence,paymentSources,plausiblePayment} from './payment_evidence.mjs';
 import {assessPaymentRelationship} from './payment_relationship.mjs';
@@ -119,7 +120,12 @@ async function invoiceCounterpartyStage(ctx) {
     if(partners.length>30)stopStage(ctx,{status:'needs_review',unresolved:['partner_candidate_pagination']});
     const source=d=>Object.fromEntries(['id','text','kind','sourceSha256','textSha256'].filter(key=>d[key]!==undefined).map(key=>[key,d[key]]));
     const invoiceLines=content.lines?.length?content.lines:[{description:content.facts.description,quantity:content.facts.quantity,unit_price:content.facts.unit_price}];
-    const input={company,transaction:{direction:content.direction,moveType:content.moveType,relationshipUnresolved:content.relationshipUnresolved===true},facts:content.facts,lines:invoiceLines.map((line,index)=>({line_index:index,...line})),primaryInvoice:{...source(primary),text:content.sourcePart?.text??primary.text},supportingEvidence:contextDocuments.map(source),sourcePages:content.sourcePart?.pages??null,document:primary,accounts:eligibleAccounts,partners,...catalog};
+    let candidateHistory=null;
+    if(content.direction==='purchase'&&invoiceLines.length===1&&!invoiceLines[0].discount&&company?.vat){
+      try{candidateHistory=await recentInvoiceChoices({rpc:services.rpc,companyId:services.companyId,direction:content.direction,accounts:eligibleAccounts,taxes:catalog.taxes});}
+      catch(error){services.save('invoice-candidate-history-error.json',{message:error.message});}
+    }
+    const input={company,transaction:{direction:content.direction,moveType:content.moveType,relationshipUnresolved:content.relationshipUnresolved===true},facts:content.facts,lines:invoiceLines.map((line,index)=>({line_index:index,...line})),primaryInvoice:{...source(primary),text:content.sourcePart?.text??primary.text},supportingEvidence:contextDocuments.map(source),sourcePages:content.sourcePart?.pages??null,document:primary,accounts:eligibleAccounts,partners,candidateHistory,...catalog};
     let fastPath=null;
     try{fastPath=await tryJevInvoiceFastPath(input,services.jev);}catch(error){services.save('invoice-fast-path-error.json',{message:error.message});}
     assessment=fastPath??await ctx.services.assessInvoice(input);

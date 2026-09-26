@@ -17,15 +17,19 @@ export function invoiceJevFastPathCandidates(input){
     !input.lines[0].printed_amount?.value||!['gross','net'].includes(input.lines[0].basis)||input.primaryInvoice?.text?.length>12000)return null;
  const exactPartners=input.partners.filter(partner=>partner.name===input.facts.partner?.value);
  if(input.partners.length&&!exactPartners.length||exactPartners.length>1)return null;
- const accountScores=input.accounts.map(account=>({account,score:score(input.lines[0].description?.value,account)})).filter(row=>row.score>=.75).sort((a,b)=>b.score-a.score);
- if(!accountScores.length||accountScores.length>4||accountScores[0].score-accountScores.at(-1).score<.15&&accountScores.length>1)return null;
+ const accountScores=input.accounts.map(account=>({account,score:score(input.lines[0].description?.value,account),use:Number(input.candidateHistory?.accounts?.[account.id]??0)}));
+ const common=accountScores.filter(row=>row.use>0).sort((a,b)=>b.use-a.use||b.score-a.score).slice(0,12);
+ const sourceMatched=accountScores.filter(row=>row.score>=.75).sort((a,b)=>b.score-a.score||b.use-a.use).slice(0,4);
+ const accounts=[...new Map([...sourceMatched,...common].map(row=>[row.account.id,row.account])).values()].slice(0,16);
+ if(!accounts.length)return null;
  const rates=[...new Set([...input.primaryInvoice.text.matchAll(/\b(\d{1,2}(?:[.,]\d+)?)\s*%/g)].map(match=>Number(match[1].replace(',','.'))))];
  if(rates.length!==1)return null;
  const taxes=input.taxes.filter(tax=>tax.active!==false&&tax.type_tax_use==='purchase'&&tax.amount_type==='percent'&&tax.amount===rates[0]&&/domestic purchase of (?:goods|services)/i.test(tax.templateMeaning??''));
- if(!taxes.length||taxes.length>4)return null;
+ if(!taxes.length)return null;
+ taxes.sort((a,b)=>Number(input.candidateHistory?.taxes?.[b.id]??0)-Number(input.candidateHistory?.taxes?.[a.id]??0));
  const passages=interpretationPassages(input),primary=passages.find(p=>p.document_id===input.primaryInvoice.id);
  if(!primary)return null;
- return {accounts:accountScores.map(row=>row.account),taxes,partner:exactPartners[0]??null,passage:primary};
+ return {accounts,taxes:taxes.slice(0,8),partner:exactPartners[0]??null,passage:primary};
 }
 
 export async function tryJevInvoiceFastPath(input,jev){
