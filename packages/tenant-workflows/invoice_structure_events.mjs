@@ -12,28 +12,20 @@ function groupText(extraction,pages){
 }
 
 export async function interpretStructuredInvoicePages(ctx,document,company,request){
- let whole=null,wholeError=null;
- try{
-  whole=await ctx.services.interpretInvoiceStructure({document,company,request});
-  if(whole.length&&whole.every(d=>d.complete))return whole;
- }catch(error){wholeError=error;}
  let boundaries;
  try{boundaries=await assessInvoicePageBoundaries(document.extraction,{ask:(packet,options)=>ctx.ask(packet,options)});}
  catch(error){boundaries={groups:null,reason:'jev_error',error:error.message};}
  if(boundaries.reason!=='ocr_or_jev_unavailable')ctx.enqueue('invoice.page_boundaries_assessed',{documentId:document.id,sourceHash:document.sourceSha256,...boundaries});
- if(!boundaries.groups||boundaries.groups.length<2){if(wholeError)throw wholeError;return whole;}
+ if(!boundaries.groups||boundaries.groups.length<2)return ctx.services.interpretInvoiceStructure({document,company,request});
  try{
-  const documents=[];
-  for(const pageGroup of boundaries.groups){
-   const part=await ctx.services.interpretInvoiceStructure({document:{...document,text:groupText(document.extraction,pageGroup)},company,request,pageGroup});
-   if(!part.length||part.some(d=>!d.complete))throw Error('Jev page group did not yield a complete invoice');
-   documents.push(...part);
-  }
-  return documents;
+  const results=await Promise.allSettled(boundaries.groups.map(pageGroup=>
+   ctx.services.interpretInvoiceStructure({document:{...document,text:groupText(document.extraction,pageGroup)},company,request,pageGroup})));
+  if(results.some(result=>result.status==='rejected'||!result.value.length||result.value.some(d=>!d.complete)))
+   throw Error('Jev page group did not yield a complete invoice');
+  return results.flatMap(result=>result.value);
  }catch(error){
   ctx.enqueue('invoice.page_boundaries_fallback',{documentId:document.id,sourceHash:document.sourceSha256,reason:error.message});
-  if(wholeError)throw wholeError;
-  return whole;
+  return ctx.services.interpretInvoiceStructure({document,company,request});
  }
 }
 

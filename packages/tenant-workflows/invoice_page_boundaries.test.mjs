@@ -32,18 +32,28 @@ test('uncertain or same-page multiplicity keeps the full visual assessment',asyn
 test('accepted boundaries limit each visual call to the original pages',async()=>{
  const calls=[],events=[];
  const jev=fakeJev();
- const ctx={services:{interpretInvoiceStructure:async input=>{calls.push(input);return [{pages:input.pageGroup??[1,2,3,4],complete:!!input.pageGroup}];}},ask:jev.ask,enqueue:(kind,content)=>events.push({kind,content})};
+ const ctx={services:{interpretInvoiceStructure:async input=>{calls.push(input);return [{pages:input.pageGroup,complete:true}];}},ask:jev.ask,enqueue:(kind,content)=>events.push({kind,content})};
  const documents=await interpretStructuredInvoicePages(ctx,{id:'source',sourceSha256:'hash',text:'whole file',extraction},{},{});
  assert.deepEqual(documents,[{pages:[1,2],complete:true},{pages:[3,4],complete:true}]);
- assert.deepEqual(calls.map(call=>call.pageGroup),[undefined,[1,2],[3,4]]);
- assert.match(calls[2].document.text,/Original PDF page 3/);
+ assert.deepEqual(calls.map(call=>call.pageGroup),[[1,2],[3,4]]);
+ assert.match(calls[1].document.text,/Original PDF page 3/);
  assert.ok(events.some(event=>event.kind==='invoice.page_boundaries_assessed'));
 });
 
-test('complete whole-file visual extraction avoids a redundant Jev call',async()=>{
- let asks=0;
- const ctx={services:{interpretInvoiceStructure:async()=>[{pages:[1,2],complete:true},{pages:[3,4],complete:true}]},ask:async()=>{asks++;throw Error('unnecessary Jev call');},enqueue(){}};
+test('Jev decides the boundary before visual extraction',async()=>{
+ const order=[];
+ const jev=fakeJev();
+ const ctx={services:{interpretInvoiceStructure:async input=>{order.push(`visual:${input.pageGroup?.join(',')}`);return [{pages:input.pageGroup,complete:true}];}},ask:async(packet,options)=>{order.push('jev');return jev.ask(packet,options);},enqueue(){}};
  const result=await interpretStructuredInvoicePages(ctx,{id:'source',sourceSha256:'hash',text:'whole file',extraction},{},{});
  assert.equal(result.length,2);
- assert.equal(asks,0);
+ assert.deepEqual(order,['jev','visual:1,2','visual:3,4']);
+});
+
+test('incomplete grouped visual reading retries the whole PDF',async()=>{
+ const calls=[];
+ const jev=fakeJev();
+ const ctx={services:{interpretInvoiceStructure:async input=>{calls.push(input.pageGroup??null);return input.pageGroup?[{pages:input.pageGroup,complete:false}]:[{pages:[1,2,3,4],complete:true}];}},ask:jev.ask,enqueue(){}};
+ const result=await interpretStructuredInvoicePages(ctx,{id:'source',sourceSha256:'hash',text:'whole file',extraction},{},{});
+ assert.deepEqual(result,[{pages:[1,2,3,4],complete:true}]);
+ assert.deepEqual(calls,[[1,2],[3,4],null]);
 });
