@@ -3,13 +3,46 @@ import {hash} from '../workflow-runtime/registry.mjs';
 import {ensureAccountingCase,EVIDENCE_DEPENDENCIES,sourceDocument,stageServices} from './accounting_services.mjs';
 import {currencyLookup,numericInput} from './accounting/workflows/values.mjs';
 import {invoiceClientRequest} from './accounting_events.mjs';
+import {assessInvoicePageBoundaries} from './invoice_page_boundaries.mjs';
+
+function groupText(extraction,pages){
+ const embedded=extraction?.embedded?.text?.split('\f');
+ const content=embedded?.length>=extraction.pageCount?embedded:extraction?.ocr?.map(p=>p.text);
+ return pages.map(page=>`[Original PDF page ${page}]\n${content?.[page-1]??''}`).join('\n\n');
+}
+
+export async function interpretStructuredInvoicePages(ctx,document,company,request){
+ let whole=null,wholeError=null;
+ try{
+  whole=await ctx.services.interpretInvoiceStructure({document,company,request});
+  if(whole.length&&whole.every(d=>d.complete))return whole;
+ }catch(error){wholeError=error;}
+ let boundaries;
+ try{boundaries=await assessInvoicePageBoundaries(document.extraction,{ask:(packet,options)=>ctx.ask(packet,options)});}
+ catch(error){boundaries={groups:null,reason:'jev_error',error:error.message};}
+ if(boundaries.reason!=='ocr_or_jev_unavailable')ctx.enqueue('invoice.page_boundaries_assessed',{documentId:document.id,sourceHash:document.sourceSha256,...boundaries});
+ if(!boundaries.groups||boundaries.groups.length<2){if(wholeError)throw wholeError;return whole;}
+ try{
+  const documents=[];
+  for(const pageGroup of boundaries.groups){
+   const part=await ctx.services.interpretInvoiceStructure({document:{...document,text:groupText(document.extraction,pageGroup)},company,request,pageGroup});
+   if(!part.length||part.some(d=>!d.complete))throw Error('Jev page group did not yield a complete invoice');
+   documents.push(...part);
+  }
+  return documents;
+ }catch(error){
+  ctx.enqueue('invoice.page_boundaries_fallback',{documentId:document.id,sourceHash:document.sourceSha256,reason:error.message});
+  if(wholeError)throw wholeError;
+  return whole;
+ }
+}
 
 export async function assessInvoiceStructure(ctx){
  const source=ctx.registry.extraction(ctx.event.content.sourceId);
  if(!source||source.source_hash!==ctx.event.content.sourceHash)ctx.fail('invoice_structure_source_unavailable');
  const document={id:source.document_id,text:source.text,sourceSha256:source.source_hash,textSha256:source.text_hash,sourcePath:source.provenance.sourcePath,extraction:source.provenance.extractionContext};
  const [company]=await ctx.services.rpc('res.company','read',[[ctx.registry.identity.companyId],['name','vat','company_registry']]);
- const documents=await ctx.services.interpretInvoiceStructure({document,company,request:invoiceClientRequest(ctx)});
+ const documents=await interpretStructuredInvoicePages(ctx,document,company,invoiceClientRequest(ctx));
  if(!documents.length){
   if(ctx.event.content.fromExtraction)ctx.fail('no_invoice_obligation_in_source',{owner:'internal_review'});
   ctx.enqueue('document.classified',{documentId:document.id,sourceId:source.id,classification:ctx.event.content.classification});
@@ -65,4 +98,6 @@ export const invoiceStructureCatalog={
  'invoice.structure_requested':{handler:assessInvoiceStructure,version:'1'},
  'invoice.structure_assessed':{terminal:true},
  'invoice.structure_blocked':{handler:ctx=>ctx.fail('invoice_source_structure_unresolved',{owner:'internal_review',...ctx.event.content}),version:'1'},
+ 'invoice.page_boundaries_assessed':{terminal:true},
+ 'invoice.page_boundaries_fallback':{terminal:true},
 };
