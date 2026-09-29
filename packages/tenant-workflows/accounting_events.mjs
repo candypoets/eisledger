@@ -42,7 +42,7 @@ const posSaleResult = ({ id, pos, facts, readback }) => ({
 });
 
 // p.received (p ∈ {invoice, credit_note}): extraction stage — classification
-// reuse, company role, source fact selection with source-validated Luna recovery. No Odoo
+// reuse, company role and source fact selection. No Odoo
 // mutation; the extracted facts travel in the next event's immutable content.
 async function invoiceReceived(ctx) {
   const prefix = ctx.event.kind.split(".")[0];
@@ -99,7 +99,11 @@ async function invoiceCounterpartyStage(ctx) {
   }
   const contextDocuments = await selectStageContext(ctx, services, primary);
   let assessment=null;
-  if(prefix!=='pos_receipt'&&ctx.services.assessInvoice){
+  // Gemini has already established the invoice boundary and structured source
+  // facts. The accounting decision is exclusively the staged Jev account and
+  // native-tax path. An unresolved stage stays reviewable; it must not launch
+  // another visual accounting pass over the same invoice.
+  if(prefix!=='pos_receipt'&&ctx.services.interpretInvoiceStructure){
     const originatingMail=getEvent(ctx.registry,ctx.event.rootId)?.content?.message;
     if(originatingMail?.body)contextDocuments.push({id:ctx.event.rootId,kind:'correspondence',text:originatingMail.body});
     const groups=await services.rpc('account.group','search_read',[[]],{fields:['id','name','code_prefix_start','code_prefix_end','parent_id'],limit:2001});
@@ -133,7 +137,8 @@ async function invoiceCounterpartyStage(ctx) {
     const jevTrace=[];
     try{jevAssessment=await tryJevInvoiceAssessment(input,services.jev,{onDecision:decision=>jevTrace.push(decision)});}catch(error){services.save('invoice-jev-assessment-error.json',{message:error.message});}
     services.save('invoice-jev-trace.json',jevTrace);
-    assessment=jevAssessment??await ctx.services.assessInvoice(input);
+    if(!jevAssessment)stopStage(ctx,{status:'needs_review',reason:'invoice_jev_assessment_unresolved',unresolved:jevTrace.length?jevTrace:[{stage:'assessment',reason:'no_supported_jev_decision'}]});
+    assessment=jevAssessment;
     services.save('invoice-assessment.json',assessment);
     if(assessment.companyRelationship.status!=='supported')stopStage(ctx,{status:assessment.companyRelationship.request?'needs_client_input':'needs_review',reason:'invoice_company_relationship_unresolved',unresolved:[assessment.companyRelationship],...(assessment.companyRelationship.request?{clientRequest:assessment.companyRelationship.request}:{})});
     if(assessment.tenantIdentity){

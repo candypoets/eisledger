@@ -5,9 +5,8 @@ const compact=value=>String(value??'').normalize('NFKD').replace(/\p{M}/gu,'').t
 
 // The visual structure has already established the invoice boundary and its
 // relationship to the tenant. Jev decides the account hierarchy and native tax
-// for each charge. If any decision needs broader interpretation, the caller
-// hands the complete invoice to the visual assessor instead of posting a
-// partial Jev result.
+// for each charge. If any decision remains unresolved, the caller retains an
+// explicit review result instead of posting a partial decision.
 export async function tryJevInvoiceAssessment(input,jev,{onDecision=()=>{}}={}){
  if(!jev||input.transaction?.relationshipUnresolved||!['purchase','sale'].includes(input.transaction?.direction)||
   !input.sourcePart?.pages?.length||!input.primaryInvoice?.text||!input.lines?.length){onDecision({status:'fallback',stage:'preflight',reason:'required_invoice_context_missing'});return null;}

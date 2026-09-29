@@ -11,7 +11,7 @@ test('small Jev fast path accepts only confident source-backed native choices',a
  const result=await tryJevInvoiceFastPath(input,jev());assert.equal(result.method,'jev_fast_path');assert.equal(result.lines[0].account_id,5);assert.equal(result.lines[0].tax_id,19);
  assert.equal(await tryJevInvoiceFastPath(input,jev(.6)),null);
 });
-test('unsupported chart match or VAT regime falls through to whole-invoice Luna',async()=>{
+test('unsupported chart match or VAT regime remains outside the small fast path',async()=>{
  assert.equal(invoiceJevFastPathCandidates({...input,lines:[{...input.lines[0],description:{value:'A project-specific capital allocation'}}]}),null);
  assert.equal(invoiceJevFastPathCandidates({...input,primaryInvoice:{...input.primaryInvoice,text:'Fuel SARL. Diesel fuel. Foreign VAT amount not stated.'}}),null);
  assert.equal(invoiceJevFastPathCandidates({...input,company:{...input.company,vat:null}}),null);

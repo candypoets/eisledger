@@ -6,17 +6,18 @@ outbound delivery. The **JS runner** in `engine.mjs` supervises accounting and
 vault loops through `packages/workflow-runtime/events.mjs`, then dispatches the
 final Codex correspondence handler outside both loops.
 
-Codex accounting and vault fallbacks use `gpt-6-luna`; the final email-drafting
-handler uses `gpt-6-sol`. Invoice structure is read first by the OpenRouter
-`google/gemini-3.1-flash-lite` visual adapter. Invoice assessment then tries the
-Jev account hierarchy and native tax selector. An unresolved accounting choice
-goes to the whole-invoice Luna assessor. The separate source-cited Luna account
-interpreter remains available in `account_interpreter.mjs`.
+Other accounting and vault interpretation tasks may use `gpt-6-luna`; the final
+email-drafting handler uses `gpt-6-sol`. Invoice structure is read first by the
+OpenRouter `google/gemini-3.1-flash-lite` visual adapter. Invoice assessment then
+uses the Jev account hierarchy and native tax selector. An unresolved invoice
+accounting choice stays in review and does not launch a second visual accounting
+pass. The separate source-cited Luna account interpreter remains available for
+legacy non-Gemini paths in `account_interpreter.mjs`.
 
 ## Focused invoice replay
 
 For a retained tenant run, replay the Jev account/tax path directly, without
-mail intake, visual extraction, Odoo writes, or the Luna fallback:
+mail intake, visual extraction, or Odoo writes:
 
 ```sh
 node --experimental-sqlite scripts/replay_invoice_jev.mjs \
@@ -286,11 +287,10 @@ The selected ID is valid only if it belongs to the current company's eligible
 chart, all three stages have unique leading scores, and the final account is
 in the chosen parent. A missing fit, a leading exit or tied score, incomplete
 chart, or more
-than 125 candidates stops this path as unresolved. The caller hands that case
-to the existing source-cited whole-invoice interpreter with
-the full eligible company chart. It must not pick the closest leaf, book to
-suspense, or request a client clarification merely because the shortlist
-failed. A genuine missing source fact or configuration gap remains reviewable.
+than 125 candidates stops this path as unresolved. The caller retains that case
+for review. It must not pick the closest leaf, book to suspense, or request a
+client clarification merely because the shortlist failed. A genuine missing
+source fact or configuration gap remains reviewable.
 
 Sector profiles and tenant posting history may rank choices in a future
 version, but cannot remove valid installed accounts from the broader recovery.
@@ -361,10 +361,10 @@ unresolved.
 structure and Odoo catalog retrieval. It applies the account and tax decisions
 to every charge, uses the configured unallocated RDR account for a bare
 invoice-level discount with uniform tax treatment, and validates the result
-against the same source-citation and native-ID checks as the visual assessor.
-If the staged result is incomplete, the complete invoice goes to the visual
-assessor. Odoo's configured purchase default can narrow the rate among native
-intra-Community acquisition taxes when the invoice supports that regime.
+against source-citation and native-ID checks. If the staged result is
+incomplete, the invoice stays reviewable. Odoo's configured purchase default
+can narrow the rate among native intra-Community acquisition taxes when the
+invoice supports that regime.
 
 The Gemini structure result already contains seller and buyer roles, VAT
 identifiers, supply kind, printed VAT rate, goods movement and printed tax
@@ -405,10 +405,9 @@ probe. The saved Actino Odoo fiscal mapping shows that, **if Odoo selects**
 Extra-Community fiscal position 5 and the service base tax is 51, it maps to
 native purchase tax 35; the probe did not establish that position or base tax
 on a partner, or record any invoice. Tax-ID selection does not independently
-establish VAT registration or deduction rights. This composed path remains
-diagnostic and is not called by production invoice handlers. The current
-whole-invoice interpreter and native Odoo verification still own production
-accounting.
+establish VAT registration or deduction rights. This composed path is used by
+production invoice handlers and remains subject to native Odoo verification
+before posting.
 
 Invoice extraction gives Luna a response schema containing only the requested
 scalar properties and, when requested, source invoice lines. Accepted facts stay
