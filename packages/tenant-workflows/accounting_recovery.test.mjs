@@ -90,7 +90,6 @@ function fixture(t,{nativeRulesReconcile=false,partial=true}={}){
   for(const [key,q] of Object.entries(packet.questions)){
    let choice;
    if(node==='invoice_source_inputs')choice=Object.entries(q.criteria).find(([,v])=>v===literal[key])?.[0];
-   else if(node==='invoice_posting_scope')choice='post';
    else if(node==='bank_invoice_match')choice='id_7';
    else if(node==='bank_statement_source_balances')choice=Object.keys(q.criteria).find(k=>q.criteria[k].includes(key==='opening'?'Opening balance':'Closing balance'))??'NONE';
    else choice=fixed[key];

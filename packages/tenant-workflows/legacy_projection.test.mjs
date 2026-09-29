@@ -208,7 +208,7 @@ test('legacy v1 cases project into events without re-executing finalized work', 
     for (const [key, q] of Object.entries(packet.questions)) {
       let choice = node === 'invoice_source_inputs'
         ? Object.entries(q.criteria).find(([, v]) => v === literal[key])?.[0] ?? Object.keys(q.criteria)[1]
-        : node === 'invoice_posting_scope' ? 'post' : fixed[key];
+        : fixed[key];
       assert.ok(Object.hasOwn(q.criteria, choice), `unhandled ${node}/${key}`);
       answers[key] = {choice, confidence: 1, probabilities: {[choice]: 1}};
     }

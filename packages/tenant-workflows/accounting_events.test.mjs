@@ -75,7 +75,7 @@ function fixture(t,{losePostingReply=false}={}){
   const literal={partner:'Acme SARL',reference:'INV-840',date:'2025-01-02',due:'2025-01-31',currency:'EUR',description:'Consulting',quantity:'1',unit_price:'100.00',net:'100.00',tax:'17.00',total:'117.00'};
   const answers={};
   for(const [key,q] of Object.entries(packet.questions)){
-   let choice=node==='invoice_source_inputs'?Object.entries(q.criteria).find(([,v])=>v===literal[key])?.[0]:node==='invoice_posting_scope'?'post':fixed[key];
+   let choice=node==='invoice_source_inputs'?Object.entries(q.criteria).find(([,v])=>v===literal[key])?.[0]:fixed[key];
    assert.ok(Object.hasOwn(q.criteria,choice),`unhandled ${node}/${key}`);
    answers[key]={choice,confidence:1,probabilities:{[choice]:1}};
   }

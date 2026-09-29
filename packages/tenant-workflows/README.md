@@ -113,7 +113,7 @@ email.received -> email.routed / email.spam
 
 invoice / credit_note:
   received -> extracted -> counterparty_resolved -> treatment_selected -> recorded
-           -> source_verified                           recorded -> posted / draft_approved
+           -> source_verified                           recorded -> posted
   posted / source_verified -> reconciliation -> reconciled
 
 pos_receipt.received -> pos_receipt.classified -> shared invoice stages above

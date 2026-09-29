@@ -54,7 +54,7 @@ export function fixture(t) {
   const literal={partner:'Acme SARL',reference:'POS-101',date:'2025-01-02',due:'2025-01-02',currency:'EUR',description:'Goods',quantity:'1',unit_price:'10.00',net:'10.00',tax:'1.70',total:'11.70'};
   const answers={};
   for(const [key,q] of Object.entries(packet.questions)){
-   let choice=node==='invoice_source_inputs'?Object.entries(q.criteria).find(([,v])=>v===literal[key])?.[0]:node==='invoice_posting_scope'?'post':fixed[key];
+   let choice=node==='invoice_source_inputs'?Object.entries(q.criteria).find(([,v])=>v===literal[key])?.[0]:fixed[key];
    assert.ok(Object.hasOwn(q.criteria,choice),`unhandled ${node}/${key}`);
    answers[key]={choice,confidence:1,probabilities:{[choice]:1}};
   }

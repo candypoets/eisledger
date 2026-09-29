@@ -288,7 +288,7 @@ async function invoiceRecordStage(ctx) {
   ctx.finalize();
 }
 
-// p.recorded: posting stage — posting mandate and post with read-back
+// p.recorded: post the already source-verified draft with read-back
 // verification (guard scoped to node "post"). A posted invoice/credit note
 // hands payment matching to p.reconciliation; a posted POS sale hands its
 // settlement to the durable pos_receipt.settlement event.
@@ -300,22 +300,18 @@ async function invoicePostStage(ctx) {
   const fields = ["company_id", "move_type", "partner_id", "ref", "date", "invoice_date", "invoice_date_due", "currency_id", "amount_untaxed", "amount_tax", "amount_total", "state", "invoice_line_ids"];
   const readback = (await services.rpc("account.move", "read", [[content.moveId], fields]))[0];
   const company = await readCompany(services, ["name", "vat", "company_registry", "country_id", "currency_id"]);
-  const contextDocuments = await selectStageContext(ctx, services, primary);
   await requireCurrencyRates(ctx,[{currency:await currencyCode(services.rpc,content.values.currency_id),date_from:readback.date??dateInput(content.facts.date.value)}],company);
   const result = await invoicePost({
     id: content.moveId, values: content.values, verifiedInvoice: readback, facts: content.facts, sourceLines:content.sourceLines,
-    request: invoiceClientRequest(ctx),
-    rpc: services.rpc, jev: services.jev, company, sources: [primary], contextDocuments, companyId: services.companyId,
-    assessPostingScope:ctx.services.assessPostingScope,
-    classificationContext: content.classificationContext ?? null,
+    rpc: services.rpc, companyId: services.companyId,
   });
-  if (!["posted_verified", "draft_verified"].includes(result.status)) stopStage(ctx, result);
-  const records=[{model:'account.move',id:content.moveId,state:result.status==='posted_verified'?'posted':'draft'}];
+  if (result.status !== "posted_verified") stopStage(ctx, result);
+  const records=[{model:'account.move',id:content.moveId,state:'posted'}];
   const sale=posSaleResult({id:content.moveId,pos:content.pos,facts:content.facts,readback:result.posted??readback});
-  ctx.enqueue(`${prefix}.${result.status==='posted_verified'?'posted':'draft_approved'}`, {
+  ctx.enqueue(`${prefix}.posted`, {
     documentId:primary.id,records,result:clean(result),sourceHash:primary.sourceSha256,
   }, {tags:resolutionTags(ctx,[{document_id:primary.id,sha256:primary.sourceSha256}])});
-  if(result.status==='posted_verified')enqueueMatching(ctx,prefix,primary.id,content.moveId,sale);
+  enqueueMatching(ctx,prefix,primary.id,content.moveId,sale);
   ctx.finalize();
 }
 function finalizedNativeSettlement(ctx,moveId,move){

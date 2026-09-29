@@ -24,9 +24,8 @@ flowchart TB
     n13["invoice.extracted<br/>invoiceCounterpartyStage<br/>JEV + Odoo<br/>Match counterparty; detect existing identical move and attach source"]:::jev
     n14["invoice.counterparty_resolved<br/>invoiceTreatmentStage<br/>JEV + Odoo<br/>Select installed account and tax using source evidence and account hierarchy"]:::jev
     n15["invoice.treatment_selected<br/>invoiceRecordStage<br/>JS + Odoo + files<br/>Recheck identity; create partner if needed and draft move; verify and attach source"]:::native
-    n16["invoice.recorded<br/>invoicePostStage<br/>JEV + Odoo<br/>Resolve internal posting scope; post and verify or retain approved draft"]:::jev
+    n16["invoice.recorded<br/>invoicePostStage<br/>JS + Odoo<br/>Post source-verified draft and verify native read-back"]:::native
     n17["invoice.posted<br/>No handler<br/>Terminal<br/>Posted move verified"]:::terminal
-    n18["invoice.draft_approved<br/>No handler<br/>Terminal<br/>Verified move intentionally remains draft"]:::terminal
     n19["invoice.source_verified<br/>No handler<br/>Terminal<br/>Source verified against existing identical move"]:::terminal
     n20["invoice.reconciliation<br/>invoiceReconciliation<br/>JS + Odoo<br/>Select unique reference, currency and direction match; reconcile in Odoo; park partial balance"]:::native
     n21["invoice.reconciled<br/>No handler<br/>Terminal<br/>Move paid, reversed or fully reconciled"]:::terminal
@@ -36,9 +35,8 @@ flowchart TB
     n23["credit_note.extracted<br/>invoiceCounterpartyStage<br/>JEV + Odoo<br/>Match counterparty; detect existing identical move and attach source"]:::jev
     n24["credit_note.counterparty_resolved<br/>invoiceTreatmentStage<br/>JEV + Odoo<br/>Select installed account and tax using source evidence and account hierarchy"]:::jev
     n25["credit_note.treatment_selected<br/>invoiceRecordStage<br/>JS + Odoo + files<br/>Recheck identity; create partner if needed and draft move; verify and attach source"]:::native
-    n26["credit_note.recorded<br/>invoicePostStage<br/>JEV + Odoo<br/>Resolve internal posting scope; post and verify or retain approved draft"]:::jev
+    n26["credit_note.recorded<br/>invoicePostStage<br/>JS + Odoo<br/>Post source-verified draft and verify native read-back"]:::native
     n27["credit_note.posted<br/>No handler<br/>Terminal<br/>Posted move verified"]:::terminal
-    n28["credit_note.draft_approved<br/>No handler<br/>Terminal<br/>Verified move intentionally remains draft"]:::terminal
     n29["credit_note.source_verified<br/>No handler<br/>Terminal<br/>Source verified against existing identical move"]:::terminal
     n30["credit_note.reconciliation<br/>invoiceReconciliation<br/>JS + Odoo<br/>Select unique reference, currency and direction match; reconcile in Odoo; park partial balance"]:::native
     n31["credit_note.reconciled<br/>No handler<br/>Terminal<br/>Move paid, reversed or fully reconciled"]:::terminal
@@ -48,9 +46,8 @@ flowchart TB
     n33["pos_receipt.extracted<br/>invoiceCounterpartyStage<br/>JEV + Odoo<br/>Match counterparty; detect existing identical move and attach source"]:::jev
     n34["pos_receipt.counterparty_resolved<br/>invoiceTreatmentStage<br/>JEV + Odoo<br/>Select installed account and tax using source evidence and account hierarchy"]:::jev
     n35["pos_receipt.treatment_selected<br/>invoiceRecordStage<br/>JS + Odoo + files<br/>Recheck identity; create partner if needed and draft move; verify and attach source"]:::native
-    n36["pos_receipt.recorded<br/>invoicePostStage<br/>JEV + Odoo<br/>Resolve internal posting scope; post and verify or retain approved draft"]:::jev
+    n36["pos_receipt.recorded<br/>invoicePostStage<br/>JS + Odoo<br/>Post source-verified draft and verify native read-back"]:::native
     n37["pos_receipt.posted<br/>No handler<br/>Terminal<br/>Posted move verified"]:::terminal
-    n38["pos_receipt.draft_approved<br/>No handler<br/>Terminal<br/>Verified move intentionally remains draft"]:::terminal
     n39["pos_receipt.source_verified<br/>No handler<br/>Terminal<br/>Source verified against existing identical move"]:::terminal
     n40["pos_receipt.classified<br/>receiptClassified<br/>JEV + Odoo<br/>Resolve economic origin and tender; extract invoice facts"]:::jev
   end
@@ -116,7 +113,6 @@ flowchart TB
   n15 --> n16
   n13 -->|"existing identical move"| n19
   n16 --> n17
-  n16 --> n18
   n20 --> n21
   n16 -->|"if posted"| n20
   n13 -->|"if existing move posted"| n20
@@ -126,7 +122,6 @@ flowchart TB
   n25 --> n26
   n23 -->|"existing identical move"| n29
   n26 --> n27
-  n26 --> n28
   n30 --> n31
   n26 -->|"if posted"| n30
   n23 -->|"if existing move posted"| n30
@@ -138,7 +133,6 @@ flowchart TB
   n35 --> n36
   n33 -->|"existing identical move"| n39
   n36 --> n37
-  n36 --> n38
   n36 -->|"if posted"| n47
   n33 -->|"if existing move posted"| n47
   n41 --> n42

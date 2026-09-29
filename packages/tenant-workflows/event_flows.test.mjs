@@ -132,7 +132,7 @@ test('one email fans out multiple documents as sibling events',async t=>{
   for(const [key,q] of Object.entries(packet.questions)){
    const fixed={kind:'invoice',companyRole:'seller',category:'sales_invoices',scope:'tenant',completeness:'single',documentDate:'NONE',accountingPeriod:'NONE',periodBasis:'NONE',coverage:'covered',partner:'id_3',group:'id_4',tax_6:'yes',account:'id_5',tax:'id_6'};
    const literal={partner:'Acme SARL',reference:'INV-840',date:'2025-01-02',due:'2025-01-31',currency:'EUR',description:'Consulting',quantity:'1',unit_price:'100.00',net:'100.00',tax:'17.00',total:'117.00'};
-   let choice=node==='invoice_source_inputs'?Object.entries(q.criteria).find(([,v])=>v===literal[key])?.[0]??Object.keys(q.criteria)[1]:node==='invoice_posting_scope'?'post':node==='bank_invoice_match'?'id_7':fixed[key];
+   let choice=node==='invoice_source_inputs'?Object.entries(q.criteria).find(([,v])=>v===literal[key])?.[0]??Object.keys(q.criteria)[1]:node==='bank_invoice_match'?'id_7':fixed[key];
    answers[key]={choice,confidence:1,probabilities:{[choice]:1}};
   }
   return {answers};

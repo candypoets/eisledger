@@ -23,8 +23,8 @@ const stageChain=prefix=>({
  [`${prefix}.extracted`]:{version:'2',handler:handlers.invoiceCounterpartyStage},
  [`${prefix}.counterparty_resolved`]:{version:'17',handler:handlers.invoiceTreatmentStage},
  [`${prefix}.treatment_selected`]:{version:'7',handler:handlers.invoiceRecordStage},
- [`${prefix}.recorded`]:{version:'5',handler:handlers.invoicePostStage},
- [`${prefix}.posted`]:{terminal:true},[`${prefix}.draft_approved`]:{terminal:true},[`${prefix}.source_verified`]:{terminal:true},
+ [`${prefix}.recorded`]:{version:'6',handler:handlers.invoicePostStage},
+ [`${prefix}.posted`]:{terminal:true},[`${prefix}.source_verified`]:{terminal:true},
  ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'7'},[`${prefix}.payment_difference`]:{handler:invoicePaymentDifference,version:'4'},[`${prefix}.reconciled`]:{terminal:true}}),
 });
 export const eventCatalog=defineEventCatalog({
