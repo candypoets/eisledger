@@ -371,13 +371,20 @@ identifiers, supply kind, printed VAT rate, goods movement and printed tax
 wording. The separate tax-field enrichment pass has been removed. Jev and the native
 tax selector consume the persisted Gemini fields directly.
 
-An Odoo source-total or source-line mismatch is a bounded structure-recovery
-event. The workflow verifies that the candidate is still the exact draft it
-just created, removes that candidate, and gives Gemini the original invoice
-pages together with Odoo's verification flags and readback. The corrected
-structure is a new immutable revision and re-enters Jev account/tax selection
-and native recording. A second mismatch remains under review; the workflow
-never loops or leaves the rejected candidate draft in the ledger.
+An Odoo source-total or source-line mismatch first enters bounded deterministic
+repair inside the recording stage. The workflow retains the selected account
+and semantic tax IDs and tries only source-backed representations: an explicit
+printed extended line amount and the net or price-included variant of the same
+native tax. Odoo calculates every candidate. A unique candidate must match the
+printed line, net, tax and total values exactly; every unsuccessful draft is
+verified and removed. The accepted representation continues directly to
+posting without another model decision.
+
+If no deterministic representation matches uniquely, the workflow gives
+Gemini the original invoice pages together with Odoo's verification flags and
+readback. The corrected structure is a new immutable revision. A second
+mismatch remains under review; the workflow never loops or leaves a rejected
+candidate draft in the ledger.
 
 `accounting/workflows/tax_code_context.mjs` builds a shared description of
 each installed Odoo tax for both the Jev selector and the invoice tax

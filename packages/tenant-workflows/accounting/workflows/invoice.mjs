@@ -310,6 +310,42 @@ function sourceInvoiceLinesMatch(lineRows,lines){
  const adjustedCharges=new Set(lines.filter(line=>line.discountScope==='linked_charge').map(line=>line.adjustsLineIndex));
  return lineRows.length===lines.length&&lineRows.every((row,i)=>adjustedCharges.has(i)||equal(row[lines[i].basis==='gross'?'price_total':'price_subtotal'],lines[i].printed_amount.value));
 }
+const cloneInvoiceLines=lines=>lines.map(line=>({...line}));
+const lineRepresentationSignature=lines=>JSON.stringify(lines.map(line=>({
+ quantity:line.quantityInput,price:line.unitPriceInput,basis:line.basis??'net',account:line.accountId,tax:line.taxId,
+})));
+export function deterministicInvoiceLineRepairs(lines,result,{limit=12}={}){
+ if(!Array.isArray(lines)||!lines.length||!result?.verification||!Array.isArray(result.lineReadback))return [];
+ const candidates=[],seen=new Set([lineRepresentationSignature(lines)]);
+ const add=(kind,indexes,mutate)=>{
+  const candidate=cloneInvoiceLines(lines);for(const index of indexes)mutate(candidate[index]);
+  const signature=lineRepresentationSignature(candidate);if(seen.has(signature)||candidates.length>=limit)return;
+  seen.add(signature);candidates.push({kind,indexes,lines:candidate});
+ };
+ const addPrepared=(kind,indexes,candidate)=>{
+  const signature=lineRepresentationSignature(candidate);if(seen.has(signature)||candidates.length>=limit)return;
+  seen.add(signature);candidates.push({kind,indexes,lines:candidate});
+ };
+ const amountIndexes=lines.flatMap((line,index)=>{
+  if(!line?.printed_amount||line.discount||line.quantityInput===null||line.unitPriceInput===null)return [];
+  const row=result.lineReadback[index];
+  if(!row||equal(row[line.basis==='gross'?'price_total':'price_subtotal'],line.printed_amount.value))return [];
+  if(equal(line.quantityInput,1)&&equal(line.unitPriceInput,line.printed_amount.value))return [];
+  return [index];
+ });
+ for(const index of amountIndexes)add('printed_line_amount',[index],line=>{line.quantityInput=1;line.unitPriceInput=numericInput(line.printed_amount.value);});
+ if(amountIndexes.length>1)add('printed_line_amounts',amountIndexes,line=>{line.quantityInput=1;line.unitPriceInput=numericInput(line.printed_amount.value);});
+ const basisIndexes=lines.flatMap((line,index)=>line?.printed_amount&&line.taxId!==null?[index]:[]);
+ for(const index of basisIndexes)add('price_basis',[index],line=>{line.basis=line.basis==='gross'?'net':'gross';});
+ if(basisIndexes.length>1)add('price_bases',basisIndexes,line=>{line.basis=line.basis==='gross'?'net':'gross';});
+ if(amountIndexes.length&&basisIndexes.length){
+  const candidate=cloneInvoiceLines(lines);
+  for(const index of amountIndexes){candidate[index].quantityInput=1;candidate[index].unitPriceInput=numericInput(candidate[index].printed_amount.value);}
+  for(const index of basisIndexes)candidate[index].basis=candidate[index].basis==='gross'?'net':'gross';
+  addPrepared('printed_amounts_and_price_bases',[...new Set([...amountIndexes,...basisIndexes])],candidate);
+ }
+ return candidates;
+}
 export async function invoiceRecord({document,facts,moveType,partnerId,newPartner,account,tax,currencyId,quantity,lines=null,rpc,companyId,recoverCreate=null,withLock=async(_key,run)=>run()}){
  const result={status:'started',unresolved:[]};
  return withLock('invoice-ledger',async()=>{
@@ -327,11 +363,13 @@ export async function invoiceRecord({document,facts,moveType,partnerId,newPartne
  }
  if(!partnerId){partnerId=await rpc('res.partner','create',[{name:facts.partner.value,company_id:companyId}]);const p=(await rpc('res.partner','read',[[partnerId],['name','company_id']]))[0];if(p?.name!==facts.partner.value||rid(p.company_id)!==companyId)throw Error('Partner read-back mismatch');}
  const nativeTaxIds=new Map();
- for(const line of lines??[]){
-  if(line.taxId===null)continue;
+ const nativeTaxId=async line=>{
+  if(line.taxId===null)return null;
   const basis=line.basis??'net',key=JSON.stringify([line.taxId,basis]);
   if(!nativeTaxIds.has(key))nativeTaxIds.set(key,await rpc('account.tax',basis==='gross'?'eisledger_price_included':'eisledger_price_excluded',[[line.taxId]]));
- }
+  return nativeTaxIds.get(key)??line.taxId;
+ };
+ for(const line of lines??[])await nativeTaxId(line);
  const lineValues=lines?.length?lines.map(line=>({name:line.description.value,account_id:line.accountId,quantity:line.quantityInput,price_unit:line.unitPriceInput,tax_ids:[[6,0,line.taxId===null?[]:[nativeTaxIds.get(JSON.stringify([line.taxId,line.basis??'net']))??line.taxId]]]})):
   [{name:facts.description.value,account_id:account.id,quantity:numericInput(quantity),price_unit:numericInput(facts.unit_price.value),tax_ids:[[6,0,[tax.id]]]}];
  const values={company_id:companyId,move_type:moveType,partner_id:partnerId,ref:facts.reference.value,date:dateInput(facts.date.value),invoice_date:dateInput(facts.date.value),...(facts.due?{invoice_date_due:dateInput(facts.due.value)}:{}),currency_id:currencyId,
@@ -351,7 +389,45 @@ export async function invoiceRecord({document,facts,moveType,partnerId,newPartne
   exactLineInputs:invoiceLinesMatch(lineRows,values.invoice_line_ids,companyId,id),
   sourceLineAmounts:sourceInvoiceLinesMatch(lineRows,lines)};
  result.verification=checks;
- if(!Object.values(checks).every(Boolean))return {...result,status:'needs_review',unresolved:['source_to_odoo_verification_failed']};
+ if(!Object.values(checks).every(Boolean)){
+  const mismatch={...result,status:'needs_review',unresolved:['source_to_odoo_verification_failed']};
+  const repairs=deterministicInvoiceLineRepairs(lines,mismatch);
+  if(repairs.length){
+   const discarded=await discardMismatchedInvoiceCandidate({result:mismatch,rpc,companyId});
+   if(discarded.status!=='discarded')return mismatch;
+   const trials=[];
+   for(const repair of repairs){
+    const repairedCommands=[];
+    for(const line of repair.lines)repairedCommands.push([0,0,{name:line.description.value,account_id:line.accountId,quantity:line.quantityInput,price_unit:line.unitPriceInput,tax_ids:[[6,0,line.taxId===null?[]:[await nativeTaxId(line)]]]}]);
+    const repairedValues={...values,invoice_line_ids:repairedCommands};
+    const trialId=await rpc('account.move','create',[repairedValues]);
+    const trialReadback=(await rpc('account.move','read',[[trialId],fields]))[0];
+    const trialLines=await rpc('account.move.line','read',[trialReadback.invoice_line_ids,lineFields]);
+    const noDeduction=repair.lines.some(line=>line.taxDisposition==='gross_no_deduction');
+    const trialChecks={identity:trialReadback.ref===repairedValues.ref&&trialReadback.invoice_date===repairedValues.invoice_date&&(!Object.hasOwn(repairedValues,'invoice_date_due')||trialReadback.invoice_date_due===repairedValues.invoice_date_due)&&rid(trialReadback.partner_id)===partnerId&&rid(trialReadback.company_id)===companyId&&trialReadback.move_type===moveType&&rid(trialReadback.currency_id)===currencyId,
+     net:(noDeduction||!facts.net||equal(trialReadback.amount_untaxed,facts.net.value)),tax:(noDeduction||!facts.tax||equal(trialReadback.amount_tax,facts.tax.value)),total:equal(trialReadback.amount_total,facts.total.value),lineCount:trialReadback.invoice_line_ids.length===repairedValues.invoice_line_ids.length,
+     exactLineInputs:invoiceLinesMatch(trialLines,repairedValues.invoice_line_ids,companyId,trialId),sourceLineAmounts:sourceInvoiceLinesMatch(trialLines,repair.lines)};
+    const trial={status:'needs_review',unresolved:['source_to_odoo_verification_failed'],id:trialId,values:repairedValues,readback:trialReadback,lineReadback:trialLines,verification:trialChecks};
+    const trialDiscarded=await discardMismatchedInvoiceCandidate({result:trial,rpc,companyId});
+    if(trialDiscarded.status!=='discarded')return trial;
+    trials.push({...repair,values:repairedValues,verification:trialChecks,matched:Object.values(trialChecks).every(Boolean)});
+   }
+   const matches=trials.filter(trial=>trial.matched);
+   if(matches.length===1){
+    const selected=matches[0],repairedId=await rpc('account.move','create',[selected.values]);
+    const repairedReadback=(await rpc('account.move','read',[[repairedId],fields]))[0];
+    const repairedLines=await rpc('account.move.line','read',[repairedReadback.invoice_line_ids,lineFields]);
+    const repairedNoDeduction=selected.lines.some(line=>line.taxDisposition==='gross_no_deduction');
+    const repairedChecks={identity:repairedReadback.ref===selected.values.ref&&repairedReadback.invoice_date===selected.values.invoice_date&&(!Object.hasOwn(selected.values,'invoice_date_due')||repairedReadback.invoice_date_due===selected.values.invoice_date_due)&&rid(repairedReadback.partner_id)===partnerId&&rid(repairedReadback.company_id)===companyId&&repairedReadback.move_type===moveType&&rid(repairedReadback.currency_id)===currencyId,
+     net:(repairedNoDeduction||!facts.net||equal(repairedReadback.amount_untaxed,facts.net.value)),tax:(repairedNoDeduction||!facts.tax||equal(repairedReadback.amount_tax,facts.tax.value)),total:equal(repairedReadback.amount_total,facts.total.value),lineCount:repairedReadback.invoice_line_ids.length===selected.values.invoice_line_ids.length,
+     exactLineInputs:invoiceLinesMatch(repairedLines,selected.values.invoice_line_ids,companyId,repairedId),sourceLineAmounts:sourceInvoiceLinesMatch(repairedLines,selected.lines)};
+    if(Object.values(repairedChecks).every(Boolean))return {...result,status:'draft_recorded',id:repairedId,values:selected.values,partnerId,readback:repairedReadback,lineReadback:repairedLines,verification:repairedChecks,effectiveLines:selected.lines,deterministicRepair:{kind:selected.kind,indexes:selected.indexes,trials:trials.map(({kind,indexes,verification,matched})=>({kind,indexes,verification,matched}))}};
+    return {status:'needs_review',unresolved:['source_to_odoo_verification_failed'],id:repairedId,values:selected.values,readback:repairedReadback,lineReadback:repairedLines,verification:repairedChecks};
+   }
+   return {...mismatch,candidateDiscarded:true,deterministicRepair:{reason:matches.length?'multiple_exact_matches':'no_exact_match',trials:trials.map(({kind,indexes,verification,matched})=>({kind,indexes,verification,matched}))}};
+  }
+  return mismatch;
+ }
  return {...result,status:'draft_recorded',id,values,partnerId};
  });
 }

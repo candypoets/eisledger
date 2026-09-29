@@ -261,7 +261,8 @@ async function invoiceRecordStage(ctx) {
   });
   if(result.status==='needs_review'&&result.unresolved?.length===1&&result.unresolved[0]==='source_to_odoo_verification_failed'&&
     ctx.services.interpretInvoiceStructure&&(content.structureRevision??0)<1){
-    const discarded=await discardMismatchedInvoiceCandidate({result,rpc:services.rpc,companyId:services.companyId});
+    const discarded=result.candidateDiscarded?{status:'discarded',reason:'deterministic_candidates_exhausted'}:
+      await discardMismatchedInvoiceCandidate({result,rpc:services.rpc,companyId:services.companyId});
     services.save('invoice-structure-mismatch.json',{discarded,result});
     if(discarded.status==='discarded'){
       ctx.enqueue('invoice.structure_correction_requested',{
@@ -279,7 +280,7 @@ async function invoiceRecordStage(ctx) {
   const attachments = await attachSources(ctx, records, [primary]);
   ctx.enqueue(`${prefix}.recorded`, {
     documentId: primary.id, sourceHash: content.sourceHash ?? primary.sourceSha256,
-    moveId: result.id, values: result.values, facts: content.facts, sourceLines:content.lines??null,
+    moveId: result.id, values: result.values, facts: content.facts, sourceLines:result.effectiveLines??content.lines??null,
     ...(content.sourcePart?{sourcePart:content.sourcePart}:{}),
     receiptMode: content.receiptMode === true, pos: content.pos ?? null,
     classificationContext: content.classificationContext ?? null, records, attachments,

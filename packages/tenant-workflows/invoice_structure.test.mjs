@@ -70,6 +70,7 @@ test('linked unit discount verifies the source final amount through Odoo totals'
   if(model==='account.tax')return 51;
   if(model==='account.move'&&method==='search_read')return [];
   if(model==='account.move'&&method==='create')return 1;
+  if(model==='account.move'&&method==='unlink')return true;
   if(model==='account.move'&&method==='read')return [{id:1,company_id:[1,'Company'],move_type:'in_invoice',partner_id:[3,'Supplier'],ref:'DISC-1',invoice_date:'2026-04-19',currency_id:[1,'EUR'],amount_untaxed:23.99,amount_tax:4.08,amount_total:28.07,state:'draft',invoice_line_ids:[10,11]}];
   if(model==='account.move.line')return [
    {id:10,company_id:[1,'Company'],move_id:[1,'Bill'],account_id:[5,'Expense'],tax_ids:[51],name:'Domain registration',quantity:1,price_unit:39,price_subtotal:39,price_total:45.63},
@@ -79,6 +80,78 @@ test('linked unit discount verifies the source final amount through Odoo totals'
  const args={document:{},facts:{partner:{value:'Supplier'},reference:{value:'DISC-1'},date:{value:'2026-04-19'},net:{value:'23.99'},tax:{value:'4.08'},total:{value:'28.07'}},moveType:'in_invoice',partnerId:3,newPartner:false,currencyId:1,lines:[charge,discount],rpc,companyId:1};
  assert.equal((await invoiceRecord(args)).status,'draft_recorded');
  assert.equal((await invoiceRecord({...args,lines:[charge,{...discount,discountScope:null,adjustsLineIndex:null}]})).status,'needs_review');
+});
+
+test('Odoo mismatch deterministically retries a printed extended amount without reclassifying treatment',async()=>{
+ const {invoiceRecord}=await import('./accounting/workflows/invoice.mjs');
+ const line={description:{value:'Two items'},printed_amount:{value:'50.00'},quantityInput:2,unitPriceInput:30,basis:'net',accountId:5,taxId:null,taxDisposition:'gross_no_deduction'};
+ let sequence=0,current=null,currentLine=null,creates=0,unlinks=0;
+ const rpc=async(model,method,args)=>{
+  if(model==='account.account')return [{id:5,account_type:'expense'}];
+  if(model==='account.tax')throw Error('Treatment must not be selected again');
+  if(model==='account.move'&&method==='search_read')return [];
+  if(model==='account.move'&&method==='create'){
+   creates++;const values=args[0],input=values.invoice_line_ids[0][2],id=++sequence,total=input.quantity*input.price_unit;
+   current={id,...values,company_id:[1,'Company'],partner_id:[3,'Supplier'],currency_id:[1,'EUR'],state:'draft',amount_untaxed:total,amount_tax:0,amount_total:total,invoice_line_ids:[id+100]};
+   currentLine={id:id+100,company_id:[1,'Company'],move_id:[id,'Bill'],account_id:[input.account_id,'Expense'],tax_ids:input.tax_ids[0][2],name:input.name,quantity:input.quantity,price_unit:input.price_unit,price_subtotal:total,price_total:total};return id;
+  }
+  if(model==='account.move'&&method==='read')return current?[current]:[];
+  if(model==='account.move'&&method==='unlink'){unlinks++;current=null;currentLine=null;return true;}
+  if(model==='account.move.line'&&method==='read')return currentLine?[currentLine]:[];
+  throw Error(model+'.'+method);
+ };
+ const result=await invoiceRecord({document:{},facts:{partner:{value:'Supplier'},reference:{value:'EXT-1'},date:{value:'2026-04-19'},total:{value:'50.00'}},moveType:'in_invoice',partnerId:3,newPartner:false,currencyId:1,lines:[line],rpc,companyId:1});
+ assert.equal(result.status,'draft_recorded');assert.equal(result.deterministicRepair.kind,'printed_line_amount');
+ assert.equal(result.values.invoice_line_ids[0][2].account_id,5);assert.deepEqual(result.values.invoice_line_ids[0][2].tax_ids,[[6,0,[]]]);
+ assert.equal(result.values.invoice_line_ids[0][2].quantity,1);assert.equal(result.values.invoice_line_ids[0][2].price_unit,50);
+ assert.equal(creates,3);assert.equal(unlinks,2);
+});
+
+test('Odoo mismatch can switch the native tax price basis while retaining the selected tax',async()=>{
+ const {invoiceRecord}=await import('./accounting/workflows/invoice.mjs');
+ const line={description:{value:'Subscription'},printed_amount:{value:'117.00'},quantityInput:1,unitPriceInput:117,basis:'net',accountId:5,taxId:6,taxDisposition:'native'};
+ let sequence=0,current=null,currentLine=null;
+ const rpc=async(model,method,args)=>{
+  if(model==='account.account')return [{id:5,account_type:'expense'}];
+  if(model==='account.tax')return method==='eisledger_price_included'?16:6;
+  if(model==='account.move'&&method==='search_read')return [];
+  if(model==='account.move'&&method==='create'){
+   const values=args[0],input=values.invoice_line_ids[0][2],included=input.tax_ids[0][2][0]===16,id=++sequence;
+   current={id,...values,company_id:[1,'Company'],partner_id:[3,'Supplier'],currency_id:[1,'EUR'],state:'draft',amount_untaxed:included?100:117,amount_tax:included?17:19.89,amount_total:included?117:136.89,invoice_line_ids:[id+100]};
+   currentLine={id:id+100,company_id:[1,'Company'],move_id:[id,'Bill'],account_id:[5,'Expense'],tax_ids:input.tax_ids[0][2],name:input.name,quantity:1,price_unit:117,price_subtotal:included?100:117,price_total:included?117:136.89};return id;
+  }
+  if(model==='account.move'&&method==='read')return current?[current]:[];
+  if(model==='account.move'&&method==='unlink'){current=null;currentLine=null;return true;}
+  if(model==='account.move.line'&&method==='read')return currentLine?[currentLine]:[];
+  throw Error(model+'.'+method);
+ };
+ const result=await invoiceRecord({document:{},facts:{partner:{value:'Supplier'},reference:{value:'VAT-1'},date:{value:'2026-04-19'},net:{value:'100'},tax:{value:'17'},total:{value:'117'}},moveType:'in_invoice',partnerId:3,newPartner:false,currencyId:1,lines:[line],rpc,companyId:1});
+ assert.equal(result.status,'draft_recorded');assert.equal(result.deterministicRepair.kind,'price_basis');
+ assert.equal(result.effectiveLines[0].taxId,6);assert.equal(result.effectiveLines[0].basis,'gross');
+ assert.deepEqual(result.values.invoice_line_ids[0][2].tax_ids,[[6,0,[16]]]);
+});
+
+test('deterministic repair removes exhausted candidates before visual fallback',async()=>{
+ const {invoiceRecord}=await import('./accounting/workflows/invoice.mjs');
+ const line={description:{value:'Items'},printed_amount:{value:'50'},quantityInput:2,unitPriceInput:30,basis:'net',accountId:5,taxId:null,taxDisposition:'gross_no_deduction'};
+ let sequence=0,current=null,currentLine=null,creates=0,unlinks=0;
+ const rpc=async(model,method,args)=>{
+  if(model==='account.account')return [{id:5,account_type:'expense'}];
+  if(model==='account.move'&&method==='search_read')return [];
+  if(model==='account.move'&&method==='create'){
+   creates++;const values=args[0],input=values.invoice_line_ids[0][2],id=++sequence,total=input.quantity*input.price_unit;
+   current={id,...values,company_id:[1,'Company'],partner_id:[3,'Supplier'],currency_id:[1,'EUR'],state:'draft',amount_untaxed:total,amount_tax:0,amount_total:total,invoice_line_ids:[id+100]};
+   currentLine={id:id+100,company_id:[1,'Company'],move_id:[id,'Bill'],account_id:[5,'Expense'],tax_ids:[],name:input.name,quantity:input.quantity,price_unit:input.price_unit,price_subtotal:total,price_total:total};return id;
+  }
+  if(model==='account.move'&&method==='read')return current?[current]:[];
+  if(model==='account.move'&&method==='unlink'){unlinks++;current=null;currentLine=null;return true;}
+  if(model==='account.move.line'&&method==='read')return currentLine?[currentLine]:[];
+  throw Error(model+'.'+method);
+ };
+ const result=await invoiceRecord({document:{},facts:{partner:{value:'Supplier'},reference:{value:'NO-MATCH'},date:{value:'2026-04-19'},total:{value:'40'}},moveType:'in_invoice',partnerId:3,newPartner:false,currencyId:1,lines:[line],rpc,companyId:1});
+ assert.equal(result.status,'needs_review');assert.equal(result.candidateDiscarded,true);
+ assert.equal(result.deterministicRepair.reason,'no_exact_match');assert.equal(current,null);
+ assert.equal(creates,2);assert.equal(unlinks,2);
 });
 
 test('a source-total mismatch discards only its exact newly-created draft before structure correction',async()=>{
