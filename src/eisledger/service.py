@@ -78,6 +78,7 @@ class EisledgerService:
             settings.codex_home,
             settings.host_codex_home,
             settings.host_typesafe_key_file,
+            settings.host_openrouter_key_file,
         )
         self.vault = VaultService(settings, self.store, self.workspaces)
         self._locks_guard = threading.Lock()

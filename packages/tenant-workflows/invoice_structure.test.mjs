@@ -15,6 +15,26 @@ test('a business invoice cannot borrow a fact from another invoice page',()=>{
  const d=doc();d.fields.total=q('50.00',2);
  assert.throws(()=>validateInvoiceStructure({documents:[d],other_document:true},input),/boundary/);
 });
+test('tax roles stay attached to their cited source page and leave an unstated venue empty',()=>{
+ const d=doc();d.tax_context={issuer:q('Weezevent SAS'),organizer:q('Silicon Luxembourg'),buyer:q('Actino'),
+  supply:q('Early Bird Ticket'),seller_vat:q('FR123'),buyer_vat:q('LU456'),printed_vat_rate:q('17%'),event_venue:null,
+  supply_kind:'event_admission',legal_supplier_role:'unresolved'};
+ const [invoice]=validateInvoiceStructure({documents:[d],other_document:true},input);
+ assert.equal(invoice.taxContext.supplyKind,'event_admission');
+ assert.equal(invoice.taxContext.event_venue,null);
+ assert.equal(invoice.taxContext.organizer.source.imageSha256,'image1');
+ d.tax_context.organizer=q('Silicon Luxembourg',2);
+ assert.throws(()=>validateInvoiceStructure({documents:[d],other_document:true},input),/boundary/);
+});
+test('typed tax facts reject stitched quotations when source text is available',()=>{
+ const d=doc();d.tax_context={issuer:{value:'Weezevent',quote:'SENDER Weezevent',page:1},organizer:null,buyer:null,
+  supply:null,seller_vat:null,buyer_vat:null,printed_vat_rate:null,event_venue:null,
+  supply_kind:'unresolved',legal_supplier_role:'issuer'};
+ const source={document:{...input.document,extraction:{embedded:{text:'SENDER\nCLIENT\nWeezevent'}}}};
+ assert.throws(()=>validateInvoiceStructure({documents:[d],other_document:true},source),/contiguous passage/);
+ d.tax_context.issuer.quote='Weezevent';
+ assert.equal(validateInvoiceStructure({documents:[d],other_document:true},source)[0].taxContext.issuer.value,'Weezevent');
+});
 test('date normalization retains the literal and rejects changed components',()=>{
  const evidence={value:'22/01/26',source:{page:1}};
  assert.equal(structuralDate(evidence,'2026-01-22','Client requested 2026; French date').source.printedValue,'22/01/26');

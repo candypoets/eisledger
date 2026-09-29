@@ -43,6 +43,7 @@ class DockerAgentRuntime:
         codex_home: Path,
         host_codex_home: Path,
         host_typesafe_key_file: Path | None = None,
+        host_openrouter_key_file: Path | None = None,
     ):
         self.image = image
         self.engine = engine
@@ -52,6 +53,7 @@ class DockerAgentRuntime:
         self.codex_home = codex_home
         self.host_codex_home = host_codex_home
         self.host_typesafe_key_file = host_typesafe_key_file
+        self.host_openrouter_key_file = host_openrouter_key_file
 
     def run(
         self,
@@ -87,6 +89,9 @@ class DockerAgentRuntime:
                 raise RuntimeError("Configure EISLEDGER_HOST_TYPESAFE_KEY_FILE for the tenant workflow engine")
             volumes[str(self.host_typesafe_key_file)] = {"bind": "/run/secrets/typesafe.key", "mode": "ro"}
             environment["EISLEDGER_TYPESAFE_KEY_FILE"] = "/run/secrets/typesafe.key"
+            if self.host_openrouter_key_file is not None:
+                volumes[str(self.host_openrouter_key_file)] = {"bind": "/run/secrets/openrouter.key", "mode": "ro"}
+                environment["EISLEDGER_OPENROUTER_KEY_FILE"] = "/run/secrets/openrouter.key"
         if host_odoo_secret is not None:
             volumes[str(host_odoo_secret)] = {
                 "bind": "/run/secrets/odoo.json",
@@ -158,6 +163,7 @@ def build_runtime(
     codex_home: Path,
     host_codex_home: Path,
     host_typesafe_key_file: Path | None = None,
+    host_openrouter_key_file: Path | None = None,
 ) -> AgentRuntime:
     if kind == "local":
         return LocalAgentRuntime(engine)
@@ -171,5 +177,6 @@ def build_runtime(
             codex_home,
             host_codex_home,
             host_typesafe_key_file,
+            host_openrouter_key_file,
         )
     raise ValueError(f"Unknown agent runtime: {kind}")

@@ -108,7 +108,7 @@ test('account and tax interpretation share job budget and concurrency without mi
   active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,5));active--;
   const tax=!!payload.taxes;
   assert.equal(schema.properties.resolution.anyOf.every(branch=>branch.required.includes('tax_id')),tax);assert.equal(schema.properties.resolution.anyOf.every(branch=>branch.required.includes('account_id')),!tax);
-  if(tax){assert.match(prompt,/Complete native tax candidate index/);assert.match(prompt,/all listed IDs are selectable/);assert.match(prompt,/Odoo owns rate application/);assert.match(prompt,/including active=false/);assert.match(prompt,/no accounting operations, calculations, network/);assert.match(prompt,/a necessary missing fact, with a precise client question/);assert.match(prompt,/explicit unresolved verification gap overrides generic labels for the period it covers/);assert.match(prompt,/Do not extend gaps or confirmations to other periods without evidence/);assert.match(prompt,/simulation\/authenticity disclaimer limits external verification/);assert.match(prompt,/does not require activating/);assert.match(prompt,/"id":20[^\n]*"reportPaths":\["Reverse charge"\]/);assert.match(prompt,/"id":21[^\n]*"reportPaths":\["Supplier invoiced"\]/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:wireResult.evidence};}
+  if(tax){assert.match(prompt,/Complete native tax candidate index/);assert.match(prompt,/all listed IDs are selectable/);assert.match(prompt,/Odoo owns rate application/);assert.match(prompt,/including active=false/);assert.match(prompt,/no accounting operations, calculations, network/);assert.match(prompt,/a necessary missing fact, with a precise client question/);assert.match(prompt,/explicit unresolved verification gap overrides generic labels for the period it covers/);assert.match(prompt,/Do not extend gaps or confirmations to other periods without evidence/);assert.match(prompt,/simulation\/authenticity disclaimer limits external verification/);assert.match(prompt,/does not require activating/);assert.match(prompt,/"id":20[^\n]*"path":\["Reverse charge"\]/);assert.match(prompt,/"id":21[^\n]*"path":\["Supplier invoiced"\]/);return {decision:'selected',tax_id:20,rationale:'Source and installed treatment agree',evidence:wireResult.evidence};}
   return wireResult;
  }});
  const taxInput={primaryInvoice:primary,supportingEvidence:[],taxes:[{id:20,invoice_repartition_line_ids:[1]},{id:21,invoice_repartition_line_ids:[2]}],repartitions:[{id:1,tag_ids:[10]},{id:2,tag_ids:[11]}],tags:[{id:10,nativeReportMeaning:[{path:['Reverse charge']}]},{id:11,nativeReportMeaning:[{path:['Supplier invoiced']}]}]};
@@ -125,8 +125,9 @@ test('refund tax candidate paths come from each native refund repartition',async
  const out=mkdtempSync(join(tmpdir(),'refund-tax-paths-'));t.after(()=>rmSync(out,{recursive:true,force:true}));
  const provider=createAccountingInterpreter({out,maxCalls:1,execute:async({prompt})=>{
   assert.match(prompt,/own native refund_repartition_line_ids/);
-  assert.match(prompt,/"id":20[^\n]*"reportPaths":\["Refund adjustment"\]/);
-  assert.doesNotMatch(prompt,/"id":20[^\n]*"reportPaths":\["Original invoice"\]/);
+  const candidate=prompt.split('Complete native tax candidate index (all listed IDs are selectable):')[1].split('Check this index before claiming')[0];
+  assert.match(candidate,/"id":20[^\n]*"path":\["Refund adjustment"\]/);
+  assert.doesNotMatch(candidate,/"path":\["Original invoice"\]/);
   return {decision:'selected',tax_id:20,rationale:'Refund tax follows native candidate',evidence:wireResult.evidence};
  }});
  const taxInput={primaryInvoice:primary,supportingEvidence:[],transaction:{direction:'sale',moveType:'out_refund'},taxes:[{id:20,invoice_repartition_line_ids:[1],refund_repartition_line_ids:[2]}],repartitions:[{id:1,tag_ids:[10]},{id:2,tag_ids:[11]}],tags:[{id:10,nativeReportMeaning:[{path:['Original invoice']}]},{id:11,nativeReportMeaning:[{path:['Refund adjustment']}]}]};

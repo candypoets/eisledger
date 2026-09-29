@@ -7,11 +7,29 @@ vault loops through `packages/workflow-runtime/events.mjs`, then dispatches the
 final Codex correspondence handler outside both loops.
 
 All Codex calls inside accounting and vault handlers use `gpt-6-luna`.
-The final email-drafting handler uses `gpt-6-sol`. Existing Jev decisions
-remain on Jev. Tax selection goes directly to the source-cited Luna interpreter
-with the complete eligible native tax catalog; no Jev tax screening runs in
-production. Account interpretation also uses the Luna provider in
-`account_interpreter.mjs`.
+The final email-drafting handler uses `gpt-6-sol`. Invoice assessment first
+tries the Jev account hierarchy and native tax selector. An unresolved invoice
+goes to the whole-invoice Luna assessor. The separate source-cited Luna account
+interpreter remains available in `account_interpreter.mjs`.
+
+## Focused invoice replay
+
+For a retained tenant run, replay the Jev account/tax path directly, without
+mail intake, visual extraction, Odoo writes, or the Luna fallback:
+
+```sh
+node --experimental-sqlite scripts/replay_invoice_jev.mjs \
+  --workspace /path/to/tenant/workspace --out /tmp/invoice-jev-replay
+```
+
+Use `--reference TEXT` for one invoice or `--include-receipts` to add expense
+receipts. The report is `report.json`; each case also retains its Jev calls.
+New runs save the exact `invoice-jev-input.json` and `invoice-jev-trace.json`
+under the private accounting workspace. The replay prefers those exact inputs.
+For older runs it reconstructs the input from retained structured events and
+one saved invoice assessment catalog, so Odoo configuration may differ from
+the original decision. An invoice without valid structured source lines cannot
+enter this path; its visual extraction must be fixed first.
 
 ## Durable contract
 
@@ -61,6 +79,16 @@ parks classification; finalizing the hint wakes it, including if finalization
 races with parking. Finalized classification is not replayed. Public historical
 filings establish neither current tax status nor accounting balances. Other hint
 kinds retain source-bound context for later domain reconciliation.
+
+An invoice with otherwise complete visual structure but no printed currency
+parks its existing `invoice.structure_blocked` event as a client request. The
+correspondent asks for the invoice reference and three-letter currency code.
+A source-quoted `hint.invoice` in the next run wakes that event. Its handler
+accepts only a unique Odoo currency explicitly linked to that reference (or
+an explicitly numbered range), retains the email quotation as currency
+evidence, and emits the ordinary `invoice.extracted` event. Unrelated or
+conflicting hints leave the invoice parked. A currency printed on the source
+but unavailable in Odoo remains an internal configuration blocker.
 
 TODO: Link `hint.invoice` to a classified attachment or existing Odoo invoice
 using explicit source identifiers and a bounded candidate choice. Feed a unique,
@@ -225,6 +253,167 @@ clarification event family is introduced. Unresolved relationships expose a
 client-owned question to the final correspondent.
 
 ### Invoice batch recovery
+
+#### Bounded PCN account selection
+
+`invoice_account_hierarchy.mjs` makes three Jev decisions for **one invoice
+line**. Production account selection uses that line's cited page and exact
+source quote; tax selection receives the complete identified invoice. Bundle-wide
+attachment text is not a valid substitute. The purchase/sale direction first
+restricts the eligible company chart.
+Jev then chooses a broad accounting kind, a four-digit PCN parent, and one exact
+Odoo account ID. The parent choice uses the official PCN parent and child labels;
+the final choice shows each account's full labelled ancestry and Odoo leaf name.
+The caller supplies those labels from a versioned Odoo/PCN reference; the
+standalone diagnostic used the [eCDF PCN mapping](https://ecdf.b2g.etat.lu/ecdf/pcnMappingTables).
+All three decisions include `NONE` and `AMBIGUOUS`; every decision has at
+most 125 real candidates (127 choices including those exits). The unique
+highest-scoring choice advances at each stage, even when its confidence is
+low. `NONE`, `AMBIGUOUS`, or a tied highest score stops selection. The result
+returns each stage's leading choice, model choice, confidence and full score
+distribution for the audit trail. The final leaf choice contains **every
+eligible account in the chosen parent**, not merely sector-profile recommendations. Ordinary
+purchase-invoice candidates currently cover PCN
+families 20–23, 30–32, 36–37, 60–61, and 64–65. The invoice's account
+choice describes what was bought or sold. If its expense belongs partly to a
+later period, Odoo handles that timing in a separate deferred-expense operation;
+prepayment accounts do not compete in this selection. Payroll, depreciation,
+direct taxes and clearing accounts stay in their own workflows; a purchase
+outside this diagnostic scope needs the full-chart recovery. The selector does
+not choose a tax or write to Odoo.
+
+The selected ID is valid only if it belongs to the current company's eligible
+chart, all three stages have unique leading scores, and the final account is
+in the chosen parent. A missing fit, a leading exit or tied score, incomplete
+chart, or more
+than 125 candidates stops this path as unresolved. The caller hands that case
+to the existing source-cited whole-invoice interpreter with
+the full eligible company chart. It must not pick the closest leaf, book to
+suspense, or request a client clarification merely because the shortlist
+failed. A genuine missing source fact or configuration gap remains reviewable.
+
+Sector profiles and tenant posting history may rank choices in a future
+version, but cannot remove valid installed accounts from the broader recovery.
+The standalone Actino diagnostic compares selections with previous ledger
+entries; matching an earlier entry alone does not prove its treatment correct.
+In the 2026-09-28 offline Actino diagnostic, real Jev evaluated seven invoice
+lines using retained source text, Actino's exported live Odoo chart, and eCDF
+parent labels. The rail ticket reached the correct `6152` travel parent. With
+the relaxed leaf rule and only the invoice/email context, it picked `615212`
+staff travel at 0.41 probability; with dated evidence that the traveler was
+Actino's founding manager, it picked `615211` management travel at 0.78. The
+other six previously stopped at the broad kind choice. After removing deferred
+charges and allowing the leading family into stage two, a six-line replay
+selected the earlier account codes for the spice shelves (`618520`), both
+event tickets (`618200`), and Dropbox (`613200`). The towels and Nexus
+participation reached stage two but stopped at its previous confidence gate;
+their leading parents scored 0.40 and 0.65, respectively. This prompted the
+leading-parent rule and use of invoice-specific text in the next replay. In
+that replay, the towels' pages 3–4 contained no spice-rack text; Jev still
+preferred `6038` other consumable supplies at 0.40 and selected installed
+`603800`, rather than the earlier ledger's `603500` office supplies. The
+whole-file text was an input-boundary error, but removing it did not change
+the leading towel parent or its score in this sample. Nexus selected `618200`,
+matching the earlier ledger. Any Dropbox deferral remains a separate Odoo
+operation. The rail result shows why available company-role evidence should
+be supplied before selecting an exact code. It does not prove
+the historic manager appointment remained effective in 2026. These
+observations preceded the production handoff and do not establish a posting outcome.
+
+With `NONE` and `AMBIGUOUS` added to the leaf choice, a seven-line, page-scoped
+replay selected all seven leaves. Five matched the earlier ledger. The two
+differences were towels (`603800` instead of `603500`) and rail (`615212` staff
+travel instead of `615230` business assignments). The rail leaf led with only
+0.47 probability and 0.38 model confidence; its next choice scored 0.21. These
+scores are recorded per stage, so a leading-score selection remains reviewable.
+The seven-line replay supplied only the company's name. Replaying rail with the
+earlier 2013 incorporation record's historical manager role changed the leaf to
+`615211` management travel (0.46 leading probability, 0.37 model confidence).
+The prior role-aware diagnostic had also selected `615211`, but with 0.78
+probability; that score did not repeat under the current prompt and page-scoped
+evidence. The 2013 record does not establish the traveler's role in 2026.
+
+A separate account-only probe used the original Actino contractor PDFs 027–029
+and the exported Actino chart. Six representative paid descriptions (two per
+invoice, including work on the second page of invoice 028) all selected
+`613200` IT services. Their leading leaf probabilities were 0.90–0.96.
+The 18 Jev decisions did not assess every invoice line or determine the
+missing billing currency, so these invoices remain unpostable on that evidence.
+The standalone account probe passed the complete invoice-scoped text rather
+than silently truncating later pages at 12,000 characters. Production account
+selection now uses each line's exact source quote so another charge or invoice
+cannot dominate that line's PCN choice.
+
+`invoice_treatment_hierarchy.mjs` composes the account decision
+with `invoice_tax_selection.mjs`. The tax step narrows installed company taxes
+using a source-printed positive rate and the selected account's supported
+goods/services scope. A seller-section Luxembourg VAT identifier plus a
+printed positive rate can establish a domestic candidate. If Odoo has selected
+a fiscal position, the step can propose a mapped tax from an Odoo
+account/company base tax. The invoice must still support that proposal before
+selection. A printed zero supplier tax amount does not imply a
+0% Odoo tax; a foreign purchase may need a reverse-charge tax. One Jev choice
+checks a mapped proposal or chooses among remaining native candidates using
+the full invoice and tax metadata. Low-support or ambiguous choices remain
+unresolved.
+
+`invoice_jev_assessment.mjs` is the first invoice-assessment path after visual
+structure and Odoo catalog retrieval. It applies the account and tax decisions
+to every charge, uses the configured unallocated RDR account for a bare
+invoice-level discount with uniform tax treatment, and validates the result
+against the same source-citation and native-ID checks as the visual assessor.
+If the staged result is incomplete, the complete invoice goes to the visual
+assessor. Odoo's configured purchase default can narrow the rate among native
+intra-Community acquisition taxes when the invoice supports that regime.
+
+Before that decision, `invoice_tax_field_extractor.mjs` makes one bounded
+OpenRouter structured-output call over the already extracted invoice pages.
+It extracts seller and buyer roles, VAT identifiers, supply kind, the printed
+VAT rate, goods movement, and printed tax wording. Every non-null value must
+carry a literal quote and one of the source document's page numbers; invented
+or mispaginated evidence is rejected, with one citation-correction retry.
+Consistent fields augment the visual structure evidence. Conflicting fields
+remain in the private audit trail and the earlier evidence wins. Provider
+failure leaves the normal Jev and visual fallback paths available.
+
+`accounting/workflows/tax_code_context.mjs` builds a shared description of
+each installed Odoo tax for both the Jev selector and the invoice tax
+interpreter. It follows that tax's invoice or refund repartition lines to the
+ledger accounts and eCDF report tags, preserving the full report path and box
+number. Recognized report paths also yield a short explanation of the Odoo
+effect, such as supplier-invoiced input VAT versus customer-accounted VAT.
+These descriptions explain the configured treatment; the invoice and company
+evidence still determine whether it applies. Missing Odoo report metadata
+stays missing rather than being guessed from a tax ID or percentage.
+When an invoice explicitly establishes an EU goods movement, a zero-VAT
+intra-community supplier exemption, the seller and buyer VAT identities, and
+Luxembourg delivery, the unique Odoo EU-goods candidate is selected without
+Jev. A sole candidate without that supporting source evidence remains subject
+to interpretation; its uniqueness alone does not establish VAT treatment.
+
+The 2026-09-28 saved Actino probe selected account `618200` and Odoo tax ID
+`51` for the Nexus event fee in three Jev account calls and no tax call.
+In a focused seven-line replay, only Nexus resolved its tax. Rail, two German
+Amazon goods lines, two French Weezevent fees and Irish Dropbox remained
+unresolved after one Jev tax call each. A fresh isolated synthetic Odoo tenant
+was acquired in 4.38 seconds. Its five selected expense accounts had no
+account-level default tax; the company purchase default was service tax `51`.
+Odoo assigned position `2` to a synthetic Luxembourg supplier and position
+`4` to synthetic French, Irish and German suppliers with country/VAT fields.
+Position `4` maps service `51` to `43` and goods `27` to `19`. These are
+synthetic scenario results, not proof of Actino's stored partner configuration.
+Given position `4` for the Amazon towel line, the selector proposed `19`, but
+Jev did not support it sufficiently from the invoice, so no tax was selected.
+Contractor
+invoice 027 had no printed currency and no tax ID from a standalone Jev tax
+probe. The saved Actino Odoo fiscal mapping shows that, **if Odoo selects**
+Extra-Community fiscal position 5 and the service base tax is 51, it maps to
+native purchase tax 35; the probe did not establish that position or base tax
+on a partner, or record any invoice. Tax-ID selection does not independently
+establish VAT registration or deduction rights. This composed path remains
+diagnostic and is not called by production invoice handlers. The current
+whole-invoice interpreter and native Odoo verification still own production
+accounting.
 
 Invoice extraction gives Luna a response schema containing only the requested
 scalar properties and, when requested, source invoice lines. Accepted facts stay

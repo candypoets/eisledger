@@ -37,4 +37,7 @@ Message-ID; no tenant or job was created. Keep credentials out of Git and
 tenant workspaces. Jeff has since accepted authenticated Gmail messages and
 created an isolated EXAMPLECO tenant. The Jev credential is stored separately at
 `/srv/eisledger-jeff/config/typesafe.key`, with its path in the durable env.
+The OpenRouter invoice-field credential is stored separately at
+`/srv/eisledger-jeff/config/openrouter.key`, with mode 0600 and its path in the
+same durable environment file.
 The agent image pins Codex CLI 0.156.1 and uses `gpt-6-sol` for correspondence.

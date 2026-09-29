@@ -16,6 +16,17 @@ test('one invoice assessment selects partner and an invoice-level discount accou
   const result=await assess(input);assert.equal(calls,1);assert.deepEqual(result.lines.map(l=>l.account_id),[10,11,12]);assert.equal(result.lines[2].discount_scope,'invoice_level');assert.equal(result.lines[2].evidence[0].quote,input.primaryInvoice.text);
  }finally{rmSync(out,{recursive:true,force:true});}
 });
+test('assessment retries a selected line whose tax remains unresolved',async()=>{
+ const out=mkdtempSync(join(tmpdir(),'invoice-assessment-retry-'));let calls=0;
+ const blocker={kind:'missing_source',request:'Where was the event held?'};
+ const bad={...response,lines:[{...choice(0,10),tax_id:null,tax_disposition:'unresolved',blocker},choice(1,11),choice(2,12,'invoice_level')]};
+ const corrected={...response,lines:[{...bad.lines[0],decision:'unresolved'},...bad.lines.slice(1)]};
+ try{
+  const assess=createInvoiceAssessmentInterpreter({out,execute:async({prompt})=>{calls++;if(calls===2)assert.match(prompt,/selected invoice line cannot have unresolved tax/);return calls===1?bad:corrected;}});
+  const result=await assess(input);
+  assert.equal(calls,2);assert.equal(result.lines[0].decision,'unresolved');assert.equal(result.lines[0].tax_id,null);
+ }finally{rmSync(out,{recursive:true,force:true});}
+});
 test('assessment rejects isolated discounts and unsupported native choices',()=>{
  assert.throws(()=>validateInvoiceAssessment({...response,lines:[choice(0,10),choice(1,11),choice(2,11,'invoice_level')]},input),/configured discount account/);
  assert.throws(()=>validateInvoiceAssessment({...response,lines:[choice(0,10),choice(1,11),choice(2,10,'linked_charge',1,'delivery discount')]},input),/Linked discount treatment must match/);

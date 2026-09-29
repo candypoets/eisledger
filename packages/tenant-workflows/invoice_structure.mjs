@@ -12,6 +12,12 @@ const quote={type:'object',additionalProperties:false,properties:{value:{type:'s
 const optional={anyOf:[quote,{type:'null'}]};
 const numericQuote=structuredClone(quote);numericQuote.properties.value={type:'string',pattern:'^[+\\-]?[0-9][0-9., \u00a0\u202f]*$'};
 const optionalNumeric={anyOf:[numericQuote,{type:'null'}]};
+const taxContextFields=['issuer','organizer','buyer','supply','seller_vat','buyer_vat','printed_vat_rate','event_venue'];
+const taxContextSchema={type:'object',additionalProperties:false,properties:{
+ ...Object.fromEntries(taxContextFields.map(key=>[key,optional])),
+ supply_kind:{type:'string',enum:['event_admission','goods','service','other','unresolved']},
+ legal_supplier_role:{type:'string',enum:['issuer','organizer','unresolved']}
+},required:[...taxContextFields,'supply_kind','legal_supplier_role']};
 export function quotedNumberMatches(value,quote){
  try{
   const expected=numericInput(value);
@@ -28,8 +34,8 @@ const bill={type:'object',additionalProperties:false,properties:{
  fields:{type:'object',additionalProperties:false,properties:Object.fromEntries(fields.map(k=>[k,['net','tax','total'].includes(k)?optionalNumeric:optional])),required:fields},
  date_iso:{anyOf:[{type:'string'},{type:'null'}]},due_iso:{anyOf:[{type:'string'},{type:'null'}]},date_reason:{type:'string'},
  lines:{type:'array',items:line},discounts:{type:'array',items:{type:'object',additionalProperties:false,properties:{description:quote,amount:numericQuote,basis:{type:'string',enum:['net','gross']}},required:['description','amount','basis']}},
- context_quotes:{type:'array',items:{type:'object',additionalProperties:false,properties:{quote:{type:'string'},page:{type:'integer',minimum:1}},required:['quote','page']}},complete:{type:'boolean'},issues:{type:'array',items:{type:'string'}}
-},required:['pages','kind','relationship','relationship_evidence','fields','date_iso','due_iso','date_reason','lines','discounts','context_quotes','complete','issues']};
+ context_quotes:{type:'array',items:{type:'object',additionalProperties:false,properties:{quote:{type:'string'},page:{type:'integer',minimum:1}},required:['quote','page']}},tax_context:taxContextSchema,complete:{type:'boolean'},issues:{type:'array',items:{type:'string'}}
+},required:['pages','kind','relationship','relationship_evidence','fields','date_iso','due_iso','date_reason','lines','discounts','context_quotes','tax_context','complete','issues']};
 export const invoiceStructureSchema={type:'object',additionalProperties:false,properties:{documents:{type:'array',items:bill},other_document:{type:'boolean'},notes:{type:'string'}},required:['documents','other_document','notes']};
 
 // Normalization is a representation change, never an invented source date.
@@ -84,13 +90,31 @@ export function validateInvoiceStructure(response,input){
    return {...row,basis:l.basis,amountOnly:l.amount_only,quantityInput,unitPriceInput};
   });
   const context=(d.context_quotes??[]).map(q=>cite({...q,value:q.quote},'context'));
+  const embeddedPages=input.document.extraction?.embedded?.text?.split('\f')??[];
+  if(d.tax_context&&embeddedPages.length){
+   const compact=value=>value.normalize('NFKC').replace(/\s+/g,' ').trim();
+   const pageText=page=>compact(embeddedPages[page-1]??'');
+   for(const key of taxContextFields){
+    const q=d.tax_context[key];
+    if(q&&pageText(q.page).includes(compact(q.value))&&!pageText(q.page).includes(compact(q.quote)))
+     throw Error(`Invalid tax_context.${key} evidence: quote must be a contiguous passage on the cited source page`);
+   }
+  }
+  const taxContext=d.tax_context?{
+   ...Object.fromEntries(taxContextFields.map(key=>[key,cite(d.tax_context[key],`tax_context.${key}`)])),
+   supplyKind:d.tax_context.supply_kind,
+   legalSupplierRole:d.tax_context.legal_supplier_role
+  }:null;
+  if(taxContext?.supplyKind==='event_admission'&&!taxContext.supply)throw Error('Event admission needs a cited supply description');
+  if(taxContext?.legalSupplierRole==='organizer'&&!taxContext.organizer)throw Error('Organizer supplier role needs cited organizer identity');
+  if(taxContext?.legalSupplierRole==='issuer'&&!taxContext.issuer)throw Error('Issuer supplier role needs cited issuer identity');
   const discounts=d.discounts.map(v=>{const amount=cite(v.amount,'discount.amount'),description=cite(v.description,'discount.description',true);numericInput(amount.value);return {amount,description,basis:v.basis};});
   const key=JSON.stringify([facts.partner?.value,facts.reference?.value,d.pages]);
   if(seen.has(key))throw Error('Duplicate business document');seen.add(key);
   // Every cited value must belong to this business obligation's pages.
-  for(const fact of [...context,...Object.values(facts),...lines.flatMap(l=>lineFields.map(k=>l[k])),...discounts.flatMap(v=>[v.amount,v.description])].filter(Boolean))
+  for(const fact of [...context,...Object.values(taxContext??{}),...Object.values(facts),...lines.flatMap(l=>lineFields.map(k=>l[k])),...discounts.flatMap(v=>[v.amount,v.description])].filter(fact=>fact?.source))
    if(!d.pages.includes(fact.source.page))throw Error('Evidence crosses a business document boundary');
-  return {...d,facts,lines,discounts,context};
+  return {...d,facts,lines,discounts,context,taxContext};
  });
 }
 export function createInvoiceStructureInterpreter({out,executable='codex',model='gpt-6-luna',verifyScans=true,omitOcr=false,execute,timeoutMs=180000}={}){
@@ -114,6 +138,7 @@ export function createInvoiceStructureInterpreter({out,executable='codex',model=
 For each obligation transcribe exact printed values and page quotations. Do not paraphrase numeric, date, currency, reference or party values. Item descriptions should identify the economic good or service purchased, not terminal labels, entry controls, equipment serial numbers or payment mechanics. They may be concise semantic descriptions of the evidenced service or item; cite the printed words that establish that description even when no single product title is printed. Never embed invented amounts, quantities or tax treatment in a description. Numeric value fields contain ONLY the printed number and its sign/separators, never a currency symbol/code or label; keep those in quote. Currency value must itself appear in quote: use € if the source prints €, not EUR. Date values contain only the printed date, not an adjacent time. Preserve the printed reference; a receipt ticket/transaction number can serve as its reference. Do not invent supplier names, dates, currency, quantities or unit prices. Read the merchant's labelled identity, not an imagined brand. A receipt's abbreviated merchant designation or trade name, including the merchant text on its attached card slip, is valid counterparty evidence; a missing full legal suffix or VAT number does not prevent recording a gross expense. Do not confuse equipment branding with the merchant. Use null for absent or unreadable fields. Read all pages, including totals and discounts.
 Represent each item by its printed amount and whether that amount and unit price INCLUDE tax (gross) or EXCLUDE tax (net). For amount-only services/receipts, amount_only=true and leave unprinted quantity/unit_price null: the accounting adapter will represent the source amount, not fabricate a physical quantity. Keep explicit invoice-level discounts separately as printed, preserving sign and tax basis. Do not derive discounted prices or net amounts. net/tax/total must be FINAL payable invoice totals after discounts, never earlier subtotals. If final net is not printed, use null. Distinguish tax amounts from percentages. Do not claim complete if an actually printed item or adjustment is missing or ambiguous. A generic note that prices may include discounts is NOT an additional discount. No separately printed net or tax does NOT make a gross expense receipt incomplete. Tax deductibility is a later accounting decision, not extraction completeness. A single printed fare covering several travel legs is one amount-only item; no invented allocation across legs is required.
 In context_quotes also preserve ALL printed seller and buyer identities, addresses/countries, VAT/tax identifiers, VAT rates, exemption/reverse-charge wording, payment status, service periods and product/service details needed for accounting treatment. They must come from this business obligation’s pages. Do not omit these merely because they are not header amount fields.
+In tax_context label the separately printed issuer, organizer, buyer, supply, VAT IDs, printed VAT rate, and event venue with exact source quotations. Inspect VAT breakdown tables even when the VAT heading and percentage are on different lines: cite the percentage exactly as printed in its own contiguous row or cell. If the obligation has multiple printed VAT rates, leave printed_vat_rate null and preserve each rate with its line or table context in context_quotes. Never use a discount percentage as a VAT rate. Each quote must be ONE CONTIGUOUS printed passage: never join a role label and a name, or an event title and a ticket description, when other text separates them. A standalone name or ticket description is a valid quote; its field identifies the role. Use null when a role or fact is not shown. The organizer's address and buyer's address are NOT evidence of an event venue. For event admission, mark supply_kind=event_admission only when the cited supply describes a ticket or admission. legal_supplier_role identifies who actually supplies the event admission; leave it unresolved when the invoice identifies an issuer and organizer but does not establish their legal supply relationship. Do not infer VAT jurisdiction or deductibility from a printed rate alone. These fields are evidence, not tax conclusions.
 Supply ISO dates separately from the verbatim date evidence, with a reason grounded in source language/country convention, date labels and other printed dates; a due date that precedes the issue date under one interpretation is evidence against that interpretation. A two-digit year may use the explicitly requested accounting year to resolve its century; never the system clock. An issue/receipt date differs from printing date or travel/service date. If day/month order cannot be resolved, ISO stays null and complete=false.
 Establish the tenant's buyer/seller relationship using printed parties and the client's explicit engagement. An unaddressed expense receipt submitted by a client who explicitly asks to record the attached business expenses can be buyer evidence; say so in relationship_evidence. A conflicting named buyer or explicit personal use remains unresolved. Do not infer entitlement to deduct VAT from this relationship. Retain issues for uncertainty; never guess to force completion.
 Return only the schema.\n`+JSON.stringify(wire);
