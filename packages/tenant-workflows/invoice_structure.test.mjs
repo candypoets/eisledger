@@ -22,6 +22,12 @@ test('Gemini inference is retained instead of rejected by a quotation gate',()=>
  assert.equal(invoice.facts.currency.value,'PHP');assert.equal(invoice.facts.currency.source.evidenceKind,'model_inference');
 });
 
+test('unprinted monetary inference is left to Odoo instead of becoming a verification fact',()=>{
+ const d=doc();d.fields.net={value:'8.55',quote:'Total Inc VAT PAID 10.00',page:1};
+ const [invoice]=materialize([d]);
+ assert.equal(invoice.facts.net,undefined);assert.equal(invoice.facts.total.value,'50.00');
+});
+
 test('materialization preserves separate discounts and uses the printed final amount for a discounted single unit',()=>{
  const d=doc();d.lines=[{description:q('Domain registration'),quantity:q('1.00'),unit_price:q('39.00'),printed_amount:q('23.99'),basis:'net',amount_only:false}];
  assert.equal(materialize([d])[0].lines[0].unitPriceInput,23.99);
@@ -195,6 +201,8 @@ test('Gemini structure adapter accepts a supported inferred currency before Jev'
    calls.push(model);
    assert.match(request.messages[0].content[0].text,/printed column headings and totals summary/);
    assert.match(request.messages[0].content[0].text,/never in both lines and discounts/);
+   assert.match(request.messages[0].content[0].text,/FINAL post-discount invoice net and tax/);
+   assert.match(request.messages[0].content[0].text,/line-level discount printed in columns/);
    const value=doc();value.fields.currency={value:'PHP',quote:'Sean V. Marasigan, Philippines',page:1};
    return {documents:[value],other_document:false,notes:'One invoice'};
   }});
