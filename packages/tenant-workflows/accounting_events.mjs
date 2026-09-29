@@ -3,7 +3,7 @@ import {selectedBatchItems} from './invoice_batch_matching.mjs';
 import {requireCurrencyRates} from './currency_rates.mjs';
 import {dateInput} from './accounting/workflows/values.mjs';
 import {getEvent} from '../workflow-runtime/index.mjs';
-import {invoiceExtraction,invoiceCounterparty,invoiceTreatment,invoiceRecord,invoicePost,invoiceTaxCatalog} from './accounting/workflows/invoice.mjs';
+import {invoiceExtraction,invoiceCounterparty,invoiceTreatment,invoiceRecord,invoicePost,invoiceTaxCatalog,discardMismatchedInvoiceCandidate} from './accounting/workflows/invoice.mjs';
 import {invoiceLineAccountEligible} from './invoice_assessment_interpreter.mjs';
 import {tryJevInvoiceAssessment} from './invoice_jev_assessment.mjs';
 import {recentInvoiceChoices} from './invoice_candidate_history.mjs';
@@ -259,6 +259,21 @@ async function invoiceRecordStage(ctx) {
     rpc: services.rpc, companyId: services.companyId, withLock: ctx.services.withLock,
     recoverCreate:values=>services.confirmedResult("account.move","create",[values]).value??null,
   });
+  if(result.status==='needs_review'&&result.unresolved?.length===1&&result.unresolved[0]==='source_to_odoo_verification_failed'&&
+    ctx.services.interpretInvoiceStructure&&(content.structureRevision??0)<1){
+    const discarded=await discardMismatchedInvoiceCandidate({result,rpc:services.rpc,companyId:services.companyId});
+    services.save('invoice-structure-mismatch.json',{discarded,result});
+    if(discarded.status==='discarded'){
+      ctx.enqueue('invoice.structure_correction_requested',{
+        documentId:primary.id,sourceHash:content.sourceHash??primary.sourceSha256,
+        structureIndex:content.structureIndex??0,structureRevision:(content.structureRevision??0)+1,
+        reference:content.facts.reference.value,pages:content.sourcePart?.pages??[],
+        expected:{facts:content.facts,lines:content.lines??[]},
+        odoo:{verification:result.verification,readback:result.readback,lineReadback:result.lineReadback},
+      },{dependencies:EVIDENCE_DEPENDENCIES});
+      ctx.finalize();return;
+    }
+  }
   if (result.status !== "draft_recorded") stopStage(ctx, result);
   const records = [{ model: "account.move", id: result.id, state: "draft" }];
   const attachments = await attachSources(ctx, records, [primary]);

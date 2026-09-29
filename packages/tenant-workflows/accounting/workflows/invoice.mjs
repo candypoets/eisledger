@@ -356,6 +356,24 @@ export async function invoiceRecord({document,facts,moveType,partnerId,newPartne
  });
 }
 
+// A newly-created draft whose native calculations disagree with the source is
+// a disposable candidate, not accounting work. Delete only the exact draft
+// just read back by invoiceRecord; any identity/state change blocks recovery.
+export async function discardMismatchedInvoiceCandidate({result,rpc,companyId}){
+ if(result?.status!=='needs_review'||result?.unresolved?.length!==1||result.unresolved[0]!=='source_to_odoo_verification_failed'||
+  !result.id||!result.values||!result.readback||result.readback.state!=='draft'||!result.verification?.identity||
+  !result.verification?.lineCount||!result.verification?.exactLineInputs)return {status:'not_discarded',reason:'candidate_identity_not_safe'};
+ const fields=['company_id','move_type','partner_id','ref','invoice_date','currency_id','state'];
+ const current=(await rpc('account.move','read',[[result.id],fields]))[0],values=result.values;
+ if(!current||current.state!=='draft'||rid(current.company_id)!==companyId||current.move_type!==values.move_type||
+  rid(current.partner_id)!==values.partner_id||current.ref!==values.ref||current.invoice_date!==values.invoice_date||
+  rid(current.currency_id)!==values.currency_id)return {status:'not_discarded',reason:'candidate_changed_before_discard'};
+ if(await rpc('account.move','unlink',[[result.id]])!==true)return {status:'not_discarded',reason:'candidate_unlink_rejected'};
+ const remaining=await rpc('account.move','search_read',[[['id','=',result.id]]],{fields:['id'],limit:1,context:{active_test:false}});
+ if(remaining.length)return {status:'not_discarded',reason:'candidate_still_present'};
+ return {status:'discarded',id:result.id,verification:result.verification,readback:result.readback,lineReadback:result.lineReadback};
+}
+
 // Stage 5 — posting mandate and post with read-back verification.
 export async function invoicePost({id,values,verifiedInvoice,facts,sourceLines=null,request,rpc,jev,company,sources,contextDocuments=[],classificationContext=null,companyId,assessPostingScope=null}){
  const result={status:'started',unresolved:[]};
