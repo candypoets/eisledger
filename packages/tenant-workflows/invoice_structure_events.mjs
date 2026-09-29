@@ -9,6 +9,20 @@ const sameParty=(left,right)=>String(left??'').normalize('NFKD').replace(/\p{M}/
  String(right??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
 const reviewableRelationship=d=>d.relationship==='unresolved'&&(
  d.kind==='expense_receipt'||d.taxContext?.issuer?.value&&d.facts?.partner?.value&&sameParty(d.taxContext.issuer.value,d.facts.partner.value));
+const signedDiscount=discount=>discount.amount.value.trim().startsWith('-')?discount.amount:{...discount.amount,value:'-'+discount.amount.value.trim().replace(/^\+/,''),source:{...discount.amount.source,printedValue:discount.amount.value,signBasis:'explicit source discount'}};
+const sameDiscountAmount=(left,right)=>{
+ try{return numericInput(left)===numericInput(right)||numericInput(left)===numericInput('-'+String(right).trim().replace(/^[+-]/,''));}catch{return false;}
+};
+export function mergeStructuredDiscountLines(sourceLines,discounts){
+ const lines=sourceLines.map(line=>({...line}));
+ for(const discount of discounts){
+  const amount=signedDiscount(discount);
+  const existing=lines.findIndex(line=>!line.discount&&line.description&&sameParty(line.description.value,discount.description.value)&&line.printed_amount&&sameDiscountAmount(line.printed_amount.value,discount.amount.value));
+  const value={description:discount.description,quantity:null,unit_price:null,printed_amount:amount,basis:discount.basis,amountOnly:true,quantityInput:1,unitPriceInput:numericInput(amount.value),discount:true};
+  if(existing>=0)lines[existing]={...lines[existing],...value};else lines.push(value);
+ }
+ return lines;
+}
 
 function currentCurrencyHints(ctx,reference){
  const runId=ctx.services.runId;
@@ -80,14 +94,10 @@ export async function dispatchStructuredInvoices(ctx,documents,primary,{indexOff
   const currency=currencyLookup(d.facts.currency.value);
   const currencies=await services.rpc('res.currency','search_read',[[[currency.field,'=',currency.value]]],{fields:['name'],limit:2,context:{active_test:false}});
   if(currencies.length!==1){ctx.enqueue('invoice.structure_blocked',{documentId:primary.id,sourceHash:primary.sourceSha256,index,missing:['currency'],issues:['currency_not_configured_in_odoo'],reference:d.facts.reference?.value??null,partner:d.facts.partner?.value??null},{caseId,dependencies:invoiceStructureDependencies});continue;}
-  const lines=[...d.lines];
-  for(const discount of d.discounts){
-   // A positively displayed DISCOUNT is a reduction, not a charge. This is
-   // lexical sign representation of the labelled source fact, not a computed
-   // discount/net value. Keep its original literal with the source quotation.
-   const amount=discount.amount.value.trim().startsWith('-')?discount.amount:{...discount.amount,value:'-'+discount.amount.value.trim().replace(/^\+/,''),source:{...discount.amount.source,printedValue:discount.amount.value,signBasis:'explicit source discount'}};
-   lines.push({description:discount.description,quantity:null,unit_price:null,printed_amount:amount,basis:discount.basis,amountOnly:true,quantityInput:1,unitPriceInput:numericInput(amount.value),discount:true});
-  }
+  // Gemini may expose the same printed discount as both a line and a separate
+  // discount object. Merge only an exact source-backed description/amount pair;
+  // otherwise retain both economic rows for Odoo verification.
+  const lines=mergeStructuredDiscountLines(d.lines,d.discounts);
   const direction=d.relationship==='seller'?'sale':'purchase',prefix=d.kind==='credit_note'?'credit_note':'invoice';
   const moveType=direction==='purchase'?(prefix==='credit_note'?'in_refund':'in_invoice'):(prefix==='credit_note'?'out_refund':'out_invoice');
   const embedded=primary.extraction?.embedded?.text;

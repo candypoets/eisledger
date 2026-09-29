@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {createInvoiceStructureInterpreter,materializeInvoiceStructure,DEFAULT_INVOICE_STRUCTURE_MODEL} from './invoice_structure.mjs';
+import {mergeStructuredDiscountLines} from './invoice_structure_events.mjs';
 const q=(value,page=1)=>({value,quote:value,page});
 const doc=()=>({pages:[1],kind:'invoice',relationship:'buyer',relationship_evidence:'Client requests bookkeeping.',fields:{partner:q('Supplier'),reference:q('A1'),date:q('2026-04-19'),due:null,currency:q('EUR'),net:null,tax:null,total:q('50.00')},date_iso:'2026-04-19',due_iso:null,date_reason:'Printed ISO date',lines:[{description:q('Subscription'),quantity:null,unit_price:null,printed_amount:q('50.00'),basis:'gross',amount_only:true}],discounts:[],context_quotes:[],tax_context:null,complete:true,issues:[]});
 const input={document:{id:'doc',sourceSha256:'source',pages:[{page:1,sha256:'image1'},{page:2,sha256:'image2'}]},structureModel:DEFAULT_INVOICE_STRUCTURE_MODEL};
@@ -26,6 +27,15 @@ test('materialization preserves separate discounts and uses the printed final am
  assert.equal(materialize([d])[0].lines[0].unitPriceInput,23.99);
  d.discounts=[{description:q('Unit Discount'),amount:q('15.01'),basis:'net'}];
  const [invoice]=materialize([d]);assert.equal(invoice.lines[0].unitPriceInput,39);assert.equal(invoice.discounts[0].amount.value,'15.01');
+});
+
+test('an explicitly duplicated structured discount is admitted to Odoo exactly once',()=>{
+ const source={page:1,quote:'Remise',sourceSha256:'source'};
+ const lines=mergeStructuredDiscountLines([
+  {description:{value:'Service',source},printed_amount:{value:'39.00',source},quantityInput:1,unitPriceInput:39,basis:'net'},
+  {description:{value:'Remise',source},printed_amount:{value:'-15.01',source},quantityInput:1,unitPriceInput:-15.01,basis:'net'},
+ ],[{description:{value:'Remise',source},amount:{value:'15.01',source},basis:'net'}]);
+ assert.equal(lines.length,2);assert.equal(lines[1].discount,true);assert.equal(lines[1].unitPriceInput,-15.01);
 });
 
 test('gross recording uses native inclusive tax and does not mutate immutable source lines',async()=>{

@@ -380,6 +380,10 @@ printed line, net, tax and total values exactly; every unsuccessful draft is
 verified and removed. The accepted representation continues directly to
 posting without another model decision.
 
+Before recording, an explicit discount returned both as an invoice line and as
+a separate discount object is merged when its source description and amount
+match. This prevents the same printed reduction from reaching Odoo twice.
+
 If no deterministic representation matches uniquely, the workflow gives
 Gemini the original invoice pages together with Odoo's verification flags and
 readback. The corrected structure is a new immutable revision. A second
