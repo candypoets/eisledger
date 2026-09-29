@@ -6,9 +6,10 @@ outbound delivery. The **JS runner** in `engine.mjs` supervises accounting and
 vault loops through `packages/workflow-runtime/events.mjs`, then dispatches the
 final Codex correspondence handler outside both loops.
 
-All Codex calls inside accounting and vault handlers use `gpt-6-luna`.
-The final email-drafting handler uses `gpt-6-sol`. Invoice assessment first
-tries the Jev account hierarchy and native tax selector. An unresolved invoice
+Codex accounting and vault fallbacks use `gpt-6-luna`; the final email-drafting
+handler uses `gpt-6-sol`. Invoice structure is read first by the OpenRouter
+`google/gemini-3.1-flash-lite` visual adapter. Invoice assessment then tries the
+Jev account hierarchy and native tax selector. An unresolved accounting choice
 goes to the whole-invoice Luna assessor. The separate source-cited Luna account
 interpreter remains available in `account_interpreter.mjs`.
 
@@ -206,20 +207,19 @@ node --experimental-sqlite --test packages/tenant-workflows/*.test.mjs
 See [migration and historical validation](../../product/TENANT_WORKFLOW_MIGRATION.md).
 This architecture change does not deploy, merge or establish new live coverage.
 
-Invoice source extraction keeps confident Jev selections. Missing or low-confidence fields
-are passed to `invoice_interpreter.mjs` (Luna) with every original prepared page
-and supplementary complete invoice text. Bounded Jev extraction failures use the
-same fallback. Page bytes are hash-verified and retained in the tenant workspace
-for retries. The fallback can supply only requested fields, with either exact
-text quotations or page-numbered visual transcriptions. Visual transcriptions
-retain the image hash; they are model observations, not OCR-verified quotations.
-Luna must explicitly distinguish an absent optional field from an unreadable or
-ambiguous printed value. Only confirmed absence can leave a due date to Odoo or
-omit net/tax comparison;
-printed totals and line amounts are verified against Odoo's native calculations. When
-line structure is unresolved, it returns separate source-backed lines through the
-same treatment, Odoo recording and readback stages. Incomplete lines remain
-unresolved; no quantities, unit prices or amounts are calculated by the extractor.
+`invoice_structure.mjs` sends every hash-verified original page, tenant company
+context, client request and supplementary extracted text to Gemini in one
+structured-output call. Gemini identifies every invoice, owns multi-page
+grouping, extracts lines and discounts, and supplies the tax facts required by
+the later selector. This replaces the preliminary Jev page-boundary calls and
+the separate OpenRouter tax-field call. Strongly supported normalized or
+inferred values remain explicit as `model_inference` evidence rather than being
+rejected because their normalized value is not a literal substring of a quote.
+The provider's strict JSON schema supplies the wire contract; the former
+verbatim-substring validator and its correction retry are not in the production
+path. Printed totals and line amounts are still checked through Odoo's native
+calculation and readback stages. Incomplete structures remain blocked before
+accounting treatment.
 
 ### PDF bank row extraction
 
@@ -366,15 +366,10 @@ If the staged result is incomplete, the complete invoice goes to the visual
 assessor. Odoo's configured purchase default can narrow the rate among native
 intra-Community acquisition taxes when the invoice supports that regime.
 
-Before that decision, `invoice_tax_field_extractor.mjs` makes one bounded
-OpenRouter structured-output call over the already extracted invoice pages.
-It extracts seller and buyer roles, VAT identifiers, supply kind, the printed
-VAT rate, goods movement, and printed tax wording. Every non-null value must
-carry a literal quote and one of the source document's page numbers; invented
-or mispaginated evidence is rejected, with one citation-correction retry.
-Consistent fields augment the visual structure evidence. Conflicting fields
-remain in the private audit trail and the earlier evidence wins. Provider
-failure leaves the normal Jev and visual fallback paths available.
+The Gemini structure result already contains seller and buyer roles, VAT
+identifiers, supply kind, printed VAT rate, goods movement and printed tax
+wording. The separate tax-field enrichment pass has been removed. Jev and the native
+tax selector consume the persisted Gemini fields directly.
 
 `accounting/workflows/tax_code_context.mjs` builds a shared description of
 each installed Odoo tax for both the Jev selector and the invoice tax

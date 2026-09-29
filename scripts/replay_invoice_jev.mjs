@@ -6,18 +6,16 @@ import {readFileSync,readdirSync,mkdirSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {jevEvaluator} from '../packages/tenant-workflows/jev.mjs';
 import {tryJevInvoiceAssessment} from '../packages/tenant-workflows/invoice_jev_assessment.mjs';
-import {createInvoiceTaxFieldExtractor,mergeInvoiceTaxContext} from '../packages/tenant-workflows/invoice_tax_field_extractor.mjs';
 
 function args(argv){
  const result={};
  for(let i=0;i<argv.length;i++){
   const key=argv[i];
   if(key==='--include-receipts')result.includeReceipts=true;
-  else if(key==='--extract-tax-fields')result.extractTaxFields=true;
   else if(['--workspace','--out','--reference','--catalog'].includes(key)&&argv[i+1])result[key.slice(2)]=argv[++i];
   else throw Error(`Unknown or incomplete option: ${key}`);
  }
- if(!result.workspace||!result.out)throw Error('Usage: node scripts/replay_invoice_jev.mjs --workspace TENANT_WORKSPACE --out OUTPUT_DIR [--reference TEXT] [--include-receipts] [--extract-tax-fields] [--catalog SAVED_INPUT_JSON]');
+ if(!result.workspace||!result.out)throw Error('Usage: node scripts/replay_invoice_jev.mjs --workspace TENANT_WORKSPACE --out OUTPUT_DIR [--reference TEXT] [--include-receipts] [--catalog SAVED_INPUT_JSON]');
  return result;
 }
 function savedCatalog(workspace,explicit){
@@ -105,26 +103,17 @@ async function main(){
  db.close();
  const catalog=savedCatalog(workspace,options.catalog);
  const cases=prepareInvoiceJevReplays(structures,extracted,catalog,{...options,savedInputs:savedJevInputs(workspace)});
- const extractTaxFields=options.extractTaxFields?createInvoiceTaxFieldExtractor():null;
  const report=[];
  for(const [index,item] of cases.entries()){
   const trace=[],caseOut=join(out,`case-${String(index+1).padStart(2,'0')}`);
   mkdirSync(caseOut,{mode:0o700});
   try{
-   let input=item.input,taxFieldExtraction=null;
-   if(extractTaxFields&&input.transaction.direction==='purchase'&&input.sourcePart?.text){
-    try{
-     const extractedTax=await extractTaxFields({sourcePart:input.sourcePart,company:input.company,input});
-     const merged=mergeInvoiceTaxContext(input.taxContext??{},extractedTax.taxContext);
-     input={...input,taxContext:merged.taxContext};
-     taxFieldExtraction={model:extractedTax.model,usage:extractedTax.usage,attempts:extractedTax.attempts,conflicts:merged.conflicts,taxContext:extractedTax.taxContext};
-    }catch(error){taxFieldExtraction={error:error.message};}
-   }
+   const input=item.input;
    const jev=await jevEvaluator({out:caseOut,maxCalls:256,maxTotalCalls:256,maxTotalReserved:2,retryPolicy:{maxRetries:1,baseTimeoutMs:90000,maxTimeoutMs:120000}});
    const result=await tryJevInvoiceAssessment(input,jev,{onDecision:decision=>trace.push(decision)});
    report.push({reference:item.reference,partner:item.partner,kind:item.kind,sourceHash:item.sourceHash,
     structureComplete:item.complete,structureIssues:item.structureIssues,hasExtractedEvent:item.hasExtractedEvent,exactSavedInput:item.exactSavedInput,
-    sourceLines:item.input.lines.length,status:result?'selected':'fallback',taxFieldExtraction,
+    sourceLines:item.input.lines.length,status:result?'selected':'fallback',
     selections:result?.jevSelections?.map(s=>({line_index:s.line_index,account:s.account?.account?.code??s.account?.code,tax_id:s.tax_id,tax_disposition:s.tax_disposition,calls:s.calls}))??null,trace});
   }catch(error){report.push({reference:item.reference,partner:item.partner,kind:item.kind,status:'error',error:error.message,trace});}
   const latest=report.at(-1);console.log(`${index+1}/${cases.length} ${item.reference??'(no reference)'}: ${latest.status}${latest.trace?.at(-1)?.reason?` (${latest.trace.at(-1).reason})`:''}`);

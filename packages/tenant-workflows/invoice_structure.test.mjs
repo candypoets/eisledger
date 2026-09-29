@@ -3,60 +3,28 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {validateInvoiceStructure,structuralDate,createInvoiceStructureInterpreter} from './invoice_structure.mjs';
+import {createInvoiceStructureInterpreter,materializeInvoiceStructure,DEFAULT_INVOICE_STRUCTURE_MODEL} from './invoice_structure.mjs';
 const q=(value,page=1)=>({value,quote:value,page});
-const doc=()=>({pages:[1],kind:'invoice',relationship:'buyer',relationship_evidence:'Client requests bookkeeping.',fields:{partner:q('Supplier'),reference:q('A1'),date:q('2026-04-19'),due:null,currency:q('EUR'),net:null,tax:null,total:q('50.00')},date_iso:'2026-04-19',due_iso:null,date_reason:'Printed ISO date',lines:[{description:q('Subscription'),quantity:null,unit_price:null,printed_amount:q('50.00'),basis:'gross',amount_only:true}],discounts:[],complete:true,issues:[]});
-const input={document:{id:'doc',sourceSha256:'source',pages:[{page:1,sha256:'image1'},{page:2,sha256:'image2'}]}};
+const doc=()=>({pages:[1],kind:'invoice',relationship:'buyer',relationship_evidence:'Client requests bookkeeping.',fields:{partner:q('Supplier'),reference:q('A1'),date:q('2026-04-19'),due:null,currency:q('EUR'),net:null,tax:null,total:q('50.00')},date_iso:'2026-04-19',due_iso:null,date_reason:'Printed ISO date',lines:[{description:q('Subscription'),quantity:null,unit_price:null,printed_amount:q('50.00'),basis:'gross',amount_only:true}],discounts:[],context_quotes:[],tax_context:null,complete:true,issues:[]});
+const input={document:{id:'doc',sourceSha256:'source',pages:[{page:1,sha256:'image1'},{page:2,sha256:'image2'}]},structureModel:DEFAULT_INVOICE_STRUCTURE_MODEL};
+const materialize=(documents,inputValue=input)=>materializeInvoiceStructure({documents,other_document:false,notes:''},inputValue);
+
 test('amount-only gross source remains an amount, with no invented source quantity',()=>{
- const [d]=validateInvoiceStructure({documents:[doc()],other_document:true},input);
+ const [d]=materialize([doc()]);
  assert.equal(d.lines[0].quantity,null);assert.equal(d.lines[0].quantityInput,1);assert.equal(d.lines[0].basis,'gross');assert.equal(d.lines[0].printed_amount.source.imageSha256,'image1');
 });
-test('a business invoice cannot borrow a fact from another invoice page',()=>{
- const d=doc();d.fields.total=q('50.00',2);
- assert.throws(()=>validateInvoiceStructure({documents:[d],other_document:true},input),/boundary/);
+
+test('Gemini inference is retained instead of rejected by a quotation gate',()=>{
+ const d=doc();d.fields.currency={value:'PHP',quote:'Sean V. Marasigan, Philippines',page:1};
+ const [invoice]=materialize([d]);
+ assert.equal(invoice.facts.currency.value,'PHP');assert.equal(invoice.facts.currency.source.evidenceKind,'model_inference');
 });
-test('tax roles stay attached to their cited source page and leave an unstated venue empty',()=>{
- const d=doc();d.tax_context={issuer:q('Weezevent SAS'),organizer:q('Silicon Luxembourg'),buyer:q('Actino'),
-  supply:q('Early Bird Ticket'),seller_vat:q('FR123'),buyer_vat:q('LU456'),printed_vat_rate:q('17%'),event_venue:null,
-  supply_kind:'event_admission',legal_supplier_role:'unresolved'};
- const [invoice]=validateInvoiceStructure({documents:[d],other_document:true},input);
- assert.equal(invoice.taxContext.supplyKind,'event_admission');
- assert.equal(invoice.taxContext.event_venue,null);
- assert.equal(invoice.taxContext.organizer.source.imageSha256,'image1');
- d.tax_context.organizer=q('Silicon Luxembourg',2);
- assert.throws(()=>validateInvoiceStructure({documents:[d],other_document:true},input),/boundary/);
-});
-test('typed tax facts reject stitched quotations when source text is available',()=>{
- const d=doc();d.tax_context={issuer:{value:'Weezevent',quote:'SENDER Weezevent',page:1},organizer:null,buyer:null,
-  supply:null,seller_vat:null,buyer_vat:null,printed_vat_rate:null,event_venue:null,
-  supply_kind:'unresolved',legal_supplier_role:'issuer'};
- const source={document:{...input.document,extraction:{embedded:{text:'SENDER\nCLIENT\nWeezevent'}}}};
- assert.throws(()=>validateInvoiceStructure({documents:[d],other_document:true},source),/contiguous passage/);
- d.tax_context.issuer.quote='Weezevent';
- assert.equal(validateInvoiceStructure({documents:[d],other_document:true},source)[0].taxContext.issuer.value,'Weezevent');
-});
-test('date normalization retains the literal and rejects changed components',()=>{
- const evidence={value:'22/01/26',source:{page:1}};
- assert.equal(structuralDate(evidence,'2026-01-22','Client requested 2026; French date').source.printedValue,'22/01/26');
- assert.throws(()=>structuralDate(evidence,'2026-01-23','French date'),/components/);
-});
-test('partial quantity lines are not accepted as complete quantity-priced lines',()=>{
- const d=doc();d.lines[0].amount_only=false;
- assert.throws(()=>validateInvoiceStructure({documents:[d],other_document:true},input),/source inputs/);
-});
-test('printed final amount becomes the Odoo input for a discounted single-unit line',()=>{
- const d=doc();d.lines=[{description:q('Domain registration'),quantity:q('1.00'),unit_price:{value:'39.00',quote:'Unit Price Unit Discount Amount EUR\nDomain registration 1.00 39.00 15.01 23.99',page:1},printed_amount:{value:'23.99',quote:'Domain registration 1.00 39.00 15.01 23.99',page:1},basis:'net',amount_only:false}];
- assert.equal(validateInvoiceStructure({documents:[d],other_document:true},input)[0].lines[0].unitPriceInput,23.99);
- d.lines[0].unit_price.quote='Unit Price Amount EUR\nDomain registration 1.00 39.00 23.99';
- assert.equal(validateInvoiceStructure({documents:[d],other_document:true},input)[0].lines[0].unitPriceInput,23.99);
- d.lines[0].unit_price.quote='Unit Price Unit Discount Amount EUR\nDomain registration 1.00 39.00 15.01 23.99';
+
+test('materialization preserves separate discounts and uses the printed final amount for a discounted single unit',()=>{
+ const d=doc();d.lines=[{description:q('Domain registration'),quantity:q('1.00'),unit_price:q('39.00'),printed_amount:q('23.99'),basis:'net',amount_only:false}];
+ assert.equal(materialize([d])[0].lines[0].unitPriceInput,23.99);
  d.discounts=[{description:q('Unit Discount'),amount:q('15.01'),basis:'net'}];
- assert.equal(validateInvoiceStructure({documents:[d],other_document:true},input)[0].lines[0].unitPriceInput,39);
-});
-test('discounts and multiple obligations retain independent evidence',()=>{
- const a=doc(),b=doc();a.discounts=[{description:q('Discount'),amount:q('-15.00'),basis:'gross'}];b.fields.reference=q('B2');
- const docs=validateInvoiceStructure({documents:[a,b],other_document:true},input);
- assert.equal(docs.length,2);assert.equal(docs[0].discounts[0].amount.value,'-15.00');
+ const [invoice]=materialize([d]);assert.equal(invoice.lines[0].unitPriceInput,39);assert.equal(invoice.discounts[0].amount.value,'15.01');
 });
 
 test('gross recording uses native inclusive tax and does not mutate immutable source lines',async()=>{
@@ -112,29 +80,23 @@ test('linked unit discount verifies the source final amount through Odoo totals'
  assert.equal((await invoiceRecord({...args,lines:[charge,{...discount,discountScope:null,adjustsLineIndex:null}]})).status,'needs_review');
 });
 
-test('a discount sign separated from its number by currency is still exact numeric evidence',async()=>{
- const {quotedNumberMatches}=await import('./invoice_structure.mjs');
- assert.equal(quotedNumberMatches('-12.50','Discount - €12.50'),true);
- assert.equal(quotedNumberMatches('-12,50','Remise - EUR 12,50'),true);
- assert.equal(quotedNumberMatches('-12.50','Charge €12.50'),false);
- assert.equal(quotedNumberMatches('-12.50','Discount - €125.00'),false);
-});
-
 test('invoice context retrieval excludes duplicated operational metadata',async()=>{
  const {selectInvoiceContext}=await import('./accounting/workflows/invoice_context.mjs');
  let called=0;
  const result=await selectInvoiceContext({document:{id:'invoice',text:'Subscription',classification:{trace:'x'.repeat(50000)},sourcePart:{text:'x'.repeat(50000)}},company:{name:'Company'},candidates:[{id:'policy',text:'Business use of software'}],jev:{ask:async packet=>{called++;assert.ok(JSON.stringify(packet).length<5000);return {answers:{policy:{choice:'include'}}};}}});
  assert.equal(called,1);assert.equal(result[0].id,'policy');
 });
-test('a timed-out Luna structure read retries once with Sol',async()=>{
- const out=mkdtempSync(join(tmpdir(),'invoice-structure-timeout-'));const calls=[];
+test('Gemini structure adapter accepts a supported inferred currency before Jev',async()=>{
+ const out=mkdtempSync(join(tmpdir(),'invoice-structure-gemini-'));const calls=[];
  try{
   const interpret=createInvoiceStructureInterpreter({out,execute:async({model})=>{
    calls.push(model);
-   if(model==='gpt-6-luna')throw Object.assign(Error('Timed out'),{code:'interpretation_timeout'});
-   return {documents:[],other_document:true,notes:'No invoice in the source'};
+   const value=doc();value.fields.currency={value:'PHP',quote:'Sean V. Marasigan, Philippines',page:1};
+   return {documents:[value],other_document:false,notes:'One invoice'};
   }});
-  assert.deepEqual(await interpret({document:{id:'source',text:'Other document',sourceSha256:'source',extraction:{images:[]}},company:{},request:{currentMessage:''}}),[]);
-  assert.deepEqual(calls,['gpt-6-luna','gpt-6-sol']);
+  const [invoice]=await interpret({document:{id:'source',text:'Invoice',sourceSha256:'source',extraction:{pageCount:0,images:[]}},company:{},request:{currentMessage:''}});
+  assert.equal(invoice.facts.currency.value,'PHP');
+  assert.equal(invoice.facts.currency.source.evidenceKind,'model_inference');
+  assert.deepEqual(calls,[DEFAULT_INVOICE_STRUCTURE_MODEL]);
  }finally{rmSync(out,{recursive:true,force:true});}
 });

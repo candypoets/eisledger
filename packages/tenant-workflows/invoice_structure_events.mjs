@@ -3,7 +3,6 @@ import {hash} from '../workflow-runtime/registry.mjs';
 import {ensureAccountingCase,EVIDENCE_DEPENDENCIES,sourceDocument,stageServices} from './accounting_services.mjs';
 import {currencyLookup,numericInput} from './accounting/workflows/values.mjs';
 import {invoiceClientRequest} from './accounting_events.mjs';
-import {assessInvoicePageBoundaries} from './invoice_page_boundaries.mjs';
 
 const invoiceStructureDependencies=Object.freeze(['hint.invoice']);
 const sameParty=(left,right)=>String(left??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'')===
@@ -33,28 +32,11 @@ function currentCurrencyHints(ctx,reference){
  });
 }
 
-function groupText(extraction,pages){
- const embedded=extraction?.embedded?.text?.split('\f');
- const content=embedded?.length>=extraction.pageCount?embedded:extraction?.ocr?.map(p=>p.text);
- return pages.map(page=>`[Original PDF page ${page}]\n${content?.[page-1]??''}`).join('\n\n');
-}
-
 export async function interpretStructuredInvoicePages(ctx,document,company,request){
- let boundaries;
- try{boundaries=await assessInvoicePageBoundaries(document.extraction,{ask:(packet,options)=>ctx.ask(packet,options)});}
- catch(error){boundaries={groups:null,reason:'jev_error',error:error.message};}
- if(boundaries.reason!=='ocr_or_jev_unavailable')ctx.enqueue('invoice.page_boundaries_assessed',{documentId:document.id,sourceHash:document.sourceSha256,...boundaries});
- if(!boundaries.groups||boundaries.groups.length<2)return ctx.services.interpretInvoiceStructure({document,company,request});
- try{
-  const results=await Promise.allSettled(boundaries.groups.map(pageGroup=>
-   ctx.services.interpretInvoiceStructure({document:{...document,text:groupText(document.extraction,pageGroup)},company,request,pageGroup})));
-  if(results.some(result=>result.status==='rejected'||!result.value.length||result.value.some(d=>!d.complete)))
-   throw Error('Jev page group did not yield a complete invoice');
-  return results.flatMap(result=>result.value);
- }catch(error){
-  ctx.enqueue('invoice.page_boundaries_fallback',{documentId:document.id,sourceHash:document.sourceSha256,reason:error.message});
-  return ctx.services.interpretInvoiceStructure({document,company,request});
- }
+ // Gemini reads all original pages together and owns both visual page grouping
+ // and structured extraction. Jev begins after this adapter, with the bounded
+ // account and tax decisions for each admitted invoice.
+ return ctx.services.interpretInvoiceStructure({document,company,request});
 }
 
 export async function assessInvoiceStructure(ctx){

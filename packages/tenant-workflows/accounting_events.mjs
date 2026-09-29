@@ -6,7 +6,6 @@ import {getEvent} from '../workflow-runtime/index.mjs';
 import {invoiceExtraction,invoiceCounterparty,invoiceTreatment,invoiceRecord,invoicePost,invoiceTaxCatalog} from './accounting/workflows/invoice.mjs';
 import {invoiceLineAccountEligible} from './invoice_assessment_interpreter.mjs';
 import {tryJevInvoiceAssessment} from './invoice_jev_assessment.mjs';
-import {mergeInvoiceTaxContext} from './invoice_tax_field_extractor.mjs';
 import {recentInvoiceChoices} from './invoice_candidate_history.mjs';
 import {applyInvoiceCompanyIdentity} from './invoice_company_identity.mjs';
 import {paymentEvidence,paymentSources,plausiblePayment} from './payment_evidence.mjs';
@@ -129,15 +128,6 @@ async function invoiceCounterpartyStage(ctx) {
     }
     const groupLabels=Object.fromEntries(groups.filter(g=>g.code_prefix_start&&g.code_prefix_start===g.code_prefix_end).map(g=>[g.code_prefix_start,g.name]));
     let input={company,companyId:services.companyId,transaction:{direction:content.direction,moveType:content.moveType,relationshipUnresolved:content.relationshipUnresolved===true},facts:content.facts,taxContext:content.taxContext??null,lines:invoiceLines.map((line,index)=>({line_index:index,...line})),sourcePart:content.sourcePart??null,clientRequest:originatingMail?.body??null,groupLabels,primaryInvoice:{...source(primary),text:content.sourcePart?.text??primary.text},supportingEvidence:contextDocuments.map(source),sourcePages:content.sourcePart?.pages??null,document:primary,accounts:eligibleAccounts,partners,candidateHistory,...catalog};
-    if(content.direction==='purchase'&&ctx.services.extractInvoiceTaxFields&&input.sourcePart?.text){
-      try{
-        const extracted=await ctx.services.extractInvoiceTaxFields({sourcePart:input.sourcePart,company,input});
-        const merged=mergeInvoiceTaxContext(input.taxContext??{},extracted.taxContext);
-        services.save('invoice-tax-field-extraction.json',{model:extracted.model,usage:extracted.usage,attempts:extracted.attempts,taxContext:extracted.taxContext,conflicts:merged.conflicts});
-        input={...input,taxContext:merged.taxContext};
-        if(merged.conflicts.length)services.save('invoice-tax-field-extraction-conflict.json',{fields:merged.conflicts});
-      }catch(error){services.save('invoice-tax-field-extraction-error.json',{message:error.message});}
-    }
     services.save('invoice-jev-input.json',input);
     let jevAssessment=null;
     const jevTrace=[];
