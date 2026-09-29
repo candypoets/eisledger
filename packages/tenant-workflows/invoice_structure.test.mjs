@@ -191,8 +191,10 @@ test('invoice context retrieval excludes duplicated operational metadata',async(
 test('Gemini structure adapter accepts a supported inferred currency before Jev',async()=>{
  const out=mkdtempSync(join(tmpdir(),'invoice-structure-gemini-'));const calls=[];
  try{
-  const interpret=createInvoiceStructureInterpreter({out,execute:async({model})=>{
+  const interpret=createInvoiceStructureInterpreter({out,execute:async({model,request})=>{
    calls.push(model);
+   assert.match(request.messages[0].content[0].text,/printed column headings and totals summary/);
+   assert.match(request.messages[0].content[0].text,/never in both lines and discounts/);
    const value=doc();value.fields.currency={value:'PHP',quote:'Sean V. Marasigan, Philippines',page:1};
    return {documents:[value],other_document:false,notes:'One invoice'};
   }});
