@@ -3,7 +3,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {mkdirSync,writeFileSync,readFileSync,existsSync,renameSync} from 'node:fs';
 import {join} from 'node:path';
 import {hash,json} from '../workflow-runtime/registry.mjs';
-import {correspondenceSnapshot} from './correspondence.mjs';
+import {correspondenceSnapshot,validateClarificationRequests} from './correspondence.mjs';
 
 export async function correspondenceRequested(ctx){
  const {job,mailCaseId,currentCaseIds}=ctx.event.content;
@@ -26,12 +26,15 @@ export async function correspondenceRequested(ctx){
   const expected=snapshot.clientRequests.map(r=>`${r.caseId}/${r.nodeId}`).sort();
   if(!Array.isArray(reply.addressed_requests)||JSON.stringify([...new Set(reply.addressed_requests)].sort())!==JSON.stringify([...new Set(expected)]))ctx.fail('correspondence_request_mismatch',{owner:'internal_workflow'});
  }
+ if(reply.outcome==='drafted'){
+  try{validateClarificationRequests(reply,snapshot);}catch(error){ctx.fail('correspondence_clarification_invalid',{owner:'internal_workflow',reason:error.message});}
+ }
  if(!existsSync(path)){const temp=`${path}.${randomUUID()}.tmp`;writeFileSync(temp,json(reply)+'\n',{mode:0o600,flag:'wx',flush:true});renameSync(temp,path);}
  const archive=reply.outcome==='drafted'?documentArchive(ctx.services.workspace).publishText(`archive/correspondence/undated/draft-${hash(job.id)}.txt`,`Draft correspondence — not sent\nSubject: ${reply.subject}\n\n${reply.body}\n`):null;
- ctx.enqueue('correspondence.drafted',{archive,runId:job.id,replyPath:path,sha256:createHash('sha256').update(readFileSync(path)).digest('hex'),delivery:snapshot.delivery,snapshotPath},{tags:{run_id:job.id}});
+ ctx.enqueue('correspondence.drafted',{archive,runId:job.id,clarificationRequests:reply.clarification_requests??[],replyPath:path,sha256:createHash('sha256').update(readFileSync(path)).digest('hex'),delivery:snapshot.delivery,snapshotPath},{tags:{run_id:job.id}});
  ctx.finalize();
 }
 export const correspondenceCatalog={
- 'correspondence.requested':{handler:correspondenceRequested,version:'1',phase:'correspondence'},
+ 'correspondence.requested':{handler:correspondenceRequested,version:'2',phase:'correspondence'},
  'correspondence.drafted':{terminal:true,phase:'correspondence'},
 };

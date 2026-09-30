@@ -88,7 +88,9 @@ class OdooClient:
             message = result["error"].get("data", {}).get("message") or result["error"].get(
                 "message", "Odoo JSON-RPC error"
             )
-            raise OdooProvisioningError(message)
+            error = OdooProvisioningError(message)
+            error.remote_exception = result["error"].get("data", {}).get("name")
+            raise error
         return result.get("result")
 
     def authenticate(self) -> int:

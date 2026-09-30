@@ -994,6 +994,10 @@ class EisledgerService:
                 job_path = job_dir / "job.json"
                 payload = {
                     "id": job_id,
+                    "vault_requests": [
+                        {"kind": kind, "policy": "ledger_activity"}
+                        for kind in ("year_end", "vat")
+                    ] if self.settings.auto_prepare_reports else [],
                     "preparation_context": preparation_context(),
                     "previous_preparations": previous_preparations(self.store, tenant["id"]),
                     "previous_correspondence": [

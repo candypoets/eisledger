@@ -1,10 +1,11 @@
+import {preserveInvoiceCorrectionIdentity} from './invoice_structure.mjs';
 import {getEvent} from '../workflow-runtime/index.mjs';
 import {hash} from '../workflow-runtime/registry.mjs';
 import {ensureAccountingCase,EVIDENCE_DEPENDENCIES,sourceDocument,stageServices} from './accounting_services.mjs';
 import {currencyLookup,numericInput} from './accounting/workflows/values.mjs';
 import {invoiceClientRequest} from './accounting_events.mjs';
 
-const invoiceStructureDependencies=Object.freeze(['hint.invoice']);
+const invoiceStructureDependencies=Object.freeze([...EVIDENCE_DEPENDENCIES,'hint.invoice']);
 const sameParty=(left,right)=>String(left??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'')===
  String(right??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
 const reviewableRelationship=d=>d.relationship==='unresolved'&&(
@@ -54,6 +55,8 @@ export async function interpretStructuredInvoicePages(ctx,document,company,reque
 }
 
 export async function assessInvoiceStructure(ctx){
+ const pendingCompany=ctx.registry.get("SELECT id FROM domain_events WHERE root_id=? AND kind='hint.company' AND (bucket='ready' OR claim IS NOT NULL) LIMIT 1",ctx.event.rootId);
+ if(pendingCompany)ctx.park('awaiting_company_hint',{owner:'internal_workflow'});
  const source=ctx.registry.extraction(ctx.event.content.sourceId);
  if(!source||source.source_hash!==ctx.event.content.sourceHash)ctx.fail('invoice_structure_source_unavailable');
  const document={id:source.document_id,text:source.text,sourceSha256:source.source_hash,textSha256:source.text_hash,sourcePath:source.provenance.sourcePath,extraction:source.provenance.extractionContext};
@@ -73,7 +76,7 @@ export async function assessInvoiceStructure(ctx){
   const classification={...ctx.event.content.classification,kind:'invoice',category:'purchase_invoices',scope:'tenant',companyRole:'buyer',reason:null,completeness:documents.length===1?'single':'decomposed',visualVerification:true};
   // Relationship is enforced for each business obligation below, not inferred
   // for another invoice merely because it shares a file.
-  if(!documents.some(d=>['buyer','seller'].includes(d.relationship)||reviewableRelationship(d)))ctx.fail('invoice_structure_relationship_unresolved',{owner:'internal_review',documents});
+  if(!documents.some(d=>['buyer','seller'].includes(d.relationship)||reviewableRelationship(d)))ctx.park('invoice_structure_relationship_unresolved',{owner:'internal_review',documents});
   ctx.enqueue('document.classified',{documentId:document.id,sourceId:source.id,classification,invoiceStructures:documents});
  }
  ctx.finalize();
@@ -82,9 +85,12 @@ export async function dispatchStructuredInvoices(ctx,documents,primary,{indexOff
  const services=stageServices(ctx,'structure-admission');
  for(const [localIndex,d] of documents.entries()){
   const index=localIndex+indexOffset;
-  const missing=['partner','reference','date','currency','total'].filter(k=>!d.facts[k]);
   const caseId=`accounting:invoice:${hash([primary.sourceSha256,index])}`;
   ensureAccountingCase(ctx.registry,{kind:'invoice',caseId,sourceIds:[primary.id],intakeCaseId:primary.intakeCaseId??ctx.event.caseId});
+  if(d.posting_status&&d.posting_status!=='eligible'){
+   ctx.enqueue('invoice.structure_blocked',{documentId:primary.id,sourceHash:primary.sourceSha256,index,reference:d.facts.reference?.value??null,partner:d.facts.partner?.value??null,missing:[],issues:[d.posting_reason],postingStatus:d.posting_status,sourceContext:d.context??[]},{caseId,dependencies:invoiceStructureDependencies});continue;
+  }
+  const missing=['partner','reference','date','currency','total'].filter(k=>!d.facts[k]);
   // Preserve an unresolved tenant relationship as reviewable evidence. Jev
   // cannot select accounting treatment until the relationship is supported.
   const reviewRelationship=reviewableRelationship(d);
@@ -105,9 +111,9 @@ export async function dispatchStructuredInvoices(ctx,documents,primary,{indexOff
   const fullSource=embedded?.trim()?(d.pages.length===primary.extraction?.pageCount?embedded:
     embeddedPages.length>=primary.extraction.pageCount?d.pages.map(page=>embeddedPages[page-1]).join('\f'):
     d.pages.map(page=>primary.extraction.ocr?.[page-1]?.text??'').join('\n\n')):'';
-  const sourcePart={pages:d.pages,economicKind:d.kind,relationshipEvidence:d.relationship_evidence,text:(fullSource?fullSource+'\n\nVerified visual excerpts:\n':'')+[...new Set([...Object.values(d.facts),...d.lines.flatMap(line=>[line.description,line.quantity,line.unit_price,line.printed_amount]),...d.discounts.flatMap(discount=>[discount.description,discount.amount]),...(d.context??[]),...Object.values(d.taxContext??{})].filter(fact=>Number.isInteger(fact?.source?.page)).map(fact=>`[Source page ${fact.source.page}]\n${fact.source.quote}`))].join('\n\n')};
+  const sourcePart={pages:d.pages,economicKind:d.kind,relationshipEvidence:d.relationship_evidence,text:(fullSource?fullSource+'\n\nVerified visual excerpts:\n':'')+[...new Set([...Object.values(d.facts),...d.lines.flatMap(line=>[line.description,line.quantity,line.unit_price,line.printed_amount,line.vat_rate,line.vat_amount]),...d.discounts.flatMap(discount=>[discount.description,discount.amount]),...(d.context??[]),...Object.values(d.taxContext??{})].filter(fact=>Number.isInteger(fact?.source?.page)).map(fact=>`[Source page ${fact.source.page}]\n${fact.source.quote}`))].join('\n\n')};
   const eventId=structureRevision?`${caseId}:structure-correction:${structureRevision}`:caseId;
-  if(!getEvent(ctx.registry,eventId))ctx.enqueue(`${prefix}.extracted`,{documentId:primary.id,sourceHash:primary.sourceSha256,facts:d.facts,lines,taxContext:d.taxContext??null,direction,moveType,currencyId:currencies[0].id,relationshipUnresolved:reviewRelationship,sourcePart,structureIndex:index,structureRevision},{id:eventId,caseId,dependencies:EVIDENCE_DEPENDENCIES,
+  if(!getEvent(ctx.registry,eventId))ctx.enqueue(`${prefix}.extracted`,{documentId:primary.id,sourceHash:primary.sourceSha256,facts:d.facts,lines,posting_status:d.posting_status??'eligible',taxContext:d.taxContext??null,invoiceContext:d.context??[],direction,moveType,currencyId:currencies[0].id,relationshipUnresolved:reviewRelationship,sourcePart,structureIndex:index,structureRevision},{id:eventId,caseId,dependencies:[...EVIDENCE_DEPENDENCIES,'hint.company','hint.company_researched'],
    ...(d.facts.currency?.source?.evidenceKind==='client_clarification'?{tags:{run_id:ctx.services.runId,resolved_event_id:ctx.event.id,unblocked_by:d.facts.currency.source.hintEventIds.map(eventId=>({eventId}))}}:{})});
  }
 }
@@ -123,14 +129,20 @@ export async function correctInvoiceStructure(ctx){
  const documents=await interpretStructuredInvoicePages(ctx,primary,company,invoiceClientRequest(ctx),{pageGroup:pages,correction});
  const matches=documents.filter(d=>d.facts?.reference?.value===reference&&d.pages?.every(page=>pages.includes(page)));
  if(matches.length!==1)ctx.fail('invoice_structure_correction_unresolved',{owner:'internal_review',reference,pages,documents});
- const corrected=matches[0];
+ const parent=getEvent(ctx.registry,ctx.event.parentId)?.content??{};
+ const corrected=preserveInvoiceCorrectionIdentity(matches[0],{...parent,...expected,kind:parent.sourcePart?.economicKind,taxContext:parent.taxContext,direction:expected.direction??parent.direction});
+ services.save('invoice-correction-identity.json',{originalDirection:expected.direction??parent.direction,modelRelationship:matches[0].relationship,retainedRelationship:corrected.relationship});
  if(!corrected.complete||!corrected.lines?.length)ctx.fail('invoice_structure_correction_unresolved',{owner:'internal_review',reference,pages,issues:corrected.issues});
  ctx.enqueue('invoice.structure_corrected',{documentId,sourceHash,reference,pages,structureIndex,structureRevision,documents:[corrected],odoo});
  await dispatchStructuredInvoices(ctx,[corrected],primary,{indexOffset:structureIndex,structureRevision});
  ctx.finalize();
 }
 export async function invoiceStructureBlocked(ctx){
- const {missing,reference,partner,issues,documentId,sourceHash,index}=ctx.event.content;
+ const {missing,reference,partner,issues,documentId,sourceHash,index,postingStatus}=ctx.event.content;
+ if(postingStatus){
+  if(postingStatus==='proforma')ctx.park('final_invoice_required',{owner:'client',request:`Please send the final invoice replacing pro forma ${reference??''}${partner?` from ${partner}`:''}.`,...ctx.event.content});
+  ctx.park('invoice_not_admitted_to_requested_bookkeeping',{owner:'internal_review',...ctx.event.content});
+ }
  if(missing?.length!==1||missing[0]!=='currency'||issues?.includes('currency_not_configured_in_odoo')||!reference)
   ctx.fail('invoice_source_structure_unresolved',{owner:'internal_review',...ctx.event.content});
  const assessment=ctx.registry.all("SELECT content FROM domain_events WHERE kind='invoice.structure_assessed' AND bucket='finalized' AND json_extract(content,'$.documentId')=? ORDER BY rowid DESC",documentId)
@@ -158,7 +170,7 @@ export async function invoiceStructureBlocked(ctx){
  ctx.park('invoice_currency_required',{owner:'client',request:`Please confirm the currency for invoice ${reference}${partner?` from ${partner}`:''}. The invoice shows an amount without a currency; please include the invoice reference and three-letter currency code in your reply.`,documentId,index,reference,partner,missing:['currency']});
 }
 export const invoiceStructureCatalog={
- 'invoice.structure_requested':{handler:assessInvoiceStructure,version:'1'},
+ 'invoice.structure_requested':{handler:assessInvoiceStructure,version:'3'},
  'invoice.structure_assessed':{terminal:true},
  'invoice.structure_correction_requested':{handler:correctInvoiceStructure,version:'1'},
  'invoice.structure_corrected':{terminal:true},

@@ -40,16 +40,31 @@ export function correspondenceSnapshot(registry,{job,mailCaseId,currentCaseIds=[
  const sourceInventory=events.filter(e=>e.kind==='email.received'&&e.bucket==='finalized').flatMap(e=>
   (e.content.message?.attachments??[]).map(a=>({mailEventId:e.id,filename:a.filename,sha256:a.sha256,
     received:true,archived:events.some(x=>x.kind==='document.archived'&&x.bucket==='finalized'&&x.content.sha256===a.sha256)})));
- const internalBlockers=failed.map(e=>({caseId:e.caseId??e.id,nodeId:e.id,status:'failed',reason:e.reason,owner:e.detail?.owner??'internal_workflow',diagnosticEventId:e.id}));
+ // Retain the failure context for final-agent judgment, without mutating the
+ // blocked envelope or pretending a provider/classifier failure is client-owned.
+ const blockedCases=[...pending,...failed].filter(e=>!e.kind.startsWith('correspondence.')).map(e=>{
+  const sourceIds=[...new Set([e.content.documentId,...((e.caseId?registry.case(e.caseId).data?.sourceIds:[])??[])].filter(Boolean))];
+  const sourceEventIds=events.filter(source=>source.id===e.id||(e.caseId&&source.caseId===e.caseId)||sourceIds.includes(source.caseId)||source.id===e.rootId).map(source=>source.id);
+  const sources=sourceIds.flatMap(documentId=>registry.all('SELECT id FROM extractions WHERE document_id=? ORDER BY created_at,id',documentId)
+   .map(row=>registry.extraction(row.id)).map(source=>({documentId,sourceHash:source.source_hash,text:source.text,provenance:source.provenance})));
+  return {eventId:e.id,caseId:e.caseId??e.id,kind:e.kind,status:e.bucket,reason:e.reason,
+   owner:e.detail?.owner??'internal_workflow',content:e.content,detail:e.detail,sourceEventIds,sources,
+   accountingDiagnostics:e.caseId?registry.history(e.caseId).filter(item=>
+    ['accounting_rpc_rejected','accounting_rpc_uncertain','read_failed'].includes(item.type)||
+    (item.type==='read_completed'&&item.payload.descriptor?.method==='read'&&
+     ['res.company','res.partner','account.move'].includes(item.payload.descriptor.model)))
+    .map(item=>({type:item.type,payload:item.payload})):[]};
+ });
+ const internalBlockers=failed.map(e=>({caseId:e.caseId??e.id,nodeId:e.id,status:'failed',reason:e.reason,owner:e.detail?.owner??'internal_workflow',diagnosticEventId:e.id,detail:e.detail}));
  const accountingFollowUp=(unmatched?.content.findings??[]).filter(f=>f.owner==='internal_workflow');
  if(accountingFollowUp.length)internalBlockers.push({caseId:unmatched.caseId??unmatched.id,nodeId:unmatched.id,status:'pending',reason:'unmatched_bank_accounting_followup',owner:'internal_workflow',diagnosticEventId:unmatched.id,findings:accountingFollowUp});
  const cases=registry.all('SELECT id,workflow,version,revision FROM cases ORDER BY created_at,id').map(c=>({...c,nodes:events.filter(e=>e.caseId===c.id&&active(e)).map(e=>({id:e.id,branch:e.kind,status:e.bucket==='finalized'?'completed':e.bucket==='replayable'?'blocked':e.bucket,reason:e.reason,output:e.bucket==='finalized'?e.content:null})),events:events.filter(e=>e.caseId===c.id).map(e=>({id:e.id,kind:e.kind,bucket:e.bucket,reason:e.reason,dependencies:e.dependencies,tags:e.tags}))}));
  return {schemaVersion:2,tenantId:registry.identity.tenantId,jobId:job.id,mailCaseId,currentCaseIds,routing,cases,
-  events:events.map(e=>({id:e.id,kind:e.kind,content:e.content,dependencies:e.dependencies,tags:e.tags,bucket:e.bucket,reason:e.reason,parentId:e.parentId})),
-  attempts:current.flatMap(e=>eventAttempts(registry,e.id).map(a=>({...a,detail:a.detail?{diagnosticLog:`${e.id}/${a.id}`,reason:a.reason}:null}))),
+  events:events.map(e=>({id:e.id,caseId:e.caseId,kind:e.kind,content:e.content,detail:e.detail,dependencies:e.dependencies,tags:e.tags,bucket:e.bucket,reason:e.reason,parentId:e.parentId})),
+  attempts:current.flatMap(e=>eventAttempts(registry,e.id).map(a=>({...a,detail:a.detail}))),
   resolvedEarlier:current.filter(e=>e.tags?.resolved_event_id&&getEvent(registry,e.tags.resolved_event_id)?.tags?.run_id!==job.id).map(e=>({eventId:e.id,resolvedEventId:e.tags.resolved_event_id,evidence:e.tags.unblocked_by??[]})),
   administrativeCorrespondence:current.filter(e=>e.kind==='administrative_correspondence.interpreted'&&e.bucket==='finalized').map(e=>({eventId:e.id,...e.content})),
-  clientRequests,internalBlockers,replayable:pending.map(e=>({eventId:e.id,caseId:e.caseId,kind:e.kind,reason:e.reason,dependencies:e.dependencies,tags:e.tags})),
+  clientRequests,internalBlockers,blockedCases,replayable:pending.map(e=>({eventId:e.id,caseId:e.caseId,kind:e.kind,reason:e.reason,dependencies:e.dependencies,tags:e.tags})),
   unmatchedFinding:unmatched?.content??null,accounting:{records,reconciliations,artifacts,payrollCases},mailInterpretation,hints,sourceInventory,
   archived:current.filter(e=>e.kind==='document.archived'&&e.bucket==='finalized').map(e=>({caseId:e.caseId,...e.content})),
   accountingComplete:!current.some(e=>['replayable','failed','ready'].includes(e.bucket)&&!e.kind.startsWith('correspondence.')),
@@ -71,4 +86,23 @@ export function currentCase(registry,caseId){
   if(e.kind==='document.review_required')nodes.set(e.kind,{...nodes.get(id),id:e.kind});
  }
  return {...item,nodes:[...nodes.values()]};
+}
+
+// Validate provenance and shape, not accounting judgment. The final model owns
+// the evidence-based conclusion that a client fact is missing.
+export function validateClarificationRequests(reply,snapshot){
+ const requests=reply.clarification_requests??[];
+ if(!Array.isArray(requests)||requests.length>8)throw Error('Invalid clarification requests');
+ const blocked=new Map((snapshot.blockedCases??[]).map(item=>[item.eventId,item]));
+ const evidence=new Set((snapshot.events??[]).map(item=>item.id));
+ const seen=new Set();
+ for(const item of requests){
+  if(!item||typeof item!=='object'||Object.keys(item).sort().join(',')!=='event_id,evidence_event_ids,missing_fact,question,why_needed'||
+   !blocked.has(item.event_id)||!['missing_fact','question','why_needed'].every(key=>typeof item[key]==='string'&&item[key].trim()&&item[key].length<=1000)||
+   !Array.isArray(item.evidence_event_ids)||!item.evidence_event_ids.length||item.evidence_event_ids.length>16||
+   !item.evidence_event_ids.every(id=>evidence.has(id))||!reply.body.includes(item.question))throw Error('Invalid clarification request provenance');
+  const key=JSON.stringify([item.event_id,item.missing_fact]);
+  if(seen.has(key))throw Error('Duplicate clarification request');seen.add(key);
+ }
+ return requests;
 }

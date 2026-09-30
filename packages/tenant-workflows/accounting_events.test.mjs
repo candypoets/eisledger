@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {Registry, replayEvent} from '../workflow-runtime/index.mjs';
+import {Registry, replayEvent, getEvent, eventAttempts, upsertEvent} from '../workflow-runtime/index.mjs';
 import {runTenantJob} from './engine.mjs';
 import {digest} from './document_intake.mjs';
 
@@ -156,7 +156,7 @@ test('historical invoice success does not complete a new body-only accounting in
  assert.equal(f.calls.filter(c=>c.method==='action_post').length,1);
 });
 
-for (const [choice,bucket] of [['NONE','failed'],['AMBIGUOUS','failed']]) {
+for (const [choice,bucket] of [['NONE','replayable'],['AMBIGUOUS','replayable']]) {
  test(`real invoice extraction keeps ${choice} source facts ${bucket}`,async t=>{
   const f=fixture(t),ask=f.ask;
   f.ask=async(packet,options)=>{
@@ -182,6 +182,43 @@ for(const [field,value] of [['company_id',[999,'Other tenant']],['amount_total',
   };
   const result=await runTenantJob(f);
   assert.equal(f.calls.filter(c=>c.method==='action_post').length,0);
-  assert.ok(result.snapshot.internalBlockers.some(b=>b.reason==='pre_post_invoice_verification_failed'));
+  assert.ok(result.snapshot.blockedCases.some(b=>b.reason==='pre_post_invoice_verification_failed'));
  });
 }
+
+test('company update wakes a review-blocked invoice, reads fresh Odoo, and never reposts completed work',async t=>{
+ const f=fixture(t),rpc=f.rpc;
+ let vat=null;
+ f.rpc=async(model,method,...args)=>{
+  if(model==='account.tax'&&method==='search_read'&&!vat)return [];
+  const result=await rpc(model,method,...args);
+  return model==='res.company'&&method==='read'?result.map(row=>({...row,vat})):result;
+ };
+ await runTenantJob(f);
+ const blocked=f.registry.get("SELECT id FROM domain_events WHERE kind='invoice.counterparty_resolved'");
+ assert.ok(blocked);
+ const original=getEvent(f.registry,blocked.id);
+ assert.equal(original.bucket,'replayable');
+ assert.ok(original.dependencies.includes('invoice.company_updated'));
+ assert.equal(f.calls.filter(c=>c.method==='action_post').length,0);
+ const attempts=eventAttempts(f.registry,blocked.id).length;
+ await runTenantJob(f);
+ assert.equal(eventAttempts(f.registry,blocked.id).length,attempts,'parking must not spin without new evidence');
+ vat='LU12345678';
+ f.job.id='job-company-update';writeFileSync(f.jobPath,JSON.stringify(f.job));
+ upsertEvent(f.registry,{id:'company-update',kind:'invoice.company_updated',content:{companyId:1,vat},tags:{run_id:'company-update'}},{actor:'test'});
+ await runTenantJob(f);
+ const resolved=getEvent(f.registry,blocked.id);
+ assert.equal(resolved.bucket,'finalized',JSON.stringify(resolved));
+ assert.deepEqual(resolved.content,original.content);assert.deepEqual(resolved.dependencies,original.dependencies);assert.deepEqual(resolved.tags,original.tags);
+ assert.ok(eventAttempts(f.registry,blocked.id).length>attempts);
+ assert.equal(f.calls.filter(c=>c.method==='action_post').length,1);
+ assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,1);
+ const posted=f.registry.get("SELECT tags FROM domain_events WHERE kind='invoice.posted'");
+ assert.equal(JSON.parse(posted.tags).run_id,'job-company-update');
+ const count=eventAttempts(f.registry,blocked.id).length;
+ upsertEvent(f.registry,{id:'company-update-again',kind:'invoice.company_updated',content:{companyId:1,vat},tags:{run_id:'later'}},{actor:'test'});
+ await runTenantJob(f);
+ assert.equal(eventAttempts(f.registry,blocked.id).length,count);
+ assert.equal(f.calls.filter(c=>c.method==='action_post').length,1);
+});

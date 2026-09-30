@@ -2,11 +2,83 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "outcome": {"type": "string", "enum": ["drafted", "cannot_draft"]},
-    "subject": {"type": "string", "minLength": 1},
-    "body": {"type": "string", "minLength": 1},
-    "addressed_requests": {"type": "array", "items": {"type": "string"}},
-    "goal_document_requests": {"type": "array", "items": {"type": "string"}}
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "drafted",
+        "cannot_draft"
+      ]
+    },
+    "subject": {
+      "type": "string",
+      "minLength": 1
+    },
+    "body": {
+      "type": "string",
+      "minLength": 1
+    },
+    "addressed_requests": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "goal_document_requests": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "clarification_requests": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "type": "string"
+          },
+          "missing_fact": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "why_needed": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "evidence_event_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "event_id",
+          "missing_fact",
+          "why_needed",
+          "question",
+          "evidence_event_ids"
+        ]
+      }
+    }
   },
-  "required": ["outcome", "subject", "body", "addressed_requests", "goal_document_requests"]
+  "required": [
+    "outcome",
+    "subject",
+    "body",
+    "addressed_requests",
+    "goal_document_requests",
+    "clarification_requests"
+  ]
 }

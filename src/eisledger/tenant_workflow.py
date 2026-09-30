@@ -62,9 +62,9 @@ def correspondence_brief(snapshot: dict) -> dict:
                                 "archived": item.get("sha256") in archived_hashes}
                                for item in attachments],
         "archivedCurrentAttachments": len(current_archived),
-        "currentInternalBlockers": [{"reason": item.get("reason"),
-                                     "owner": item.get("owner")}
-                                    for item in current_blockers],
+        "currentInternalBlockers": current_blockers,
+        "blockedCases": [{key: item.get(key) for key in ("eventId", "caseId", "kind", "reason", "owner")}
+                         for item in snapshot.get("blockedCases", [])],
         "clientRequests": snapshot.get("clientRequests", []),
         "verifiedAccountingRecords": accounting.get("records", []),
         "verifiedReconciliations": accounting.get("reconciliations", []),
@@ -82,9 +82,19 @@ def correspondence_prompt(snapshot_path: Path, snapshot: dict | None = None,
         f"whose provenance path is {snapshot_path}. "
         "Both accounting and vault loops have reached a fixed point. Do not perform "
         "accounting operations, calculate, classify documents, move files or change state. "
-        "Accounting claims must come from finalized event content and native evidence. Use verifiedReconciliations to acknowledge specific completed payments and fee allocations, even when other accounting work remains unresolved. Distinguish this run from older work resolved by actual new evidence. Pending and failed items remain unresolved. Ask only the "
+        "Accounting claims must come from finalized event content and native evidence. Use verifiedReconciliations to acknowledge specific completed payments and fee allocations, even when other accounting work remains unresolved. Distinguish this run from older work resolved by actual new evidence. Pending and failed items remain unresolved. Address the "
         "clientRequests listed in the snapshot, grouping duplicates naturally; internal "
-        "workflow/configuration gaps are not missing client documents. Separately, if the current "
+        "workflow/configuration gaps are not missing client documents. Inspect blockedCases and their "
+        "source facts, decisionContext, decision scores and diagnostics. You may propose an additional "
+        "clarification only when a specific necessary client fact is absent from the original email, "
+        "company context, hints and received sources, and supplying it would unblock an identified case. "
+        "Return each in clarification_requests with event_id, missing_fact, why_needed, question and "
+        "evidence_event_ids drawn from the snapshot. Copy the exact question into the body. Reference "
+        "the affected invoice or transaction naturally. Group duplicates without losing affected-case "
+        "references. An AMBIGUOUS/NONE result or low confidence alone is not a missing fact. Parser "
+        "failures, provider errors, Odoo configuration gaps and oversized shortlists must remain internal. "
+        "Do not reclassify accounting treatment, calculate, or alter blocked state. Use an empty array "
+        "when no evidence-backed clarification is justified. Separately, if the current "
         "email states an accounting goal, compare that goal with all received documents in sourceInventory "
         "and the settled findings. Ask for a specific source document only when it is plainly needed "
         "for that goal and no received source already supplies it. List these additional requests in "
@@ -134,10 +144,10 @@ def correspondence_prompt(snapshot_path: Path, snapshot: dict | None = None,
         "and that the unfinished processing is on our side. For an introductory email with no documents, "
         "focus on obtaining the first batch and do not mention internal review or workflow steps. "
         "Do not imply that an unsupported operation is actively progressing or promise a follow-up date. "
-        "Use clientRequests for persisted client-owned blockers and goal_document_requests for "
+        "Use clientRequests for persisted client-owned blockers, clarification_requests for evidence-backed missing facts identified in blockedCases, and goal_document_requests for "
         "source documents whose absence is established by the stated goal and source inventory. "
         "Avoid repeated boilerplate and vague phrases such as 'remains under review' without a concrete fact. "
-        "Return outcome, subject, body, addressed_requests, and goal_document_requests following the output schema. "
+        "Return outcome, subject, body, addressed_requests, goal_document_requests, and clarification_requests following the output schema. "
         "For each client request, addressed_requests contains its caseId + '/' + nodeId. "
         "A factual receipt or progress update is client-ready even when no accounting item is complete "
         "and clientRequests is empty. For an accepted accounting request, draft that update from the "
@@ -184,7 +194,7 @@ def correspondence_prompt(snapshot_path: Path, snapshot: dict | None = None,
 
 
 def correspondence_command(final_path: Path, directory: Path) -> list[str]:
-    return ["codex", "exec", "--model", "gpt-6-sol", "--ephemeral",
+    return ["codex", "exec", "--model", "gpt-6.1-sol", "--ephemeral",
             "--skip-git-repo-check", "--sandbox", "read-only", "--ignore-user-config",
             "--color", "never", "--json", "--output-schema",
             str(ROOT / "agent_context/correspondence.schema.json"),
@@ -216,13 +226,13 @@ def run_event_job(job: dict, job_path: Path, workspace: Path, context: dict | No
     output = job_path.parent / "workflow-result.json"
     output.unlink(missing_ok=True)
     config = {"jobPath": str(job_path.resolve()), "workspace": str(workspace.resolve()),
-              "company": company, "identity": {"tenantId": job["tenant"]["id"],
+              "company": company, "simulationMode": profile.get("simulation", {}).get("enabled") is True, "identity": {"tenantId": job["tenant"]["id"],
               "ledgerId": ledger_id, "companyId": company_id}, "liveOdoo": bool(context), "outputPath": str(output.resolve())}
     config_path = job_path.parent / "workflow-config.json"
     _save(config_path, config)
     with (job_path.parent / "workflow-events.log").open("w") as stdout, (job_path.parent / "workflow-stderr.log").open("w") as stderr:
         completed = subprocess.run(["node", "--experimental-sqlite", str(ROOT / "packages/tenant-workflows/run.mjs"), str(config_path.resolve())],
-                                   stdout=stdout, stderr=stderr, check=False, timeout=1200)
+                                   stdout=stdout, stderr=stderr, check=False, timeout=1700)
     if completed.returncode or not output.is_file():
         raise RuntimeError("Tenant workflow engine did not produce a result; inspect the private workflow log")
     result = json.loads(output.read_text())
@@ -309,8 +319,9 @@ def _recover_request_id_typo(reply: dict, snapshot: dict) -> dict:
 
 
 def _validate_correspondence_reply(reply: dict, snapshot: dict) -> None:
-    if set(reply) not in ({"outcome", "subject", "body", "addressed_requests"},
-                          {"outcome", "subject", "body", "addressed_requests", "goal_document_requests"}) or not all(isinstance(reply[key], str) and reply[key].strip() for key in ("subject", "body")):
+    if not {"outcome", "subject", "body", "addressed_requests"} <= set(reply) <= {
+        "outcome", "subject", "body", "addressed_requests", "goal_document_requests", "clarification_requests"
+    } or not all(isinstance(reply[key], str) and reply[key].strip() for key in ("subject", "body")):
         raise ValueError("Invalid correspondence result")
     if reply["outcome"] != "drafted":
         raise ValueError("Correspondent could not draft a client email; internal failure must not be delivered")
@@ -344,6 +355,36 @@ def _validate_correspondence_reply(reply: dict, snapshot: dict) -> None:
     if requested and not (snapshot.get("mailInterpretation") or {}).get("goal"):
         raise ValueError("Goal-specific document request lacks a stated goal")
 
+    _validate_clarification_requests(reply, snapshot)
+
+
+def _validate_clarification_requests(reply: dict, snapshot: dict) -> None:
+    """Check provenance and wire shape; missing-fact judgment belongs to the correspondent."""
+    requests = reply.get("clarification_requests", [])
+    if not isinstance(requests, list) or len(requests) > 8:
+        raise ValueError("Invalid clarification requests")
+    if not requests:
+        return
+    blocked = {item["eventId"] for item in snapshot.get("blockedCases", [])}
+    evidence = {item["id"] for item in snapshot.get("events", [])}
+    seen = set()
+    for item in requests:
+        if (not isinstance(item, dict) or set(item) != {
+                "event_id", "missing_fact", "why_needed", "question", "evidence_event_ids"}
+                or not isinstance(item["event_id"], str) or item["event_id"] not in blocked
+                or not all(isinstance(item[key], str) and item[key].strip() and len(item[key]) <= 1000
+                           for key in ("missing_fact", "why_needed", "question"))
+                or not isinstance(item["evidence_event_ids"], list)
+                or not 1 <= len(item["evidence_event_ids"]) <= 16
+                or not all(isinstance(event_id, str) and event_id in evidence
+                           for event_id in item["evidence_event_ids"])
+                or item["question"] not in reply["body"]):
+            raise ValueError("Invalid clarification request provenance")
+        key = (item["event_id"], item["missing_fact"])
+        if key in seen:
+            raise ValueError("Duplicate clarification request")
+        seen.add(key)
+
 
 def run_workflow_job(job: dict, job_path: Path, workspace: Path, context: dict | None) -> dict:
     completed = run_event_job(job, job_path, workspace, context)
@@ -374,10 +415,11 @@ def run_workflow_job(job: dict, job_path: Path, workspace: Path, context: dict |
                 "assessment": "Cached native Odoo payroll artifacts exported and hash verified. Filing-package readiness is a separate assessment; no external submission or payment performed.",
                 "blockers": [], "checks": [], "artifacts": artifacts, "external_evidence": []})
     goal_requests = completed["reply"].get("goal_document_requests", [])
-    return {"schema_version": 2, "status": "needs_client_input" if goal_requests else snapshot["status"], "filing_preparations": preparations, "reply": reply,
+    clarification_questions = [item["question"] for item in completed["reply"].get("clarification_requests", [])]
+    return {"schema_version": 2, "status": "needs_client_input" if goal_requests or clarification_questions else snapshot["status"], "filing_preparations": preparations, "reply": reply,
             "summary": {"actions": [f"Archived source evidence: {item['path']}" for item in snapshot["archived"]]
                         + [f"Exported native Odoo artifact: {a['path']}" for a in accounting.get("artifacts", [])],
-                        "missing_information": list(dict.fromkeys([item["request"] for item in snapshot["clientRequests"]] + goal_requests)),
+                        "missing_information": list(dict.fromkeys([item["request"] for item in snapshot["clientRequests"]] + goal_requests + clarification_questions)),
                         "odoo_records": records, "risks": [f"{item['owner']}: {item['reason']} ({item['caseId']}/{item['nodeId']})" for item in snapshot["internalBlockers"]],
                         "payroll_work": bool(payroll_cases), "payroll_case_ids": list(dict.fromkeys(c["id"] for c in payroll_cases)), "payroll_client_document_issues": [],
                         "payroll_review_packages": packages, "odoo_context": context,

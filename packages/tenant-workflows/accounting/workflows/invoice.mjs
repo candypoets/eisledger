@@ -381,6 +381,7 @@ export async function invoiceRecord({document,facts,moveType,partnerId,newPartne
  result.values=values;const id=await rpc('account.move','create',[values]);result.id=id;
  const fields=['company_id','move_type','partner_id','ref','invoice_date','invoice_date_due','currency_id','amount_untaxed','amount_tax','amount_total','state','invoice_line_ids'];
  const saved=(await rpc('account.move','read',[[id],fields]))[0];result.readback=saved;
+ if(!saved)return {...result,status:'needs_review',unresolved:['native_draft_record_unavailable']};
  const lineFields=['company_id','move_id','account_id','tax_ids','name','quantity','price_unit','price_subtotal','price_total'];
  const lineRows=(await rpc('account.move.line','read',[saved.invoice_line_ids,lineFields]));result.lineReadback=lineRows;
  const noDeduction=lines?.some(line=>line.taxDisposition==='gross_no_deduction')??false;
@@ -402,6 +403,7 @@ export async function invoiceRecord({document,facts,moveType,partnerId,newPartne
     const repairedValues={...values,invoice_line_ids:repairedCommands};
     const trialId=await rpc('account.move','create',[repairedValues]);
     const trialReadback=(await rpc('account.move','read',[[trialId],fields]))[0];
+    if(!trialReadback)return {status:'needs_review',unresolved:['native_draft_record_unavailable'],id:trialId,values:repairedValues};
     const trialLines=await rpc('account.move.line','read',[trialReadback.invoice_line_ids,lineFields]);
     const noDeduction=repair.lines.some(line=>line.taxDisposition==='gross_no_deduction');
     const trialChecks={identity:trialReadback.ref===repairedValues.ref&&trialReadback.invoice_date===repairedValues.invoice_date&&(!Object.hasOwn(repairedValues,'invoice_date_due')||trialReadback.invoice_date_due===repairedValues.invoice_date_due)&&rid(trialReadback.partner_id)===partnerId&&rid(trialReadback.company_id)===companyId&&trialReadback.move_type===moveType&&rid(trialReadback.currency_id)===currencyId,
@@ -416,6 +418,7 @@ export async function invoiceRecord({document,facts,moveType,partnerId,newPartne
    if(matches.length===1){
     const selected=matches[0],repairedId=await rpc('account.move','create',[selected.values]);
     const repairedReadback=(await rpc('account.move','read',[[repairedId],fields]))[0];
+    if(!repairedReadback)return {status:'needs_review',unresolved:['native_draft_record_unavailable'],id:repairedId,values:selected.values};
     const repairedLines=await rpc('account.move.line','read',[repairedReadback.invoice_line_ids,lineFields]);
     const repairedNoDeduction=selected.lines.some(line=>line.taxDisposition==='gross_no_deduction');
     const repairedChecks={identity:repairedReadback.ref===selected.values.ref&&repairedReadback.invoice_date===selected.values.invoice_date&&(!Object.hasOwn(selected.values,'invoice_date_due')||repairedReadback.invoice_date_due===selected.values.invoice_date_due)&&rid(repairedReadback.partner_id)===partnerId&&rid(repairedReadback.company_id)===companyId&&repairedReadback.move_type===moveType&&rid(repairedReadback.currency_id)===currencyId,

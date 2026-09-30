@@ -4,7 +4,7 @@ import {chooseInvoiceTax} from './invoice_tax_selection.mjs';
 // Account -> native tax handoff for one source-scoped invoice line.
 export async function chooseInvoiceLineTreatment(input,jev){
  const account=await chooseInvoiceAccount({accounts:input.accounts,direction:input.direction,description:input.line?.description?.value??null,
-  sourcePart:input.accountSourcePart??input.sourcePart,company:input.company,clientRequest:input.clientRequest??null,groupLabels:input.groupLabels??{}},jev);
+  sourcePart:input.accountSourcePart??input.sourcePart,invoiceEvidence:input.accountInvoiceEvidence??null,company:input.company,clientRequest:input.clientRequest??null,groupLabels:input.groupLabels??{}},jev);
  if(account.status!=='selected')return {status:'unresolved',stage:'account',reason:account.reason,account,calls:account.calls};
  const selectedAccount=input.accounts.find(row=>row.id===account.account_id);
  const tax=await chooseInvoiceTax({...input,account:selectedAccount,

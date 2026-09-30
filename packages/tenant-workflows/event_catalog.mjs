@@ -1,3 +1,4 @@
+import {recoveryCatalog} from './accounting_recovery.mjs';
 import {invoiceStructureCatalog} from './invoice_structure_events.mjs';
 import {invoicePaymentDifference} from './invoice_payment_difference.mjs';
 import {openingCatalog} from './opening_events.mjs';
@@ -20,7 +21,7 @@ import {correspondenceCatalog} from './correspondence_events.mjs';
 import {correctionCatalog} from './correction_events.mjs';
 const stageChain=prefix=>({
  [`${prefix}.received`]:{version:'6',handler:handlers.invoiceReceived},
- [`${prefix}.extracted`]:{version:'2',handler:handlers.invoiceCounterpartyStage},
+ [`${prefix}.extracted`]:{version:'6',handler:handlers.invoiceCounterpartyStage},
  [`${prefix}.counterparty_resolved`]:{version:'17',handler:handlers.invoiceTreatmentStage},
  [`${prefix}.treatment_selected`]:{version:'7',handler:handlers.invoiceRecordStage},
  [`${prefix}.recorded`]:{version:'6',handler:handlers.invoicePostStage},
@@ -30,7 +31,8 @@ const stageChain=prefix=>({
 export const eventCatalog=defineEventCatalog({
  'email.received':{handler:emailReceived,version:'5'},'email.routed':{terminal:true},'email.spam':{terminal:true},
  'email.accounting_requested':{handler:accountingRequested,version:'5'},'email.evidence_import':{handler:evidenceImport,version:'2'},
- ...mailHintCatalog,...invoiceStructureCatalog,
+ ...recoveryCatalog,...mailHintCatalog,...invoiceStructureCatalog,
+ 'invoice.company_identity_rejected':{terminal:true},
  'invoice.company_updated':{terminal:true},
  'document.received':{handler:documentReceived,version:'19'},'document.classified':{handler:documentClassified,version:'6'},
  'document.relationship_required':{handler:documentRelationship,version:'1',description:'Establish supporting-source ownership from identifiable companion evidence across account runs; no ledger import.'},

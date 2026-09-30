@@ -161,11 +161,11 @@ test('failed mail interpretation cannot send a fallback reply',async t=>{
  assert.ok(result.snapshot.events.some(item=>item.kind==='correspondence.requested'&&item.reason==='mail_interpretation_incomplete'));
 });
 
-test('company hint does not replace a conflicting Odoo identity',async t=>{
+for(const existingRcs of ['B999',false])test(`company hint preserves a conflicting Odoo name with RCS ${existingRcs}`,async t=>{
  const f=fixture(t);f.job.message.body='The company is ACME SARL, RCS B123.';writeFileSync(f.jobPath,JSON.stringify(f.job));
  const writes=[];
  const rpc=async(model,method)=>{
-  if(model==='res.company'&&method==='read')return [{id:1,name:'Different S.A.',company_registry:'B999'}];
+  if(model==='res.company'&&method==='read')return [{id:1,name:'Different S.A.',company_registry:existingRcs}];
   if(model==='res.company'&&method==='write'){writes.push(1);return true;}
   throw Error(`Unexpected RPC: ${model}.${method}`);
  };
@@ -178,16 +178,16 @@ test('company hint does not replace a conflicting Odoo identity',async t=>{
  assert.deepEqual(writes,[]);
  assert.equal(listEvents(f.registry,{kind:'hint.company_updated'}).length,0);
  assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).filter(e=>e.content.disposition==='unchanged_existing_company').length,1);
- assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).find(e=>e.content.hint?.kind==='company').content.status,'odoo_rcs_conflict');
- assert.ok(result.snapshot.hints.some(h=>h.status==='odoo_rcs_conflict'));
+ assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).find(e=>e.content.hint?.kind==='company').content.status,existingRcs?'odoo_rcs_conflict':'client_rcs_public_match');
+ assert.ok(result.snapshot.hints.some(h=>h.disposition==='unchanged_existing_company'));
 });
 
-test('company hint leaves an already named Odoo company unchanged even with missing RCS',async t=>{
+test('company hint enriches missing RCS without replacing an already named Odoo company',async t=>{
  const f=fixture(t);f.job.message.body='The company is ACME SARL, RCS B123.';writeFileSync(f.jobPath,JSON.stringify(f.job));
- const writes=[];
- const rpc=async(model,method)=>{
-  if(model==='res.company'&&method==='read')return [{id:1,name:'ACME SARL',company_registry:false}];
-  if(model==='res.company'&&method==='write'){writes.push(1);return true;}
+ const writes=[];const company={id:1,name:'ACME SARL',company_registry:false};
+ const rpc=async(model,method,args)=>{
+  if(model==='res.company'&&method==='read')return [{...company}];
+  if(model==='res.company'&&method==='write'){writes.push(args[1]);Object.assign(company,args[1]);return true;}
   throw Error(`Unexpected RPC: ${model}.${method}`);
  };
  await runTenantJob({...f,ask:judge({accountingWork:true}),rpc,
@@ -196,14 +196,14 @@ test('company hint leaves an already named Odoo company unchanged even with miss
   companyResearch:{searchRcs:async()=>({results:[{rcs_number:'B123',legal_name:'ACME SARL',published_names:['ACME SARL']}]}),
    profile:async()=>({rcs_number:'B123',legal_name:'ACME SARL',identity_filing_id:'filing-1',identity_deposited_at:'2025-01-01',published_names:['ACME SARL']}),
    filing:async()=>({filing_id:'filing-1',rcs_number:'B123',legal_name:'ACME SARL',sources:[{archive_sha256:'a'.repeat(64)}]})}});
- assert.deepEqual(writes,[]);
- assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).find(e=>e.content.disposition==='unchanged_existing_company').content.odoo.name,'ACME SARL');
+ assert.deepEqual(writes,[{company_registry:'B123'}]);
+ assert.equal(listEvents(f.registry,{kind:'hint.recorded'}).find(e=>e.content.disposition==='verified_company').content.odoo.name,'ACME SARL');
  assert.equal(listEvents(f.registry,{kind:'hint.company_updated'}).length,0);
 });
 
-test('company identity write recovers after Odoo commits but loses the response',async t=>{
+for(const named of [false,true])test(`company identity ${named?'enrichment':'initial write'} recovers after Odoo commits but loses the response`,async t=>{
  const f=fixture(t);f.job.message.body='The company is ACME SARL, RCS B123.';writeFileSync(f.jobPath,JSON.stringify(f.job));
- const odoo={id:1,name:'Company name pending verification',company_registry:false};let writes=0,lose=true;
+ const odoo={id:1,name:named?'ACME SARL':'Company name pending verification',company_registry:false};let writes=0,lose=true;
  const rpc=async(model,method,args)=>{
   if(model==='res.company'&&method==='read')return [{...odoo}];
   if(model==='res.company'&&method==='write'){Object.assign(odoo,args[1]);writes++;if(lose){lose=false;throw Error('Response lost');}return true;}

@@ -15,3 +15,25 @@ test('invoice evidence does not overwrite an existing or differently named compa
  company={id:1,name:'Actino SARL',vat:'LU99999999'};
  assert.equal((await applyInvoiceCompanyIdentity({identity,services})).status,'conflict');assert.equal(writes,0);
 });
+
+const vatRejection=()=>Object.assign(Error('RPC failed'),{code:'ODOO_VALIDATION_REJECTED',odooReason:'The VAT number LU12345678 is invalid.'});
+test('a confirmed VAT rejection preserves evidence and unchanged company',async()=>{
+ let reads=0;
+ const services={companyId:1,rpc:async(_model,method)=>{if(method==='read'){reads++;return [{id:1,name:identity.name,vat:false}];}throw vatRejection();}};
+ const result=await applyInvoiceCompanyIdentity({identity,services});
+ assert.equal(result.status,'rejected');assert.equal(result.rejectedVat,identity.vat);
+ assert.match(result.reason,/VAT number/);assert.deepEqual(result.evidence,identity.evidence);assert.equal(reads,2);
+});
+test('a durable confirmed rejection prevents repeating the same invalid VAT write',async()=>{
+ const services={companyId:1,confirmedRejection:()=>({reason:'VAT number is invalid'}),rpc:async(_model,method)=>{assert.equal(method,'read');return [{id:1,name:identity.name,vat:false}];}};
+ assert.equal((await applyInvoiceCompanyIdentity({identity,services})).status,'rejected');
+});
+test('unknown outcomes, non-VAT rejections and unexpected readbacks remain failures',async()=>{
+ for(const error of [Error('Connection lost'),Object.assign(vatRejection(),{odooReason:'Company name is invalid'})]){
+  const services={companyId:1,rpc:async(_model,method)=>{if(method==='read')return [{id:1,name:identity.name,vat:false}];throw error;}};
+  await assert.rejects(applyInvoiceCompanyIdentity({identity,services}),e=>e===error);
+ }
+ let reads=0;
+ const services={companyId:1,rpc:async(_model,method)=>{if(method==='read')return [{id:1,name:identity.name,vat:reads++?identity.vat:false}];throw vatRejection();}};
+ await assert.rejects(applyInvoiceCompanyIdentity({identity,services}),/unexpected readback/);
+});

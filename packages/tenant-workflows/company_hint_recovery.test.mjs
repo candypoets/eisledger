@@ -70,3 +70,32 @@ test('mail interpretation publishes hints before document dispatch without waiti
  await runEventLoop(registry,catalog,{actor:'test',concurrency:2,services:{interpretMail:async()=>({goal:null,hints:[{kind:'company',quote:'ACME SARL',text:'ACME SARL'}]})}});
  assert.equal(seen,true);assert.equal(getEvent(registry,'doc:source').parentId,'mail');
 });
+
+test('company update committed during an invoice decision is not lost when that decision parks',async t=>{
+ const {stopStage}=await import('./accounting_events.mjs');
+ const {EVIDENCE_DEPENDENCIES}=await import('./accounting_services.mjs');
+ const workspace=mkdtempSync(join(tmpdir(),'invoice-company-race-'));
+ const registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'test',ledgerId:'test',companyId:1});
+ t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ let company={id:1,vat:null},release,started;
+ const entered=new Promise(resolve=>{started=resolve;});
+ const committed=new Promise(resolve=>{release=resolve;});
+ const observed=[];
+ const catalog=defineEventCatalog({
+  'invoice.extracted':{handler:async ctx=>{
+   const [current]=await ctx.services.rpc('res.company','read',[[1],['vat']]);observed.push(current.vat);
+   if(!current.vat){started();await committed;stopStage(ctx,{status:'needs_review',reason:'company_vat_required'});}
+   ctx.enqueue('invoice.counterparty_resolved',{companyVat:current.vat},{tags:{run_id:ctx.services.runId,resolved_event_id:ctx.event.id}});ctx.finalize();
+  }},
+  'invoice.company_updated':{handler:async ctx=>{await entered;company={id:1,vat:'LU12345678'};ctx.finalize();}},
+  'invoice.counterparty_resolved':{terminal:true},
+ });
+ upsertEvent(registry,{id:'invoice',kind:'invoice.extracted',content:{documentId:'source'},dependencies:EVIDENCE_DEPENDENCIES,tags:{run_id:'original'}},{catalog,actor:'original'});
+ const original=getEvent(registry,'invoice');
+ upsertEvent(registry,{id:'company',kind:'invoice.company_updated',content:{companyId:1}},{catalog,actor:'reply'});
+ await runEventLoop(registry,catalog,{actor:'reply',concurrency:2,services:{runId:'reply',rpc:async()=>[{...company}]},onOutcome:event=>{if(event.id==='company')release();}});
+ const after=getEvent(registry,'invoice');assert.equal(after.bucket,'finalized');
+ assert.deepEqual(observed,[null,'LU12345678']);assert.equal(eventAttempts(registry,'invoice').length,2);
+ assert.deepEqual(after.dependencies,original.dependencies);assert.deepEqual(after.content,original.content);assert.deepEqual(after.tags,original.tags);
+ const outcome=listEvents(registry,{kind:'invoice.counterparty_resolved'})[0];assert.equal(outcome.tags.run_id,'reply');assert.equal(outcome.content.companyVat,'LU12345678');
+});

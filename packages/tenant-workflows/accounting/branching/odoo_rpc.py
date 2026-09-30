@@ -26,7 +26,7 @@ def main():
         for private in (credentials.password, credentials.username, credentials.url):
             if private:
                 message = message.replace(private, '[redacted]')
-        print(json.dumps({'ok': False, 'error': {'type': type(error).__name__, 'message': message[:2000]}}))
+        print(json.dumps({'ok': False, 'error': {'type': type(error).__name__, 'message': message[:2000], 'remoteException': getattr(error, 'remote_exception', None)}}))
         return
     print(json.dumps({'ok':True, 'result':result}))
 

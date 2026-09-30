@@ -31,7 +31,9 @@ test('general kind, labelled PCN parent, and full-tree Odoo leaf are distinct de
  const result=await chooseInvoiceAccount({accounts,direction:'purchase',description:'Rail trip to client meeting',sourceText:'Train to client meeting',company,groupLabels},jev);
  assert.deepEqual({...result,decisions:undefined},{status:'selected',account_id:3,code:'615230',calls:3,kind:'61',parent:'6152',leafConfidence:1,leafProbability:1,selectionBasis:'best_fit_within_supported_parent',decisions:undefined});
  assert.deepEqual(Object.keys(result.decisions),['kind','parent','account']);
- assert.deepEqual(result.decisions.account,{choice:'a_3',modelChoice:'a_3',confidence:1,probability:1,probabilities:{a_3:1}});
+ assert.deepEqual({...result.decisions.account,criteria:undefined,instructions:undefined},{choice:'a_3',modelChoice:'a_3',confidence:1,probability:1,probabilities:{a_3:1},criteria:undefined,instructions:undefined});
+ assert.match(result.decisions.account.criteria.a_3,/615230/);
+ assert.match(result.decisions.account.instructions,/most plausible/);
  assert.ok(seen.every(({packet})=>packet.state.company===company));
  assert.match(seen[0].packet.state.instructions,/participating in an event.*acquired ownership interest/i);
  assert.ok(!JSON.stringify(seen[0].packet.questions.choice.criteria).includes('615230'));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateBankPdf} from './bank_pdf.mjs';
+import {validateBankPdf,bankStatementDates} from './bank_pdf.mjs';
 import {bankMapping} from './accounting/workflows/bank_rows.mjs';
 
 function fixture(){
@@ -34,4 +34,20 @@ test('bank mapping invokes PDF fallback and preserves unbound rows without nativ
   jev:{ask(){throw Error('No model needed for supported PDF rows');}},
   extractBankPdf:async d=>{calls++;return validateBankPdf(d,result);}});
  assert.equal(calls,1);assert.equal(mapped.status,'mapped_unbound');assert.equal(mapped.rows.length,1);
+});
+
+test('statement-wide DMY evidence normalizes ambiguous dates and preserves exact quotes',()=>{
+ const {document,result}=fixture();
+ result.rows=[['16/03/2026','A'],['09/04/2026','B']].map(([date,label])=>({...result.rows[0],date,description:label,quote:`${date} ${label} 82.00 100.00`}));
+ document.text='Currency: EUR\n'+result.rows.map(r=>r.quote).join('\n');
+ const mapped=validateBankPdf(document,result);
+ assert.equal(mapped.dateConvention,'DMY');assert.equal(mapped.rows[1].source.date.value,'2026-04-09');
+ assert.equal(mapped.rows[1].source.date.raw,'09/04/2026');assert.equal(mapped.rows[1].source.date.quote,result.rows[1].quote);
+});
+test('MDY conventions also work; unsupported or contradictory conventions remain unresolved',()=>{
+ assert.deepEqual(bankStatementDates([{date:'03/16/2026'},{date:'04/09/2026'}]).dates,['2026-03-16','2026-04-09']);
+ assert.equal(bankStatementDates([{date:'09/04/2026'}]).reason,'bank_statement_date_convention_missing');
+ assert.equal(bankStatementDates([{date:'16/03/2026'},{date:'03/16/2026'}]).reason,'bank_statement_date_convention_conflicting');
+ assert.throws(()=>bankStatementDates([{date:'31/02/2026'}]),/date_or_quote_invalid/);
+ assert.deepEqual(bankStatementDates([{date:'05/05/2026'}]).dates,['2026-05-05']);
 });

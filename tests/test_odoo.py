@@ -77,3 +77,24 @@ def test_company_context_reads_native_fiscal_configuration_only_when_available(i
     assert context["fiscal_year_end"] == {"day": 31 if installed else None, "month": 12 if installed else None}
     assert context["company_id"] == 1
     assert context["ledger_id"] == "ledger-incarnation"
+
+
+def test_rpc_preserves_remote_validation_type(monkeypatch):
+    from types import SimpleNamespace
+    import urllib.request
+    from eisledger.odoo import OdooClient, OdooProvisioningError
+
+    class Response:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def read(self):
+            return json.dumps({"error": {"data": {"name": "odoo.exceptions.ValidationError", "message": "VAT number is invalid"}}}).encode()
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *args, **kwargs: Response())
+    client = OdooClient(SimpleNamespace(url="http://synthetic.invalid"))
+    with pytest.raises(OdooProvisioningError) as caught:
+        client._call("object", "execute_kw", [])
+    assert caught.value.remote_exception == "odoo.exceptions.ValidationError"
+    assert str(caught.value) == "VAT number is invalid"

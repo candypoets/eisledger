@@ -67,10 +67,11 @@ After spam routing, Luna extracts an email-stated goal and source-quoted hints.
 `hint.company` uses a second focused Luna extraction to identify a quoted name
 or RCS, reads the tenant's Odoo company identity, and queries the shared,
 read-only STATEC research service. The same recoverable hint handler fills the
-assigned Odoo company only when its name is empty or a known placeholder and its
-RCS is absent, and verifies the native readback before finalizing. Its
-`hint.recorded` outcome retains research and write evidence. Existing named
-companies remain unchanged. New work emits no `hint.company_researched` or
+assigned Odoo company when its identity is empty or a known placeholder. For
+an already named company, a verified matching public name may fill a missing
+RCS without changing the saved name. Established names and RCS numbers are
+never replaced by conflicting research. Native writes are verified by readback;
+`hint.recorded` retains the research and write evidence. New work emits no `hint.company_researched` or
 `hint.company_updated`; their catalog entries remain for persisted legacy events.
 
 Mail interpretation publishes hints before first-pass document dispatch.
@@ -221,6 +222,36 @@ verbatim-substring validator and its correction retry are not in the production
 path. Printed totals and line amounts are still checked through Odoo's native
 calculation and readback stages. Incomplete structures remain blocked before
 accounting treatment.
+
+Jev's three account-selection steps receive invoice evidence built from the
+existing Gemini JSON: the invoice's parties, reference, dates, amounts, tax and
+supply facts, context quotes, and the current charge's description, quantity,
+printed prices and basis. Quotes retain their page and image/source hashes;
+inferences retain their evidence kind. The packet excludes raw PDF/OCR text,
+supporting documents and sibling line descriptions. Invoice-wide facts explain
+the current line rather than replacing it. Existing company and client-request
+context remains available. This adds no extraction call. Gemini context quotes
+are persisted in the extracted event as `invoiceContext`.
+
+Visual invoice extraction and invoice assessment park while a company hint for
+the originating email is still executing, including for an already named
+company. Source-backed tenant VAT evidence is applied before invoice context,
+account and tax decisions. The durable `invoice.company_updated` signal remains
+available even if a later assessment fails, so subscribed invoices can retry
+with fresh Odoo company context. This does not require a successful STATEC match
+when none is available and does not bypass Odoo VAT validation. A confirmed VAT
+validation rejection preserves the source value, evidence and Odoo reason in
+`invoice.company_identity_rejected`, verifies the company remained unchanged,
+and continues account and tax assessment. It does not treat the rejected number
+as registration. Selected input-VAT, intra-community and reverse-charge treatments
+remain under review; supported output VAT and gross expenses can continue.
+When the workspace company profile explicitly enables simulation, supplied
+fictional VAT evidence remains usable for internal scenario accounting, including
+cross-border and deduction decisions. Odoo's rejected company field stays empty;
+the decision packet identifies the evidence as simulated, not Odoo-verified.
+The simulation setting comes from runner configuration, never an invoice claim.
+Connection failures retain mutation-recovery safeguards. Replays reuse confirmed
+rejections rather than repeatedly attempting the same rejected company write.
 
 ### PDF bank row extraction
 
@@ -483,3 +514,312 @@ savepoint and requests transfer evidence; vague mixed explanations remain client
 questions. FX-only, partial payments and missing account configuration remain
 internal work. Neither the model nor runner computes a balancing component.
 Completed correspondence snapshots include both native allocation components.
+
+### Questions from unresolved accounting cases
+
+Final correspondence receives `blockedCases` with immutable event content,
+persisted blocker detail, linked source text and evidence event references.
+Invoice Jev failures retain the supplied structured source/company context and
+account/tax decision trace. Attempts retain their diagnostic detail.
+
+The final agent may identify a specific missing client fact from this evidence,
+after checking the incoming email, company context and hints for an existing
+answer. It returns `clarification_requests` with the blocked event ID, missing
+fact, why it is needed, exact client question and evidence event IDs. The reply
+artifact and `correspondence.drafted` persist those findings; accounting envelopes,
+ownership and dependencies are unchanged. The coordinator includes the questions
+in missing-information summaries. Existing handler-owned requests remain mandatory.
+
+Validation checks request shape, active blocked-case references, existing evidence
+IDs and presence of the question in the email. It does not claim to independently
+verify the model's missing-fact interpretation. Classifier abstention, failed OCR,
+provider failures and configuration gaps alone never justify client questions.
+
+### Malformed Gemini structure output
+
+The read-only Gemini adapter retries malformed JSON or absent structured content
+once with the identical model, prompt, images and schema. It preserves each
+provider envelope as `provider-response-N.json` and the attempt status, finish
+reason, usage and timing in `invocation.json`, even when both attempts fail.
+It does not repair JSON heuristically, invent invoice fields or rerun account/tax
+selection. HTTP/provider failures do not enter this malformed-output retry.
+
+An isolated replay of GrandRoute's retained showroom invoice on 30 September
+2026 produced valid structures on all three invocations (4.6–5.6 seconds), each
+identifying AIK-2026-0410, EUR 385,000.00 and one economic line. This demonstrates
+replay recovery on that source, not a guarantee against future provider failures.
+The retained original malformed response was unavailable; its exact cause remains
+unknown. Evidence: `/srv/eisledger-jeff-test-library/isolated/showroom-gemini-20260930/report.json`.
+
+### Native invoice tax selection and recovery (2026-09-30)
+
+Tax selection first filters the installed native catalog by company, transaction
+direction, printed positive VAT rate, supported goods/services scope, evidenced
+jurisdiction, source price basis, and applicable Odoo defaults/fiscal mappings.
+PCN 703 sales accounts indicate services; 702 and 706 indicate goods. For accounts
+without a useful goods/services distinction, the existing Gemini `supplyKind`
+provides that distinction when stated. Unknown tax metadata remains eligible;
+we do not discard it simply to obtain a smaller menu. Archived installed taxes
+remain available for source-dated historical work. No IDs are hardcoded.
+
+The obsolete eight-candidate restriction is removed. A unique, source-supported
+native result still needs no model call. Otherwise the normal path makes **one
+Jev decision**, with up to 128 native IDs plus NONE, AMBIGUOUS and the existing
+supported gross-expense and source-supported no-VAT dispositions. All installed options carry their native
+repartition and eCDF explanations. Lossless table compaction is applied before
+checking the 128 KB wire limit.
+
+Only when the filtered menu exceeds 128 native IDs or its estimated wire size
+cannot fit does Jev first choose a treatment family. Families come from Odoo's
+native meanings and accounting effects: supplier-charged VAT, customer-accounted
+VAT/reverse charge, import VAT, exempt/outside-scope effects, zero-VAT reporting,
+and otherwise unclassified native effects. Geography stays independent context;
+a domestic supply can be taxable or exempt. Zero-VAT effects include zero-rated,
+exempt and outside-scope treatments; a zero rate alone proves none of those legal
+qualifications. Every candidate is represented in one family, including unknown
+metadata. The final decision chooses an actual ID within the selected family. A supported
+NO_VAT choice can instead return an empty VAT selection directly, including for
+net-labelled charges.
+A family still too large is an explicit segmentation gap, not arbitrary truncation
+or a hidden visual fallback. Family and final-ID scores, filter counts and call
+counts are retained in the assessment diagnostics. NONE, AMBIGUOUS and exact ties remain unresolved. A unique leading supported
+ID or family is accepted regardless of its confidence, probability or margin;
+those scores are retained as review metadata. This is not a new scheduler
+or event kind, and neither decision performs accounting calculations.
+
+Source headings matter: a parsed `tax` amount can be an insurance levy, excise,
+stamp duty or another non-VAT charge. A VAT registration number in a footer does
+not prove supplier-charged VAT on the billed supply. The prompts explicitly
+separate those charges from VAT. A successful tax decision does not repair omitted
+charges or incorrect invoice structure; Odoo source-total verification still runs.
+
+Focused read-only replay of the retained September 30 benchmark resolves the two
+Amazon acquisitions with tax 19 and no model call **using the company's now-saved
+VAT**, the GrandRoute notary with one call, and the showroom with two. EXAMPLECO's
+sales invoice 21 and insurance still require review after actual model decisions.
+These are tax-selection results, not evidence of additional Odoo postings. The
+Actino context-size and company-update replay bugs remain separate work.
+
+### Statement date normalization
+
+The PDF adapter retains each printed date and quote, and emits an ISO YYYY-MM-DD
+value for downstream transport. An unambiguous slash date in a statement (for
+example 16/03/2026) establishes DMY for its other slash dates; a source date such
+as 03/16/2026 instead establishes MDY. A symmetric date needs no convention.
+Missing or contradictory conventions remain explicit unresolved states; impossible
+calendar dates remain invalid. Formatting never changes amounts or accounting
+calculations. The retained GrandRoute PDF now passes the JS provenance/date
+validator for all 20 extracted rows, including 09/04/2026 → 2026-04-09. This does
+not yet establish bank import or reconciliation success.
+
+Gemini's invoice prompt likewise requests ISO `date_iso`/`due_iso` values while
+preserving printed date fields and page quotes; unresolved order stays null.
+The bank PDF fast path uses pdfplumber and does not need an additional Gemini call.
+
+
+### Party geography and confidence policy (2026-09-30)
+
+The visual invoice schema now explicitly includes `issuer_address`,
+`issuer_country`, `buyer_address` and `buyer_country`, alongside issuer and buyer
+names. Each address/country retains its supporting page quote and source/image
+hash. A country interpreted from an unambiguous postal address is marked as model
+inference; it is not silently promoted to a printed or independently verified
+fact. Bank country and shipment destination are not party residence. The previous
+schema had no address slots, so Gemini could not return EXAMPLECO's customer address
+in structured tax evidence even though it was visible in the PDF and raw text.
+These fields flow through the existing materialized `taxContext` into both account
+and tax packets; no extra extraction step is introduced.
+
+Invoice assessment reads available native company address/activity fields and,
+where installed, the company's own partner industry/NACE/activity metadata. It
+also includes quoted current-email `hint.company` events as attributed client
+statements. Optional activity lookup failures are recorded and do not abort the
+invoice. Missing activity stays missing; a company name is not used to invent an
+industry, and activity alone establishes no VAT entitlement.
+
+Both native tax selection and treatment-family selection now accept the unique
+highest-scoring admissible choice without numeric confidence, probability or
+margin gates. Full scores remain in diagnostics. Explicit NONE and AMBIGUOUS,
+exact ties, invalid IDs, missing native configuration, and source/Odoo validation
+failures still remain unresolved. This changes tax decisions, not Odoo arithmetic
+or source-total verification.
+
+The extraction prompt separates VAT from other statutory charges and fees.
+`facts.tax` is printed VAT/GST, not an insurance levy or every amount labelled
+Impôts. Other payable charges retain their own economic lines. A premium or
+subtotal before additional charges is not a final VAT-exclusive invoice total;
+missing final net/VAT amounts are left null rather than independently calculated.
+
+
+Focused Gemini-image → Jev replay after these changes retains invoice #21's
+Scottsdale buyer address and selects native tax 185 from its unique leading
+probability (0.40), despite confidence 0.35. No industry was invented or injected
+into this fixture. The insurance re-extraction correctly separates the premium,
+fee and non-VAT tax, with no invented final net/VAT anchors. Its tax decisions
+remain inconsistent: the premium leads to tax 51, the fee ties/abstains, and the
+levy produces NONE. This is an unresolved tax interpretation, not a completed
+insurance posting. Focused replays make no Odoo writes. Evidence and model scores
+are retained under the September 30 benchmark's party-context-and-top-choice
+artifact directory.
+
+
+### Accounting-effect branches and no-VAT obligations (2026-09-30)
+
+The previous location/rate family split is replaced by VAT accounting effects.
+Quoted local issuer and buyer locations can narrow the catalog to domestic and
+native zero/exempt options, but do not establish that VAT applies. Zero/exempt
+candidates are not removed merely because a supply is domestic. Shipment and
+reverse-charge evidence can prevent that local narrowing. This uses existing
+Gemini fields, without an additional interpretation call.
+
+`NO_VAT` is an explicit choice in both the ordinary native-ID question and the
+oversized-menu effect question. A source-supported exempt or outside-scope
+obligation returns `tax_id=null`, `tax_disposition=no_vat`; no fictitious rate or
+ID is created. This supports purchases and sales with either net or gross source
+labels. Native exempt IDs remain available when their VAT reporting is required.
+Missing source amounts, a printed positive VAT rate or an already evidenced
+acquisition/reverse-charge obligation prevent this disposition. It does not
+replace the distinct gross-expense/no-deduction treatment. Both dispositions
+retain their source citations and decisions in the assessment trail.
+
+Assessment validation now accepts source-cited no-VAT lines. The existing Odoo
+recording adapter already supports empty tax IDs; normal net/tax/total and line
+verification still applies to `no_vat`, with no new bypass of source comparisons.
+Gemini also preserves the actual supply description from a document title or
+contract rather than using a generic premium/fee/monthly-period label alone.
+
+The insurance fixture was replayed through updated Gemini extraction, all three
+Jev account/tax assessments, assessment validation, and native Odoo draft/post
+verification in the dedicated EXAMPLECO test database. Odoo posted three lines in
+account 614800, all with empty tax IDs, and verified the printed total EUR 2147.59
+and VAT EUR 0. This matches main's economic total, expense account and VAT result;
+main used one consolidated line. No production database or outbound email was
+changed. This focused native test did not rerun the orchestrator or rewrite its
+older failed event envelopes. Its saved evidence is in the September 30 benchmark
+`tax-effect-branch` artifact directory. The focused selector also keeps sales
+invoice 21 on native tax 185.
+
+### Bounded invoice relevance and company wake-ups (2026-09-30)
+
+Invoice relevance uses a projection of the existing Gemini extraction: invoice
+boundaries, parties, references, source quotes, tax/context facts and line
+identities. Monetary line inputs and repeated field hashes are omitted from that
+model packet; the full extraction and original sources remain persisted unchanged.
+This is a decision-specific projection, not a smaller or incomplete accounting
+extraction. A prompt requesting a JSON size cannot enforce a transport limit.
+
+Every relevance request is checked against **30,000 serialized JSON bytes**.
+Batches split first; oversized individual sources, primary invoices and company
+context split into bounded fields with original JSON paths and string offsets.
+Escaped Unicode counts toward the actual wire size. Relevance is the union of
+fragment decisions: an exclusion cannot erase an inclusion from another fragment.
+Exceptional oversized identifiers/field paths conservatively retain the source
+without sending an oversized request. No OCR or extraction model is rerun.
+
+Review-blocked invoice and credit-note stages park with their existing diagnosis
+rather than failing permanently. Newly created invoice stages subscribe at
+creation to company hints/research/updates and `invoice.company_updated`, including
+structure requests and currency blockers. Company-identity review also parks.
+Subscriptions on existing envelopes are never rewritten: retained events already
+subscribed to `invoice.company_updated` can wake on that kind; older envelopes
+without a company subscription still require explicit replay. On wake, unfinished
+stages read current Odoo context. Finalized extraction/posting stages stay finalized,
+and a blocker that remains unsupported parks again without emitting a wake signal.
+Unexpected execution failures and invalid/missing source identities remain explicit
+failures; a company update is not an automatic retry of an uncertain mutation.
+
+Regression tests cover the 30 KB boundary, oversized primary/company/supporting
+content, exact escaped-string coverage, review parking, immutable envelopes,
+fresh company state, current-run outcome provenance and no duplicate postings.
+
+### Invoice admission, transport and native draft recovery
+
+The Gemini structure adapter retries transient network/timeouts, retryable HTTP
+responses and malformed structured output within the same bounded extraction
+budget (two attempts by default). It repeats the identical read-only request,
+retains attempt diagnostics, and never retries ledger mutations through this
+mechanism. Permanent HTTP failures remain failures.
+
+Each newly parsed invoice carries a posting status. Preliminary pro formas,
+quotes, payment confirmations and documents outside an explicitly requested
+period retain their evidence but do not enter account/tax selection or recording.
+A pro forma creates a request for the final invoice. Tenant issuer/buyer identity
+can correct a contradictory direction. A totals-repair event preserves the
+original reference, parties, dates, currency and purchase/sale direction; it may
+change the monetary line representation, never swap supplier and customer.
+
+Gemini distinguishes VAT printed for a particular line from invoice-wide VAT.
+Tax selection retains exempt/zero-tax alternatives for mixed invoices and can
+classify separate statutory charges without applying the header rate to each
+line. Explicit line VAT remains binding. Odoo still verifies every line and the
+complete invoice net, VAT and gross totals before posting.
+
+Partner resolution first checks source VAT identity and normalized exact names.
+Remaining variants use a focused identity decision over existing Odoo candidates;
+commercial similarity alone does not merge distinct legal counterparties.
+A confirmed deletion of a trial draft invalidates that draft's creation checkpoint.
+An unexplained missing native draft becomes a precise review exception rather
+than a readback crash or an unverified replacement.
+
+### Automatic report preparation
+
+`EISLEDGER_AUTO_PREPARE_REPORTS=true` makes the orchestrator supply year-end and
+VAT preparation policies on each accounting job. The vault loop resolves fiscal
+years and VAT periods from posted Odoo activity, existing native report periods
+and company configuration, including years still in progress. Empty books do
+not fabricate a reporting year. Spam does not trigger preparation. Existing
+ledger/source fingerprints keep unchanged report artifacts reusable.
+
+Unknown VAT filing frequency is a precise client-input blocker; quarterly bank
+statements are not evidence of quarterly VAT filing. New review drafts use the
+installed native sales-VAT regime default; existing declarations preserve their
+own regime. Annual-only VAT remains an explicit adapter gap rather than a request
+to supply a monthly/quarterly frequency. All monetary report computations and
+rendering remain native Odoo operations, with no external filing or submission.
+
+Explicit email-selected reporting periods no longer have a numerical confidence
+gate. `NONE` and `AMBIGUOUS` remain unresolved. VAT-frequency and sales-regime
+failures have distinct reasons rather than masquerading as period ambiguity.
+
+### Sol recovery before settlement
+
+The runner performs at most one `accounting.recovery_requested` batch per email
+run after ordinary accounting dispatch has drained and before emitting
+`accounting.settled`. It selects unresolved Jev invoice/credit-note assessments
+actually attempted in that run; successful postings and unrelated historical
+cases are excluded. This initial recovery path does not repair bank parsers,
+Gemini structure failures, reporting adapters, or arbitrary native Odoo errors.
+
+`gpt-6.1-sol` reads the retained invoice decision packets on demand. Each packet
+includes Gemini facts, invoice boundaries, source passages, company context,
+client request, and installed native account/tax choices. It returns source-cited
+structured assessments, not ledger mutations. The assessment validator checks
+citations, account direction, native IDs, line coverage and discount semantics.
+The shared recovery prompt asks Sol to inspect the blocker, preserve completed
+work, retrieve only relevant evidence, and return a persistable decision or the
+precise remaining exception. Invoice reader/schema instructions belong to the
+adapter rather than the shared prompt. Compact reader pages are bounded to
+16 KB; retained Jev decisions are merged with grouped recovery decisions before
+validation. Sol does not rebuild validators or rehearse JSON in shell commands.
+An `accounting.recovery_decided` outcome retains the decision and any validation
+error. Its handler replays only the selected blocked assessment stage, using a
+durable replay audit reason as its restart marker. Original event envelopes,
+dependencies and creation tags are preserved. Fresh Odoo candidates are checked
+again before the recovered choice enters ordinary counterparty, recording,
+source verification, posting and reconciliation handlers.
+
+The final correspondence call also uses `gpt-6.1-sol`, after accounting and vault
+settlement, and remains read-only. Both recovery and correspondence retain Codex
+JSONL usage receipts. Benchmark token comparisons must include Gemini and Jev
+usage as well as both Codex calls, and distinguish cached from uncached input.
+Missing provider usage is reported explicitly rather than estimated as zero.
+
+Codex 0.159.2 requires bubblewrap for filesystem-restricted shell execution.
+Tenant workers retain the Docker default seccomp policy with explicit namespace
+and mount syscall exceptions (`src/eisledger/agent_seccomp.json`, based on the
+Apache-2.0 Moby profiles project at https://github.com/moby/profiles). They run
+without Docker's AppArmor mount restriction so bubblewrap can mount its nested
+read-only filesystem. The workers still run as UID 10001 with no capabilities,
+no-new-privileges, a read-only root filesystem, and exactly one tenant's mounts.
+A Docker smoke check verified source reads succeed and writes to the otherwise
+writable workspace are rejected by Codex's read-only sandbox.

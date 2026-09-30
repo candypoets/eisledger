@@ -203,16 +203,16 @@ test('lost native posting response recovers from read-back without reposting',as
  assert.ok(!result.snapshot.internalBlockers.some(b=>b.reason==='prior_accounting_mutations_require_reconciliation'));
 });
 
-test('invoice source gaps remain internal failures without a structure interpreter or accounting write',async t=>{
+test('invoice source gaps park for review without a structure interpreter or accounting write',async t=>{
  const f=fixture(t,{});
  const ask=async(packet,options)=>options?.node==='invoice_source_inputs'
   ?{answers:Object.fromEntries(Object.keys(packet.questions).map(key=>[key,{choice:'NONE',confidence:1,probabilities:{NONE:1}}]))}
   :f.ask(packet,options);
  await runTenantJob({...f,...f.mailJob('job-invoice','<inv@test.invalid>',{invoice:true}),ask});
  const event=listEvents(f.registry,{kind:'invoice.received'})[0];
- assert.equal(event.bucket,'failed');
+ assert.equal(event.bucket,'replayable');
  assert.match(event.reason,/partner|reference|date/);
- assert.deepEqual(event.dependencies,['document.archived','document.classified']);
+ assert.deepEqual(event.dependencies,['currency_rates.updated','document.archived','document.classified','hint.company','hint.company_researched','hint.company_updated','invoice.company_updated']);
  assert.equal(Object.hasOwn(event.detail,'dependencies'),false);
  assert.equal(f.calls.filter(c=>c.model==='account.move'&&c.method==='create').length,0);
  const attempts=eventAttempts(f.registry,event.id).length;

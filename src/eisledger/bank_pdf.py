@@ -31,14 +31,19 @@ def table_rows(pdf, currency):
                "credit": "credit", "crédit": "credit", "haben": "credit",
                "balance": "balance", "solde": "balance", "saldo": "balance"}
     rows, columns = [], None
+    description_start = None
+    previous_bottom = None
     for page in pdf.pages:
         columns = None
+        description_start = None
+        previous_bottom = None
         for line in page.extract_text_lines():
             text = line["text"]
             words = pdfplumber.utils.extract_words(line["chars"], x_tolerance=1)
             labels = {w["text"].casefold() for w in words}
             if labels & {"date", "datum"} and labels & {"description", "reference", "référence", "libellé", "buchungstext"}:
-                columns = [(aliases[w["text"].casefold()], w["x1"]) for w in words if w["text"].casefold() in aliases]
+                description_start = next(w["x0"] for w in words if w["text"].casefold() in {"description", "reference", "référence", "libellé", "buchungstext"})
+                columns = [(aliases[w["text"].casefold()], w["x0"]) for w in words if w["text"].casefold() in aliases]
                 if not (any(k == "amount" for k, _ in columns) or {"debit", "credit"}.issubset(k for k, _ in columns)):
                     raise ValueError("bank_pdf_amount_header_unsupported")
                 if len({k for k, _ in columns}) != len(columns):
@@ -48,21 +53,40 @@ def table_rows(pdf, currency):
                 continue
             date = TABLE_DATE.match(text)
             if not date:
-                # Never attach arbitrary headers/footers or totals as descriptions.
-                # Wrapped table rows need explicit continuation support.
-                if text.strip() and not text.casefold().startswith(("page ", "opening balance", "closing balance", "balance brought", "solde ")):
-                    raise ValueError("bank_pdf_table_continuation_requires_review")
-                continue
+                if line["top"] > page.height - 50 and line["x0"] < description_start:
+                    continue  # full-width page footer outside the description column
+                if text.casefold().startswith(("opening balance", "closing balance", "balance brought", "solde ", "saldo ")):
+                    columns = None
+                    continue
+                if text.casefold().startswith("page ") or not text.strip():
+                    continue
+                # A wrapped description stays inside the description column and
+                # immediately follows a dated row on the same page. Numeric
+                # continuation cells and unrelated footers require recovery.
+                if rows and rows[-1]["page"] == page.page_number and previous_bottom is not None and \
+                   0 <= line["top"] - previous_bottom <= 30 and \
+                   all(w["x0"] >= description_start - 3 and w["x1"] < columns[0][1] for w in words):
+                    rows[-1]["description"] += " " + text
+                    rows[-1]["quote"] += "\n" + text
+                    rows[-1]["bbox"][3] = line["bottom"]
+                    previous_bottom = line["bottom"]
+                    continue
+                raise ValueError("bank_pdf_table_continuation_requires_review")
             values, numeric_words = {}, []
             for word in words:
                 if not TABLE_MONEY.fullmatch(word["text"]):
                     continue
-                distances = sorted((abs(word["x1"] - x), kind) for kind, x in columns)
-                if distances[0][0] > 18:
-                    continue  # a number inside the description
-                if len(distances) > 1 and distances[1][0] - distances[0][0] < 5:
+                # Headers may be left aligned while amounts are right aligned.
+                # Partition by the next column's start, rather than requiring
+                # an amount to end within 18 points of its header's end.
+                if word["x1"] < columns[0][1]:
+                    continue
+                matches = [kind for i, (kind, start) in enumerate(columns)
+                           if (i == 0 or word["x1"] >= start) and
+                           (i == len(columns) - 1 or word["x1"] < columns[i+1][1])]
+                if len(matches) != 1:
                     raise ValueError("bank_pdf_amount_columns_ambiguous")
-                kind = distances[0][1]
+                kind = matches[0]
                 if kind in values:
                     raise ValueError("bank_pdf_extra_amount_cell")
                 values[kind] = word["text"]
@@ -75,7 +99,7 @@ def table_rows(pdf, currency):
             if kind == "credit" and literal.startswith("-"):
                 raise ValueError("bank_pdf_credit_sign_conflict")
             amount = ("-" + literal.lstrip("+")) if kind == "debit" and not literal.startswith("-") else literal
-            rest = " ".join(w["text"] for w in words if w not in numeric_words)
+            rest = " ".join(w["text"] for w in words if w["x1"] < columns[0][1])
             description = rest[len(date[1]):].strip()
             if not description:
                 raise ValueError("bank_pdf_description_missing")
@@ -83,7 +107,8 @@ def table_rows(pdf, currency):
                              direction_column=kind, balance=values.get("balance"), transaction_id=None,
                              reference="", metadata="", quote=text, page=page.page_number,
                              bbox=[line["x0"], line["top"], line["x1"], line["bottom"]]))
-        if columns is None:
+            previous_bottom = line["bottom"]
+        if description_start is None:
             raise ValueError("bank_pdf_page_table_header_missing")
     if not rows:
         raise ValueError("bank_pdf_layout_unsupported")
@@ -100,6 +125,7 @@ def extract(path: Path, expected_hash: str) -> dict:
             raise ValueError("bank_pdf_page_limit")
         first = pdf.pages[0].extract_text() or ""
         currency = re.search(r"^([A-Z]{3}) statement$", first, re.M) or re.search(r"(?:Currency|Devise|Währung):? ([A-Z]{3})\b", first)
+        currency = currency or re.search(r"(?i:Compte|Account|Konto)[^\n]*?\b([A-Z]{3})\b", first)
         if not currency:
             raise ValueError("bank_pdf_layout_unsupported")
         if "Description Incoming Outgoing" not in first:

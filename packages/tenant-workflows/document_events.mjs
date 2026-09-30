@@ -7,7 +7,7 @@ import { getEvent } from "../workflow-runtime/index.mjs";
 import { hash } from "../workflow-runtime/registry.mjs";
 import { classifyDocument } from "./document_intake.mjs";
 import { payrollDependencies } from "./payroll_events.mjs";
-import { ensureAccountingCase } from "./accounting_services.mjs";
+import { ensureAccountingCase, EVIDENCE_DEPENDENCIES } from "./accounting_services.mjs";
 import {PERIOD_KINDS,PERIOD_DEPENDENCIES,downstreamDocumentDates,dateFacets} from './document_period.mjs';
 
 export const documentClassificationDependencies=Object.freeze(['hint.company','invoice.company_updated']);
@@ -33,7 +33,7 @@ export async function documentReceived(ctx) {
      (classification.kind==='expense_receipt'||classification.completeness==='mixed'&&['invoice','credit_note','expense_receipt','NONE'].includes(classification.kind)||
       classification.reason&&['invoice','credit_note','NONE',null].includes(classification.kind)||
       classification.reason&&/\.(jpe?g|png)$/i.test(ctx.registry.extraction(classification.sourceId)?.provenance.sourcePath??''))){
-    ctx.enqueue('invoice.structure_requested',{documentId:ctx.event.content.documentId,sourceId:classification.sourceId,sourceHash:classification.sourceHash,classification},{dependencies:['hint.company']});
+    ctx.enqueue('invoice.structure_requested',{documentId:ctx.event.content.documentId,sourceId:classification.sourceId,sourceHash:classification.sourceHash,classification},{dependencies:EVIDENCE_DEPENDENCIES});
     ctx.finalize();return;
   }
   ctx.enqueue("document.classified", { documentId: ctx.event.content.documentId, sourceId: classification.sourceId, classification,companyContext:company },
@@ -115,7 +115,7 @@ export async function documentClassified(ctx) {
     // The envelope pins the business identity (source file), not the
     // extraction, so re-classification deduplicates instead of conflicting.
     if (!admitted) ctx.enqueue(`${kind}.received`, { documentId: source.document_id, sourceHash: source.source_hash },
-      { id: caseId, caseId, dependencies: kind === "opening_balance" ? openingDependencies : kind === "payroll_inputs" ? payrollDependencies : kind==='bank_statement'?['document.classified','document.archived','hint.bank']:["document.classified", "document.archived"], durable: true });
+      { id: caseId, caseId, dependencies: kind === "opening_balance" ? openingDependencies : kind === "payroll_inputs" ? payrollDependencies : kind==='bank_statement'?['document.classified','document.archived','hint.bank']:['invoice','credit_note'].includes(kind)?EVIDENCE_DEPENDENCIES:["document.classified", "document.archived"], durable: true });
   }
   // Dating and economic-case linking are subsequent workflows. Never use
   // a filename, current year, or email date as a fiscal-year assignment.

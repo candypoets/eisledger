@@ -2,6 +2,7 @@ import {unmatchedEvidenceContext} from './bank_review_context.mjs';
 import {referenceAnchor} from './accounting/workflows/source_table.mjs';
 import {selectReportInputs} from './report_inputs.mjs';
 import {resolveReportScope} from './report_scope.mjs';
+import {automaticReportScopes} from './automatic_report_scope.mjs';
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,mkdirSync,existsSync,lstatSync} from 'node:fs';
 import {join,dirname} from 'node:path';
@@ -74,6 +75,7 @@ export async function vaultPlan(ctx){
   ctx.enqueue('vault.payroll_export',{preparedEventId:prepared.id,result:prepared.content.result},{id:key,dependencies:[]});
  }
  const routing=completed(ctx,'email.routed').find(e=>e.content.messageId===ctx.event.content.mailEventId)?.content;
+ if(routing?.route==='spam'){ctx.finalize({reason:'spam_does_not_prepare_reports'});return;}
  const requested=new Set();
  if(routing?.decisions?.tvaPreparation)requested.add('vat');
  if(routing?.decisions?.yearEndPreparation)requested.add('year_end');
@@ -99,6 +101,15 @@ export async function vaultScope(ctx){
  const request={...ctx.event.content.request};const model=reportModels[request.kind];
  if(!model)ctx.fail('unsupported_vault_report',{owner:'internal_workflow'});
  const services=stageServices(ctx,'vault.scope'),companyId=ctx.registry.identity.companyId;
+ if(request.policy==='ledger_activity'){
+  const resolved=await automaticReportScopes({rpc:services.rpc,companyId,kind:request.kind});
+  if(resolved.reason&&resolved.reason!=='no_posted_activity'){
+   if(resolved.owner==='client')ctx.park(resolved.reason,resolved);
+   ctx.fail(resolved.reason,resolved);
+  }
+  for(const values of resolved.scopes)ctx.enqueue('vault.scope_requested',{request:{kind:request.kind,values},scopeEvidence:resolved.provenance},{dependencies});
+  ctx.finalize({reason:resolved.reason??'automatic_report_scopes_resolved'});return;
+ }
  if(!request.id&&!request.values){
   const candidates=await services.rpc(model,'search_read',[[['company_id','=',companyId],['state','not in',['externally_submitted','authority_platform_validated']]]],{fields:['name','period_start','period_end'],limit:100});
   if(candidates.length>=100)ctx.fail('report_scope_candidate_limit',{owner:'internal_workflow'});
@@ -108,7 +119,7 @@ export async function vaultScope(ctx){
    choice=(await ctx.ask(packet,{node:'vault.scope.v1'}))?.answers?.scope?.choice;
   }
   if(choice==='NEW'){
-   const resolved=await resolveReportScope({kind:request.kind,message:ctx.services.job?.message?.body??'',sources:tenantDocuments(ctx.registry).map(d=>({id:d.id,text:d.text})),jev:services.jev});
+   const resolved=await resolveReportScope({kind:request.kind,message:ctx.services.job?.message?.body??'',sources:tenantDocuments(ctx.registry).map(d=>({id:d.id,text:d.text})),jev:services.jev,company:ctx.services.company});
    if(resolved.reason){
     if(resolved.owner==='client')ctx.park(resolved.reason,resolved);
     ctx.fail(resolved.reason,resolved);

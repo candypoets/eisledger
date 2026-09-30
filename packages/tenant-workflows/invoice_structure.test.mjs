@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync,readFileSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {createInvoiceStructureInterpreter,materializeInvoiceStructure,DEFAULT_INVOICE_STRUCTURE_MODEL} from './invoice_structure.mjs';
+import {createInvoiceStructureInterpreter,materializeInvoiceStructure,DEFAULT_INVOICE_STRUCTURE_MODEL,preserveInvoiceCorrectionIdentity} from './invoice_structure.mjs';
 import {mergeStructuredDiscountLines} from './invoice_structure_events.mjs';
 const q=(value,page=1)=>({value,quote:value,page});
 const doc=()=>({pages:[1],kind:'invoice',relationship:'buyer',relationship_evidence:'Client requests bookkeeping.',fields:{partner:q('Supplier'),reference:q('A1'),date:q('2026-04-19'),due:null,currency:q('EUR'),net:null,tax:null,total:q('50.00')},date_iso:'2026-04-19',due_iso:null,date_reason:'Printed ISO date',lines:[{description:q('Subscription'),quantity:null,unit_price:null,printed_amount:q('50.00'),basis:'gross',amount_only:true}],discounts:[],context_quotes:[],tax_context:null,complete:true,issues:[]});
@@ -201,7 +201,7 @@ test('Gemini structure adapter accepts a supported inferred currency before Jev'
    calls.push(model);
    assert.match(request.messages[0].content[0].text,/printed column headings and totals summary/);
    assert.match(request.messages[0].content[0].text,/never in both lines and discounts/);
-   assert.match(request.messages[0].content[0].text,/FINAL post-discount invoice net and tax/);
+   assert.match(request.messages[0].content[0].text,/FINAL post-discount invoice net and VAT amounts/);
    assert.match(request.messages[0].content[0].text,/line-level discount printed in columns/);
    const value=doc();value.fields.currency={value:'PHP',quote:'Sean V. Marasigan, Philippines',page:1};
    return {documents:[value],other_document:false,notes:'One invoice'};
@@ -226,4 +226,84 @@ test('Gemini structure correction receives the native discrepancy with focused p
   const [invoice]=await interpret({document:{id:'source',text:'Invoice',sourceSha256:'source',extraction:{pageCount:2,imageRoot:out,images}},company:{},request:{currentMessage:''},pageGroup:[2],correction});
   assert.equal(invoice.facts.reference.value,'INV-9');assert.deepEqual(invoice.pages,[2]);
  }finally{rmSync(out,{recursive:true,force:true});}
+});
+
+
+for(const recover of [true,false])test(`malformed Gemini JSON ${recover?'recovers on one identical replay':'stops after the bounded replay'}`,async t=>{
+ const out=mkdtempSync(join(tmpdir(),'gemini-json-retry-'));
+ t.after(()=>rmSync(out,{recursive:true,force:true}));
+ const requests=[];
+ const interpret=createInvoiceStructureInterpreter({out,apiKey:'synthetic-test-key',fetchImpl:async(_url,options)=>{
+  requests.push(options.body);
+  const content=recover&&requests.length===2?JSON.stringify({documents:[doc()],other_document:false,notes:''}):'{"documents":[';
+  return {ok:true,status:200,json:async()=>({model:DEFAULT_INVOICE_STRUCTURE_MODEL,choices:[{finish_reason:recover&&requests.length===2?'stop':'length',message:{content}}],usage:{prompt_tokens:10,completion_tokens:20}})};
+ }});
+ const execute=()=>interpret({document:{id:'invoice',text:'Invoice A1'},company:{name:'Tenant'},request:{currentMessage:'Book this invoice'}});
+ if(recover){const [invoice]=await execute();assert.equal(invoice.facts.reference.value,'A1');}
+ else await assert.rejects(execute(),/invalid JSON/);
+ assert.equal(requests.length,2);assert.equal(requests[0],requests[1]);
+ const directory=join(out,readdirSync(out)[0]);
+ assert.equal(JSON.parse(readFileSync(join(directory,'provider-response-1.json'))).choices[0].message.content,'{"documents":[');
+ const invocation=JSON.parse(readFileSync(join(directory,'invocation.json')));
+ assert.equal(invocation.attempts.length,2);assert.equal(invocation.attempts[0].status,'failed');
+ assert.equal(invocation.attempts[1].status,recover?'parsed':'failed');
+});
+
+test('Permanent Gemini HTTP errors do not retry',async t=>{
+ const out=mkdtempSync(join(tmpdir(),'gemini-http-failure-'));t.after(()=>rmSync(out,{recursive:true,force:true}));let calls=0;
+ const interpret=createInvoiceStructureInterpreter({out,apiKey:'synthetic-test-key',fetchImpl:async()=>{calls++;return {ok:false,status:401,json:async()=>({error:{message:'Unauthorized'}})};}});
+ await assert.rejects(interpret({document:{id:'invoice',text:'Invoice'}}),/failed \(401\)/);assert.equal(calls,1);
+});
+
+test('quoted party addresses and interpreted countries survive Gemini materialization',()=>{
+ const d=doc();d.tax_context={buyer:q('The Tinkering Society, LLC'),buyer_address:q('15029 N. Thomson Peak Pkwy, 85260 Scottsdale'),
+  buyer_country:{value:'United States',quote:'15029 N. Thomson Peak Pkwy, 85260 Scottsdale',page:1},
+  issuer_address:q('29 Boulevard Prince Henri, L-1724 Luxembourg'),issuer_country:q('Luxembourg'),supply_kind:'service',legal_supplier_role:'issuer'};
+ const [r]=materialize([d]);
+ assert.equal(r.taxContext.buyer_address.value,'15029 N. Thomson Peak Pkwy, 85260 Scottsdale');
+ assert.equal(r.taxContext.buyer_country.value,'United States');assert.equal(r.taxContext.buyer_country.source.evidenceKind,'model_inference');
+ assert.equal(r.taxContext.buyer_address.source.imageSha256,'image1');
+ assert.equal(r.taxContext.issuer_address.value,'29 Boulevard Prince Henri, L-1724 Luxembourg');
+});
+
+for(const failure of ['network','timeout','http'])test(`transient Gemini ${failure} failure recovers with the identical request`,async t=>{
+ const out=mkdtempSync(join(tmpdir(),'gemini-transport-'));t.after(()=>rmSync(out,{recursive:true,force:true}));const requests=[];
+ const interpret=createInvoiceStructureInterpreter({out,apiKey:'synthetic-test-key',fetchImpl:async(_url,options)=>{
+  requests.push(options.body);
+  if(requests.length===1){if(failure==='http')return {ok:false,status:503,json:async()=>({})};const error=new TypeError('fetch failed');if(failure==='timeout')error.name='TimeoutError';throw error;}
+  return {ok:true,status:200,json:async()=>({choices:[{message:{content:JSON.stringify({documents:[doc()],other_document:false,notes:''})}}]})};
+ }});
+ assert.equal((await interpret({document:{id:'invoice',text:'Invoice'}}))[0].facts.reference.value,'A1');
+ assert.equal(requests.length,2);assert.equal(requests[0],requests[1]);
+});
+test('persistent transport failures stop at the configured attempt budget',async t=>{
+ const out=mkdtempSync(join(tmpdir(),'gemini-transport-'));t.after(()=>rmSync(out,{recursive:true,force:true}));let calls=0;
+ const interpret=createInvoiceStructureInterpreter({out,apiKey:'synthetic-test-key',fetchImpl:async()=>{calls++;throw new TypeError('fetch failed');}});
+ await assert.rejects(interpret({document:{id:'invoice',text:'Invoice'}}),error=>error.code==='invoice_structure_transport_failed');assert.equal(calls,2);
+});
+test('tenant buyer identity overrides a contradictory sale role while preserving evidence',()=>{
+ const d=doc();d.relationship='seller';d.tax_context={issuer:q('Supplier'),buyer:q('Tenant S.à r.l.')};
+ const [result]=materialize([d],{...input,company:{name:'Tenant S.à r.l.'}});
+ assert.equal(result.relationship,'buyer');assert.equal(result.taxContext.issuer.value,'Supplier');assert.ok(result.relationshipCorrection);
+});
+test('amount correction cannot change invoice identity, purchase direction or admission',()=>{
+ const original={kind:'invoice',direction:'purchase',posting_status:'eligible',facts:{partner:{value:'Supplier'},reference:{value:'INV-1'},date:{value:'2026-01-01'},currency:{value:'EUR'}},taxContext:{issuer:{value:'Supplier'},buyer:{value:'Tenant'}}};
+ const corrected={kind:'credit_note',relationship:'seller',posting_status:'proforma',facts:{partner:{value:'Tenant'},reference:{value:'NEW'},date:{value:'2025-01-01'},currency:{value:'USD'},total:{value:'100'}},taxContext:{issuer:{value:'Tenant'},buyer:{value:'Supplier'}},lines:[{unitPriceInput:100}]};
+ const result=preserveInvoiceCorrectionIdentity(corrected,original);
+ assert.equal(result.relationship,'buyer');assert.equal(result.kind,'invoice');assert.equal(result.posting_status,'eligible');
+ for(const key of ['partner','reference','date','currency'])assert.deepEqual(result.facts[key],original.facts[key]);
+ assert.deepEqual(result.taxContext,original.taxContext);assert.deepEqual(result.lines,corrected.lines);assert.equal(result.facts.total.value,'100');
+});
+
+test('missing native draft readback returns a precise review result instead of crashing',async()=>{
+ const {invoiceRecord}=await import('./accounting/workflows/invoice.mjs');
+ const result=await invoiceRecord({document:{},facts:{partner:{value:'Supplier'},reference:{value:'INV-1'},date:{value:'2026-04-19'},total:{value:'97.00'}},moveType:'in_invoice',partnerId:3,newPartner:false,currencyId:1,companyId:1,
+  lines:[{description:{value:'Fare'},printed_amount:{value:'97.00'},quantityInput:1,unitPriceInput:97,basis:'net',accountId:5,taxId:null}],rpc:async(model,method)=>{
+   if(model==='account.account')return [{id:5,account_type:'expense'}];
+   if(model==='account.move'&&method==='search_read')return [];
+   if(model==='account.move'&&method==='create')return 9;
+   if(model==='account.move'&&method==='read')return [];
+   throw Error(model+'.'+method);
+  }});
+ assert.equal(result.status,'needs_review');assert.ok(result.unresolved.includes('native_draft_record_unavailable'));
 });

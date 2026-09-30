@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import threading
 import time
 from dataclasses import replace
@@ -68,6 +69,18 @@ def test_bootstrap_process_and_persist(tmp_path: Path) -> None:
     assert (service.workspaces.workspace(tenant["id"]) / "reports/status/latest.json").exists()
     assert len(service.store.list_outbound(tenant["id"])) == 1
     assert service.store.list_verification_outbound() == []
+
+
+def test_orchestrator_report_policy_reaches_every_job(tmp_path: Path) -> None:
+    service = EisledgerService(replace(settings(tmp_path), auto_prepare_reports=True))
+    service.create_client("client@example.com")
+    job, _ = service.receive_mail(mail("<auto-reports@example>"))
+    assert service.process_job(job["id"])["status"] == "succeeded"
+    payload = json.loads((service.workspaces.job_directory(job["id"]) / "job.json").read_text())
+    assert payload["vault_requests"] == [
+        {"kind": "year_end", "policy": "ledger_activity"},
+        {"kind": "vat", "policy": "ledger_activity"},
+    ]
 
 
 class PreparedPayrollRuntime:

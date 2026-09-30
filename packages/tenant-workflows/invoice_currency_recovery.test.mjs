@@ -7,6 +7,7 @@ import {Registry,defineEventCatalog,upsertEvent,runEventLoop,getEvent,listEvents
 import {hash} from '../workflow-runtime/registry.mjs';
 import {dispatchStructuredInvoices,invoiceStructureCatalog} from './invoice_structure_events.mjs';
 import {mailHintCatalog} from './mail_hint_events.mjs';
+import {EVIDENCE_DEPENDENCIES} from './accounting_services.mjs';
 import {correspondenceSnapshot} from './correspondence.mjs';
 
 function fixture(t){
@@ -52,18 +53,19 @@ test('structure dispatch uses the existing blocked event with a hint dependency'
   assert.equal(event.kind,'invoice.structure_blocked');
   assert.deepEqual(event.content.missing,['currency']);
   assert.equal(event.content.reference,f.documents[index].facts.reference.value);
-  assert.deepEqual(event.options.dependencies,['hint.invoice']);
+  assert.deepEqual(event.options.dependencies,[...EVIDENCE_DEPENDENCIES,'hint.invoice']);
  }
 });
 
-test('structure dispatch preserves cited tax roles on the extracted invoice event',async t=>{
+test('structure dispatch preserves cited tax roles and Gemini context on the extracted invoice event',async t=>{
  const f=fixture(t),emitted=[];
- const invoice={...f.documents[0],facts:{...f.documents[0].facts,currency:{value:'EUR',source:{page:1,quote:'EUR',doc:f.documentId}}},
+ const invoice={...f.documents[0],context:[{value:'Business conference admission',source:{page:1,quote:'Business conference admission',doc:f.documentId,imageSha256:'image-hash'}}],facts:{...f.documents[0].facts,currency:{value:'EUR',source:{page:1,quote:'EUR',doc:f.documentId}}},
   taxContext:{supplyKind:'event_admission',legalSupplierRole:'unresolved',issuer:{value:'Weezevent',source:{page:1,quote:'Weezevent'}},event_venue:null}};
  const ctx={registry:f.registry,event:{caseId:'mail'},case:f.registry.case('mail'),read:(_request,call)=>call(),services:{workspace:f.workspace,rpc:async()=>[{id:1,name:'EUR'}]},enqueue:(kind,content)=>emitted.push({kind,content})};
  await dispatchStructuredInvoices(ctx,[invoice],{id:f.documentId,sourceSha256:f.sourceHash,extraction:{pageCount:1,embedded:{text:'Early Bird Ticket'}}});
  assert.equal(emitted[0].kind,'invoice.extracted');
  assert.deepEqual(emitted[0].content.taxContext,invoice.taxContext);
+ assert.deepEqual(emitted[0].content.invoiceContext,invoice.context);
  assert.match(emitted[0].content.sourcePart.text,/Weezevent/);
 });
 
@@ -121,4 +123,13 @@ test('a prior-run hint cannot resolve a newly parked invoice',async t=>{
  f.hint('old','Invoices 027–029 are in PHP.');
  await f.run('new');
  for(const {id,caseId} of f.blocked){assert.equal(getEvent(f.registry,id).bucket,'replayable');assert.equal(getEvent(f.registry,caseId),null);}
+});
+
+for(const status of ['proforma','quotation','outside_requested_scope'])test(`${status} is retained without invoking accounting or currency lookup`,async t=>{
+ const f=fixture(t),emitted=[];
+ const invoice={...f.documents[0],posting_status:status,posting_reason:'Source is not eligible for this request'};
+ const ctx={registry:f.registry,event:{caseId:'mail'},case:f.registry.case('mail'),services:{workspace:f.workspace,rpc:async()=>{throw Error('Ineligible source must never invoke Odoo');}},enqueue:(kind,content,options)=>emitted.push({kind,content,options})};
+ await dispatchStructuredInvoices(ctx,[invoice],{id:f.documentId,sourceSha256:f.sourceHash,extraction:{pageCount:1}});
+ assert.equal(emitted.length,1);assert.equal(emitted[0].kind,'invoice.structure_blocked');assert.equal(emitted[0].content.postingStatus,status);
+ assert.ok(f.registry.case(emitted[0].options.caseId));
 });

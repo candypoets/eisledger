@@ -168,3 +168,14 @@ test('actual vault review keeps an explicit bank fee out of missing-invoice requ
  assert.ok(!f.calls.some(([,method])=>method.includes('reconcile')||method==='create'||method==='write'));
  assert.ok(result.replyPath);
 });
+
+test('retrying one immutable email accepts fresh verified company enrichment without changing its envelope',async t=>{
+ const f=fixture(t);await f.run();
+ const before=listEvents(f.registry,{kind:'email.received'})[0];
+ await f.run({company:{name:'Example',vat:'LU12345678'}});
+ const after=listEvents(f.registry,{kind:'email.received'})[0];
+ assert.deepEqual(after.content,before.content);assert.deepEqual(after.tags,before.tags);
+ assert.equal(listEvents(f.registry,{kind:'tenant.context_verified'}).length,2);
+ f.job.message.body='A changed message with the same identity';f.setJob();
+ await assert.rejects(f.run(),/Message identity reused with changed content/);
+});

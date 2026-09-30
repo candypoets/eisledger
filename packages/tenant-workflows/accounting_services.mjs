@@ -7,7 +7,7 @@ import {getEvent} from '../workflow-runtime/index.mjs';
 import {hash} from '../workflow-runtime/registry.mjs';
 import {extractBankPdf} from './bank_pdf.mjs';
 import {currentBankHints} from './bank_hints.mjs';
-export const EVIDENCE_DEPENDENCIES=['document.classified','document.archived','invoice.company_updated',...CURRENCY_RATE_DEPENDENCIES];
+export const EVIDENCE_DEPENDENCIES=['document.classified','document.archived','invoice.company_updated','hint.company','hint.company_researched','hint.company_updated',...CURRENCY_RATE_DEPENDENCIES];
 const reads = new Set(["read", "search", "search_read", "fields_get", "search_count", "read_group", "inspect", "get_param", "describe_application", "inspect_coverage"]);
 export const clean = (x) => JSON.parse(JSON.stringify(x));
 export const rid = (v) => (Array.isArray(v) ? v[0] : v);
@@ -65,6 +65,10 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
   for (const e of registry.history(ctx.case.id)) {
     if (e.type === "accounting_rpc_intent" && e.payload.node === node && !reads.has(e.payload.method))
       prior.set(e.payload.operation, { intent: e.payload });
+    if(e.type==='accounting_rpc_rejected'&&prior.has(e.payload.operation)){
+      prior.get(e.payload.operation).rejected=e.payload;
+      prior.get(e.payload.operation).uncertain=false;
+    }
     if (e.type === "accounting_rpc_result" && prior.has(e.payload.operation)) {
       prior.get(e.payload.operation).result = e.payload.result;
       prior.get(e.payload.operation).uncertain = false;
@@ -72,13 +76,23 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
     if (e.type === "accounting_rpc_uncertain" && prior.has(e.payload.operation))
       prior.get(e.payload.operation).uncertain = true;
   }
+  // Discarded trial drafts must not be resurrected through a stale create
+  // checkpoint. Only our confirmed unlink of that exact ID authorizes a fresh
+  // create; an unexplained missing record remains an uncertain native outcome.
+  const removedIds=new Set();
+  const unlinkIntents=new Map();
+  for(const event of registry.history(ctx.case.id)){
+    if(event.type==='accounting_rpc_intent'&&event.payload.node===node&&event.payload.model==='account.move'&&event.payload.method==='unlink')unlinkIntents.set(event.payload.operation,event.payload.args?.[0]??[]);
+    if(event.type==='accounting_rpc_result'&&event.payload.result===true&&unlinkIntents.has(event.payload.operation))for(const id of unlinkIntents.get(event.payload.operation))removedIds.add(id);
+  }
+  for(const [operation,completed] of prior)if(completed.intent.model==='account.move'&&completed.intent.method==='create'&&removedIds.has(completed.result))prior.delete(operation);
   const emit = (type, payload) => registry.atomic(() => registry.event(ctx.case.id, type, clean(payload)));
   const read = (model, method, args, kwargs = {}) =>
     ctx.read({ model, method, args, kwargs }, () => rpc(model, method, args, kwargs));
   let recovery;
   const recover = async () => {
     for (const op of prior.values()) {
-      if (!op.uncertain && "result" in op) continue;
+      if(op.rejected||!op.uncertain&&"result" in op)continue;
       const { operation, model, method, args } = op.intent;
       let result;
       const reportInputFields = model === 'res.company'
@@ -195,12 +209,14 @@ export function executionServices(ctx, rpc, withLock, node = "execute") {
       emit("accounting_rpc_result", { operation, model, method, result });
       return result;
     } catch (error) {
-      emit("accounting_rpc_uncertain", { operation, model, method });
+      if(error.code==='ODOO_VALIDATION_REJECTED')emit('accounting_rpc_rejected',{operation,model,method,reason:error.odooReason,exception:error.odooException});
+      else emit("accounting_rpc_uncertain", { operation, model, method });
       throw error;
     }
   };
   let sequence = 0;
   return {
+    confirmedRejection:(model,method,args=[],kwargs={})=>prior.get(hash({model,method,args,kwargs}))?.rejected??null,
     confirmedResult: (model,method,args=[],kwargs={})=>{
       const op=prior.get(hash({model,method,args,kwargs}));
       return op&&!op.uncertain&&Object.hasOwn(op,'result')?{known:true,value:clean(op.result)}:{known:false};
@@ -283,12 +299,24 @@ import {selectInvoiceContext} from './accounting/workflows/invoice_context.mjs';
 import {selectPosContext} from './accounting/workflows/pos_context.mjs';
 export async function selectStageContext(ctx, services, primary) {
   const prefix = ctx.event.kind.split(".")[0];
+  const structures=new Map();
+  if(!prefix.startsWith('pos_'))for(const row of ctx.registry.all("SELECT content FROM domain_events WHERE kind='invoice.structure_assessed' AND bucket='finalized' ORDER BY rowid")){
+    const content=JSON.parse(row.content);
+    if(content.documents?.length)structures.set(content.documentId,content);
+  }
   const candidates = tenantDocuments(ctx.registry)
     .filter((d) => d.id !== primary.id)
-    .map(({extraction, ...d}) => ({ ...d, primary: false, origin: "tenant source" }));
+    .map(({extraction, ...d}) => ({ ...d, primary: false, origin: "tenant source",
+      ...(structures.get(d.id)?.sourceHash===d.sourceSha256?{structuredInvoices:structures.get(d.id).documents}:{}) }));
   if (!candidates.length) return [];
   const company = await readCompany(services, ["name", "vat", "currency_id"]);
   const select = prefix.startsWith("pos_") ? selectPosContext : selectInvoiceContext;
   const {extraction, ...evidence} = primary;
-  return select({ document: evidence, company, candidates, jev: services.jev });
+  const content=ctx.event.content;
+  const structuredInvoices=content.facts&&content.lines?.length?[{
+    pages:content.sourcePart?.pages??[],facts:content.facts,lines:content.lines,
+    taxContext:content.taxContext??null,context:content.invoiceContext??[],direction:content.direction,
+    relationshipEvidence:content.sourcePart?.relationshipEvidence??null,
+  }]:null;
+  return select({ document: {...evidence,...(!prefix.startsWith('pos_')&&structuredInvoices?{structuredInvoices}:{})}, company, candidates, jev: services.jev });
 }

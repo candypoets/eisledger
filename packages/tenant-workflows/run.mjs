@@ -1,3 +1,4 @@
+import {createAccountingRecovery} from './accounting_recovery.mjs';
 import {createInvoiceStructureInterpreter} from './invoice_structure.mjs';
 import {createInvoiceSettlementInterpreter} from './invoice_settlement_interpreter.mjs';
 import {createDocumentInterpreter} from './document_interpreter.mjs';
@@ -80,6 +81,7 @@ try {
     });
     return JSON.parse(readFileSync(outputPath,'utf8'));
   };
+  const recoverAccounting=rpc?createAccountingRecovery({out:join(out,'accounting-recovery')}):null;
   const interpretations=rpc?createAccountingInterpreter({out:join(out,'account-interpretation'),maxCalls:config.accountInterpretationLimits?.maxCalls??128,concurrency:config.accountInterpretationLimits?.concurrency??2}):null;
   const interpretInvoiceTaxes=rpc?createInvoiceTaxInterpreter({out:join(out,'invoice-tax-interpretation')}):null;
   const interpretDocument=createDocumentInterpreter({out:join(out,'document-interpretation')});
@@ -91,7 +93,7 @@ try {
   const resolveBankRelationship=createBankRelationshipInterpreter({out:join(out,'bank-relationship-interpretation')});
   const resolveCompanyHint=createCompanyHintInterpreter({out:join(out,'company-hint-interpretation')});
   const companyResearch=createCompanyResearch();
-  const result = await runTenantJob({...config, registry, ask, rpc,draftReply,interpretMail,interpretInvoiceStructure,interpretInvoice,resolveCompanyHint,resolveBankRelationship,interpretInvoiceSettlement,interpretPayment,interpretDocument,companyResearch,interpretAccount:interpretations?.account,interpretTax:interpretations?.tax,interpretInvoiceTaxes});
+  const result = await runTenantJob({...config, registry, ask, rpc,draftReply,recoverAccounting,interpretMail,interpretInvoiceStructure,interpretInvoice,resolveCompanyHint,resolveBankRelationship,interpretInvoiceSettlement,interpretPayment,interpretDocument,companyResearch,interpretAccount:interpretations?.account,interpretTax:interpretations?.tax,interpretInvoiceTaxes});
   writeFileSync(config.outputPath, JSON.stringify({...result, budget: evaluator?.budget ?? null,accountInterpretations:interpretations?.budget??null}) + '\n', {mode: 0o600, flush: true});
 } finally { registry.close(); }
 

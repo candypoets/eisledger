@@ -15,11 +15,21 @@ receipt and filing of evidence; it does not establish booking or reconciliation.
 Read the current email's stated goal and the full source inventory. If a source
 document is clearly needed to pursue that goal and has not been received, ask
 for it in the body and list the same exact wording in `goal_document_requests`.
+Inspect `blockedCases`, including structured invoice facts, company context,
+source evidence, Jev decisions and scores, and Odoo rejection details. If a
+specific missing client fact would resolve a case, check the email, hints and
+received evidence for an existing answer. Ask only if the fact is still absent.
+Return the exact question in `clarification_requests` with `event_id`,
+`missing_fact`, `why_needed` and existing `evidence_event_ids`. Group duplicate
+questions naturally while retaining each affected case's reference. These
+questions remain correspondence findings; they do not change accounting state.
 Do not turn an internal processing failure into a client document request.
 
 Only current completed-node findings support completion claims. Stale, failed,
-blocked and review states remain unresolved. Requests marked internal_workflow
-or internal_review belong to the service, not the client. If no client input can
+blocked and review states remain unresolved. An internal_workflow or internal_review
+label is not evidence that a client fact is missing. Only propose a clarification
+when the underlying source context establishes a specific gap; a provider error,
+parser failure, oversized shortlist or unexplained abstention belongs to the service. If no client input can
 help, explain that the work remains under review without inventing a request or
 promising a scheduled follow-up.
 

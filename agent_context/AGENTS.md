@@ -34,7 +34,14 @@ calculations. The workflow engine owns `/workspace/archive/<category>/<fiscal-ye
 and `/workspace/reports/<category>/<fiscal-year>/`; publication and Vault refresh
 are code operations. A document archived is not a transaction booked or reconciled.
 
-Ask only the listed clientRequests. Internal implementation/configuration gaps,
+Address the listed clientRequests. Inspect blockedCases and their source facts,
+decision context, competing choices and diagnostics. You may additionally ask for
+a specific missing client fact when that fact is absent from the email, hints and
+source evidence and would unblock an identified case. Record the exact question
+in clarification_requests with the blocked event ID, missing fact, why it matters
+and existing evidence event IDs. This is correspondence judgment, not an accounting
+classification or state change. An abstention alone does not establish a missing
+fact. Internal implementation/configuration gaps,
 provider errors, visual-review work and professional judgment are not missing client
 documents. Never ask the client to supply facts already present in current evidence.
 
@@ -42,7 +49,8 @@ Return one concise client-ready reply using the supplied correspondence schema.
 Use outcome `cannot_draft` if the supplied state cannot support a reply; internal
 access failures must not become client emails.
 The wrapper owns accounting status, summary, audit and artifact references. Include
-all addressed client-request IDs; do not invent IDs or new requests. Do not claim
+all addressed client-request IDs; do not invent IDs. Additional clarification
+questions must follow the evidence and provenance requirements above. Do not claim
 work is complete, scheduled, filed, paid or professionally approved unless the
 persisted findings explicitly establish it. Human review remains required before
 external filing, authority submission or payment; correspondence grants none of

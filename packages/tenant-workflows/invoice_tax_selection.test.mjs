@@ -167,7 +167,7 @@ test('multiple native taxes use one Jev choice among exact shortlisted IDs',asyn
  const jev={ask:async(packet)=>{seen=packet;return {answers:{choice:{choice:'t_35',confidence:.92,probabilities:{t_35:.8,t_51:.2}}}};}};
  const result=await chooseInvoiceTax(input,jev);
  assert.equal(result.status,'selected');assert.equal(result.tax_id,35);assert.equal(result.calls,1);
- assert.deepEqual(Object.keys(seen.questions.choice.criteria),['NONE','AMBIGUOUS','GROSS_NO_DEDUCTION','t_51','t_35']);
+ assert.deepEqual(Object.keys(seen.questions.choice.criteria),['NONE','AMBIGUOUS','GROSS_NO_DEDUCTION','NO_VAT','t_51','t_35']);
 });
 test('native tax decision sees the regime used to narrow its candidates',async()=>{
  let seen;
@@ -176,7 +176,7 @@ test('native tax decision sees the regime used to narrow its candidates',async()
   {ask:async packet=>{seen=packet;return {answers:{choice:{choice:'t_43',confidence:.9,
    probabilities:{t_43:.9,NONE:.04,AMBIGUOUS:.03,GROSS_NO_DEDUCTION:.03}}}};}});
  assert.equal(seen.state.sourceRegime,'intra_community_services');
- assert.deepEqual(Object.keys(seen.questions.choice.criteria),['NONE','AMBIGUOUS','GROSS_NO_DEDUCTION','t_43']);
+ assert.deepEqual(Object.keys(seen.questions.choice.criteria),['NONE','AMBIGUOUS','GROSS_NO_DEDUCTION','NO_VAT','t_43']);
 });
 test('native repartitions explain eCDF effects to Jev without guessing from tax labels',async()=>{
  const ic={...taxes[1],id:43,name:'17% IC S',invoice_repartition_line_ids:[227,228,229]};
@@ -253,23 +253,22 @@ test('a decisive native lead can outweigh a lower absolute score',async()=>{
  assert.equal(result.status,'selected');assert.equal(result.tax_id,51);
 });
 
-test('a narrow lead remains unresolved even when the selected tax has moderate confidence',async()=>{
+test('a unique narrow native lead is selected without a margin gate',async()=>{
  const jev={ask:async()=>({answers:{choice:{choice:'t_51',confidence:.6,probabilities:{t_51:.56,t_35:.42,AMBIGUOUS:.02}}}})};
  const result=await chooseInvoiceTax(input,jev);
- assert.equal(result.status,'unresolved');assert.equal(result.reason,'tax_fallback_low_support');
+ assert.equal(result.status,'selected');assert.equal(result.tax_id,51);
 });
 
-test('a low-support leading tax does not become an Odoo tax ID',async()=>{
- const jev={ask:async()=>({answers:{choice:{choice:'t_51',confidence:.46,probabilities:{t_51:.53,t_35:.47}}}})};
+test('a unique native leader is selected regardless of confidence',async()=>{
+ const jev={ask:async()=>({answers:{choice:{choice:'t_51',confidence:.09,probabilities:{t_51:.53,t_35:.47}}}})};
  const result=await chooseInvoiceTax(input,jev);
- assert.equal(result.status,'unresolved');assert.equal(result.reason,'tax_fallback_low_support');
- assert.equal(result.tax_id,undefined);
+ assert.equal(result.status,'selected');assert.equal(result.tax_id,51);assert.equal(result.decision.confidence,.09);
 });
 
-test('a low-support NONE decision does not claim that native tax is unavailable',async()=>{
+test('a leading NONE remains an abstention and preserves low confidence',async()=>{
  const jev={ask:async()=>({answers:{choice:{choice:'NONE',confidence:.09,probabilities:{NONE:.32,AMBIGUOUS:.31,t_51:.2,t_35:.17}}}})};
  const result=await chooseInvoiceTax(input,jev);
- assert.equal(result.status,'unresolved');assert.equal(result.reason,'tax_fallback_low_support');
+ assert.equal(result.status,'unresolved');assert.equal(result.reason,'no_supported_native_tax');assert.equal(result.decision.confidence,.09);
 });
 
 test('printed zero tax amount does not force a 0% Odoo tax',()=>{
@@ -282,19 +281,22 @@ test('unsupported gross disposition is rejected for a net-priced line',async()=>
  const result=await chooseInvoiceTax(input,jev);
  assert.equal(result.status,'unresolved');assert.equal(result.reason,'gross_no_deduction_not_applicable');
 });
-test('an oversized invoice packet goes to the visual assessor without calling Jev',async()=>{
+test('oversized wire evidence remains an internal segmentation gap without calling Jev',async()=>{
  let called=false;
  const jev={ask:async()=>{called=true;return {answers:{choice:{choice:'AMBIGUOUS',confidence:.9,probabilities:{AMBIGUOUS:.9,t_51:.05,t_35:.05}}}};}};
- const result=await chooseInvoiceTax({...input,sourcePart:{pages:[1],text:'Invoice '+('source detail '.repeat(8500))}},jev);
- assert.equal(result.status,'unresolved');assert.equal(result.reason,'tax_packet_too_large');
+ const result=await chooseInvoiceTax({...input,sourcePart:{pages:[1],text:'Invoice '+('source detail '.repeat(25000))}},jev);
+ assert.equal(result.status,'unresolved');assert.equal(result.reason,'tax_evidence_requires_segmentation');
  assert.equal(result.calls,0);assert.equal(called,false);
 });
 
-test('a broad installed tax shortlist stops before calling Jev',async()=>{
- const many=Array.from({length:48},(_,index)=>({...taxes[0],id:1000+index,name:`${index}% S`,amount:index,description:'VAT return meaning '.repeat(60)}));
- const jev={ask:async()=>{throw Error('Broad shortlist must not reach Jev')}};
- const result=await chooseInvoiceTax({...input,taxes:many,facts:{tax:{value:'4.08',source:{quote:'Total VAT 4.08'}}},sourcePart:{pages:[1],text:'Invoice '+('source detail '.repeat(300))}},jev);
- assert.equal(result.reason,'tax_shortlist_too_large');assert.equal(result.calls,0);
+test('48 native candidates get one decision, preserving every candidate and scores',async()=>{
+ const many=Array.from({length:48},(_,index)=>({...taxes[0],id:1000+index,name:`${index}% S`,amount:index,description:'VAT return meaning'}));
+ let calls=0;
+ const jev={ask:async packet=>{calls++;assert.equal(packet.state.taxes.length,48);assert.equal(Object.keys(packet.questions.choice.criteria).length,52);
+  return {answers:{choice:{choice:'t_1017',confidence:.9,probabilities:{t_1017:.9,AMBIGUOUS:.1}}}};}};
+ const result=await chooseInvoiceTax({...input,taxes:many,facts:{},sourcePart:{pages:[1],text:'Invoice without printed rate'}},jev);
+ assert.equal(result.status,'selected');assert.equal(result.tax_id,1017);assert.equal(result.calls,1);assert.equal(calls,1);
+ assert.equal(result.decision.confidence,.9);
 });
 
 test('a narrow tax shortlist retains structured Odoo reporting context',async()=>{
@@ -305,4 +307,125 @@ test('a narrow tax shortlist retains structured Odoo reporting context',async()=
  assert.equal(result.reason,'tax_treatment_ambiguous');assert.equal(result.calls,1);
  assert.equal(packet.state.taxes.length,8);
  assert.deepEqual(Object.keys(packet.state.taxes[0]),['id','label','direction','ratePercent','active','meaning','scope','templateReference','treatment','reporting','explanation']);
+});
+
+const rejectedVat={status:'rejected',companyId:1,rejectedVat:'LU12345678',reason:'Invalid VAT number',evidence:[{quote:'TVA LU12345678'}]};
+test('rejected company VAT blocks input VAT but retains proposed treatment and rejection evidence',async()=>{
+ const result=await chooseInvoiceTax({...input,sourceRegime:'domestic',companyVatEvidenceRejected:rejectedVat},null);
+ assert.equal(result.status,'unresolved');assert.equal(result.reason,'company_vat_registration_requires_review');
+ assert.equal(result.proposedTaxId,51);assert.equal(result.tax_id,null);assert.deepEqual(result.companyVatEvidenceRejected,rejectedVat);
+});
+test('rejected company VAT does not block supported domestic output VAT',async()=>{
+ const sale={...input,direction:'sale',account:{id:7,code:'703300',name:'Services'},sourceRegime:'domestic',
+  taxes:[{...taxes[0],type_tax_use:'sale',templateMeaning:'Domestic sale of services'}],companyVatEvidenceRejected:rejectedVat};
+ const result=await chooseInvoiceTax(sale,null);
+ assert.equal(result.status,'selected');assert.equal(result.tax_id,51);
+ const corrected=await chooseInvoiceTax({...input,sourceRegime:'domestic',companyVatEvidenceRejected:rejectedVat,company:{vat:'LU26298781'}},null);
+ assert.equal(corrected.status,'selected');
+});
+test('gross expense without deduction continues with rejected VAT; exempt EU treatment stays under review',async()=>{
+ const gross={...input,line:{...line,basis:'gross'},companyVatEvidenceRejected:rejectedVat};
+ const jev={ask:async()=>({answers:{choice:{choice:'GROSS_NO_DEDUCTION',confidence:.99,probabilities:{GROSS_NO_DEDUCTION:.99,NONE:.01}}}})};
+ const result=await chooseInvoiceTax(gross,jev);
+ assert.equal(result.status,'selected');assert.equal(result.tax_id,null);
+ const exempt={...input,direction:'sale',account:{id:7,code:'703300',name:'Services'},facts:{},sourcePart:{pages:[1],text:'EU services exempt'},
+  taxes:[{...taxes[0],type_tax_use:'sale',amount:0,templateMeaning:'Intra-community sale of services'}],companyVatEvidenceRejected:rejectedVat};
+ const native={ask:async()=>({answers:{choice:{choice:'t_51',confidence:.99,probabilities:{t_51:.99,NONE:.01}}}})};
+ assert.equal((await chooseInvoiceTax(exempt,native)).reason,'company_vat_registration_requires_review');
+});
+
+test('configured simulation uses fictional VAT evidence despite rejected company field',async()=>{
+ const result=await chooseInvoiceTax({...input,sourceRegime:'domestic',companyVatEvidenceRejected:rejectedVat,simulationMode:true},null);
+ assert.equal(result.status,'selected');assert.equal(result.tax_id,51);
+ // A source document's claim is not runner configuration.
+ const real=await chooseInvoiceTax({...input,sourceRegime:'domestic',companyVatEvidenceRejected:rejectedVat,
+  sourcePart:{pages:[1],text:'TEST / SIMULATION VAT (17%) €17.42'}},null);
+ assert.equal(real.reason,'company_vat_registration_requires_review');
+});
+
+test('sales service accounts narrow by supply; unknown native tax metadata remains available',()=>{
+ const result=invoiceTaxCandidates({...input,direction:'sale',facts:{},account:{code:'703300'},taxes:[
+  {...taxes[0],type_tax_use:'sale'}, {...taxes[3],type_tax_use:'sale'},
+  {...taxes[0],id:71,type_tax_use:'sale',name:'Unclassified',templateMeaning:null}]});
+ assert.equal(result.nature,'services');assert.deepEqual(result.candidates.map(t=>t.id),[51,71]);
+});
+test('Gemini supply kind narrows accounts with no useful PCN supply scope',()=>{
+ const result=invoiceTaxCandidates({...input,facts:{},account:{code:'221312'},taxContext:{supplyKind:'goods'}});
+ assert.equal(result.nature,'goods');assert.deepEqual(result.candidates.map(t=>t.id),[27]);
+});
+test('large menus choose one treatment family then an exact native ID; no tax disappears',async()=>{
+ const many=[...Array.from({length:70},(_,i)=>({...taxes[0],id:1000+i})),
+  ...Array.from({length:70},(_,i)=>({...taxes[1],id:2000+i}))];
+ let calls=0;
+ const jev={ask:async(packet,{node})=>{
+  calls++;
+  if(node==='invoice.tax.family.v1'){
+   assert.equal(packet.state.families.flatMap(g=>g.taxes).length,140);
+   assert.deepEqual(Object.keys(packet.questions.choice.criteria),['NONE','AMBIGUOUS','NO_VAT','supplier_vat','reverse_charge']);
+   return {answers:{choice:{choice:'reverse_charge',confidence:.9,probabilities:{reverse_charge:.9,supplier_vat:.1}}}};
+  }
+  assert.equal(packet.state.taxes.length,70);assert.ok(packet.state.taxes.every(t=>t.id>=2000));
+  return {answers:{choice:{choice:'t_2001',confidence:.9,probabilities:{t_2001:.9,AMBIGUOUS:.1}}}};
+ }};
+ const result=await chooseInvoiceTax({...input,taxes:many,facts:{},sourcePart:{text:'Cross-border service'}},jev);
+ assert.equal(result.status,'selected');assert.equal(result.tax_id,2001);assert.equal(result.calls,2);assert.equal(calls,2);
+ assert.equal(result.treatmentDecision.choice,'reverse_charge');assert.equal(result.decision.confidence,.9);
+});
+test('ambiguous treatment family remains unresolved without trying individual IDs',async()=>{
+ const many=Array.from({length:140},(_,i)=>({...taxes[i%2],id:1000+i}));let calls=0;
+ const result=await chooseInvoiceTax({...input,taxes:many,facts:{}},{ask:async()=>{calls++;return {answers:{choice:{choice:'AMBIGUOUS',confidence:.9,probabilities:{AMBIGUOUS:.9}}}};}});
+ assert.equal(result.reason,'tax_family_ambiguous');assert.equal(result.calls,1);assert.equal(calls,1);
+});
+
+test('an exact native tie remains unresolved without inventing a winner',async()=>{
+ const result=await chooseInvoiceTax(input,{ask:async()=>({answers:{choice:{choice:'t_51',confidence:.9,probabilities:{t_51:.5,t_35:.5}}}})});
+ assert.equal(result.reason,'tax_treatment_ambiguous');assert.equal(result.status,'unresolved');
+});
+test('a low-confidence leading treatment family proceeds to an exact tax ID',async()=>{
+ const many=[...Array.from({length:70},(_,i)=>({...taxes[0],id:1000+i})),...Array.from({length:70},(_,i)=>({...taxes[1],id:2000+i}))];
+ const result=await chooseInvoiceTax({...input,taxes:many,facts:{}},{ask:async(_packet,{node})=>({answers:{choice:node==='invoice.tax.family.v1'?
+  {choice:'supplier_vat',confidence:.1,probabilities:{supplier_vat:.35,reverse_charge:.34,NONE:.16,AMBIGUOUS:.15}}:
+  {choice:'t_1000',confidence:.1,probabilities:{t_1000:.35,AMBIGUOUS:.34,NONE:.31}}}})});
+ assert.equal(result.tax_id,1000);assert.equal(result.calls,2);assert.equal(result.treatmentDecision.confidence,.1);
+});
+
+test('domestic geography retains taxable and exempt native options',()=>{
+ const result=invoiceTaxCandidates({...input,sourceGeography:'domestic',facts:{},sourcePart:{text:'Local supply, no printed VAT rate'},taxes:[taxes[0],taxes[1],taxes[2],{...taxes[2],id:201,templateMeaning:'Exempt insurance service'}]});
+ assert.deepEqual(result.candidates.map(t=>t.id),[51,49,201]);
+});
+test('a source-supported no-VAT outcome accepts net-labelled charges and retains scores',async()=>{
+ const result=await chooseInvoiceTax({...input,facts:{},sourcePart:{text:'Exempt obligation; printed net charge 50.00'},line:{...line,basis:'net',printed_amount:{value:'50.00'}}},
+  {ask:async()=>({answers:{choice:{choice:'NO_VAT',confidence:.2,probabilities:{NO_VAT:.4,NONE:.35,AMBIGUOUS:.25}}}})});
+ assert.equal(result.status,'selected');assert.equal(result.tax_id,null);assert.equal(result.tax_disposition,'no_vat');assert.equal(result.decision.confidence,.2);
+});
+test('no-VAT cannot replace an evidenced reverse-charge obligation or printed positive VAT rate',async()=>{
+ const jev={ask:async()=>({answers:{choice:{choice:'NO_VAT',confidence:.9,probabilities:{NO_VAT:.9,NONE:.1}}}})};
+ const base={...input,line:{...line,printed_amount:{value:'50.00'}}};
+ assert.equal((await chooseInvoiceTax(base,jev)).reason,'no_vat_conflicts_with_printed_vat_rate');
+ assert.equal((await chooseInvoiceTax({...base,facts:{},sourcePart:{text:'Reverse charge'},sourceRegime:'intra_community_services',taxes:[{...taxes[1],name:'17% IC S'}]},jev)).reason,'no_vat_conflicts_with_supported_reverse_charge');
+});
+test('oversized catalogs can choose a no-VAT accounting effect directly without a tax-ID call',async()=>{
+ const many=Array.from({length:140},(_,i)=>({...taxes[i%2],id:1000+i}));let calls=0;
+ const result=await chooseInvoiceTax({...input,taxes:many,facts:{},sourcePart:{text:'Exempt obligation'},line:{...line,printed_amount:{value:'50.00'}}},
+  {ask:async packet=>{calls++;assert.ok(packet.questions.choice.criteria.NO_VAT);return {answers:{choice:{choice:'NO_VAT',confidence:.5,probabilities:{NO_VAT:.5,supplier_vat:.3,reverse_charge:.2}}}};}});
+ assert.equal(result.tax_disposition,'no_vat');assert.equal(result.calls,1);assert.equal(calls,1);
+});
+
+test('a supported exempt charge needs no invented native tax ID when none is eligible',async()=>{
+ const result=await chooseInvoiceTax({...input,taxes:[],facts:{},sourcePart:{text:'Exempt charge'},line:{...line,printed_amount:{value:'50.00'}}},
+  {ask:async packet=>{assert.deepEqual(packet.state.taxes,[]);return {answers:{choice:{choice:'NO_VAT',confidence:.5,probabilities:{NO_VAT:.6,NONE:.4}}}};}});
+ assert.equal(result.status,'selected');assert.equal(result.tax_disposition,'no_vat');assert.equal(result.tax_id,null);
+});
+
+test('invoice-wide VAT permits independent no-VAT statutory charges, but line VAT remains binding',async()=>{
+ const charge={description:{value:'Registration duty'},basis:'net',printed_amount:{value:'26950.00'}};
+ const fee={description:{value:'Professional fees'},basis:'net',printed_amount:{value:'4200.00'}};
+ const jev={ask:async()=>({answers:{choice:{choice:'NO_VAT',confidence:.95,probabilities:{NO_VAT:.95,NONE:.05}}}})};
+ const mixed={...input,line:charge,lines:[fee,charge],sourceRegime:'domestic'};
+ const result=await chooseInvoiceTax(mixed,jev);
+ assert.equal(result.status,'selected');assert.equal(result.tax_disposition,'no_vat');assert.equal(result.invoiceWideRate,true);
+ assert.ok(result.candidates.some(t=>t.amount===0));assert.ok(result.candidates.some(t=>t.amount===17));
+ const quoted=value=>({value,source:{quote:value}});
+ assert.equal((await chooseInvoiceTax({...mixed,line:{...charge,vat_rate:quoted('17%')}},jev)).tax_id,51);
+ assert.equal((await chooseInvoiceTax({...mixed,line:{...charge,vat_amount:quoted('714.00')}},jev)).reason,'no_vat_conflicts_with_printed_line_vat_amount');
 });

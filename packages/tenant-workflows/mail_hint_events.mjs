@@ -110,11 +110,16 @@ async function applyCompanyResearch(ctx,research){
  const services=stageServices(ctx,`company-hint-${ctx.event.id}`);
  const [current]=await services.rpc('res.company','read',[[services.companyId],['name','company_registry']]);
  if(!current||current.id!==services.companyId)ctx.fail('company_odoo_identity_unavailable',{owner:'internal_workflow'});
- const values={name:publicEvidence.legalName,company_registry:matchedRcs};
- if(!placeholder(current.name)||current.company_registry){
+ const named=!placeholder(current.name);
+ const alignedName=[publicEvidence.legalName,...(candidate.published_names??[])].some(name=>compactName(name)===compactName(current.name));
+ const alignedRcs=current.company_registry&&normalizedRcs(current.company_registry)===normalizedRcs(matchedRcs);
+ const enrich=named&&!current.company_registry&&alignedName;
+ const values=enrich?{company_registry:matchedRcs}:{name:publicEvidence.legalName,company_registry:matchedRcs};
+ if((named||current.company_registry)&&!enrich){
   const prior=services.confirmedResult('res.company','write',[[services.companyId],values]);
-  const recovered=prior.known&&prior.value===true&&current.name===values.name&&current.company_registry===values.company_registry;
-  if(!recovered){
+  const recovered=prior.known&&prior.value===true&&Object.entries(values).every(([key,value])=>current[key]===value);
+  const verifiedExisting=alignedRcs&&alignedName;
+  if(!recovered&&!verifiedExisting){
    ctx.enqueue('hint.recorded',{...research,researchEventId:ctx.event.id,source:research.source,
     odoo:{model:'res.company',id:services.companyId,name:current.name,companyRegistry:current.company_registry},
     disposition:'unchanged_existing_company'}, {id:`${ctx.event.id}:recorded`});
@@ -140,7 +145,7 @@ async function applyCompanyResearch(ctx,research){
 export const mailHintCatalog={
  'email.interpret_requested':{handler:mailInterpretRequested,version:'4'},
  'email.interpreted':{terminal:true},
- 'hint.company':{handler:companyHint,version:'3'},
+ 'hint.company':{handler:companyHint,version:'4'},
  'hint.company_researched':{handler:companyResearched,version:'2'},
  'hint.company_updated':{terminal:true},
  'hint.company_existing':{terminal:true},

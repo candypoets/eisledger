@@ -23,3 +23,15 @@ test('absent optional comparative does not block a certain current period',async
  const r=await resolveReportScope({kind:'year_end',message:'Financial year 2025',sources,jev:{ask:async()=>({answers:{period:{choice:'period_0',confidence:1},comparative:{choice:'NONE',confidence:.7}}})}});
  assert.equal(r.scopes[0].period_start,'2025-01-01');
 });
+test('a selected reporting year is retained without a numerical confidence gate',async()=>{
+ const r=await resolveReportScope({kind:'year_end',message:'Prepare 2023 accounts; 2022 accounts establish opening balances',sources:[],company:{fiscalYearEnd:{day:31,month:12}},jev:{ask:async()=>({answers:{period:{choice:'period_0',confidence:.81},comparative:{choice:'NONE',confidence:.33}}})}});
+ assert.equal(r.scopes[0].period_start,'2023-01-01');
+});
+test('unsupported VAT frequency has its own client blocker, not a period ambiguity',async()=>{
+ const r=await resolveReportScope({kind:'vat',message:'2023',sources:[],jev:{ask:async()=>({answers:{period:{choice:'period_0',confidence:.96},frequency:{choice:'quarterly',confidence:.14},regime:{choice:'NONE',confidence:.46}}})}});
+ assert.equal(r.reason,'filing_frequency_required');assert.equal(r.owner,'client');
+});
+test('unsupported sales VAT regime is reported separately from the selected period',async()=>{
+ const r=await resolveReportScope({kind:'vat',message:'2023',sources:[],jev:jev({period:'period_0',frequency:'monthly',regime:'NONE'})});
+ assert.equal(r.reason,'vat_accounting_regime_required');
+});

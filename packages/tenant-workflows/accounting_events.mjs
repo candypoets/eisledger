@@ -1,3 +1,5 @@
+import {validateInvoiceAssessment} from './invoice_assessment_interpreter.mjs';
+import {invoiceCompanyContext,invoiceCompanyFields} from './invoice_company_context.mjs';
 import {paymentDifferenceDependencies} from './invoice_payment_difference.mjs';
 import {selectedBatchItems} from './invoice_batch_matching.mjs';
 import {requireCurrencyRates} from './currency_rates.mjs';
@@ -5,16 +7,17 @@ import {dateInput} from './accounting/workflows/values.mjs';
 import {getEvent} from '../workflow-runtime/index.mjs';
 import {invoiceExtraction,invoiceCounterparty,invoiceTreatment,invoiceRecord,invoicePost,invoiceTaxCatalog,discardMismatchedInvoiceCandidate} from './accounting/workflows/invoice.mjs';
 import {invoiceLineAccountEligible} from './invoice_assessment_interpreter.mjs';
-import {tryJevInvoiceAssessment} from './invoice_jev_assessment.mjs';
+import {invoiceTenantIdentity,tryJevInvoiceAssessment} from './invoice_jev_assessment.mjs';
 import {recentInvoiceChoices} from './invoice_candidate_history.mjs';
 import {applyInvoiceCompanyIdentity} from './invoice_company_identity.mjs';
 import {paymentEvidence,paymentSources,plausiblePayment} from './payment_evidence.mjs';
 import {assessPaymentRelationship} from './payment_relationship.mjs';
 import {sourceDocument,requireRpc,stageServices,executionServices,readCompany,selectStageContext,attachSources,clean,rid,EVIDENCE_DEPENDENCIES} from './accounting_services.mjs';
 export {tenantDocuments,ensureAccountingCase} from './accounting_services.mjs';
-function stopStage(ctx,result){
+export function stopStage(ctx,result){
  const detail={owner:'internal_review',diagnostic:clean(result)};
  if(result.status==='needs_client_input')ctx.park(result.reason??result.unresolved?.join('; ')??'awaiting_client_evidence',{...detail,owner:result.clientRequest?'client':'internal_workflow',...(result.clientRequest?{request:result.clientRequest}:{})});
+ if(/^(invoice|credit_note)\./.test(ctx.event.kind)&&['needs_review','unresolved'].includes(result.status))ctx.park(result.reason??result.unresolved?.join('; ')??'accounting_unresolved',detail);
  ctx.fail(result.reason??result.unresolved?.join('; ')??'accounting_unresolved',detail);
 }
 function resolutionTags(ctx,evidence){return {run_id:ctx.services.runId,resolved_event_id:ctx.event.id,unblocked_by:evidence};}
@@ -49,7 +52,7 @@ async function invoiceReceived(ctx) {
   const primary = sourceDocument(ctx);
   requireRpc(ctx);
   if(prefix!=='pos_receipt'&&ctx.services.interpretInvoiceStructure){
-    ctx.enqueue('invoice.structure_requested',{documentId:primary.id,sourceId:primary.classification.sourceId,sourceHash:primary.sourceSha256,classification:primary.classification,fromExtraction:true},{dependencies:['hint.company']});
+    ctx.enqueue('invoice.structure_requested',{documentId:primary.id,sourceId:primary.classification.sourceId,sourceHash:primary.sourceSha256,classification:primary.classification,fromExtraction:true},{dependencies:EVIDENCE_DEPENDENCIES});
     ctx.finalize();return;
   }
   const services = stageServices(ctx, "extract");
@@ -62,7 +65,7 @@ async function invoiceReceived(ctx) {
   });
   }catch(error){if(error.code==='invoice_extraction_response_invalid'&&ctx.services.interpretInvoiceStructure){extraction={status:'needs_review'};}else if(error.code==='invoice_extraction_response_invalid')ctx.park('invoice_extraction_response_invalid',{owner:'internal_workflow',message:error.message});else throw error;}
   if(extraction.status!=="extracted"&&ctx.services.interpretInvoiceStructure){
-    ctx.enqueue('invoice.structure_requested',{documentId:primary.id,sourceId:primary.classification.sourceId,sourceHash:primary.sourceSha256,classification:primary.classification,fromExtraction:true},{dependencies:['hint.company']});
+    ctx.enqueue('invoice.structure_requested',{documentId:primary.id,sourceId:primary.classification.sourceId,sourceHash:primary.sourceSha256,classification:primary.classification,fromExtraction:true},{dependencies:EVIDENCE_DEPENDENCIES});
     ctx.finalize();return;
   }
   if (extraction.status !== "extracted") stopStage(ctx, extraction);
@@ -85,18 +88,39 @@ async function invoiceCounterpartyStage(ctx) {
   const primary = sourceDocument(ctx);
   const services = stageServices(ctx, "counterparty");
   const companySchema=await services.rpc('res.company','fields_get',[],{attributes:['type']});
-  const company = await readCompany(services, ["name", "vat", "company_registry", "country_id", "currency_id",...(companySchema.account_purchase_tax_id?["account_purchase_tax_id"]:[])]);
+  let company = await readCompany(services, ["name", "vat", "company_registry", "country_id", "currency_id",...invoiceCompanyFields.filter(key=>companySchema[key]),...(companySchema.account_purchase_tax_id?["account_purchase_tax_id"]:[])]);
   const mailInterpretation=ctx.registry.get("SELECT bucket,claim FROM domain_events WHERE root_id=? AND kind='email.interpret_requested' LIMIT 1",ctx.event.rootId);
   if(mailInterpretation&&mailInterpretation.bucket!=='finalized'){
     if(mailInterpretation.bucket==='ready'||mailInterpretation.claim)ctx.park('awaiting_mail_interpretation',{owner:'internal_workflow'});
     ctx.fail('mail_interpretation_incomplete',{owner:'internal_workflow'});
   }
+  const pendingCompany=ctx.registry.get("SELECT id FROM domain_events WHERE root_id=? AND kind IN ('hint.company','hint.company_researched') AND (bucket='ready' OR claim IS NOT NULL) LIMIT 1",ctx.event.rootId);
+  if(pendingCompany)ctx.park('awaiting_company_hint',{owner:'internal_workflow'});
   if((!company?.name||/^company name pending verification$/i.test(company.name)||/^eisledger tenant tnt_[a-z0-9]+$/i.test(company.name))&&
-     ctx.registry.get("SELECT id FROM domain_events WHERE root_id=? AND kind='hint.company' LIMIT 1",ctx.event.rootId)){
-    const pending=ctx.registry.get("SELECT id FROM domain_events WHERE root_id=? AND kind IN ('hint.company','hint.company_researched') AND (bucket='ready' OR claim IS NOT NULL) LIMIT 1",ctx.event.rootId);
-    if(pending)ctx.park('awaiting_company_hint',{owner:'internal_workflow'});
-    ctx.fail('company_identity_requires_review',{owner:'internal_review'});
+     ctx.registry.get("SELECT id FROM domain_events WHERE root_id=? AND kind='hint.company' LIMIT 1",ctx.event.rootId))
+    ctx.park('company_identity_requires_review',{owner:'internal_review'});
+  // Company facts are independent of account/tax selection. Persist supported
+  // missing VAT before context retrieval and treatment decisions.
+  const identityInput={company,transaction:{direction:content.direction,relationshipUnresolved:content.relationshipUnresolved},taxContext:content.taxContext,
+    primaryInvoice:{...primary,text:content.sourcePart?.text??primary.text}};
+  const tenantIdentity=invoiceTenantIdentity(identityInput);
+  let companyVatEvidenceRejected=company?.vat?null:ctx.registry.all(
+    "SELECT content FROM domain_events WHERE kind='invoice.company_identity_rejected' ORDER BY rowid DESC")
+    .map(row=>JSON.parse(row.content)).find(value=>value.companyId===services.companyId)??null;
+  if(tenantIdentity){
+    const identity=await applyInvoiceCompanyIdentity({identity:tenantIdentity,services,withLock:ctx.services.withLock});
+    services.save('invoice-company-identity.json',identity);
+    if(identity.status==='updated'){
+      company.vat=identity.vat;
+      ctx.enqueue('invoice.company_updated',{documentId:primary.id,sourceHash:primary.sourceSha256,companyId:identity.companyId,name:identity.name,vat:identity.vat,evidence:identity.evidence},{durable:true});
+    }
+    if(identity.status==='rejected'){
+      companyVatEvidenceRejected=identity;
+      ctx.enqueue('invoice.company_identity_rejected',{documentId:primary.id,sourceHash:primary.sourceSha256,...identity},{durable:true});
+    }
+    if(identity.status==='conflict')stopStage(ctx,{status:'needs_review',unresolved:['invoice_company_vat_conflicts_with_odoo']});
   }
+  company=await invoiceCompanyContext({company,services,registry:ctx.registry,rootId:ctx.event.rootId});
   const contextDocuments = await selectStageContext(ctx, services, primary);
   let assessment=null;
   // Gemini has already established the invoice boundary and structured source
@@ -121,7 +145,7 @@ async function invoiceCounterpartyStage(ctx) {
     const catalog=await invoiceTaxCatalog({rpc:services.rpc,companyId:services.companyId,company,moveType:content.moveType,direction:content.direction});
     if(catalog.status==='unresolved')stopStage(ctx,catalog);
     if(!catalog.taxes.length)stopStage(ctx,{status:'needs_review',unresolved:['no_configured_tax_candidate']});
-    const partners=await services.rpc('res.partner','search_read',[[['name','ilike',content.facts.partner.value],'|',['company_id','=',false],['company_id','=',services.companyId]]],{fields:['name','vat','company_id','is_company'],limit:31});
+    const partners=await services.rpc('res.partner','search_read',[[['name','ilike',content.facts.partner.value],'|',['company_id','=',false],['company_id','=',services.companyId]]],{fields:['name','vat','company_id','is_company','country_id','street','zip','city'],limit:31});
     if(partners.length>30)stopStage(ctx,{status:'needs_review',unresolved:['partner_candidate_pagination']});
     const source=d=>Object.fromEntries(['id','text','kind','sourceSha256','textSha256'].filter(key=>d[key]!==undefined).map(key=>[key,d[key]]));
     const invoiceLines=content.lines?.length?content.lines:[{description:content.facts.description,quantity:content.facts.quantity,unit_price:content.facts.unit_price}];
@@ -131,22 +155,19 @@ async function invoiceCounterpartyStage(ctx) {
       catch(error){services.save('invoice-candidate-history-error.json',{message:error.message});}
     }
     const groupLabels=Object.fromEntries(groups.filter(g=>g.code_prefix_start&&g.code_prefix_start===g.code_prefix_end).map(g=>[g.code_prefix_start,g.name]));
-    let input={company,companyId:services.companyId,transaction:{direction:content.direction,moveType:content.moveType,relationshipUnresolved:content.relationshipUnresolved===true},facts:content.facts,taxContext:content.taxContext??null,lines:invoiceLines.map((line,index)=>({line_index:index,...line})),sourcePart:content.sourcePart??null,clientRequest:originatingMail?.body??null,groupLabels,primaryInvoice:{...source(primary),text:content.sourcePart?.text??primary.text},supportingEvidence:contextDocuments.map(source),sourcePages:content.sourcePart?.pages??null,document:primary,accounts:eligibleAccounts,partners,candidateHistory,...catalog};
+    let input={company,simulationMode:ctx.services.simulationMode===true,companyVatEvidenceRejected,companyId:services.companyId,transaction:{direction:content.direction,moveType:content.moveType,relationshipUnresolved:content.relationshipUnresolved===true},facts:content.facts,taxContext:content.taxContext??null,invoiceContext:content.invoiceContext??[],lines:invoiceLines.map((line,index)=>({line_index:index,...line})),sourcePart:content.sourcePart??null,clientRequest:originatingMail?.body??null,groupLabels,primaryInvoice:{...source(primary),text:content.sourcePart?.text??primary.text},supportingEvidence:contextDocuments.map(source),sourcePages:content.sourcePart?.pages??null,document:primary,accounts:eligibleAccounts,partners,candidateHistory,...catalog};
     services.save('invoice-jev-input.json',input);
-    let jevAssessment=null;
+    let jevAssessment=null,assessmentError=null;
     const jevTrace=[];
-    try{jevAssessment=await tryJevInvoiceAssessment(input,services.jev,{onDecision:decision=>jevTrace.push(decision)});}catch(error){services.save('invoice-jev-assessment-error.json',{message:error.message});}
+    try{
+      const recovery=ctx.registry.all("SELECT content FROM domain_events WHERE kind='accounting.recovery_decided' AND bucket='finalized' ORDER BY rowid DESC").map(r=>JSON.parse(r.content)).find(r=>r.eventId===ctx.event.id&&r.assessment);
+      jevAssessment=recovery?validateInvoiceAssessment(recovery.assessmentResponse,input):await tryJevInvoiceAssessment(input,services.jev,{onDecision:decision=>jevTrace.push(decision)});
+    }catch(error){assessmentError={message:error.message,code:error.code??null};services.save('invoice-jev-assessment-error.json',assessmentError);}
     services.save('invoice-jev-trace.json',jevTrace);
-    if(!jevAssessment)stopStage(ctx,{status:'needs_review',reason:'invoice_jev_assessment_unresolved',unresolved:jevTrace.length?jevTrace:[{stage:'assessment',reason:'no_supported_jev_decision'}]});
+    if(!jevAssessment)stopStage(ctx,{status:'needs_review',reason:'invoice_jev_assessment_unresolved',unresolved:jevTrace.length?jevTrace:[{stage:'assessment',reason:'no_supported_jev_decision'}],assessmentError,decisionContext:{company,simulationMode:input.simulationMode,companyVatEvidenceRejected,transaction:input.transaction,facts:input.facts,taxContext:input.taxContext,invoiceContext:input.invoiceContext,lines:input.lines,sourcePart:input.sourcePart,clientRequest:input.clientRequest,supportingEvidence:input.supportingEvidence}});
     assessment=jevAssessment;
     services.save('invoice-assessment.json',assessment);
     if(assessment.companyRelationship.status!=='supported')stopStage(ctx,{status:assessment.companyRelationship.request?'needs_client_input':'needs_review',reason:'invoice_company_relationship_unresolved',unresolved:[assessment.companyRelationship],...(assessment.companyRelationship.request?{clientRequest:assessment.companyRelationship.request}:{})});
-    if(assessment.tenantIdentity){
-      const identity=await applyInvoiceCompanyIdentity({identity:assessment.tenantIdentity,services,withLock:ctx.services.withLock});
-      services.save('invoice-company-identity.json',identity);
-      if(identity.status==='updated')ctx.enqueue('invoice.company_updated',{documentId:primary.id,sourceHash:primary.sourceSha256,companyId:identity.companyId,name:identity.name,vat:identity.vat,evidence:identity.evidence},{durable:true});
-      if(identity.status==='conflict')stopStage(ctx,{status:'needs_review',unresolved:['invoice_company_vat_conflicts_with_odoo']});
-    }
     const unresolved=assessment.lines.filter(line=>line.decision!=='selected');
     if(unresolved.length){
       const request=unresolved.find(line=>line.blocker?.kind==='missing_source')?.blocker?.request;
@@ -269,7 +290,7 @@ async function invoiceRecordStage(ctx) {
         documentId:primary.id,sourceHash:content.sourceHash??primary.sourceSha256,
         structureIndex:content.structureIndex??0,structureRevision:(content.structureRevision??0)+1,
         reference:content.facts.reference.value,pages:content.sourcePart?.pages??[],
-        expected:{facts:content.facts,lines:content.lines??[]},
+        expected:{facts:content.facts,lines:content.lines??[],direction:content.direction,moveType:content.moveType},
         odoo:{verification:result.verification,readback:result.readback,lineReadback:result.lineReadback},
       },{dependencies:EVIDENCE_DEPENDENCIES});
       ctx.finalize();return;

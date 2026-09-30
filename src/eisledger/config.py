@@ -65,6 +65,7 @@ class Settings:
     vault_session_hours: int = 8
     vault_grant_minutes: int = 5
     vault_resend_cooldown_seconds: int = 60
+    auto_prepare_reports: bool = False
 
     @property
     def database_path(self) -> Path:
@@ -265,6 +266,7 @@ class Settings:
             ),
             vault_base_url=(os.getenv("EISLEDGER_VAULT_BASE_URL") or "").rstrip("/")
             or None,
+            auto_prepare_reports=os.getenv("EISLEDGER_AUTO_PREPARE_REPORTS", "false").strip().lower() in {"true", "1", "yes", "on"},
             vault_public_root=Path(os.environ["EISLEDGER_VAULT_PUBLIC_ROOT"])
             if os.getenv("EISLEDGER_VAULT_PUBLIC_ROOT")
             else None,

@@ -86,3 +86,12 @@ test('provisional traveler receipt requires receipt and client-message evidence'
  const cited={...response,company_relationship:{...response.company_relationship,evidence:[...evidence,{document_id:'mail',passage_id:'d1_p1'}]}};
  assert.equal(validateInvoiceAssessment(cited,provisional).companyRelationship.status,'supported');
 });
+
+test('source-cited no-VAT lines may be net-labelled; amounts and source evidence remain mandatory',()=>{
+ const i=structuredClone(input),r=structuredClone(response);
+ i.lines.forEach(l=>{l.basis='net';l.printed_amount={value:'50.00'};});
+ r.lines.forEach(l=>{l.tax_id=null;l.tax_disposition='no_vat';});
+ assert.equal(validateInvoiceAssessment(r,i).lines[0].tax_disposition,'no_vat');
+ delete i.lines[0].printed_amount;
+ assert.throws(()=>validateInvoiceAssessment(r,i),/source or native treatment/);
+});

@@ -127,7 +127,7 @@ def test_correspondence_never_repairs_a_different_request_identity():
 
 def test_final_correspondence_uses_gpt_6_sol(tmp_path):
     command = tenant_workflow.correspondence_command(tmp_path / 'reply.json', tmp_path)
-    assert command[command.index('--model') + 1] == 'gpt-6-sol'
+    assert command[command.index('--model') + 1] == 'gpt-6.1-sol'
 
 
 def test_local_runtime_honors_configured_engine(monkeypatch, tmp_path):
@@ -236,7 +236,7 @@ def test_correspondence_brief_distinguishes_received_from_archived():
     assert brief['currentAttachments'] == [{'filename': 'ledger.pdf', 'contentType': None,
                                             'received': True, 'archived': False}]
     assert brief['currentInternalBlockers'] == [
-        {'reason': 'execution_error', 'owner': 'internal_workflow'}]
+        {'caseId': 'document:one', 'reason': 'execution_error', 'owner': 'internal_workflow'}]
 
 
 def test_correspondence_working_set_keeps_current_raw_events_and_attempts():
@@ -275,3 +275,65 @@ def test_correspondence_brief_exposes_completed_reconciliation_despite_other_blo
     assert brief['verifiedReconciliations'] == [settlement]
     assert not brief['accountingComplete']
     assert brief['clientRequests'] == [{'request': 'Clarify another invoice'}]
+
+
+@pytest.mark.parametrize('simulation', [True, False])
+def test_simulation_configuration_reaches_event_runner(tmp_path, monkeypatch, simulation):
+    workspace = tmp_path / 'workspace'
+    (workspace / 'company').mkdir(parents=True)
+    (workspace / 'company/profile.json').write_text(json.dumps({'legal_name': 'Example', 'simulation': {'enabled': simulation}}))
+    monkeypatch.setattr(tenant_workflow, 'prepare_document_inputs', lambda *args: None)
+    def execute(command, **kwargs):
+        config = json.loads((tmp_path / 'workflow-config.json').read_text())
+        assert config['simulationMode'] is simulation
+        raise RuntimeError('Configuration observed')
+    monkeypatch.setattr(tenant_workflow.subprocess, 'run', execute)
+    with pytest.raises(RuntimeError, match='Configuration observed'):
+        tenant_workflow.run_event_job({'id': 'job', 'tenant': {'id': 'tenant'}}, tmp_path / 'job.json', workspace, None)
+
+
+def clarification_fixture():
+    question = 'Which currency is invoice 028 issued in?'
+    request = {'event_id': 'invoice', 'missing_fact': 'Invoice currency',
+               'why_needed': 'Required to create the bill', 'question': question,
+               'evidence_event_ids': ['invoice', 'source']}
+    reply = {'outcome': 'drafted', 'subject': 'Invoice 028', 'body': question,
+             'addressed_requests': [], 'goal_document_requests': [], 'clarification_requests': [request]}
+    snapshot = {'clientRequests': [], 'blockedCases': [{'eventId': 'invoice', 'caseId': 'case',
+                 'detail': {'diagnostic': {'decisionContext': {'facts': {'reference': '028'}}}}}],
+                'events': [{'id': 'invoice'}, {'id': 'source'}, {'id': 'posted'}]}
+    return reply, snapshot
+
+
+def test_final_correspondent_may_propose_anchored_clarification():
+    reply, snapshot = clarification_fixture()
+    tenant_workflow._validate_correspondence_reply(reply, snapshot)
+    prompt = tenant_workflow.correspondence_prompt(Path('/tmp/state.json'), snapshot)
+    assert 'clarification_requests' in prompt
+    assert 'An AMBIGUOUS/NONE result or low confidence alone is not a missing fact' in prompt
+    assert 'Ask only the listed clientRequests' not in prompt
+    assert 'Ask only the clientRequests' not in prompt
+    assert 'decisionContext' in prompt
+    # The large-state selection retains full blocked evidence even from older runs.
+    assert tenant_workflow.correspondence_working_set(snapshot)['blockedCases'] == snapshot['blockedCases']
+
+
+@pytest.mark.parametrize('change', [
+    {'event_id': 'posted'}, {'event_id': 'invented'}, {'evidence_event_ids': ['invented']},
+    {'evidence_event_ids': []}, {'question': 'A question not in the email?'}, {'missing_fact': ''},
+])
+def test_clarification_requires_blocked_case_evidence_and_visible_question(change):
+    reply, snapshot = clarification_fixture()
+    reply['clarification_requests'][0].update(change)
+    with pytest.raises(ValueError, match='clarification request provenance'):
+        tenant_workflow._validate_correspondence_reply(reply, snapshot)
+
+
+def test_clarifications_survive_summary_and_mark_client_input(monkeypatch, tmp_path):
+    reply, snapshot = clarification_fixture()
+    snapshot.update(status='bookkeeping_in_progress', delivery='reply', archived=[], internalBlockers=[])
+    monkeypatch.setattr(tenant_workflow, 'run_event_job', lambda *args: {'snapshot': snapshot, 'reply': reply})
+    result = tenant_workflow.run_workflow_job({}, tmp_path / 'job.json', tmp_path, None)
+    assert result['status'] == 'needs_client_input'
+    assert result['summary']['missing_information'] == [reply['clarification_requests'][0]['question']]
+    assert result['reply']['body'] == reply['body']

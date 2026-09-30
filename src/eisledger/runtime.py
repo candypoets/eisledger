@@ -118,6 +118,15 @@ class DockerAgentRuntime:
             "security_opt": ["no-new-privileges:true"],
             "tmpfs": {"/tmp": "rw,noexec,nosuid,size=64m"},
         }
+        if self.engine in {"codex", "jev"}:
+            # Codex >=0.159 builds a bubblewrap sandbox even for read-only
+            # shell tools. Docker's default seccomp/AppArmor mount restrictions
+            # prevent its nested user namespace from starting. Retain the
+            # default syscall policy, opening only namespace/mount operations.
+            # The worker remains non-root, rootfs read-only, without capabilities,
+            # Docker/PG access, or another tenant's mounts.
+            profile = json.loads(Path(__file__).with_name("agent_seccomp.json").read_text())
+            kwargs["security_opt"] += ["apparmor=unconfined", "seccomp=" + json.dumps(profile)]
         if self.network == "none":
             kwargs["network_mode"] = "none"
         else:

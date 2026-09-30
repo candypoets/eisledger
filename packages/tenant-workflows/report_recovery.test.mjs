@@ -20,3 +20,19 @@ for(const changed of [false,true])test(`uncertain filing metadata write ${change
  if(changed)await assert.rejects(read,/require_reconciliation/);else assert.equal((await read)[0].l10n_lu_ecdf_interface,'ABCDEF');
  assert.equal(writes,1);
 });
+
+for(const discarded of [false,true])test(`invoice create checkpoint ${discarded?'recreates an explicitly deleted trial draft':'does not duplicate an existing draft'}`,async t=>{
+ const workspace=mkdtempSync(join(tmpdir(),'invoice-create-recovery-'));
+ const registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'t',ledgerId:'l',companyId:1});
+ registry.createCase({caseId:'c',workflow:'test',version:'1',data:{}});t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ let creates=0;const records=new Set();
+ const ctx={registry,case:registry.case('c'),services:{workspace},read:async(_q,fn)=>fn(),review:reason=>{throw Error(reason);}};
+ const native=async(_model,method,args)=>{if(method==='create'){creates++;records.add(creates);return creates;}if(method==='unlink'){records.delete(args[0][0]);return true;}throw Error(method);};
+ const make=()=>executionServices(ctx,native,async(_key,fn)=>fn(),'invoice-record');
+ const values={company_id:1,move_type:'in_invoice',ref:'INV-1'};
+ assert.equal(await make().rpc('account.move','create',[values]),1);
+ if(discarded)assert.equal(await make().rpc('account.move','unlink',[[1]]),true);
+ assert.equal(await make().rpc('account.move','create',[values]),discarded?2:1);
+ assert.equal(await make().rpc('account.move','create',[values]),discarded?2:1);
+ assert.equal(creates,discarded?2:1);assert.equal(records.size,1);
+});

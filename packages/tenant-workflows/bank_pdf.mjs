@@ -4,14 +4,37 @@ import {resolve,sep} from 'node:path';
 import {dateInput,numericInput} from './accounting/workflows/values.mjs';
 
 const escaped=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+// Infer a slash-date convention only from calendar-valid, unambiguous rows
+// in this statement. Keep the printed literal alongside the normalized value.
+export function bankStatementDates(rows){
+ const alternatives=rows.map(row=>{
+  const literal=row.date;
+  if(typeof literal!=='string')throw Error('bank_pdf_date_or_quote_invalid');
+  const match=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(literal.trim());
+  if(!match){const iso=dateInput(literal);if(!iso)throw Error('bank_pdf_date_or_quote_invalid');return {iso};}
+  const [,a,b,y]=match,day=a.padStart(2,'0'),month=b.padStart(2,'0');
+  const dmy=dateInput(`${y}-${month}-${day}`),mdy=dateInput(`${y}-${day}-${month}`);
+  if(!dmy&&!mdy)throw Error('bank_pdf_date_or_quote_invalid');
+  return {dmy,mdy};
+ });
+ const conventions=new Set(alternatives.flatMap(d=>d.dmy&&!d.mdy?['DMY']:d.mdy&&!d.dmy?['MDY']:[]));
+ if(conventions.size>1)return {status:'unresolved',reason:'bank_statement_date_convention_conflicting'};
+ const convention=[...conventions][0]??null;
+ const dates=alternatives.map(d=>d.iso??(d.dmy===d.mdy?d.dmy:convention==='DMY'?d.dmy:convention==='MDY'?d.mdy:null));
+ if(dates.some(d=>!d))return {status:'unresolved',reason:'bank_statement_date_convention_missing'};
+ return {status:'resolved',convention,dates};
+}
+
 export function validateBankPdf(document,result){
  if(result.status==='unresolved')return result;
  if(result.sourceSha256!==document.sourceSha256||!['dated-transaction-block-v1','dated-amount-table-v1'].includes(result.profile)||
     !/^[A-Z]{3}$/.test(result.currency)||!Array.isArray(result.rows)||!result.rows.length)throw Error('bank_pdf_invalid_output');
  const currencyMatch=new RegExp(`\\b${escaped(result.currency)}\\b`).exec(document.text);
  if(!currencyMatch)throw Error('bank_pdf_currency_source_mismatch');
+ const dating=bankStatementDates(result.rows);
+ if(dating.status!=='resolved')return dating;
  const rows=result.rows.map((row,index)=>{
-  if(typeof row.quote!=='string'||!row.quote.trim()||!dateInput(row.date))throw Error('bank_pdf_date_or_quote_invalid');
+  if(typeof row.quote!=='string'||!row.quote.trim())throw Error('bank_pdf_date_or_quote_invalid');
   const matches=[...document.text.matchAll(new RegExp(row.quote.trim().split(/\s+/).map(escaped).join('\\s+'),'gu'))];
   if(matches.length!==1)throw Error('bank_pdf_row_source_ambiguous');
   const match=matches[0],raw=row.amount_literal??row.amount;
@@ -27,13 +50,13 @@ export function validateBankPdf(document,result){
   // Description is a projection of the quoted row: each fragment must be in it.
   if(!row.description||!row.description.split(/\s+/).every(word=>normalized.includes(word))||
     (row.metadata&&!normalized.includes(row.metadata)))throw Error('bank_pdf_reference_source_mismatch');
-  return {index,source:{date:fact(row.date),reference:fact(reference),description:fact(row.description),
+  return {index,source:{date:{...fact(dating.dates[index]),raw:row.date,dateConvention:dating.convention},reference:fact(reference),description:fact(row.description),
    ...(/\bReference\s*:\s*(.+)$/i.exec(row.metadata??'')?{paymentReference:fact(/\bReference\s*:\s*(.+)$/i.exec(row.metadata)[1])}:{}),amount:{...fact(row.amount),raw,directionColumn:row.direction_column??'signed'},
    currency:{value:result.currency,raw:result.currency,sourceSha256:document.sourceSha256,textSha256:document.textSha256,
     startByte:Buffer.byteLength(document.text.slice(0,currencyMatch.index)),endByte:Buffer.byteLength(document.text.slice(0,currencyMatch.index+3))},
    ...(row.transaction_id?{transactionId:fact(row.transaction_id)}:{}),...(row.balance?{balance:fact(row.balance)}:{})}};
  });
- return {status:'extracted',profile:result.profile,rows,pages:result.pages};
+ return {status:'extracted',profile:result.profile,rows,pages:result.pages,dateConvention:dating.convention};
 }
 
 export async function extractBankPdf({document,workspace,python='python3'}){
