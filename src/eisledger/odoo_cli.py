@@ -323,6 +323,10 @@ def _main() -> None:
     inspect.add_argument('--field', action='append', help='Exact JSON Pointer projection; repeat to select fields')
     inspect.add_argument('--save', type=Path)
     inspect.add_argument('--facts', type=Path, help='Inspect a retained source-audit checkpoint locally; exact --field reads its full JSON without dumping it')
+    inspect.add_argument('--tokens', action='store_true', help='Include exact token handles for selected source lines; default returns compact exact text')
+    inspect.add_argument('--prepare', action='store_true', help='Bounded current-work projection including useful source excerpts and trusted request/clock; no mutations')
+    inspect.add_argument('--preparation', help='Native model with inspect_preparation; each selected ID gets its own singleton diagnostic call')
+    inspect.add_argument('--ids', type=int, nargs='+', help='Actual selected IDs for native preparation diagnostics')
     apply = subcommands.add_parser('apply', help='Source-bound declarative native operation batches with idempotent readback receipts')
     apply.add_argument('plan', type=Path)
     apply.add_argument('--save', type=Path)
@@ -330,6 +334,7 @@ def _main() -> None:
     from .workbench_help import TOPICS
     helper = subcommands.add_parser('workbench-help', help='Public bounded helper contracts/schemas; no authentication, RPC or code inspection')
     helper.add_argument('topic', nargs='?', choices=sorted(TOPICS))
+    helper.add_argument('--topic', dest='topic_option', choices=sorted(TOPICS), help='Equivalent explicit topic selector')
     settle = subcommands.add_parser('settle', help='Ensure affected native drafts, calculate changed inputs and deliver artifacts')
     settle.add_argument('--field', action='append')
     settle.add_argument('--save', type=Path, help='Retain complete settlement privately; print compact scope receipts')
@@ -388,6 +393,8 @@ def _main() -> None:
         help="Read-only shorthand for call MODEL search_read; same JSON arguments")
     search.add_argument("model")
     _rpc_inputs(search, default_args=[[]])
+    search.add_argument('--domain', type=_json_array, help='Read-only domain shorthand; cannot mix with explicit RPC args')
+    search.add_argument('--fields', type=_json_array, help='Exact field-name JSON array; cannot mix with explicit RPC kwargs')
     records = subcommands.add_parser('records', help='Read selected fields in bounded ID-ordered pages; no mutations')
     records.add_argument('model')
     records.add_argument('--fields', nargs='+', required=True)
@@ -430,7 +437,9 @@ def _main() -> None:
     args = parser.parse_args()
     if args.command == 'workbench-help':
         from .workbench_help import help_contract
-        _print_json(help_contract(args.topic), args.pretty)
+        if args.topic and args.topic_option:
+            parser.error('Select one topic, positional or --topic')
+        _print_json(help_contract(args.topic or args.topic_option), args.pretty)
         return
     if args.command in {'reconcile-items','match-bank'}:
         from .jev_helpers import reconcile_items, match_bank
@@ -460,6 +469,12 @@ def _main() -> None:
             result = result_compose(read_json_file(args.scaffold, dict), read_json_file(args.decisions, dict), workspace, args.output)
         else:
             result = result_check(args.result, workspace)
+        if args.command in {'result-compose','result-check'} and result.get('valid'):
+            from .odoo_receipts import feedback
+            issues=feedback(Path(os.environ.get('EISLEDGER_JOB_DIR','/run/job')),workspace,exclude_current_local_check=True)
+            if issues:
+                result.pop('handoff',None)
+                result.update(valid=False,issues=issues)
         _print_json(result, args.pretty)
         if result.get('valid') is False:
             raise SystemExit(1)
@@ -480,15 +495,28 @@ def _main() -> None:
         from .accounting_workbench import MODEL, bound_sources, document_manifest, deliver_settlement, select_fields, validate_operations
         job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
-        if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file))>1:
+        if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation))>1:
             parser.error('Select one native query, source text or retained facts projection')
+        if args.command=='inspect' and args.ids and not args.preparation:
+            parser.error('--ids requires --preparation MODEL')
+        if args.command=='inspect' and args.preparation:
+            if not args.ids or len(args.ids)>100 or any(i<=0 for i in args.ids) or len(set(args.ids))!=len(args.ids):
+                parser.error('Select 1..100 distinct actual positive native IDs')
+            client=_recorded_client()
+            result={'preparations':[{'model':args.preparation,'id':i,
+                'native':client.execute_kw(args.preparation,'inspect_preparation',[[i]],{})} for i in args.ids]}
+            if args.save:
+                from .workbench_artifacts import save_private
+                result['saved']=save_private(workspace,args.save,result)
+            _print_json(select_fields(result,args.field),args.pretty)
+            return
         if args.command=='inspect' and args.facts:
             from .workbench_audit import facts_projection
             result=facts_projection(workspace,args.facts,args.limit,args.after,args.field)
             _print_json(result,args.pretty)
             return
         if args.command == 'inspect' and args.source:
-            result = describe(_source_catalog(), args.source, args.first, args.limit)
+            result = describe(_source_catalog(), args.source, args.first, args.limit, tokens=args.tokens)
         else:
             if args.command == 'apply':
                 plan = read_json_file(args.plan, dict)
@@ -521,6 +549,9 @@ def _main() -> None:
                                 for i, text in enumerate(snapshot['texts'][key]['lines'][:6])]}
                             for key, row in items[args.after:args.after + args.limit]}
                         result['source_texts_has_more'] = len(items) > args.after + args.limit
+                    if args.prepare:
+                        from .workbench_inspect import prepare_sources
+                        result.update(prepare_sources(job,snapshot if (job/'source-text.json').exists() else {'texts':{}},args.limit,args.after))
             elif args.command == 'status':
                 result = client.execute_kw(MODEL, 'status', [], {'keys': args.key, 'limit': args.limit, 'after': args.after})
                 if args.deliver:
@@ -537,6 +568,14 @@ def _main() -> None:
         _print_json(select_fields(result, getattr(args, 'field', None)), args.pretty)
         return
     if args.command in {"search-read", "search_read"}:
+        if args.domain is not None or args.fields is not None:
+            if args.args_file or args.kwargs_file or args.args_json != [[]] or args.kwargs_json:
+                parser.error('Do not mix query shorthand with explicit RPC arguments')
+            if args.domain is not None:args.args_json=[args.domain]
+            if args.fields is not None:
+                if not args.fields or any(not isinstance(f,str) or not f for f in args.fields):
+                    parser.error('Select explicit native field names')
+                args.kwargs_json={'fields':args.fields}
         args.command, args.method, args.full = "call", "search_read", False
 
     if args.command == 'knowledge':

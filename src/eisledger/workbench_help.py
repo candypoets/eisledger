@@ -20,6 +20,9 @@ TOPICS = {
         'preview_review_semantics':'Optional review_limits.preview_review. Only after actually viewing every supplied preview, explicitly acknowledge all_supplied_previews=true, or select reviewed_preview_paths. Helper derives exact reviewed and remaining PDF pages; retains all field/metadata/flag diagnostics. No complete intermediate-page, expert or external review claim.',
         'response':'Small hash-bound checkpoint reference and counts; full audit retains all selected facts, originals, warnings, native source/readback evidence and trusted clock.',
         'workflow':'Write compact operator data as JSON. Helper owns archive copying/checksums and source-to-native joining; no custom Python loops are needed. After posting/settlement, a new audit checkpoint adds verified receipt keys, exceptions and actual visual coverage; retain the prior checkpoint.',
+        'fact_selections':{'source':{'$source_excerpt':{'text':'ACTUAL_TEXT_ID','first':8,'count':12}},
+            'native':{'$native_fields':{'key':'EXACT_SELECTED_VERIFIED_KEY','model':'account.move','fields':['ref','invoice_date','amount_untaxed','amount_tax','amount_total']}}},
+        'fact_selection_semantics':'Place handles as values inside facts alongside explicit treatment/comparison/ambiguities. They copy exact selected source lines and native fields with hashes; native key must already be in this document native_receipts. No accounting calculations or inferred treatment. Prefer these selections to retyping dates/names/amounts already retained; explicit alternatives and unresolved facts still need owner exceptions.',
         'updates':'source-audit internal/audit-delta.json --previous internal/source-audit.json --output internal/source-audit-final.json. Delta may contain only changed top-level fields and source_id-keyed document fields; omitted facts/exceptions stay unchanged. Prior message/source/receipt hashes must still match; a new intake has its own full source inventory.',
         'inspection':'eisledger-odoo inspect --facts internal/source-audit.json [--limit 20 --after 0]; exact --field /documents/INDEX/facts/FIELD or /exceptions/INDEX returns original full value without rereading sources or whole native history.',
         'failure':'Every source/selection is checked before archiving; existing same-hash originals are reused, conflicting bytes/symlinks are refused. All native receipt states and uncertainty remain unchanged. No RPC.'},
@@ -72,6 +75,9 @@ TOPICS = {
     'inspect': {
         'command': 'eisledger-odoo inspect [--query-file FILE] [--field /JSON/POINTER] [--save internal/inspection.json]',
         'source_command': 'eisledger-odoo inspect --source SOURCE_TEXT_ID --first 1 --limit 20',
+        'source_output':'Exact numbered lines and continuation. Add --tokens only for the small selection needing token handles; source-text retains legacy token output.',
+        'prepare':'eisledger-odoo inspect --prepare --save internal/initial-inspect.json. One native current-work projection plus source-ID keyed exact excerpts, warnings, hashes and trusted request/clock. First 40 lines per selected document, 16KB text budget, truncation/continuation explicit. Read additional channels/pages when needed; review every relevant original page.',
+        'preparation':'eisledger-odoo inspect --preparation lu.annual.accounts --ids ACTUAL_ID1 ACTUAL_ID2 --save internal/annual-diagnostics.json. Each ID invokes native inspect_preparation as a singleton; no non-singleton recordset and no mutation.',
         'field_copy':{'$source':{'text':'ACTUAL_TEXT_ID','line':8,'after':'EXACT_SOURCE_LABEL: ','before':'EXACT_OPTIONAL_DELIMITER'}},
         'field_copy_semantics':'Literal after prefix must occur once on the selected line; optional before suffix must occur once after it. Copies the exact multiword value without character counting, whitespace trimming or inferred missing fields. Omit before to copy to line end.',
         'query_example': {'model': 'account.move', 'fields': ['ref', 'state', 'amount_total'],
@@ -106,7 +112,7 @@ TOPICS = {
         'scaffold': 'eisledger-odoo result-scaffold internal/settlement.json --output internal/scaffold.json --decisions-output internal/decisions.json',
         'response': 'Complete native artifact metadata and scope list with unknown readiness/checks; no accounting judgment.',
         'operator_work': 'Edit assessments, evidenced checks, precise scope/owner blockers, source audit summary/record references and the consolidated client reply; retain artifacts. Full AgentResult schema remains available for payroll/corrections.',
-        'check': 'eisledger-odoo result-check internal/result.json',
+        'check': 'eisledger-odoo result-check internal/result.json; also rejects pending failed/uncertain native call reviews before final handoff. Proven zero-RPC parsing failures stay retained and do not need ledger review.',
         'compose': 'eisledger-odoo result-compose internal/scaffold.json internal/decisions.json --output internal/result.json',
         'decisions_contract': {'required': ['status','reply','summary','cases'],
             'cases': 'One per scaffold exact kind/date_from/date_to; supply state, assessment, blockers, checks and optional purpose/correction_reference/trigger/external_evidence. Native scope/artifacts are preserved and cannot be overridden.',
@@ -122,7 +128,7 @@ TOPICS = {
             'case_evidence_semantics':'Inside evidence arrays, expands selected actual basename stems from that exact scope to existing hash-verified artifact references. Missing/ambiguous selection fails; no check/readiness inference.',
             'evidence_semantics':'Inside case check evidence arrays, $evidence records the selected file current hash; it does not establish that the check passed.'},
         'handoff': 'Return only the checked schema_version=1/result_path/sha256 receipt when the runtime requests it. Full result remains private and fully validated. Never print/repeat the full file.',
-        'template_method':'Edit generated decisions.json directly: set reply/status/summary, shared explicit checks with $evidence references, then per-case state/blockers/check_overrides. Unknown scaffold defaults and untouched placeholder text cannot finish. Concise summary references the full source audit; retain exact exceptions/review coverage there.',
+        'template_method':'Edit generated decisions.json directly: concise reply/status/summary, one explicit shared assessment/check map with $evidence references, then short per-case differences. Keep full facts/exceptions/coverage in the hash-bound audit; do not repeat them in actions, risks, assessments and reply. Full result.schema.json is for novel fields/validation questions, not a routine reread after this exact template contract. Unknown defaults/placeholders cannot finish.',
         'failure': 'Exact validation issues; correct existing file/work only. Runtime still verifies source identifiers, receipts and complete contract.'},
 }
 

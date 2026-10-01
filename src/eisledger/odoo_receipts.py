@@ -165,10 +165,12 @@ def review(job: Path, workspace: Path, receipt_id: str, outcome: str,
     return value
 
 
-def feedback(job: Path, workspace: Path) -> list[str]:
+def feedback(job: Path, workspace: Path, *, exclude_current_local_check=False) -> list[str]:
     try:
+        current=CURRENT.get() if exclude_current_local_check else None
         pending = [row['id'] for row in summaries(job, workspace)
-                   if row['failed_or_uncertain'] and not row['ledger_rpc_proven_not_called'] and row['review'] is None]
+                   if row['failed_or_uncertain'] and not row['ledger_rpc_proven_not_called'] and row['review'] is None
+                   and not (current is not None and row['id']==current.id and current.rpc_started==0 and row['rpc_started']==0)]
     except (OSError, ValueError, KeyError, TypeError):
         return ['Odoo call receipts are unreadable; inspect private job evidence, do not replay accounting.']
     if not pending:

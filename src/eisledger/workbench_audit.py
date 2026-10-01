@@ -65,7 +65,7 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
         selection_ref={'path':str(path.relative_to(root)),'sha256':hashlib.sha256(raw).hexdigest()}
     manifest=json.loads((job/'document-extraction.json').read_text())['attachments']
     required_doc={'source_id','archive_path','disposition','facts','reviewed_pages','unreadable_pages','native_receipts'}
-    seen=set();prepared=[];receipt_cache={}
+    seen=set();prepared=[];receipt_cache={};catalog_cache={}
     # Validate every source/evidence/selection before archiving any bytes.
     for decision in plan['documents']:
         if not isinstance(decision,dict) or set(decision)!=required_doc:
@@ -115,6 +115,8 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
                 'request_sha256':native['request_sha256'],'sources':deepcopy(native['sources']),
                 'readback_records':[{'model':row['model'],'ids':[r['id'] for r in row['records']]} for row in native['readbacks']],
                 'native_readback_detail':'Exact selected key in the retained hash-bound receipt file; no repeated event/line payload'})
+        decision=deepcopy(decision)
+        decision['facts']=_selected_facts(decision['facts'],job,root,source,receipts,receipt_cache,catalog_cache)
         prepared.append((source,decision,root/source_ref.path,receipts,pages))
     if seen!=set(range(1,len(manifest)+1)):
         raise ValueError('Every current input needs an explicit disposition; no incomplete audit checkpoint')
@@ -146,6 +148,46 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
     return {'audit':reference,'documents':len(documents),'source_native_receipts':sum(len(d['native_receipts']) for d in documents),
             'unreviewed_or_unknown_source_coverage':[d['source_id'] for d in documents if d['unreviewed_pages'] is None or d['unreviewed_pages'] or d['unreadable_pages']],
             'judgment_owner':'Sol; no automatic readiness or classification'}
+
+
+def _selected_facts(value,job,root,source,receipts,cache,catalog_cache):
+    """Copy explicitly selected existing facts, never establish their treatment."""
+    if isinstance(value,dict) and '$source_excerpt' in value:
+        spec=value['$source_excerpt']
+        if (set(value)!={'$source_excerpt'} or not isinstance(spec,dict) or set(spec)!={'text','first','count'}
+                or not isinstance(spec['text'],str) or type(spec['first']) is not int or type(spec['count']) is not int
+                or spec['first']<1 or not 1<=spec['count']<=100):
+            raise ValueError('Source excerpt selects exact text,first,count; 1..100 lines')
+        from .source_identifiers import load_catalog,describe
+        if 'snapshot' not in catalog_cache:catalog_cache['snapshot']=load_catalog(job,root)
+        snapshot=catalog_cache['snapshot'];item=snapshot['texts'].get(spec['text'])
+        if item is None or (item['source_path'],item['source_sha256'])!=(source['source_path'],source['sha256']):
+            raise ValueError('Fact excerpt must belong to this retained document')
+        if spec['first']+spec['count']-1>len(item['lines']):
+            raise ValueError('Exact fact excerpt lies outside actual retained text')
+        return {'source_evidence':{'path':source['source_path'],'sha256':source['sha256']},
+            'extraction_sha256':item['text_sha256'],'channel':item['channel'],'page':item['page'],
+            **describe(snapshot,spec['text'],spec['first'],spec['count'],tokens=False),
+            'interpretation':'Source text selected by Sol; not source authentication, visual review or automatic accounting classification'}
+    if isinstance(value,dict) and '$native_fields' in value:
+        spec=value['$native_fields']
+        if (set(value)!={'$native_fields'} or not isinstance(spec,dict) or set(spec)!={'key','model','fields'}
+                or not isinstance(spec['fields'],list) or not 1<=len(spec['fields'])<=50
+                or any(not isinstance(f,str) or not f for f in spec['fields'])):
+            raise ValueError('Native facts select exact linked key,model,fields')
+        selected=[r for r in receipts if r['key']==spec['key']]
+        if len(selected)!=1:
+            raise ValueError('Native fact key must be one verified source-linked receipt selection')
+        ref=selected[0]['evidence'];native=next(r for r in cache[ref['path']][0]['receipts'] if r['key']==spec['key'])
+        readbacks=[r for r in native['readbacks'] if r['model']==spec['model']]
+        if not readbacks or any(any(f not in row for f in spec['fields']) for block in readbacks for row in block['records']):
+            raise ValueError('Selected native fact fields absent from exact verified readbacks')
+        return {'evidence':deepcopy(ref),'key':spec['key'],'model':spec['model'],
+            'records':[{'id':row['id'],**{f:deepcopy(row[f]) for f in spec['fields']}} for block in readbacks for row in block['records']],
+            'interpretation':'Selected verified native readback; Sol establishes source comparison and treatment'}
+    if isinstance(value,dict):return {k:_selected_facts(v,job,root,source,receipts,cache,catalog_cache) for k,v in value.items()}
+    if isinstance(value,list):return [_selected_facts(v,job,root,source,receipts,cache,catalog_cache) for v in value]
+    return value
 
 
 def _updated_plan(updates,previous,job,root):

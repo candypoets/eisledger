@@ -153,3 +153,28 @@ def test_cli_source_audit_delta_and_exact_facts_require_no_ledger_connection(tmp
     assert value['selected']=={'/documents/0/facts/alternatives':['EUR 50','EUR 80']}
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--facts','internal/audit-v2.json','--source','1'])
     with pytest.raises(SystemExit):odoo_cli.main()
+
+
+def test_exact_fact_selections_retain_source_and_native_values_without_transcription(tmp_path):
+    from eisledger.source_identifiers import snapshot_sources,save_catalog
+    job,workspace,plan,_=prepared(tmp_path)
+    extraction=job/'document-extraction';extraction.mkdir()
+    (extraction/'exact.txt').write_text('Source number: 00-ÉT.001/25\nTwo mutually exclusive source fees: EUR 50 or EUR 80\n')
+    manifest_path=job/'document-extraction.json';manifest=json.loads(manifest_path.read_text())
+    manifest['attachments'][0]['embedded_text_path']='exact.txt';manifest_path.write_text(json.dumps(manifest))
+    save_catalog(snapshot_sources(manifest_path,workspace),job)
+    plan['documents'][0]['facts']={'selected_source':{'$source_excerpt':{'text':'s1-embedded','first':1,'count':2}},
+        'selected_native':{'$native_fields':{'key':'source:post','model':'account.move','fields':['ref','state']}},
+        'treatment':'Explicit Sol treatment; both alternatives stay unresolved'}
+    source_audit(plan,job,workspace,'internal/selected-facts.json')
+    value=json.loads((workspace/'internal/selected-facts.json').read_text())['documents'][0]['facts']
+    assert value['selected_source']['lines'][1]['text']=='Two mutually exclusive source fees: EUR 50 or EUR 80'
+    assert value['selected_native']['records']==[{'id':17,'ref':'00-ÉT.001/25','state':'posted'}]
+    assert value['treatment']==plan['documents'][0]['facts']['treatment']
+    plan['documents'][0]['facts']['selected_native']['$native_fields']['key']='unlinked:wrong-key'
+    with pytest.raises(ValueError,match='source-linked'):
+        source_audit(plan,job,workspace,'internal/wrong-native-facts.json')
+    plan['documents'][0]['facts'].pop('selected_native')
+    plan['documents'][0]['facts']['selected_source']['$source_excerpt']['count']=3
+    with pytest.raises(ValueError,match='outside'):
+        source_audit(plan,job,workspace,'internal/nonexistent-source-lines.json')

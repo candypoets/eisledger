@@ -163,7 +163,7 @@ def has_sources(value) -> bool:
     return isinstance(value, list) and any(has_sources(v) for v in value)
 
 
-def describe(snapshot: dict, text_id=None, first=1, count=40) -> dict:
+def describe(snapshot: dict, text_id=None, first=1, count=40, tokens=True) -> dict:
     if not 1 <= count <= 100 or first < 1:
         raise ValueError("Use a positive first line and 1 to 100 lines")
     if text_id is None:
@@ -173,10 +173,11 @@ def describe(snapshot: dict, text_id=None, first=1, count=40) -> dict:
         raise ValueError("Unknown source text ID")
     lines = snapshot["texts"][text_id]["lines"]
     return {"text": text_id, "lines": [
-        {"line": number, "text": line, "tokens": [
+        {"line": number, "text": line, **({"tokens": [
             {"value": match[0], "reference": {"$source": f"{text_id}:L{number}:T{index}"}}
-            for index, match in enumerate(TOKEN.finditer(line), 1)]}
-        for number, line in enumerate(lines, 1) if first <= number < first + count]}
+            for index, match in enumerate(TOKEN.finditer(line), 1)]} if tokens else {})}
+        for number, line in enumerate(lines, 1) if first <= number < first + count],
+        "line_count":len(lines),"has_more":len(lines)>=first+count,"next_first":min(first+count,len(lines)+1)}
 
 
 def _exact(value, texts) -> bool:

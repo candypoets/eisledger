@@ -26,6 +26,12 @@ def test_each_contract_is_bounded_and_unknown_topics_are_not_silently_classified
     assert set(help_contract()['topics']) == set(TOPICS)
 
 
+def test_explicit_topic_option_matches_positional_without_rpc(monkeypatch,capsys):
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:(_ for _ in ()).throw(AssertionError('No RPC')))
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','workbench-help','--topic','audit'])
+    odoo_cli.main();assert json.loads(capsys.readouterr().out)==help_contract('audit')
+
+
 def test_cli_recipe_preflight_then_native_apply_and_private_receipt(monkeypatch,tmp_path,capsys):
     import hashlib
     source=tmp_path/'source.txt';source.write_text('Explicit source party: Synthetic recipe party')

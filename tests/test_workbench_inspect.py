@@ -1,0 +1,70 @@
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from eisledger import odoo_cli
+from eisledger.workbench_inspect import prepare_sources
+
+
+def test_unified_source_projection_preserves_ambiguities_and_bounds_large_documents(tmp_path):
+    attachment={'source_path':'inbox/source.pdf','sha256':'a'*64,'status':'partial','warnings':['Conflicting source values'],'page_count':20}
+    (tmp_path/'document-extraction.json').write_text(json.dumps({'attachments':[attachment]*25}))
+    (tmp_path/'job.json').write_text(json.dumps({'message':{'message_id':'<source-id>','body':'Exact current request'},'preparation_context':{'current_date':'2026-10-01'}}))
+    snapshot={'texts':{'s1-embedded':{'source_path':'inbox/source.pdf','source_sha256':'a'*64,'channel':'embedded','page':None,
+        'lines':['Mutually exclusive EUR 50 or EUR 80']+['x'*1000]*200}}}
+    result=prepare_sources(tmp_path,snapshot)
+    assert result['source_texts_has_more'] and len(result['source_texts'])==20
+    assert result['source_texts'][0]['text_channels'][0]['lines'][0]['text']=='Mutually exclusive EUR 50 or EUR 80'
+    assert result['source_texts'][0]['text_channels'][0]['has_more']
+    assert result['trusted_preparation_context']['current_date']=='2026-10-01'
+    assert sum(len(l['text'].encode()) for d in result['source_texts'] for c in d['text_channels'] for l in c['lines'])<=16000
+
+
+def test_native_diagnostics_always_use_actual_singleton_ids(tmp_path,monkeypatch,capsys):
+    job=tmp_path/'job';job.mkdir();workspace=tmp_path/'workspace';workspace.mkdir()
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(workspace))
+    calls=[]
+    class Client:
+        def execute_kw(self,model,method,args,kwargs):
+            calls.append((model,method,args,kwargs));assert len(args[0])==1
+            return {'id':args[0][0],'native_diagnostics':['Precise native configuration gap']}
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:Client())
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--preparation','lu.annual.accounts','--ids','7','11','--save','internal/diagnostics.json'])
+    odoo_cli.main();result=json.loads(capsys.readouterr().out)
+    assert [c[2] for c in calls]==[[[7]],[[11]]]
+    assert result['preparations'][1]['native']['native_diagnostics']==['Precise native configuration gap']
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--preparation','lu.annual.accounts','--ids','7','7'])
+    with pytest.raises(SystemExit):odoo_cli.main()
+    assert len(calls)==2
+
+
+def test_prepare_cli_returns_request_and_native_state_in_one_call_even_without_text(tmp_path,monkeypatch,capsys):
+    job=tmp_path/'job';job.mkdir();workspace=tmp_path/'workspace';workspace.mkdir()
+    (job/'document-extraction.json').write_text('{"attachments":[]}')
+    (job/'job.json').write_text(json.dumps({'message':{'message_id':'<missing-text>','body':'Complete supported payroll'},'preparation_context':{'current_date':'2026-10-01'}}))
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(workspace))
+    calls=[]
+    class Client:
+        def execute_kw(self,*args):calls.append(args);return {'company':{'id':7},'ranked_history_candidates':[]}
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:Client())
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--prepare','--save','internal/current.json'])
+    odoo_cli.main();result=json.loads(capsys.readouterr().out)
+    assert len(calls)==1 and result['company']['id']==7
+    assert result['current_request']['text']=='Complete supported payroll'
+    assert result['trusted_preparation_context']['current_date']=='2026-10-01'
+    assert json.loads((workspace/'internal/current.json').read_text())['current_request']==result['current_request']
+
+
+def test_conventional_read_query_options_preserve_exact_native_arguments(tmp_path,monkeypatch,capsys):
+    (tmp_path/'job').mkdir();monkeypatch.setenv('EISLEDGER_JOB_DIR',str(tmp_path/'job'))
+    calls=[]
+    class Client:
+        def execute_kw(self,*args):calls.append(args);return [{'id':7,'code':'0000123'}]
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:Client())
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','search-read','account.account','--domain','[["code","=","0000123"]]','--fields','["code"]'])
+    odoo_cli.main();capsys.readouterr()
+    assert calls==[('account.account','search_read',[[['code','=','0000123']]],{'fields':['code']})]
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','search-read','account.account','--domain','[]','--kwargs-json','{"fields":["name"]}'])
+    with pytest.raises(SystemExit):odoo_cli.main()
+    assert len(calls)==1

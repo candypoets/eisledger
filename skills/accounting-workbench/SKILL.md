@@ -22,8 +22,10 @@ One session normally follows inspect → apply → settle → inspect artifacts 
 finish. Choose the operations needed for the current work, reuse current facts
 and verified receipts, and load detailed guidance only for a concrete question.
 
-- Inspect bounded current state and exact source/field selections. Follow
-  pagination when relevant. Historical matches/ranks are candidates, never
+- Inspect `--prepare` first for current sources/excerpts, native company/history,
+  open items/drafts and trusted request/clock in one bounded projection. Request
+  token handles only for the required lines. Follow pagination when relevant.
+  Historical matches/ranks are candidates, never
   decisions. Inspect every relevant original input page and retain actual visual
   coverage, source-stated facts and all alternatives in one private source audit.
   Use `source-audit` to retain explicit facts/coverage/dispositions and selected
@@ -35,6 +37,9 @@ and verified receipts, and load detailed guidance only for a concrete question.
   For the same intake, `source-audit --previous` accepts only changed fields and
   new native receipt keys/review findings. Reuse established facts; do not write
   them or the archive loops again. New intake sources get their own inventory.
+  In `facts`, select exact `$source_excerpt` and `$native_fields` from the audit
+  contract instead of retyping dates, names, lines and native amounts. Add explicit
+  treatment/comparison findings and owner-specific ambiguities alongside them.
   After opening artifact previews, acknowledge actual reviewed preview paths or
   all supplied previews with explicit findings in `review_limits.preview_review`.
   The audit helper retains exact reviewed/remaining pages and inspection evidence;
@@ -57,6 +62,8 @@ and verified receipts, and load detailed guidance only for a concrete question.
   versions/files. Missing inputs, capability limits and human review remain
   separate. Configure supported evidence and inspect native diagnostics before
   assigning a client owner; payroll follows this same method for every employee.
+  Use `inspect --preparation MODEL --ids ...` for several native preparation
+  records; the helper calls each singleton correctly.
 - Inspect artifacts with the `artifacts` helper. It compares native financial
   fields and every page's text/bounds, preserves hashes and prepares previews.
   Open visual previews/flagged pages, investigate discrepancies and record actual
@@ -75,6 +82,9 @@ and verified receipts, and load detailed guidance only for a concrete question.
   Write a concise business reply and summary referring to the full source audit and
   inspection evidence, rather than repeating their history in prose. Keep every
   exception and actual review limitation in that retained evidence.
+  Keep shared assessments concise. Read full result schema only for novel fields
+  or a precise validation question. The checker catches pending native call reviews
+  before handoff; proven zero-RPC syntax failures need no ledger review.
   Return the small checksum-bound handoff when
   requested. Never print or regenerate the full artifact list/result as prose.
 

@@ -120,6 +120,38 @@ def test_corrected_review_needs_readback_and_retained_audit(paths):
     assert feedback(job, workspace)  # Cannot retain a stale audit assertion.
 
 
+def test_public_final_check_catches_native_failure_before_handoff_and_never_reviews_itself(paths,monkeypatch,capsys):
+    from eisledger.workbench_artifacts import result_scaffold
+    job,workspace=paths
+    result_scaffold({'reports':[]},workspace,'internal/result.json')
+    path=workspace/'internal/result.json';value=json.loads(path.read_text())
+    value['reply']={'subject':'Supported work','body':'Supported work complete; exact missing source fact retained.'}
+    value['summary']['risks']=[];path.write_text(json.dumps(value))
+    monkeypatch.setattr(odoo_cli,'_client',lambda:pytest.fail('Final preflight makes no RPC'))
+    call(monkeypatch,'result-check','internal/result.json')
+    assert json.loads(capsys.readouterr().out)['valid']
+    bad=failed(job)
+    with pytest.raises(SystemExit):call(monkeypatch,'result-check','internal/result.json')
+    output=json.loads(capsys.readouterr().out)
+    assert not output['valid'] and bad in str(output['issues']) and 'handoff' not in output
+    assert len(feedback(job,workspace))==1
+    audit=workspace/'internal/call-review.md';audit.write_text('Explicit native readback and unchanged supported result verified.')
+    review(job,workspace,bad,'corrected',audit,successful(job))
+    call(monkeypatch,'result-check','internal/result.json')
+    assert json.loads(capsys.readouterr().out)['valid'] and not feedback(job,workspace)
+
+
+def test_local_preflight_exclusion_never_hides_an_rpc_in_current_receipt(paths):
+    from eisledger.odoo_receipts import CURRENT
+    job,workspace=paths;receipt=CommandReceipt(job);token=CURRENT.set(receipt)
+    try:
+        assert not feedback(job,workspace,exclude_current_local_check=True)
+        receipt.rpc_started=1;receipt.event('rpc_started',operation='x.write')
+        assert feedback(job,workspace,exclude_current_local_check=True)
+    finally:
+        CURRENT.reset(token);receipt.event('failed');receipt.output.close()
+
+
 def test_prior_success_is_not_a_correction_readback(paths):
     job, workspace = paths
     prior = successful(job)

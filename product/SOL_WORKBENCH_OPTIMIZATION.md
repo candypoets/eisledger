@@ -458,3 +458,90 @@ archiving; corrected to canonical internal/ path, unchanged accounting state.
 The next frozen candidate retains Sol 6.1 medium, original source bytes, empty
 native state/configuration, pinned worker/native images and reference native addons.
 No deployment, existing client database, external message or authority action.
+
+## Iteration 4 completed audit and iteration 5 plan
+
+Frozen 4829e6d; campaign runtime/goal-speed-126c50f8c60ce242 completes in
+617.551s (10m18s), 3,849,242 input / 3,687,424 cached / 161,818 uncached /
+15,117 output, one continuous thread with one genuine targeted validation repair.
+74 shell, 20 images, 94 tools, 34 model tool calls, 111 RPC. Native/evidence gate
+passes all four posted invoices, four actual bank reconciliation links, six exact
+report drafts and 30 artifacts, identical source bytes/configuration/starting
+state and native financial forms. Direct retained source/reply/owner/check review
+passes: all seven originals archived exactly; 218 mechanically inspected artifact
+pages and the same 20 actual visual previews. AMB-0001 retains both 50/80 options
+unposted, exact client facts; annual XSD internal, professional/external review
+unclaimed. No pending calls after explicit readback review. Source-audit helper
+and four match-bank calls were actually used; no helper-code reads.
+
+This is 1.791x the completed 1106.017s reference, slower than iteration 3, not a
+3x win. Full timing counts correction: initial accounting pass 487.833s, then
+roughly 130s repair. Thread maxima include resumed work; never sum cumulative
+snapshots. Shell union 69.631s, duration sum 70.368s; outside-shell 528.868s,
+first command to final 598.499s, final shell-to-message 4.969s.
+
+Trace failures: three guessed workbench-help --topic options and three guessed
+search-read --domain/--fields options fail before any RPC. Actual read-only annual
+inspect_preparation [[1,2]] fails singleton, followed by successful singleton
+readbacks. The main result-check wrongly reports valid with the native failed
+call still awaiting explicit disposition; runtime correctly refuses handoff and
+requires continuation. This is not failed classification and no mutation was
+replayed. The continuation writes 2.3KB failure audit, reviews even the three
+proven zero-RPC help failures (unnecessary for ledger completion), records the
+read-only native correction and then updates/recomposes correspondence. All failed
+commands/native error/success receipts and readback disposition remain retained.
+
+Other bottlenecks: startup detailed reference read 22,306 bytes, source-handle
+company excerpt 14,014 bytes; full result schema 14,728 bytes after the scaffold.
+Four invoices finish 119.554s, matched banks 180.685s; final settlement completes
+261.662s. Source-audit decision data is 9,703 command bytes at 312.420s, delta
+4,114 at 387.083s, final decisions 9,038 at 464.375s. Packaging is fast but asking
+Sol to retype all already-known source facts still creates large output. Previous
+helper-only 0.116s proof does not translate automatically to treatment savings.
+
+Iteration 5 strategy: surface existing call-review feedback in the public final
+checker before handoff; expose batched native preparation diagnostics with true
+singleton calls, and accept unambiguous conventional CLI topic/query options.
+Retain strict ambiguity/uncertain-mutation handling, no permissive auto-review.
+Expose compact source excerpts by default, exact token handles on request, and a
+bounded unified preparation projection so all jobs can discover current sources,
+native candidates and configuration without repeated raw navigation. Let explicit
+source-audit fact selections retain exact source excerpts/native receipt fields
+without retyping facts or semantics. Sol still decides treatment, native inputs,
+review coverage, blockers and correspondence; mechanical macros do no arithmetic
+or inference. Reduce repeated prose to concise judgment plus durable references,
+not less evidence. Validate general failure/no-RPC/source/readback/large-input
+regressions before another frozen, identical medium-effort matched case. The 3x
+requirement remains unachieved and is the next performance acceptance target.
+
+Iteration 4 additional exact attribution: startup returned 140,037 bytes across
+35 shell commands before first partner command at 80.237s. Initial Sol pass
+cumulative counters were 2,634,655 input / 2,484,352 cached / 12,060 output /
+679 reasoning output. The resumed thread maximum is 3,849,242 input / 3,687,424
+cached / 15,117 output / 1,155 reasoning output. Repair therefore added
+1,214,587 input and 3,057 output; these are counter differences, not a sum of
+snapshots. Direct review recorded in candidate/manual-evidence-review.json.
+
+Iteration 5 pre-run evidence: full ordinary pytest suite passes (exit 0), focused
+CLI/source/provenance/runtime/benchmark regressions pass. Final checker rejects
+pending native failures while excluding only its own live zero-RPC local check;
+it cannot hide an RPC on that current receipt, interrupted previous calls or
+changed audit evidence. Native singleton inspection issues actual [[ID]] calls.
+Malformed/conflicting query selectors fail before RPC. Legacy source-text token
+handles remain; inspect source defaults to exact lines plus continuation, with
+--tokens opt-in. Native/helper authority and accounting calculation ownership
+are unchanged. Public contracts remain bounded; context/schema/skill checks pass.
+
+Retained-data probe runtime/goal-fact-selection-probe-551b07aeee/report.json:
+0.0202s, all seven literal source excerpts, four actual verified native invoice
+field sets, all old owner exceptions retained, zero ledger calls. Explicit plan
+bytes 10,004 -> 6,649; combined preparation source/request projection 17,016
+bytes. This is a mechanical-copy reduction, not an elapsed model win. Two failed
+root probes retained: copied manifests still used worker-only /run/job paths;
+remapped only temporary copied extraction metadata. Then requested invoice fields
+amount_residual/payment_state absent from the pre-reconciliation invoice receipt;
+helper correctly rejected instead of inventing them. Selected fields actually
+present in those exact receipts and passed. Original campaign/source/native state
+unchanged. No helper classifiers, authority defaults, omitted artifacts, reduced
+visual coverage, or speculative accounting repairs. Next matched candidate remains
+same medium model/image/reference native addons/source inputs/company/start state.
