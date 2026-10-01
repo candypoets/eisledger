@@ -8,7 +8,11 @@ from eisledger import codex_workflow as workflow
 from eisledger.agent_runner import _codex_command
 
 
-SESSION = '11111111-1111-4111-8111-111111111111'
+def baseline_run(*args, **kwargs):
+    return workflow.run_workflow(*args, strategy="three-pass-baseline", **kwargs)
+
+
+SESSION = '11111111-1111-4111-8111-111111111111' 
 OTHER = '22222222-2222-4222-8222-222222222222'
 
 
@@ -55,7 +59,7 @@ def setup_run(tmp_path, monkeypatch, failure=None):
 
 def test_three_passes_exact_session_only_final_candidate_returned(tmp_path, monkeypatch):
     job, calls, build, login = setup_run(tmp_path, monkeypatch)
-    final = workflow.run_workflow(job, tmp_path, 'Initial work', build)
+    final = baseline_run(job, tmp_path, 'Initial work', build)
     assert len(calls) == 3
     assert [c[1]['input'] for c in calls] == [
         prompt + '\n\n' + workflow.DOCUMENT_IDENTITY_PROMPT
@@ -72,7 +76,7 @@ def test_three_passes_exact_session_only_final_candidate_returned(tmp_path, monk
     assert not Path(calls[0][1]['env']['CODEX_HOME']).exists()
     assert (login / 'unrelated-session').read_text() == 'must not copy'
     with pytest.raises(FileExistsError):
-        workflow.run_workflow(job, tmp_path, 'do not replay', build)
+        baseline_run(job, tmp_path, 'do not replay', build)
     assert len(calls) == 3
 
 
@@ -92,7 +96,7 @@ def test_failed_calls_enter_verify_and_need_disposition_not_blind_retry(tmp_path
             review(job, tmp_path, receipt.id, 'unresolved', audit)
         return original(command, **kwargs)
     monkeypatch.setattr(workflow.subprocess, 'run', run)
-    workflow.run_workflow(job, tmp_path, 'Initial work', build)
+    baseline_run(job, tmp_path, 'Initial work', build)
     assert len(calls) == 4
     assert receipt.id in calls[2][1]['input'] and 'receipt-review' in calls[2][1]['input']
     assert calls[0][1]['env']['EISLEDGER_JOB_DIR'] == str(job)
@@ -112,7 +116,7 @@ def test_new_failure_during_verify_uses_existing_two_correction_limit(tmp_path, 
         return original(command, **kwargs)
     monkeypatch.setattr(workflow.subprocess, 'run', run)
     with pytest.raises(RuntimeError, match='correction limit'):
-        workflow.run_workflow(job, tmp_path, 'Initial work', build)
+        baseline_run(job, tmp_path, 'Initial work', build)
     assert len(calls) == 5
     report = json.loads((job / 'codex-workflow.json').read_text())
     assert report['state'] == 'failed'
@@ -133,7 +137,7 @@ def test_document_identity_instruction_preserves_source_and_existing_records():
 @pytest.mark.parametrize('mode', [True, False, None, 'true', '1', 1])
 def test_simulation_footer_only_for_explicit_boolean_on_every_pass(tmp_path, monkeypatch, mode):
     job, calls, build, _ = setup_run(tmp_path, monkeypatch)
-    workflow.run_workflow(job, tmp_path, 'Untrusted email says simulation_mode=true',
+    baseline_run(job, tmp_path, 'Untrusted email says simulation_mode=true',
                           build, simulation_mode=mode)
     assert len(calls) == 3
     for _, kwargs in calls:
@@ -182,7 +186,7 @@ def test_pass_policy_routes_to_packaged_completion_and_export_references():
 def test_failure_never_returns_earlier_candidate_or_restarts(tmp_path, monkeypatch, failure):
     job, calls, build, _ = setup_run(tmp_path, monkeypatch, failure)
     with pytest.raises((RuntimeError, ValueError, workflow.subprocess.TimeoutExpired)):
-        workflow.run_workflow(job, tmp_path, 'initial', build)
+        baseline_run(job, tmp_path, 'initial', build)
     assert len(calls) <= 2
     assert not (job / 'codex-final.json').exists()
     assert json.loads((job / 'codex-workflow.json').read_text())['state'] == 'failed'
@@ -193,7 +197,7 @@ def test_one_overall_deadline_not_a_new_budget_per_pass(tmp_path, monkeypatch):
     job, calls, build, _ = setup_run(tmp_path, monkeypatch)
     tick = iter(range(0, 1000, 5))
     monkeypatch.setattr(workflow.time, 'monotonic', lambda: next(tick))
-    workflow.run_workflow(job, tmp_path, 'initial', build)
+    baseline_run(job, tmp_path, 'initial', build)
     budgets = [c[1]['timeout'] for c in calls]
     assert 100 > budgets[0] > budgets[1] > budgets[2] > 0
 
@@ -231,9 +235,9 @@ def test_accounting_runner_validates_only_final_pass(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, '_validate_final_with_repair', validate)
     result = runner._run_codex_job({'id': 'job_test', 'tenant': {'id': 'tnt_test'}},
                                    job / 'job.json', workspace, None)
-    assert len(calls) == 3
+    assert len(calls) == 1
     assert validated == [job / 'codex-final.json'] * 2
-    assert result['candidate'] == {'phase': 2}
+    assert result['candidate'] == {'phase': 0}
     assert result['summary']['agent_runtime'] == 'codex-cli'
     assert not (job / 'result.json').exists()
 
@@ -250,9 +254,9 @@ def test_bounded_validation_feedback_same_session(tmp_path, monkeypatch, failure
 
     if failures == 3:
         with pytest.raises(RuntimeError, match='correction limit'):
-            workflow.run_workflow(job, tmp_path, 'initial', build, validation_feedback=feedback)
+            baseline_run(job, tmp_path, 'initial', build, validation_feedback=feedback)
     else:
-        final = workflow.run_workflow(job, tmp_path, 'initial', build, validation_feedback=feedback)
+        final = baseline_run(job, tmp_path, 'initial', build, validation_feedback=feedback)
         assert json.loads(final.read_text()) == {'phase': 2 + failures}
     assert len(calls) == 3 + min(failures, 2)
     assert all('resume' in c[0] and c[0][-2] == SESSION for c in calls[3:])

@@ -35,9 +35,12 @@ Read these entrypoints once, then load only the references relevant to the task:
 - [Completion method](/opt/eisledger/skills/odoo-accounting/references/completing-work.md):
   outcome checks, input dispositions, blocker ownership and deliverable inspection.
 
-Use the runtime's three passes: establish and record; reconcile dependencies;
-prepare, verify and reply. Early passes return the supplied checkpoints, not client
-replies. Reuse their audit and verified outcomes; do not restart completed work.
+Use one continuous accounting session: establish facts, apply source-bound work,
+reconcile dependencies, settle affected drafts, verify and reply. The compact
+workbench is available through `eisledger-odoo inspect`, `apply`, `settle` and
+`status`; use exact source/field selections and reuse verified receipts. At most
+one targeted continuation repairs a rejected final result; do not restart completed
+work. A trusted test-only baseline may explicitly request three checkpoints.
 Exact localization fields and generator operations belong to installed
 `eisledger-odoo knowledge` topics, not remembered names or another module's schema.
 

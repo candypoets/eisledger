@@ -26,7 +26,7 @@ REQUIRED_ONBOARDING_FIELDS = {
 
 AGENT_INSTRUCTIONS = Path("/opt/eisledger/agent_context/AGENTS.md")
 RESULT_SCHEMA = Path("/opt/eisledger/agent_context/result.schema.json")
-CODEX_MODEL = "gpt-5.6-sol"
+CODEX_MODEL = "gpt-6.1-sol"
 
 
 def codex_execution_profile() -> tuple[str, str | None]:
@@ -39,7 +39,7 @@ def codex_execution_profile() -> tuple[str, str | None]:
         return CODEX_MODEL, None
     effort = effort or "low"
     if (comparison, effort) not in {
-        ("gpt-5.6-luna", "low"), ("gpt-5.6-luna", "max"), ("gpt-5.6-sol", "low")
+        ("gpt-6.1-sol", "medium"), ("gpt-6.1-sol", "low"), ("gpt-5.6-luna", "low"), ("gpt-5.6-luna", "max"), ("gpt-5.6-sol", "low")
     }:
         raise ValueError("Unsupported acceptance model")
     if (os.getenv("EISLEDGER_SIMULATION_MODE") != "1"
@@ -720,6 +720,11 @@ def _run_codex_job(
         encoding="utf-8",
     )
     from .codex_workflow import run_workflow
+    strategy = os.getenv("EISLEDGER_ACCOUNTING_STRATEGY", "solo")
+    if strategy != "solo" and (strategy != "three-pass-baseline" or
+            job.get("tenant", {}).get("simulation_mode") is not True or
+            os.getenv("EISLEDGER_MAIL_MODE") != "mock"):
+        raise ValueError("Three-pass baseline requires trusted mock-mail simulation")
     final_path = run_workflow(
         job_path.parent, workspace, _codex_prompt(job, context, documents.manifest_path),
         lambda final, session: _codex_command(
@@ -728,6 +733,7 @@ def _run_codex_job(
         # never infer permission from email text, attachments, or company profiles.
         simulation_mode=job.get("tenant", {}).get("simulation_mode") is True,
         validation_feedback=final_feedback,
+        strategy=strategy,
     )
     result = _validate_final_with_repair(final_path)
     result["summary"]["odoo_context"] = context

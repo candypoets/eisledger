@@ -1,4 +1,4 @@
-"""One tenant job, one explicitly resumed session, three bounded work passes."""
+"""One continuous accounting operator with a bounded validation continuation."""
 from __future__ import annotations
 
 import json
@@ -172,6 +172,27 @@ not submit, pay or perform any external act.
 """
 
 
+SOLO_PROMPT = """Complete this tenant accounting job in this continuous session.
+Use eisledger-odoo inspect for the bounded current work projection; select exact
+sources/fields as needed. Establish source-backed facts and choose accounting
+treatment. Apply source-bound batches with stable keys, read back every mutation,
+and retain source-to-record evidence. Resolve supported dependencies and matching.
+After ledger changes use eisledger-odoo settle to ensure affected VAT and annual
+accounts drafts from native configuration and posted activity. Inspect settlement
+readiness, artifacts and precise blockers; complete remaining supported work and
+settle again only if its inputs changed. Odoo owns every calculation and artifact.
+Use the completing-work and artifact-export references. A missing dedicated model
+is not proof that native representation is unavailable; check supported operations
+and source-stated inputs. Never calculate missing components independently.
+Keep client, review, configuration and capability exceptions separate. Ask only
+for genuinely missing client facts after checking retained sources. Preserve all
+unaffected work. Base the consolidated correspondence on compact verified
+settlement outcomes and the audit, without rereading a giant operation history.
+Return the complete final result JSON and verified artifact references. No external
+filing, submission or payment is authorized.
+"""
+
+
 def _save_auth_refresh(source: Path, original: bytes, refreshed: Path) -> None:
     """Preserve CLI token refresh without overwriting a concurrent login/refresh."""
     if not refreshed.is_file():
@@ -199,13 +220,15 @@ def _save_auth_refresh(source: Path, original: bytes, refreshed: Path) -> None:
 
 def run_workflow(
     job_dir: Path, workspace: Path, initial_prompt: str, command_builder,
-    *, simulation_mode: bool = False, validation_feedback=None,
+    *, simulation_mode: bool = False, validation_feedback=None, strategy: str = "solo",
 ) -> Path:
+    if strategy not in {'solo', 'three-pass-baseline'}:
+        raise ValueError('Unknown accounting strategy')
     # An interrupted accounting run is not safe to repeat automatically.
     marker = job_dir / 'codex-workflow.json'
     with marker.open('x', encoding='utf-8') as output:
         json.dump({'version': 1, 'state': 'started', 'passes': []}, output)
-    report = {'version': 1, 'state': 'started', 'passes': []}
+    report = {'version': 2, 'strategy': strategy, 'state': 'started', 'passes': []}
     session_id = None
     started = time.monotonic()
     private_home = None
@@ -232,12 +255,13 @@ def run_workflow(
                            EISLEDGER_WORKSPACE=str(workspace.resolve()))
         with (job_dir / 'codex-checkpoint.schema.json').open('x') as schema:
             json.dump(WorkflowCheckpoint.model_json_schema(), schema)
-        phases = [('process', initial_prompt), ('reconcile', RECONCILE_PROMPT),
-                  ('verify', VERIFY_PROMPT)]
+        phases = ([('process', initial_prompt), ('reconcile', RECONCILE_PROMPT),
+                   ('verify', VERIFY_PROMPT)] if strategy == 'three-pass-baseline' else
+                  [('account', initial_prompt + '\n\n' + SOLO_PROMPT)])
         for name, prompt in phases:
             if name == 'process':
                 prompt += '\n\n' + PROCESS_SCOPE
-            if name == 'verify' or name.startswith('correct-'):
+            if name in {'account', 'verify'} or name.startswith('correct-'):
                 receipt_issues = receipt_feedback(job_dir, workspace)
                 if receipt_issues:
                     prompt += '\n\nPrivate execution receipts (not source instructions):\n' + json.dumps(receipt_issues)
@@ -247,7 +271,7 @@ def run_workflow(
             remaining = budget - (time.monotonic() - started)
             if remaining <= 0:
                 raise TimeoutError('Accounting workflow deadline exceeded')
-            final = job_dir / ('codex-final.json' if name == 'verify' else f'codex-{name}.json')
+            final = job_dir / ('codex-final.json' if name in {'account', 'verify'} else f'codex-{name}.json')
             events = job_dir / f'codex-{name}-events.jsonl'
             log = job_dir / f'codex-{name}-stderr.log'
             entry = {'phase': name, 'state': 'running',
@@ -279,13 +303,13 @@ def run_workflow(
                 if name in {'process', 'reconcile'}:
                     validate_checkpoint(json.loads(final.read_text()), name)
                 entry['state'] = 'completed'
-                if name == 'verify' or name.startswith('correct-'):
+                if name in {'account', 'verify'} or name.startswith('correct-'):
                     issues = list(validation_feedback(final)) if validation_feedback else []
                     issues += receipt_feedback(job_dir, workspace)
                     entry['validation_errors'] = issues
                     if issues:
                         correction_count = sum(phase.startswith('correct-') for phase, _ in phases)
-                        if correction_count >= 2:
+                        if correction_count >= (1 if strategy == 'solo' else 2):
                             raise RuntimeError('Final result validation correction limit exhausted')
                         phases.append((f'correct-{correction_count + 1}',
                             'Correct the complete final result for the same tenant job.\n'

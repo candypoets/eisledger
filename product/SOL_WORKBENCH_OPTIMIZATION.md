@@ -83,3 +83,20 @@ No production deployment or real client database changes are authorized.
 Initial plan complete. Next: establish disposable execution capabilities, then
 implement the runtime/workbench contracts and focused recovery regressions. Goal
 remains active; no completed performance experiment yet.
+
+### Runtime milestone — 2026-10-01
+
+Implemented one continuous accounting pass and at most one targeted validation
+continuation; retained private session isolation, rejection-only provider retries,
+uncertain-call feedback and the original workflow deadline. Trusted mock-mail
+simulation can select the three-pass baseline. Model default now gpt-6.1-sol;
+matching medium/low acceptance profiles are explicitly supported. No deployment.
+Focused runtime/model regression: 78 passed. This is policy verification, not a
+measured accounting performance gain. A first shell attempt used unavailable
+`python`; no edit occurred, corrected to python3, dependencies installed locally.
+
+Native workbench design refinement: reuse ordinary Odoo ORM methods under the
+same tenant agent identity. Store operation keys, source hashes, native readbacks
+and draft fingerprints inside the existing eCDF base addon. Native transactional
+receipts allow readback after a lost RPC response; no separately privileged
+service or operation allowlist. CLI remains the credential/source/export boundary.

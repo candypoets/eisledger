@@ -7,7 +7,11 @@ import pytest
 from eisledger import codex_workflow as workflow
 
 
-SESSION = '11111111-1111-4111-8111-111111111111'
+def baseline_run(*args, **kwargs):
+    return workflow.run_workflow(*args, strategy="three-pass-baseline", **kwargs)
+
+
+SESSION = '11111111-1111-4111-8111-111111111111' 
 
 
 @pytest.mark.parametrize('phase', ['process', 'verify'])
@@ -41,7 +45,7 @@ def test_retry_only_rejected_pass_same_session_and_home(tmp_path, monkeypatch, p
 
     monkeypatch.setattr(workflow.subprocess, 'run', run)
     monkeypatch.setattr(workflow.time, 'sleep', wait)
-    result = workflow.run_workflow(job, tmp_path, 'initial', lambda path, session: (path, session))
+    result = baseline_run(job, tmp_path, 'initial', lambda path, session: (path, session))
     assert result.name == 'codex-final.json'
     assert [c[0] for c in calls] == (['process', 'process', 'reconcile', 'verify']
                                     if phase == 'process' else ['process', 'reconcile', 'verify', 'verify'])
@@ -84,14 +88,14 @@ def test_exhaustion_bounded_and_preserves_attempt_evidence(tmp_path, monkeypatch
 
     monkeypatch.setattr(workflow.subprocess, 'run', run)
     with pytest.raises(RuntimeError, match='retry limit exhausted'):
-        workflow.run_workflow(job, tmp_path, 'initial', lambda p, s: (p, s))
+        baseline_run(job, tmp_path, 'initial', lambda p, s: (p, s))
     assert len(calls) == 4
     report = json.loads((job / 'codex-workflow.json').read_text())
     assert report['state'] == 'failed'
     assert report['passes'][0]['attempt_count'] == 4
     assert len((job / 'codex-events.jsonl').read_text().splitlines()) == 8
     with pytest.raises(FileExistsError):
-        workflow.run_workflow(job, tmp_path, 'initial', lambda p, s: (p, s))
+        baseline_run(job, tmp_path, 'initial', lambda p, s: (p, s))
 
 
 def test_retry_cannot_extend_overall_deadline(tmp_path, monkeypatch):
@@ -112,7 +116,7 @@ def test_retry_cannot_extend_overall_deadline(tmp_path, monkeypatch):
     monkeypatch.setattr(workflow.subprocess, 'run', run)
     monkeypatch.setattr(workflow.time, 'sleep', lambda _: pytest.fail('Must not wait beyond deadline'))
     with pytest.raises(TimeoutError, match='deadline'):
-        workflow.run_workflow(job, tmp_path, 'initial', lambda p, s: (p, s))
+        baseline_run(job, tmp_path, 'initial', lambda p, s: (p, s))
     assert len(calls) == 1
 
 
