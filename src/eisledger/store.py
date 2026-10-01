@@ -32,11 +32,20 @@ class Store(ContributorStoreMixin):
         with self.connect() as connection:
             connection.execute(
                 """INSERT INTO tenants
-                (id, email, legal_name, odoo_database, workspace, status, created_at)
-                VALUES (:id, :email, :legal_name, :odoo_database, :workspace, :status, :created_at)""",
-                values,
+                (id, email, legal_name, odoo_database, workspace, status, created_at, simulation_mode)
+                VALUES (:id, :email, :legal_name, :odoo_database, :workspace, :status, :created_at, :simulation_mode)""",
+                {"simulation_mode": 0, **values},
             )
         return self.get_tenant(values["id"])
+
+    def initialize_simulation_mode(self, tenant_id: str, configured: bool) -> dict:
+        """Freeze legacy tenant metadata from operator configuration, never agent files."""
+        with self.connect() as connection:
+            connection.execute(
+                "UPDATE tenants SET simulation_mode=? WHERE id=? AND simulation_mode IS NULL",
+                (int(configured), tenant_id),
+            )
+        return self.get_tenant(tenant_id)
 
     def get_tenant(self, tenant_id: str) -> dict[str, Any] | None:
         with self.connect() as connection:

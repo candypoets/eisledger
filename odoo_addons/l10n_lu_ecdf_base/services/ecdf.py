@@ -2,12 +2,51 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 
 ECDF_NAMESPACE = "http://www.ctie.etat.lu/2011/ecdf"
 ECDF_FILE_VERSION = "2.0"
+# Operator-selected integration identity; NOT evidence of CTIE assignment/activation.
+DEFAULT_ECDF_INTERFACE = "ZILFMC"
+
+
+def resolve_ecdf_interface(configured=None):
+    """Preserve an explicit deployment/company override; support existing blanks."""
+    return (configured or "").strip() or DEFAULT_ECDF_INTERFACE
+
+DEFAULT_ECDF_FILE_PREFIX = "000000"  # Official developer-test example, never assigned identity.
+
+
+def resolve_ecdf_file_prefix(configured=None):
+    return (configured or "").strip().upper() or DEFAULT_ECDF_FILE_PREFIX
+
+
+def next_file_reference(prefix, generated_at, previous=None):
+    """Monotonic reference within a serialized submitting-prefix allocation stream."""
+    sequence = 1
+    if previous:
+        prior_time = datetime.strptime(previous[7:22], "%Y%m%dT%H%M%S")
+        if prior_time >= generated_at.replace(microsecond=0):
+            generated_at, sequence = prior_time, int(previous[-2:]) + 1
+            if sequence > 99:
+                generated_at, sequence = generated_at + timedelta(seconds=1), 1
+    return build_file_reference(prefix, generated_at, sequence)
+
+
+def transport_provenance(xml):
+    root = ET.fromstring(xml)
+    reference = root.findtext('.//{*}FileReference') or ''
+    interface = root.findtext('.//{*}Interface') or ''
+    synthetic = reference.startswith(DEFAULT_ECDF_FILE_PREFIX + 'X')
+    return {'interface': interface, 'interface_selection': 'operator-selected' if interface == DEFAULT_ECDF_INTERFACE else 'explicit override',
+            'ctie_assignment_verified': False, 'ctie_activation_verified': False,
+            'file_prefix': reference[:6], 'test_only': synthetic,
+            'prefix_provenance': 'synthetic developer-test default' if synthetic else 'explicit configuration; assignment not verified here',
+            'mandate_verified': False, 'submission_ready': False}
+
+
 FILE_REFERENCE_RE = re.compile(
     r"^[0-9A-Z]{6}X\d{8}T\d{6}\d{2}$"
 )

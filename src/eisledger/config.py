@@ -37,8 +37,11 @@ class Settings:
     odoo_host_data: Path
     workspace_uid: int | None
     workspace_gid: int | None
+    ecdf_allocator_database: Path | None = None
+    ecdf_allocator_url: str | None = None
     vault_reader_gid: int | None = None
     mail_mode: str = "mock"
+    simulation_mode: bool = False
     imap_host: str | None = None
     imap_port: int | None = None
     imap_tls_mode: str | None = None
@@ -83,6 +86,19 @@ class Settings:
     @property
     def vault_enabled(self) -> bool:
         return bool(self.vault_base_url)
+
+    def validate_allocator(self) -> None:
+        from urllib.parse import urlsplit
+        if bool(self.ecdf_allocator_database) != bool(self.ecdf_allocator_url):
+            raise ValueError("Allocator database and URL must be configured together")
+        if self.ecdf_allocator_url:
+            parsed = urlsplit(self.ecdf_allocator_url)
+            if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+                    or parsed.username or parsed.password or parsed.query or parsed.fragment
+                    or parsed.path not in {"", "/"}):
+                raise ValueError("Allocator URL must be a credential-free HTTP(S) base URL")
+            if not self.ecdf_allocator_database.is_absolute():
+                raise ValueError("Allocator database must be an absolute shared path")
 
     def validate_mail(self) -> None:
         if self.mail_mode not in {"mock", "imap_smtp"}:
@@ -189,6 +205,9 @@ class Settings:
             if value.strip()
         )
         settings = cls(
+            ecdf_allocator_database=Path(os.environ["EISLEDGER_ECDF_ALLOCATOR_DATABASE"])
+            if os.getenv("EISLEDGER_ECDF_ALLOCATOR_DATABASE") else None,
+            ecdf_allocator_url=(os.getenv("EISLEDGER_ECDF_ALLOCATOR_URL") or "").rstrip("/") or None,
             data_root=data_root,
             host_data_root=host_root,
             agent_image=os.getenv("EISLEDGER_AGENT_IMAGE", "eisledger-agent:local"),
@@ -227,6 +246,7 @@ class Settings:
             workspace_gid=_optional_int("EISLEDGER_WORKSPACE_GID"),
             vault_reader_gid=_optional_int("EISLEDGER_VAULT_READER_GID"),
             mail_mode=mail_mode,
+            simulation_mode=os.getenv("EISLEDGER_SIMULATION_MODE", "0") == "1",
             imap_host=os.getenv("EISLEDGER_IMAP_HOST") or None,
             imap_port=_optional_int("EISLEDGER_IMAP_PORT"),
             imap_tls_mode=(os.getenv("EISLEDGER_IMAP_TLS_MODE") or "").strip().lower()
@@ -280,5 +300,6 @@ class Settings:
                 os.getenv("EISLEDGER_VAULT_RESEND_COOLDOWN_SECONDS", "60")
             ),
         )
+        settings.validate_allocator()
         settings.validate_mail()
         return settings

@@ -62,6 +62,7 @@ class LuAnnualAccounts(models.Model):
     source_mode = fields.Selection(
         [
             ("odoo_ledger", "Posted Odoo ledger"),
+            ("ledger_comparative", "Posted ledger with evidenced comparative CSV"),
             ("audited_snapshot", "Audited PCN snapshot CSV"),
         ],
         default="odoo_ledger",
@@ -272,6 +273,20 @@ class LuAnnualAccounts(models.Model):
             if self.closing_move_ids:
                 raise UserError('Closing-entry selections apply only to the Odoo-ledger source.')
             return self._snapshot_profile_inputs()
+        if self.source_mode == "ledger_comparative":
+            # A takeover does not imply that the historical ledger was imported.
+            # Replace only the presentation's previous column, never journal data.
+            raw, previous = self._decode_snapshot(self.previous_snapshot_csv, _("Comparative"))
+            if not previous:
+                raise UserError('Comparative CSV must contain the complete evidenced trial balance, not an empty file.')
+            rows = self._ledger_profile_inputs()
+            codes = {row['code'] for row in rows}
+            rows = [{**row, 'previous': previous.get(row['code'], {}).get('balance', '0'),
+                     'previous_source': 'evidenced_comparative_csv'} for row in rows]
+            rows += [{'code': code, 'name': item['name'], 'current': '0',
+                      'previous': item['balance'], 'previous_source': 'evidenced_comparative_csv'}
+                     for code, item in previous.items() if code not in codes]
+            return rows, False, hashlib.sha256(raw).hexdigest()
         return self._ledger_profile_inputs(), False, False
 
     def action_compute(self):

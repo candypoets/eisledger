@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Protocol
 
 from .agent_runner import run_job
+from .acceptance_profile import profile_for_job
 
 
 class AgentRuntime(Protocol):
@@ -63,8 +65,20 @@ class DockerAgentRuntime:
         environment = {
             "EISLEDGER_WORKSPACE": "/workspace",
             "EISLEDGER_AGENT_ENGINE": self.engine,
+            "EISLEDGER_AGENT_TIMEOUT_SECONDS": str(self.timeout_seconds),
+            "EISLEDGER_COMPANY_RESEARCH_URL": os.getenv(
+                "EISLEDGER_COMPANY_RESEARCH_URL", "http://company-research:8080"
+            ),
         }
         if self.engine == "codex":
+            model, reasoning = profile_for_job(job_path)
+            if reasoning is not None:
+                environment.update({
+                    "EISLEDGER_ACCEPTANCE_CODEX_MODEL": model,
+                    "EISLEDGER_ACCEPTANCE_CODEX_REASONING_EFFORT": reasoning,
+                    "EISLEDGER_SIMULATION_MODE": "1",
+                    "EISLEDGER_MAIL_MODE": "mock",
+                })
             if not self.codex_home.is_dir():
                 raise RuntimeError(
                     "Codex profile directory is not initialized; run the boundary setup"
@@ -98,7 +112,9 @@ class DockerAgentRuntime:
             "pids_limit": 256,
             "cap_drop": ["ALL"],
             "security_opt": ["no-new-privileges:true"],
-            "tmpfs": {"/tmp": "rw,noexec,nosuid,size=64m"},
+            # Private Codex transcripts share this tmpfs with CLI scratch data.
+            # Allocated on demand, within the existing 1 GiB container RAM cap.
+            "tmpfs": {"/tmp": "rw,noexec,nosuid,size=512m"},
         }
         if self.network == "none":
             kwargs["network_mode"] = "none"

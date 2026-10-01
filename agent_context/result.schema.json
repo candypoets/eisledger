@@ -4,6 +4,7 @@
       "additionalProperties": false,
       "properties": {
         "path": {
+          "description": "Canonical tenant-relative path, e.g. company/profile.json or archive/source.pdf. Do not include /workspace/. Traversal and symlinks are forbidden.",
           "maxLength": 500,
           "minLength": 1,
           "title": "Path",
@@ -155,6 +156,7 @@
       "additionalProperties": false,
       "properties": {
         "path": {
+          "description": "Canonical tenant-relative path, e.g. company/profile.json or archive/source.pdf. Do not include /workspace/. Traversal and symlinks are forbidden.",
           "maxLength": 500,
           "minLength": 1,
           "title": "Path",
@@ -551,10 +553,6 @@
           "title": "Risks",
           "type": "array"
         },
-        "payroll_work": {
-          "title": "Payroll Work",
-          "type": "boolean"
-        },
         "payroll_case_ids": {
           "items": {
             "exclusiveMinimum": 0,
@@ -586,7 +584,6 @@
         "missing_information",
         "odoo_records",
         "risks",
-        "payroll_work",
         "payroll_case_ids",
         "payroll_client_document_issues",
         "payroll_review_packages",

@@ -158,3 +158,15 @@ A current/comparative-year appropriation is not brought-forward profit: this
 standard pre-allocation presentation requires an evidenced pre-allocation source
 for that case. Do not relabel it as prior-year or exclude a genuine adjustment.
 Mixed P&L/earnings-account moves with other accounts require separate review.
+
+
+## Export XML without changing its digest
+
+Use `eisledger-odoo export-xml VERSION_ID /workspace/reports/.../annual-accounts.xml`
+for the immutable `ecdf.filing.version` identified by the generator. The command
+writes exactly `xml_content.encode("utf-8")`, checks the stored `xml_sha256`, and
+refuses to overwrite an existing file. The returned SHA must match the XML SHA
+printed by that version's PDF. Do not export XML through `echo`, `print`, `jq -r`
+or text redirection that adds a newline; do not strip, format or reserialize it.
+Keep previous artifacts unchanged and choose a new path for a corrected export.
+This command applies to monthly, quarterly and annual TVA XML too.

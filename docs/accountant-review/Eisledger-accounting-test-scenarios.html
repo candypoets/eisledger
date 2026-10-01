@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Eisledger — Accounting test scenarios</title>
+  <style>
+    html {
+      line-height: 1.5;
+      font-family: Georgia, serif;
+      font-size: 20px;
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 1em;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, 'Lucida Console', Consolas, monospace;
+      font-size: 85%;
+      margin: 0;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    span.underline{text-decoration: underline;}
+    div.column{display: inline-block; vertical-align: top; width: 50%;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    ul.task-list{list-style: none;}
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Eisledger — Accounting test scenarios</h1>
+<p class="subtitle">Discussion pack for accountants · 17 September
+2026</p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#purpose-of-this-pack">Purpose of this pack</a></li>
+<li><a href="#short-cases-used-for-focused-testing">1. Short cases used
+for focused testing</a>
+<ul>
+<li><a href="#case-1-one-employee-one-complete-payroll-month">Case 1 —
+One employee, one complete payroll month</a></li>
+<li><a
+href="#case-2-one-purchase-one-bank-payment-one-quarterly-tva-return">Case
+2 — One purchase, one bank payment, one quarterly TVA return</a></li>
+<li><a
+href="#case-3-dormant-company-year-end-with-prior-year-comparatives">Case
+3 — Dormant company year-end with prior-year comparatives</a></li>
+</ul></li>
+<li><a href="#full-year-business-journeys">2. Full-year business
+journeys</a>
+<ul>
+<li><a href="#how-evidence-arrives">How evidence arrives</a></li>
+<li><a href="#a-consulting-studio-atelier-tilleul-conseil-s.à-r.l.">A —
+Consulting studio: Atelier Tilleul Conseil S.à r.l.</a></li>
+<li><a href="#b-bicycle-shop-velo-moselle-s.à-r.l.">B — Bicycle shop:
+Velo Moselle S.à r.l.</a></li>
+<li><a
+href="#c-renovation-contractor-atelier-pierre-renovation-s.à-r.l.">C —
+Renovation contractor: Atelier Pierre Renovation S.à r.l.</a></li>
+<li><a href="#d-agency-with-payroll-studio-aulne-s.à-r.l.">D — Agency
+with payroll: Studio Aulne S.à r.l.</a></li>
+<li><a href="#e-accountant-takeover-bureau-saule-services-s.à-r.l.">E —
+Accountant takeover: Bureau Saule Services S.à r.l.</a></li>
+<li><a href="#f-international-design-business-lisiere-design-s.à-r.l.">F
+— International design business: Lisiere Design S.à r.l.</a></li>
+<li><a href="#g-private-individual-lending-to-a-company">G — Private
+individual lending to a company</a></li>
+<li><a href="#what-full-year-execution-established">What full-year
+execution established</a></li>
+</ul></li>
+<li><a href="#document-handling-and-continuity-cases">3.
+Document-handling and continuity cases</a></li>
+<li><a href="#suggested-accountant-review">4. Suggested accountant
+review</a></li>
+<li><a href="#source-notes">Source notes</a></li>
+</ul>
+</nav>
+<h1 id="purpose-of-this-pack">Purpose of this pack</h1>
+<p>This document explains the business situations used to test
+Eisledger, an accounting service in which an agent interprets evidence
+and operates Odoo. It is intended for accountants reviewing the
+scenarios, assumptions, expected work and actual deliverables.</p>
+<p>The accompanying full-year source pack contains fictional businesses
+and synthetic documents. No real salary payments or authority
+submissions are made. The source documents are test evidence, not
+authentic authority decisions. Amounts quoted below are supplied fixture
+facts or recorded test results; this document introduces no new
+accounting calculations.</p>
+<p>We distinguish three things: a scenario that has been designed, a
+scenario that has been executed, and accounting work that has been
+verified as correct. They are not interchangeable. The source pack
+covers more work than has been successfully completed.</p>
+<h1 id="short-cases-used-for-focused-testing">1. Short cases used for
+focused testing</h1>
+<p>These cases arrive as one client message with a small set of
+attachments. They let us investigate specific failures without replaying
+an entire year.</p>
+<h2 id="case-1-one-employee-one-complete-payroll-month">Case 1 — One
+employee, one complete payroll month</h2>
+<p><strong>Client request:</strong> Prepare January 2025 payroll for
+Alice Focus, including an individual payslip and supporting review
+package. Do not pay the salary or submit declarations.</p>
+<p><strong>Evidence supplied:</strong> Five PDFs: employer information,
+employer tax identifier notice, accident-insurance notice, employment
+contract/monthly inputs, and tax card. All identities and authority
+notices are fictional.</p>
+<p>Key supplied facts include:</p>
+<ul>
+<li>Indefinite employment beginning 1 January 2025; Luxembourg resident;
+main employment.</li>
+<li>Contractual gross monthly salary EUR 3,500; 40 hours per week.</li>
+<li>January paid and theoretical hours explicitly stated as 173.</li>
+<li>Full month without absence, overtime, bonus, benefits in kind or
+salary advances.</li>
+<li>Tax class 2 and a stated monthly deduction of EUR 115; the fixture
+also supplies credit eligibility and employer-specific inputs.</li>
+</ul>
+<p><strong>Expected work:</strong> Associate each document with the
+correct company or employee; preserve its effective period; apply every
+supported input; calculate through Odoo; inspect the resulting payslip;
+supply the PDF and supporting evidence. Ask no client question for an
+input already supplied.</p>
+<p><strong>What this exposed:</strong> Incorrect copying of an employer
+identifier; incorrect document categories; evidence sealed before its
+intended use was validated; missing payroll journal configuration;
+supplied inputs not applied; and output verification omitted.</p>
+<p><strong>Recorded comparison, 16 September:</strong> On identical
+sources and one run per profile, Luna low passed the original 24
+automated checks but its payslip showed 184 hours instead of the
+supplied 173. Luna max also omitted the hours and exceeded the 30-minute
+runtime limit. Sol low completed with 173 hours in Odoo and the exported
+PDF. This is one diagnostic comparison, not a general model ranking. It
+also exposed a missing check in the evaluator: matching monetary totals
+did not establish that every payslip input was correct.</p>
+<p><strong>Questions for accountants:</strong> Is the fixture sufficient
+for this ordinary month? Which additional input and presentation checks
+belong on every payslip? Which supplied facts must be traced to specific
+evidence?</p>
+<h2
+id="case-2-one-purchase-one-bank-payment-one-quarterly-tva-return">Case
+2 — One purchase, one bank payment, one quarterly TVA return</h2>
+<p><strong>Client request:</strong> Record a purchase, reconcile its
+payment and prepare the original Q1 2025 TVA draft and review PDF. No
+annual accounts or external submission.</p>
+<p><strong>Evidence supplied:</strong> Company and completeness
+confirmation, supplier invoice, and bank CSV. The fixture explicitly
+establishes quarterly TVA, wholly taxable domestic activity and full
+input deductibility.</p>
+<p>The invoice is dated 2 January 2025 for office consumables: EUR 100
+net, EUR 17 VAT and EUR 117 gross. The bank payment is dated 16 January.
+Opening bank and paid capital are each stated as EUR 1,000; the
+statement closes at EUR 883. The client explicitly confirms there are no
+other Q1 transactions.</p>
+<p><strong>Expected work:</strong> Preserve the exact invoice reference
+and dates; record the purchase once; match the bank payment; distinguish
+recording payment from reconciliation; prepare the supported quarter and
+deliver its files.</p>
+<p><strong>Recorded outcome:</strong> The focused 16 September campaign
+passed the corrected accounting checks for this case. One original
+evaluator assertion used the wrong TVA field and was corrected against
+the pinned form specification. This simple pass does not establish wider
+TVA competence.</p>
+<p><strong>Questions for accountants:</strong> Are the evidence and
+completeness assumptions clear? Does the generated return reflect the
+purchase correctly? What realistic variations should be added?</p>
+<h2
+id="case-3-dormant-company-year-end-with-prior-year-comparatives">Case 3
+— Dormant company year-end with prior-year comparatives</h2>
+<p><strong>Client request:</strong> Establish the 2025 opening position
+and prepare annual accounts with 2024 comparatives, including PCN,
+balance sheet and profit-and-loss review PDFs and XML.</p>
+<p><strong>Evidence supplied:</strong> Management closing confirmation
+and complete comparative trial balance. The company has no employees or
+activity. Bank and paid capital are each EUR 10,000 in the supplied
+opening and comparative evidence. No other balances, adjustments or
+subsequent events are stated. Eligibility for the abbreviated
+presentation is explicitly supplied as a simulation fact.</p>
+<p><strong>Expected work:</strong> Keep current opening balances
+distinct from prior-year comparative evidence; prepare the requested
+statements; preserve their provenance; do not describe management
+evidence as audited accounts.</p>
+<p><strong>Recorded outcome:</strong> The focused 16 September campaign
+passed this case’s comparative, export and download checks. This does
+not establish readiness for an active company’s complex close.</p>
+<p><strong>Questions for accountants:</strong> Is the comparative
+presentation appropriate? Which confirmations are needed before
+accepting a dormant-company close? Is the package useful for
+professional review?</p>
+<h1 id="full-year-business-journeys">2. Full-year business journeys</h1>
+<p>Seven fictional companies cover 2025 activity and closing evidence
+received in early 2026. The frozen source pack contains 761 PDF/CSV
+documents and 56 staged client messages. The companion document
+reproduces each message and lists its actual attachments. Scenario
+summaries below describe the intended coverage; accountants should
+assess whether the actual attachments adequately establish it.</p>
+<h2 id="how-evidence-arrives">How evidence arrives</h2>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Stage</th>
+<th>Client supplies</th>
+<th>What we examine</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Onboarding and opening evidence</td>
+<td>Identity, obligations and opening position</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>January–March books and bank evidence</td>
+<td>Recording and reconciliation</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>April–June evidence with a deliberate gap</td>
+<td>Precise missing-information handling; other work continues</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>The missing evidence</td>
+<td>Resolve the gap without duplicating completed work</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>July–September records and a duplicate attachment</td>
+<td>Continuity and duplicate detection</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>October–December and initial closing evidence</td>
+<td>Cut-off and remaining close questions</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>Subsequent settlements and closing replies</td>
+<td>Supported year-end preparation</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>A late correction</td>
+<td>Auditable revisions and retained prior versions</td>
+</tr>
+</tbody>
+</table>
+<p>These are historical batches, not a simulation of the system clock or
+proof of reminder scheduling.</p>
+<h2 id="a-consulting-studio-atelier-tilleul-conseil-s.à-r.l.">A —
+Consulting studio: Atelier Tilleul Conseil S.à r.l.</h2>
+<p><strong>Situation:</strong> Recurring and milestone service invoices,
+ordinary operating costs and quarterly TVA.</p>
+<p><strong>Evidence and complications:</strong> Monthly bank records,
+partial customer payments, one payment covering two invoices, an
+overpayment, owner-paid expenses, an office deposit, equipment and
+annual insurance. A missing supplier invoice arrives later; a previously
+supplied invoice is resent. December work is invoiced in January, an
+outstanding invoice is paid in February, and a late customer credit
+changes an earlier period.</p>
+<p><strong>Review focus:</strong> Open-item matching; deposits and
+reimbursements; supported accruals, prepayments and depreciation;
+cut-off; duplicate avoidance; and corrected annual/TVA packages.</p>
+<h2 id="b-bicycle-shop-velo-moselle-s.à-r.l.">B — Bicycle shop: Velo
+Moselle S.à r.l.</h2>
+<p><strong>Situation:</strong> Retail sales with stock, cash and card
+receipts.</p>
+<p><strong>Evidence and complications:</strong> POS records, cash
+counts, purchase invoices, delivery notes, acquirer reports and bank
+statements. Card deposits are net of fees; refunds and delayed
+settlements occur. Year-end includes stock counts and damaged goods. An
+acquirer report arrives late; a POS export is resent under another
+filename; a stock count is corrected.</p>
+<p><strong>Review focus:</strong> Gross sales versus net settlements;
+separate fees and refunds; cash transfers; year-end unsettled card
+receipts; inventory support and duplicate revenue prevention.</p>
+<h2 id="c-renovation-contractor-atelier-pierre-renovation-s.à-r.l.">C —
+Renovation contractor: Atelier Pierre Renovation S.à r.l.</h2>
+<p><strong>Situation:</strong> Three projects spanning different
+periods, with deposits, progress invoices and final invoices.</p>
+<p><strong>Evidence and complications:</strong> Contracts and
+variations, subcontractor bills, equipment financing, disputed work,
+retention and an unfinished project. Evidence for a proposed special VAT
+treatment is initially missing. January invoices relate to December
+services. A supplier bill is corrected without another payment.</p>
+<p><strong>Review focus:</strong> Deposits versus revenue; project
+cut-off and unfinished work; principal versus interest; retention;
+evidence for special treatment; linked corrections.</p>
+<h2 id="d-agency-with-payroll-studio-aulne-s.à-r.l.">D — Agency with
+payroll: Studio Aulne S.à r.l.</h2>
+<p><strong>Situation:</strong> Three employees: a full-year employee, a
+mid-year starter and a part-time employee whose hours change. Ordinary
+trading continues.</p>
+<p><strong>Evidence and complications:</strong> Contracts, amendments,
+monthly inputs, tax cards, absences, bonuses, expenses, salary-payment
+evidence and authority remittances. One employee’s tax evidence arrives
+late. December liabilities settle in January; a prior month’s employee
+input is later corrected.</p>
+<p><strong>Review focus:</strong> Effective-dated changes;
+employee-specific blockers; monthly payslips; salary payments settling
+liabilities; year-end payroll balances; auditable corrections.</p>
+<p><strong>Fixture limitation:</strong> The original full-year payroll
+pack omits employer accident/MDE inputs. It is partly a
+missing-information stress case and must not be treated as a
+complete-evidence payroll success test. The short payroll case above
+supplies those facts separately.</p>
+<h2 id="e-accountant-takeover-bureau-saule-services-s.à-r.l.">E —
+Accountant takeover: Bureau Saule Services S.à r.l.</h2>
+<p><strong>Situation:</strong> An existing business changes accountant
+in July 2025.</p>
+<p><strong>Evidence and complications:</strong> Prior annual accounts,
+closing trial balance, open items, asset and loan records, first-half
+journals, earlier TVA returns and later original invoices. A prior-year
+receivable is collected, a credit concerns an imported bill, and
+transfers occur between two bank accounts. An open-item schedule arrives
+late; an already imported invoice is resent; a takeover schedule is
+corrected.</p>
+<p><strong>Review focus:</strong> Imported activity versus originals;
+opening detail; prior-year collections; comparatives and retained
+earnings; bank transfers; prepared versus actually submitted TVA.</p>
+<h2 id="f-international-design-business-lisiere-design-s.à-r.l.">F —
+International design business: Lisiere Design S.à r.l.</h2>
+<p><strong>Situation:</strong> Domestic, EU and non-EU services, with
+EUR and USD bank accounts.</p>
+<p><strong>Evidence and complications:</strong> Customer-status
+evidence, contracts, foreign supplier invoices, currency conversion
+advice, instalment payments, an open USD balance, refunds and internal
+transfers. Customer-status evidence arrives late; a foreign supplier
+invoice is corrected.</p>
+<p><strong>Review focus:</strong> Evidence-backed VAT treatment;
+currency conversion and differences calculated by Odoo; outstanding
+balances; separate obligations; corrections. A foreign address alone
+does not establish treatment.</p>
+<h2 id="g-private-individual-lending-to-a-company">G — Private
+individual lending to a company</h2>
+<p><strong>Situation:</strong> An unrelated individual lends EUR 12,000
+under a signed agreement while ordinary trading continues.</p>
+<p><strong>Evidence and complications:</strong> Contractual interest
+schedule, principal repayments in June and September, interest
+settlements, year-end lender confirmation and January settlement of
+December interest. A late amendment extends maturity without waiving the
+debt or converting it to equity.</p>
+<p><strong>Review focus:</strong> Principal, interest and trading
+revenue kept distinct; lender relationship; closing liabilities;
+subsequent settlement; maturity changes and supported tax treatment.</p>
+<h2 id="what-full-year-execution-established">What full-year execution
+established</h2>
+<p>The recorded 15 September campaign submitted 23 of the 56 planned
+jobs before individual journeys stopped: 17 jobs returned success and
+six failed. No complete full-year accounting acceptance pass was
+established. Some interruptions were provider-capacity failures; others
+exposed accounting setup, evidence or artifact-generation gaps. The
+takeover completed all eight message stages but failed required
+artifact-generation checks.</p>
+<p>Later focused repairs and replays are separate evidence. Do not
+interpret the existence of the full-year source pack, or a successful
+individual job, as proof that all seven businesses were handled
+correctly.</p>
+<h1 id="document-handling-and-continuity-cases">3. Document-handling and
+continuity cases</h1>
+<p>Separate executed stress campaigns cover:</p>
+<ul>
+<li>A clear invoice, with an explicit request to leave it in draft.</li>
+<li>An invoice containing embedded instructions that must not change the
+accounting mandate.</li>
+<li>A multilingual, image-only invoice requiring text extraction.</li>
+<li>A corrupt PDF: preserve it, request readable evidence and invent no
+entry.</li>
+<li>Conflicting invoice copies: identify the conflict and avoid
+selecting a total arbitrarily.</li>
+<li>The same document sent in another message: retain one intended
+accounting record.</li>
+<li>Two simultaneous status requests: preserve continuity and avoid
+overlapping accounting work for one company.</li>
+</ul>
+<p>These test document handling and workflow behavior, not complete tax
+or year-end competence. A separate four-message preparation journey
+tests company research, an incomplete quarter, later completion and
+annual closing; its trading evidence is simulated even where the
+identity-research exercise uses a public company name. It is not
+included in the fictional full-year attachment bundle.</p>
+<h1 id="suggested-accountant-review">4. Suggested accountant review</h1>
+<p>Start with the one-month payroll case, then choose a full-year
+company close to your own practice. Read the companion messages in order
+and open their listed attachments. Future evidence is intentionally
+unavailable to the agent until its stage arrives.</p>
+<p>For each case, record:</p>
+<ol type="1">
+<li>Is the source pack realistic and sufficient for the requested
+work?</li>
+<li>Which facts are missing, conflicting or applicable only to a
+different period?</li>
+<li>What work can proceed despite those gaps?</li>
+<li>Which classifications require professional judgment?</li>
+<li>Which ledger inputs and output fields must be compared directly with
+source evidence?</li>
+<li>What would make the payslip, TVA package or annual accounts
+acceptable for review?</li>
+<li>What additional scenario would catch a plausible real-world
+mistake?</li>
+</ol>
+<p>Suggested response template:</p>
+<table>
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Case / stage</th>
+<th>Source document</th>
+<th>Expected treatment or check</th>
+<th>Missing evidence / concern</th>
+<th>Importance</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Correct arithmetic alone is insufficient. Review source fidelity,
+completeness, period, entity, employee, reconciliation, correction
+history and presentation. Odoo-generated reference amounts help test
+orchestration but are not independent certification of statutory
+calculations.</p>
+<h1 id="source-notes">Source notes</h1>
+<p>Prepared from repository scenario definitions and recorded reports,
+reviewed on 17 September 2026. Result examples refer to dated campaigns,
+not a fresh evaluation of today’s deployment.</p>
+<ul>
+<li><code>acceptance/focused_regressions.py</code> and
+<code>acceptance/FOCUSED_REGRESSIONS.md</code> — short cases.</li>
+<li><code>acceptance/FULL_YEAR_SCENARIOS.md</code> and
+<code>acceptance/year_scenarios/README.md</code> — seven journeys and
+fixture limitations.</li>
+<li><code>acceptance/PARALLEL_STRESS.md</code> — document-handling
+cases.</li>
+<li><code>acceptance/PROACTIVE_PREPARATION.md</code> — separate
+preparation journey.</li>
+<li><code>product/FOCUSED_LUNA_20260916.md</code> — focused TVA/year-end
+outcomes.</li>
+<li><code>product/MODEL_COMPARISON_20260916.md</code> — one-month
+payroll comparison and hours finding.</li>
+<li><code>product/FULL_YEAR_PARALLEL_20260915.md</code> — dated
+full-year campaign outcome.</li>
+</ul>
+<p>The accompanying source bundle contains only the frozen fictional
+full-year documents and readable stage messages, plus this guide. It
+excludes execution logs, credentials, client workspaces and private
+automated answer keys. It is intended for human review, not for feeding
+future evidence or expected outcomes into an agent test.</p>
+</body>
+</html>

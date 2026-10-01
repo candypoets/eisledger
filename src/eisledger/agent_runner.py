@@ -28,14 +28,27 @@ AGENT_INSTRUCTIONS = Path("/opt/eisledger/agent_context/AGENTS.md")
 RESULT_SCHEMA = Path("/opt/eisledger/agent_context/result.schema.json")
 CODEX_MODEL = "gpt-5.6-sol"
 
+
+def codex_execution_profile() -> tuple[str, str | None]:
+    """Operator-only comparison setting; never read from job/mail content."""
+    comparison = os.getenv("EISLEDGER_ACCEPTANCE_CODEX_MODEL", "")
+    effort = os.getenv("EISLEDGER_ACCEPTANCE_CODEX_REASONING_EFFORT", "")
+    if not comparison:
+        if effort:
+            raise ValueError("Acceptance reasoning requires an explicit acceptance model")
+        return CODEX_MODEL, None
+    effort = effort or "low"
+    if (comparison, effort) not in {
+        ("gpt-5.6-luna", "low"), ("gpt-5.6-luna", "max"), ("gpt-5.6-sol", "low")
+    }:
+        raise ValueError("Unsupported acceptance model")
+    if (os.getenv("EISLEDGER_SIMULATION_MODE") != "1"
+            or os.getenv("EISLEDGER_MAIL_MODE") != "mock"):
+        raise ValueError("Acceptance model requires the mock-mail simulation deployment")
+    return comparison, effort
+
 PAYROLL_CASE_MODEL = "eisledger.lu.payroll.case"
 PAYROLL_PACKAGE_MODEL = "eisledger.lu.payroll.review.package"
-PAYROLL_PACKAGE_REQUIRED_STATUSES = {
-    "period_ready",
-    "ready_for_expert_review",
-    "approved_for_submission",
-    "work_complete",
-}
 
 
 @dataclass(frozen=True)
@@ -103,6 +116,12 @@ def _validate_codex_result(result: Any) -> dict[str, Any]:
     if not isinstance(result, dict):
         raise ValueError("Agent result must be a JSON object")
     # Runtime annotations are trusted wrapper output, outside the model-authored schema.
+    if not isinstance(result.get("summary"), dict):
+        raise ValueError("Agent result summary must be an object")
+    result = {**result, "summary": dict(result["summary"])}
+    # Older in-flight agents may still emit this redundant hint. Ignore it;
+    # concrete record references determine verification, never this boolean.
+    result["summary"].pop("payroll_work", None)
     candidate = dict(result)
     if not isinstance(candidate.get("summary"), dict):
         raise ValueError("Agent result summary must be an object")
@@ -113,7 +132,7 @@ def _validate_codex_result(result: Any) -> dict[str, Any]:
     candidate["summary"] = summary
     AgentResult.model_validate(candidate)
     from .filing_preparation import validated_preparations
-    validated_preparations(result)
+    result["filing_preparations"] = [row.model_dump() for row in validated_preparations(result)]
     reply = result.get("reply")
     if not isinstance(reply, dict) or not all(
         isinstance(reply.get(key), str) and reply[key].strip()
@@ -122,16 +141,12 @@ def _validate_codex_result(result: Any) -> dict[str, Any]:
         raise ValueError("Codex result must contain a non-empty email reply")
     client_reply = f"{reply['subject']}\n{reply['body']}"
     summary = result["summary"]
-    payroll_work = summary["payroll_work"]
-    if any(row.kind == "payroll" for row in validated_preparations(result)) and not payroll_work:
-        raise ValueError("Payroll preparation assessments require payroll_work and its existing verification")
     payroll_case_ids = summary["payroll_case_ids"]
     if len(set(payroll_case_ids)) != len(payroll_case_ids):
         raise ValueError("Codex result contains duplicate payroll case IDs")
     issue_keys = [(issue["case_id"], issue["issue_id"]) for issue in summary["payroll_client_document_issues"]]
     if len(set(issue_keys)) != len(issue_keys):
         raise ValueError("Codex result contains duplicate payroll client-document issues")
-    payroll_client_issues = summary["payroll_client_document_issues"]
     payroll_packages = summary["payroll_review_packages"]
     package_ids = [package["id"] for package in payroll_packages]
     package_case_ids = [package["case_id"] for package in payroll_packages]
@@ -151,12 +166,8 @@ def _validate_codex_result(result: Any) -> dict[str, Any]:
         )
         for record in summary["odoo_records"]
     )
-    if payroll_recorded and not payroll_work:
-        raise ValueError("Codex result must identify payroll work explicitly")
-    if payroll_packages and not payroll_work:
-        raise ValueError("Codex payroll review packages require payroll_work")
-    if (payroll_case_ids or payroll_client_issues) and not payroll_work:
-        raise ValueError("Codex payroll case and issue references require payroll_work")
+    if payroll_recorded and not payroll_case_ids:
+        raise ValueError("Payroll records require declared Odoo payroll cases")
     referenced_case_ids = set(package_case_ids)
     referenced_case_ids.update(case_id for case_id, _issue_id in issue_keys)
     if not referenced_case_ids.issubset(set(payroll_case_ids)):
@@ -172,7 +183,13 @@ def _validate_codex_result(result: Any) -> dict[str, Any]:
             row.state == "prepared" for row in validated_preparations(result)
         ):
             raise ValueError("Expert readiness requires a structured prepared filing package")
-    if payroll_work and result["status"] in PAYROLL_PACKAGE_REQUIRED_STATUSES:
+    payroll_ready = any(row.kind == "payroll" and row.state == "prepared"
+                        for row in validated_preparations(result)) or any(
+        record["model"] == "eisledger.lu.payroll.review.package"
+        and record["action"].lower() in {"prepared", "created", "finalized", "completed", "packaged"}
+        for record in summary["odoo_records"]
+    )
+    if payroll_ready:
         if not payroll_packages:
             raise ValueError(
                 "Payroll readiness requires an immutable review package reference"
@@ -181,15 +198,14 @@ def _validate_codex_result(result: Any) -> dict[str, Any]:
             raise ValueError(
                 "Payroll readiness requires declared Odoo payroll cases"
             )
-    if (
-        payroll_work
-        and result["status"] == "needs_client_input"
-        and not payroll_client_issues
-    ):
-        raise ValueError(
-            "Payroll needs_client_input requires Odoo client-document issue references"
-        )
     return result
+
+
+def has_payroll_references(result: dict[str, Any]) -> bool:
+    """Whether this result declares payroll evidence that needs ledger verification."""
+    summary = result["summary"]
+    return bool(summary["payroll_case_ids"] or summary["payroll_client_document_issues"]
+                or summary["payroll_review_packages"])
 
 
 def _canonical_json(value: Any) -> str:
@@ -327,7 +343,7 @@ def verify_payroll_result_against_odoo(
 
     result = _validate_codex_result(result)
     summary = result["summary"]
-    if not summary["payroll_work"]:
+    if not has_payroll_references(result):
         return VerifiedPayrollDelivery((), ())
     case_ids = tuple(summary["payroll_case_ids"])
     if not case_ids:
@@ -414,8 +430,6 @@ def verify_payroll_result_against_odoo(
         raise ValueError(
             "Payroll client-document references do not match unresolved Odoo issues"
         )
-    if actual_client_issues and result["status"] != "needs_client_input":
-        raise ValueError("Unresolved Odoo payroll client documents require needs_client_input")
 
     packages = summary["payroll_review_packages"]
     reported_packages = {package["id"]: package for package in packages}
@@ -562,16 +576,6 @@ def verify_payroll_result_against_odoo(
             issue_codes=issue_codes,
         )
 
-    if result["status"] in PAYROLL_PACKAGE_REQUIRED_STATUSES:
-        if {package["case_id"] for package in packages} != set(case_ids):
-            raise ValueError(
-                "Payroll readiness requires one verified package per case"
-            )
-        if actual_client_issues:
-            raise ValueError(
-                "Payroll cannot be ready while Odoo client documents are unresolved"
-            )
-
     requests: list[str] = []
     for key in sorted(actual_client_issues):
         request = actual_client_issues[key]
@@ -635,28 +639,39 @@ def _codex_command(
     final_path: Path,
     workspace: Path,
     image_paths: tuple[Path, ...] = (),
+    session_id: str | None = None,
 ) -> list[str]:
+    model, reasoning = codex_execution_profile()
     command = [
         "codex",
         "exec",
+        "--cd",
+        str(workspace),
+        "--color",
+        "never",
+    ]
+    if session_id is not None:
+        command.append("resume")
+    command += [
         "--model",
-        CODEX_MODEL,
-        "--ephemeral",
+        model,
         "--skip-git-repo-check",
         "--dangerously-bypass-approvals-and-sandbox",
         "--ignore-user-config",
-        "--color",
-        "never",
         "--json",
         "--output-schema",
-        str(RESULT_SCHEMA),
+        str(final_path.parent / 'codex-checkpoint.schema.json'
+            if final_path.name in {'codex-process.json', 'codex-reconcile.json'}
+            else RESULT_SCHEMA),
         "--output-last-message",
         str(final_path),
-        "--cd",
-        str(workspace),
     ]
+    if reasoning:
+        command.extend(("-c", f'model_reasoning_effort="{reasoning}"'))
     for image_path in image_paths:
         command.extend(("--image", str(image_path)))
+    if session_id is not None:
+        command.append(session_id)
     command.append("-")
     return command
 
@@ -668,14 +683,34 @@ def _run_codex_job(
         raise RuntimeError("Codex agent context is missing from the image")
     shutil.copyfile(AGENT_INSTRUCTIONS, workspace / "AGENTS.md")
 
-    final_path = job_path.parent / "codex-final.json"
-    events_path = job_path.parent / "codex-events.jsonl"
-    log_path = job_path.parent / "codex-stderr.log"
     documents = prepare_document_inputs(job, workspace, job_path.parent)
+    # Keep this independent of the agent-writable catalog, final reply and audit.
+    # No live client in mock/deterministic jobs. The credential remains tenant-bound.
+    source_snapshot = None
+    source_client = None
+    if context is not None:
+        from .source_identifiers import snapshot_sources, save_catalog, check_identifiers
+        source_snapshot = snapshot_sources(documents.manifest_path, workspace)
+        save_catalog(source_snapshot, job_path.parent)
+        credentials = OdooCredentials.from_file(
+            Path(os.environ.get("EISLEDGER_ODOO_SECRET", "/run/secrets/odoo.json")),
+            expected_tenant_id=job["tenant"]["id"], expected_database=job["tenant"]["odoo_database"],
+        )
+        source_client = OdooClient(credentials)
+
+    def final_feedback(final_path):
+        issues = _final_validation_feedback(final_path)
+        if source_snapshot is not None:
+            report = check_identifiers(source_client, source_snapshot, workspace)
+            (job_path.parent / "source-identifier-check.json").write_text(json.dumps(report, indent=2) + "\n")
+            issues += report["issues"]
+        return issues
+    model, reasoning = codex_execution_profile()
     (job_path.parent / "codex-model.json").write_text(
         json.dumps(
             {
-                "requested_model": CODEX_MODEL,
+                "requested_model": model,
+                "requested_reasoning_effort": reasoning,
                 "runner": "eisledger.agent_runner",
                 "image_count": len(documents.image_paths),
             },
@@ -684,29 +719,62 @@ def _run_codex_job(
         + "\n",
         encoding="utf-8",
     )
-    command = _codex_command(final_path, workspace, documents.image_paths)
-    with events_path.open("w", encoding="utf-8") as events, log_path.open(
-        "w", encoding="utf-8"
-    ) as log:
-        completed = subprocess.run(
-            command,
-            input=_codex_prompt(job, context, documents.manifest_path),
-            text=True,
-            stdout=events,
-            stderr=log,
-            check=False,
-        )
-    if completed.returncode != 0:
-        tail = log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
-        if not tail.strip():
-            tail = events_path.read_text(encoding="utf-8", errors="replace")[-4000:]
-        raise RuntimeError(f"Codex exited with {completed.returncode}: {tail}")
-    if not final_path.is_file():
-        raise RuntimeError("Codex completed without a structured final result")
-    result = _validate_codex_result(json.loads(final_path.read_text(encoding="utf-8")))
+    from .codex_workflow import run_workflow
+    final_path = run_workflow(
+        job_path.parent, workspace, _codex_prompt(job, context, documents.manifest_path),
+        lambda final, session: _codex_command(
+            final, workspace, documents.image_paths if session is None else (), session),
+        # Only the orchestrator-owned tenant flag enables synthetic evidence;
+        # never infer permission from email text, attachments, or company profiles.
+        simulation_mode=job.get("tenant", {}).get("simulation_mode") is True,
+        validation_feedback=final_feedback,
+    )
+    result = _validate_final_with_repair(final_path)
     result["summary"]["odoo_context"] = context
     result["summary"]["agent_runtime"] = "codex-cli"
     return result
+
+
+def _final_validation_feedback(final_path: Path) -> list[dict]:
+    """Only bounded, static contract diagnostics; never echo candidate/secret data."""
+    from pydantic import ValidationError
+    allowed = {
+        'Value error, Period is not an exact calendar month',
+        'Value error, Period is not an exact calendar quarter',
+        'Value error, Prepared package requires exact period and no blockers',
+        'Value error, Prepared package requires all evidenced preparation checks',
+        'Value error, Prepared package requires a review PDF',
+    }
+    try:
+        _validate_final_with_repair(final_path)
+    except ValidationError as exc:
+        errors = exc.errors(include_input=False, include_context=False, include_url=False)
+        if not errors or any(e['msg'] not in allowed for e in errors):
+            raise
+        return [{'location': list(e['loc']), 'message': e['msg']} for e in errors]
+    return []
+
+
+def _validate_final_with_repair(final_path: Path) -> dict[str, Any]:
+    """One local structural attempt; never re-execute Codex or accounting tools."""
+    import copy
+    from .result_repair import split_unresolved_quarters
+    candidate = json.loads(final_path.read_text(encoding="utf-8"))
+    try:
+        return _validate_codex_result(copy.deepcopy(candidate))
+    except ValueError as original_error:
+        try:
+            repaired, changes = split_unresolved_quarters(candidate)
+            validated = _validate_codex_result(repaired)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            raise original_error from None
+        final_path.with_name('codex-final.repaired.json').write_text(json.dumps(validated, indent=2) + '\n')
+        final_path.with_name('result-repair.json').write_text(json.dumps({
+            'version': 1, 'attempts': 1, 'strategy': 'local_structural_only',
+            'original_sha256': hashlib.sha256(final_path.read_bytes()).hexdigest(),
+            'changes': changes, 'accounting_runtime_reexecuted': False,
+        }, indent=2) + '\n')
+        return validated
 
 
 def _run_deterministic_job(
@@ -745,7 +813,6 @@ def _run_deterministic_job(
             "missing_information": missing,
             "odoo_records": [],
             "risks": [],
-            "payroll_work": False,
             "payroll_case_ids": [],
             "payroll_client_document_issues": [],
             "payroll_review_packages": [],

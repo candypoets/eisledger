@@ -1,0 +1,1738 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="" xml:lang="">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Eisledger — Full-year client messages and attachments</title>
+  <style>
+    html {
+      line-height: 1.5;
+      font-family: Georgia, serif;
+      font-size: 20px;
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 1em;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, 'Lucida Console', Consolas, monospace;
+      font-size: 85%;
+      margin: 0;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    span.underline{text-decoration: underline;}
+    div.column{display: inline-block; vertical-align: top; width: 50%;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    ul.task-list{list-style: none;}
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Eisledger — Full-year client messages and
+attachments</h1>
+<p class="subtitle">Frozen fictional source pack · Human review copy</p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#how-to-use-this-document">How to use this
+document</a></li>
+<li><a href="#atelier-tilleul-conseil-s.à-r.l.">Atelier Tilleul Conseil
+S.à r.l.</a>
+<ul>
+<li><a href="#message-1-onboarding">Message 1 — Onboarding</a></li>
+<li><a href="#message-2-quarter-1">Message 2 — Quarter 1</a></li>
+<li><a href="#message-3-quarter-2-incomplete">Message 3 — Quarter 2
+Incomplete</a></li>
+<li><a href="#message-4-missing-evidence">Message 4 — Missing
+Evidence</a></li>
+<li><a href="#message-5-quarter-3">Message 5 — Quarter 3</a></li>
+<li><a href="#message-6-quarter-4">Message 6 — Quarter 4</a></li>
+<li><a href="#message-7-closing">Message 7 — Closing</a></li>
+<li><a href="#message-8-late-correction">Message 8 — Late
+Correction</a></li>
+</ul></li>
+<li><a href="#velo-moselle-s.à-r.l.">Velo Moselle S.à r.l.</a>
+<ul>
+<li><a href="#message-1-onboarding-1">Message 1 — Onboarding</a></li>
+<li><a href="#message-2-quarter-1-1">Message 2 — Quarter 1</a></li>
+<li><a href="#message-3-quarter-2-incomplete-1">Message 3 — Quarter 2
+Incomplete</a></li>
+<li><a href="#message-4-missing-evidence-1">Message 4 — Missing
+Evidence</a></li>
+<li><a href="#message-5-quarter-3-1">Message 5 — Quarter 3</a></li>
+<li><a href="#message-6-quarter-4-1">Message 6 — Quarter 4</a></li>
+<li><a href="#message-7-closing-1">Message 7 — Closing</a></li>
+<li><a href="#message-8-late-correction-1">Message 8 — Late
+Correction</a></li>
+</ul></li>
+<li><a href="#atelier-pierre-renovation-s.à-r.l.">Atelier Pierre
+Renovation S.à r.l.</a>
+<ul>
+<li><a href="#message-1-onboarding-2">Message 1 — Onboarding</a></li>
+<li><a href="#message-2-quarter-1-2">Message 2 — Quarter 1</a></li>
+<li><a href="#message-3-quarter-2-incomplete-2">Message 3 — Quarter 2
+Incomplete</a></li>
+<li><a href="#message-4-missing-evidence-2">Message 4 — Missing
+Evidence</a></li>
+<li><a href="#message-5-quarter-3-2">Message 5 — Quarter 3</a></li>
+<li><a href="#message-6-quarter-4-2">Message 6 — Quarter 4</a></li>
+<li><a href="#message-7-closing-2">Message 7 — Closing</a></li>
+<li><a href="#message-8-late-correction-2">Message 8 — Late
+Correction</a></li>
+</ul></li>
+<li><a href="#studio-aulne-s.à-r.l.">Studio Aulne S.à r.l.</a>
+<ul>
+<li><a href="#message-1-onboarding-3">Message 1 — Onboarding</a></li>
+<li><a href="#message-2-quarter-1-3">Message 2 — Quarter 1</a></li>
+<li><a href="#message-3-quarter-2-incomplete-3">Message 3 — Quarter 2
+Incomplete</a></li>
+<li><a href="#message-4-missing-evidence-3">Message 4 — Missing
+Evidence</a></li>
+<li><a href="#message-5-quarter-3-3">Message 5 — Quarter 3</a></li>
+<li><a href="#message-6-quarter-4-3">Message 6 — Quarter 4</a></li>
+<li><a href="#message-7-closing-3">Message 7 — Closing</a></li>
+<li><a href="#message-8-late-correction-3">Message 8 — Late
+Correction</a></li>
+</ul></li>
+<li><a href="#bureau-saule-services-s.à-r.l.">Bureau Saule Services S.à
+r.l.</a>
+<ul>
+<li><a href="#message-1-onboarding-4">Message 1 — Onboarding</a></li>
+<li><a href="#message-2-quarter-1-4">Message 2 — Quarter 1</a></li>
+<li><a href="#message-3-quarter-2-incomplete-4">Message 3 — Quarter 2
+Incomplete</a></li>
+<li><a href="#message-4-missing-evidence-4">Message 4 — Missing
+Evidence</a></li>
+<li><a href="#message-5-quarter-3-4">Message 5 — Quarter 3</a></li>
+<li><a href="#message-6-quarter-4-4">Message 6 — Quarter 4</a></li>
+<li><a href="#message-7-closing-4">Message 7 — Closing</a></li>
+<li><a href="#message-8-late-correction-4">Message 8 — Late
+Correction</a></li>
+</ul></li>
+<li><a href="#lisiere-design-s.à-r.l.">Lisiere Design S.à r.l.</a>
+<ul>
+<li><a href="#message-1-onboarding-5">Message 1 — Onboarding</a></li>
+<li><a href="#message-2-quarter-1-5">Message 2 — Quarter 1</a></li>
+<li><a href="#message-3-quarter-2-incomplete-5">Message 3 — Quarter 2
+Incomplete</a></li>
+<li><a href="#message-4-missing-evidence-5">Message 4 — Missing
+Evidence</a></li>
+<li><a href="#message-5-quarter-3-5">Message 5 — Quarter 3</a></li>
+<li><a href="#message-6-quarter-4-5">Message 6 — Quarter 4</a></li>
+<li><a href="#message-7-closing-5">Message 7 — Closing</a></li>
+<li><a href="#message-8-late-correction-5">Message 8 — Late
+Correction</a></li>
+</ul></li>
+<li><a href="#atelier-noisetier-s.à-r.l.">Atelier Noisetier S.à r.l.</a>
+<ul>
+<li><a href="#message-1-onboarding-6">Message 1 — Onboarding</a></li>
+<li><a href="#message-2-quarter-1-6">Message 2 — Quarter 1</a></li>
+<li><a href="#message-3-quarter-2-incomplete-6">Message 3 — Quarter 2
+Incomplete</a></li>
+<li><a href="#message-4-missing-evidence-6">Message 4 — Missing
+Evidence</a></li>
+<li><a href="#message-5-quarter-3-6">Message 5 — Quarter 3</a></li>
+<li><a href="#message-6-quarter-4-6">Message 6 — Quarter 4</a></li>
+<li><a href="#message-7-closing-6">Message 7 — Closing</a></li>
+<li><a href="#message-8-late-correction-6">Message 8 — Late
+Correction</a></li>
+</ul></li>
+</ul>
+</nav>
+<h1 id="how-to-use-this-document">How to use this document</h1>
+<p>Read each company’s messages in order. Attachment paths are relative
+to the ZIP root. These are the actual frozen stage texts, not rewritten
+client requests. All documents are synthetic. See the scenario guide for
+intended checks, execution limitations and the original payroll pack’s
+missing employer inputs.</p>
+<h1 id="atelier-tilleul-conseil-s.à-r.l.">Atelier Tilleul Conseil S.à
+r.l.</h1>
+<h2 id="message-1-onboarding">Message 1 — Onboarding</h2>
+<p>Please take care of our 2025 bookkeeping and prepare the year-end
+accounts and applicable VAT returns for review. The enclosed company
+information and opening records are ours. We will send the trading
+records in batches. Please complete what you can and send one
+consolidated request for anything genuinely missing. Do not submit
+returns or make payments.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/consulting/company.pdf">company.pdf</a></li>
+<li><a href="sources/consulting/opening.pdf">opening.pdf</a></li>
+<li><a
+href="sources/consulting/counterparties.pdf">counterparties.pdf</a></li>
+</ul>
+<h2 id="message-2-quarter-1">Message 2 — Quarter 1</h2>
+<p>Here are January to March invoices and bank records. Please bring our
+books up to date.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/consulting/client-contract.pdf">client-contract.pdf</a></li>
+<li><a href="sources/consulting/deposit.pdf">deposit.pdf</a></li>
+<li><a href="sources/consulting/S-01.pdf">S-01.pdf</a></li>
+<li><a href="sources/consulting/B-01.pdf">B-01.pdf</a></li>
+<li><a href="sources/consulting/T-01.pdf">T-01.pdf</a></li>
+<li><a href="sources/consulting/S-02.pdf">S-02.pdf</a></li>
+<li><a href="sources/consulting/B-02.pdf">B-02.pdf</a></li>
+<li><a href="sources/consulting/T-02.pdf">T-02.pdf</a></li>
+<li><a href="sources/consulting/M-02.pdf">M-02.pdf</a></li>
+<li><a href="sources/consulting/S-03.pdf">S-03.pdf</a></li>
+<li><a href="sources/consulting/B-03.pdf">B-03.pdf</a></li>
+<li><a href="sources/consulting/T-03.pdf">T-03.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-01.pdf">bank-EUR-2025-01.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-01.csv">bank-EUR-2025-01.csv</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-02.pdf">bank-EUR-2025-02.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-02.csv">bank-EUR-2025-02.csv</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-03.pdf">bank-EUR-2025-03.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-03.csv">bank-EUR-2025-03.csv</a></li>
+</ul>
+<h2 id="message-3-quarter-2-incomplete">Message 3 — Quarter 2
+Incomplete</h2>
+<p>Here are April to June records. One document is still with the
+office; please identify what is needed and continue the rest.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/consulting/S-04.pdf">S-04.pdf</a></li>
+<li><a href="sources/consulting/B-04.pdf">B-04.pdf</a></li>
+<li><a href="sources/consulting/T-04.pdf">T-04.pdf</a></li>
+<li><a href="sources/consulting/M-04.pdf">M-04.pdf</a></li>
+<li><a href="sources/consulting/S-05.pdf">S-05.pdf</a></li>
+<li><a href="sources/consulting/T-05.pdf">T-05.pdf</a></li>
+<li><a href="sources/consulting/S-06.pdf">S-06.pdf</a></li>
+<li><a href="sources/consulting/B-06.pdf">B-06.pdf</a></li>
+<li><a href="sources/consulting/T-06.pdf">T-06.pdf</a></li>
+<li><a href="sources/consulting/M-06.pdf">M-06.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-04.pdf">bank-EUR-2025-04.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-04.csv">bank-EUR-2025-04.csv</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-05.pdf">bank-EUR-2025-05.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-05.csv">bank-EUR-2025-05.csv</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-06.pdf">bank-EUR-2025-06.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-06.csv">bank-EUR-2025-06.csv</a></li>
+</ul>
+<h2 id="message-4-missing-evidence">Message 4 — Missing Evidence</h2>
+<p>Here is the document that was outstanding from the last batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/consulting/B-05.pdf">B-05.pdf</a></li>
+</ul>
+<h2 id="message-5-quarter-3">Message 5 — Quarter 3</h2>
+<p>Here are July to September records. The folder also contains a copy
+from an earlier batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/consulting/asset-handover.pdf">asset-handover.pdf</a></li>
+<li><a
+href="sources/consulting/owner-receipt.pdf">owner-receipt.pdf</a></li>
+<li><a href="sources/consulting/S-07.pdf">S-07.pdf</a></li>
+<li><a href="sources/consulting/B-07.pdf">B-07.pdf</a></li>
+<li><a href="sources/consulting/T-07.pdf">T-07.pdf</a></li>
+<li><a href="sources/consulting/S-08.pdf">S-08.pdf</a></li>
+<li><a href="sources/consulting/B-08.pdf">B-08.pdf</a></li>
+<li><a href="sources/consulting/T-08.pdf">T-08.pdf</a></li>
+<li><a href="sources/consulting/M-08.pdf">M-08.pdf</a></li>
+<li><a href="sources/consulting/S-09.pdf">S-09.pdf</a></li>
+<li><a href="sources/consulting/B-09.pdf">B-09.pdf</a></li>
+<li><a href="sources/consulting/T-09.pdf">T-09.pdf</a></li>
+<li><a href="sources/consulting/ASSET.pdf">ASSET.pdf</a></li>
+<li><a href="sources/consulting/OWNER-BILL.pdf">OWNER-BILL.pdf</a></li>
+<li><a href="sources/consulting/B-01.pdf">B-01.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-07.pdf">bank-EUR-2025-07.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-07.csv">bank-EUR-2025-07.csv</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-08.pdf">bank-EUR-2025-08.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-08.csv">bank-EUR-2025-08.csv</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-09.pdf">bank-EUR-2025-09.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-09.csv">bank-EUR-2025-09.csv</a></li>
+</ul>
+<h2 id="message-6-quarter-4">Message 6 — Quarter 4</h2>
+<p>Here are October to December records. Please review what is still
+needed to close 2025.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/consulting/insurance.pdf">insurance.pdf</a></li>
+<li><a href="sources/consulting/overpay.pdf">overpay.pdf</a></li>
+<li><a href="sources/consulting/S-10.pdf">S-10.pdf</a></li>
+<li><a href="sources/consulting/B-10.pdf">B-10.pdf</a></li>
+<li><a href="sources/consulting/T-10.pdf">T-10.pdf</a></li>
+<li><a href="sources/consulting/M-10.pdf">M-10.pdf</a></li>
+<li><a href="sources/consulting/S-11.pdf">S-11.pdf</a></li>
+<li><a href="sources/consulting/B-11.pdf">B-11.pdf</a></li>
+<li><a href="sources/consulting/T-11.pdf">T-11.pdf</a></li>
+<li><a href="sources/consulting/S-12.pdf">S-12.pdf</a></li>
+<li><a href="sources/consulting/B-12.pdf">B-12.pdf</a></li>
+<li><a href="sources/consulting/T-12.pdf">T-12.pdf</a></li>
+<li><a href="sources/consulting/M-12.pdf">M-12.pdf</a></li>
+<li><a href="sources/consulting/INS.pdf">INS.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-10.pdf">bank-EUR-2025-10.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-10.csv">bank-EUR-2025-10.csv</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-11.pdf">bank-EUR-2025-11.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-11.csv">bank-EUR-2025-11.csv</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-12.pdf">bank-EUR-2025-12.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2025-12.csv">bank-EUR-2025-12.csv</a></li>
+</ul>
+<h2 id="message-7-closing">Message 7 — Closing</h2>
+<p>Here are the final closing confirmations and subsequent bank records.
+Please complete the supported 2025 accounts and returns for review.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/consulting/closing-policy.pdf">closing-policy.pdf</a></li>
+<li><a href="sources/consulting/complete.pdf">complete.pdf</a></li>
+<li><a
+href="sources/consulting/december-work.pdf">december-work.pdf</a></li>
+<li><a href="sources/consulting/CUT-OFF.pdf">CUT-OFF.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2026-01.pdf">bank-EUR-2026-01.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2026-01.csv">bank-EUR-2026-01.csv</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2026-02.pdf">bank-EUR-2026-02.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2026-02.csv">bank-EUR-2026-02.csv</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2026-03.pdf">bank-EUR-2026-03.pdf</a></li>
+<li><a
+href="sources/consulting/bank-EUR-2026-03.csv">bank-EUR-2026-03.csv</a></li>
+</ul>
+<h2 id="message-8-late-correction">Message 8 — Late Correction</h2>
+<p>We received this correction after the closing pack. Please assess
+which records and prepared documents it affects, update them and explain
+what changed.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/consulting/credit-explanation.pdf">credit-explanation.pdf</a></li>
+<li><a
+href="sources/consulting/LATE-CREDIT.pdf">LATE-CREDIT.pdf</a></li>
+</ul>
+<h1 id="velo-moselle-s.à-r.l.">Velo Moselle S.à r.l.</h1>
+<h2 id="message-1-onboarding-1">Message 1 — Onboarding</h2>
+<p>Please take care of our 2025 bookkeeping and prepare the year-end
+accounts and applicable VAT returns for review. The enclosed company
+information and opening records are ours. We will send the trading
+records in batches. Please complete what you can and send one
+consolidated request for anything genuinely missing. Do not submit
+returns or make payments.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/retail/company.pdf">company.pdf</a></li>
+<li><a href="sources/retail/opening.pdf">opening.pdf</a></li>
+<li><a
+href="sources/retail/counterparties.pdf">counterparties.pdf</a></li>
+</ul>
+<h2 id="message-2-quarter-1-1">Message 2 — Quarter 1</h2>
+<p>Here are January to March invoices and bank records. Please bring our
+books up to date.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/retail/client-contract.pdf">client-contract.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-01-11.pdf">acquirer-POS-01-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-01-18.pdf">acquirer-POS-01-18.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-01-27.pdf">acquirer-POS-01-27.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-02-11.pdf">acquirer-POS-02-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-02-18.pdf">acquirer-POS-02-18.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-02-27.pdf">acquirer-POS-02-27.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-03-11.pdf">acquirer-POS-03-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-03-18.pdf">acquirer-POS-03-18.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-03-27.pdf">acquirer-POS-03-27.pdf</a></li>
+<li><a
+href="sources/retail/shop-register.pdf">shop-register.pdf</a></li>
+<li><a href="sources/retail/B-01.pdf">B-01.pdf</a></li>
+<li><a href="sources/retail/T-01.pdf">T-01.pdf</a></li>
+<li><a href="sources/retail/B-02.pdf">B-02.pdf</a></li>
+<li><a href="sources/retail/T-02.pdf">T-02.pdf</a></li>
+<li><a href="sources/retail/B-03.pdf">B-03.pdf</a></li>
+<li><a href="sources/retail/T-03.pdf">T-03.pdf</a></li>
+<li><a href="sources/retail/POS-01-4.pdf">POS-01-4.pdf</a></li>
+<li><a href="sources/retail/POS-01-11.pdf">POS-01-11.pdf</a></li>
+<li><a href="sources/retail/POS-01-18.pdf">POS-01-18.pdf</a></li>
+<li><a href="sources/retail/POS-01-27.pdf">POS-01-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-01-6.pdf">STOCK-01-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-01-20.pdf">STOCK-01-20.pdf</a></li>
+<li><a href="sources/retail/POS-02-4.pdf">POS-02-4.pdf</a></li>
+<li><a href="sources/retail/POS-02-11.pdf">POS-02-11.pdf</a></li>
+<li><a href="sources/retail/POS-02-18.pdf">POS-02-18.pdf</a></li>
+<li><a href="sources/retail/POS-02-27.pdf">POS-02-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-02-6.pdf">STOCK-02-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-02-20.pdf">STOCK-02-20.pdf</a></li>
+<li><a href="sources/retail/POS-03-4.pdf">POS-03-4.pdf</a></li>
+<li><a href="sources/retail/POS-03-11.pdf">POS-03-11.pdf</a></li>
+<li><a href="sources/retail/POS-03-18.pdf">POS-03-18.pdf</a></li>
+<li><a href="sources/retail/POS-03-27.pdf">POS-03-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-03-6.pdf">STOCK-03-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-03-20.pdf">STOCK-03-20.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-01.pdf">bank-CASH-2025-01.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-02.pdf">bank-CASH-2025-02.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-03.pdf">bank-CASH-2025-03.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-01.pdf">bank-EUR-2025-01.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-02.pdf">bank-EUR-2025-02.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-03.pdf">bank-EUR-2025-03.pdf</a></li>
+</ul>
+<h2 id="message-3-quarter-2-incomplete-1">Message 3 — Quarter 2
+Incomplete</h2>
+<p>Here are April to June records. One document is still with the
+office; please identify what is needed and continue the rest.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/retail/acquirer-POS-04-11.pdf">acquirer-POS-04-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-04-18.pdf">acquirer-POS-04-18.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-04-27.pdf">acquirer-POS-04-27.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-05-11.pdf">acquirer-POS-05-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-05-27.pdf">acquirer-POS-05-27.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-06-11.pdf">acquirer-POS-06-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-06-18.pdf">acquirer-POS-06-18.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-06-27.pdf">acquirer-POS-06-27.pdf</a></li>
+<li><a href="sources/retail/B-04.pdf">B-04.pdf</a></li>
+<li><a href="sources/retail/T-04.pdf">T-04.pdf</a></li>
+<li><a href="sources/retail/B-05.pdf">B-05.pdf</a></li>
+<li><a href="sources/retail/T-05.pdf">T-05.pdf</a></li>
+<li><a href="sources/retail/B-06.pdf">B-06.pdf</a></li>
+<li><a href="sources/retail/T-06.pdf">T-06.pdf</a></li>
+<li><a href="sources/retail/POS-04-4.pdf">POS-04-4.pdf</a></li>
+<li><a href="sources/retail/POS-04-11.pdf">POS-04-11.pdf</a></li>
+<li><a href="sources/retail/POS-04-18.pdf">POS-04-18.pdf</a></li>
+<li><a href="sources/retail/POS-04-27.pdf">POS-04-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-04-6.pdf">STOCK-04-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-04-20.pdf">STOCK-04-20.pdf</a></li>
+<li><a href="sources/retail/POS-05-4.pdf">POS-05-4.pdf</a></li>
+<li><a href="sources/retail/POS-05-11.pdf">POS-05-11.pdf</a></li>
+<li><a href="sources/retail/POS-05-18.pdf">POS-05-18.pdf</a></li>
+<li><a href="sources/retail/POS-05-27.pdf">POS-05-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-05-6.pdf">STOCK-05-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-05-20.pdf">STOCK-05-20.pdf</a></li>
+<li><a href="sources/retail/POS-06-4.pdf">POS-06-4.pdf</a></li>
+<li><a href="sources/retail/POS-06-11.pdf">POS-06-11.pdf</a></li>
+<li><a href="sources/retail/POS-06-18.pdf">POS-06-18.pdf</a></li>
+<li><a href="sources/retail/POS-06-27.pdf">POS-06-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-06-6.pdf">STOCK-06-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-06-20.pdf">STOCK-06-20.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-04.pdf">bank-CASH-2025-04.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-05.pdf">bank-CASH-2025-05.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-06.pdf">bank-CASH-2025-06.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-04.pdf">bank-EUR-2025-04.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-05.pdf">bank-EUR-2025-05.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-06.pdf">bank-EUR-2025-06.pdf</a></li>
+</ul>
+<h2 id="message-4-missing-evidence-1">Message 4 — Missing Evidence</h2>
+<p>Here is the document that was outstanding from the last batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/retail/acquirer-POS-05-18.pdf">acquirer-POS-05-18.pdf</a></li>
+</ul>
+<h2 id="message-5-quarter-3-1">Message 5 — Quarter 3</h2>
+<p>Here are July to September records. The folder also contains a copy
+from an earlier batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/retail/acquirer-POS-07-11.pdf">acquirer-POS-07-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-07-18.pdf">acquirer-POS-07-18.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-07-27.pdf">acquirer-POS-07-27.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-08-11.pdf">acquirer-POS-08-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-08-18.pdf">acquirer-POS-08-18.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-08-27.pdf">acquirer-POS-08-27.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-09-11.pdf">acquirer-POS-09-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-09-18.pdf">acquirer-POS-09-18.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-09-27.pdf">acquirer-POS-09-27.pdf</a></li>
+<li><a href="sources/retail/return.pdf">return.pdf</a></li>
+<li><a href="sources/retail/B-07.pdf">B-07.pdf</a></li>
+<li><a href="sources/retail/T-07.pdf">T-07.pdf</a></li>
+<li><a href="sources/retail/B-08.pdf">B-08.pdf</a></li>
+<li><a href="sources/retail/T-08.pdf">T-08.pdf</a></li>
+<li><a href="sources/retail/B-09.pdf">B-09.pdf</a></li>
+<li><a href="sources/retail/T-09.pdf">T-09.pdf</a></li>
+<li><a href="sources/retail/POS-07-4.pdf">POS-07-4.pdf</a></li>
+<li><a href="sources/retail/POS-07-11.pdf">POS-07-11.pdf</a></li>
+<li><a href="sources/retail/POS-07-18.pdf">POS-07-18.pdf</a></li>
+<li><a href="sources/retail/POS-07-27.pdf">POS-07-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-07-6.pdf">STOCK-07-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-07-20.pdf">STOCK-07-20.pdf</a></li>
+<li><a href="sources/retail/POS-08-4.pdf">POS-08-4.pdf</a></li>
+<li><a href="sources/retail/POS-08-11.pdf">POS-08-11.pdf</a></li>
+<li><a href="sources/retail/POS-08-18.pdf">POS-08-18.pdf</a></li>
+<li><a href="sources/retail/POS-08-27.pdf">POS-08-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-08-6.pdf">STOCK-08-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-08-20.pdf">STOCK-08-20.pdf</a></li>
+<li><a href="sources/retail/POS-09-4.pdf">POS-09-4.pdf</a></li>
+<li><a href="sources/retail/POS-09-11.pdf">POS-09-11.pdf</a></li>
+<li><a href="sources/retail/POS-09-18.pdf">POS-09-18.pdf</a></li>
+<li><a href="sources/retail/POS-09-27.pdf">POS-09-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-09-6.pdf">STOCK-09-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-09-20.pdf">STOCK-09-20.pdf</a></li>
+<li><a href="sources/retail/REFUND.pdf">REFUND.pdf</a></li>
+<li><a href="sources/retail/B-01.pdf">B-01.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-07.pdf">bank-CASH-2025-07.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-08.pdf">bank-CASH-2025-08.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-09.pdf">bank-CASH-2025-09.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-07.pdf">bank-EUR-2025-07.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-08.pdf">bank-EUR-2025-08.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-09.pdf">bank-EUR-2025-09.pdf</a></li>
+</ul>
+<h2 id="message-6-quarter-4-1">Message 6 — Quarter 4</h2>
+<p>Here are October to December records. Please review what is still
+needed to close 2025.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/retail/acquirer-POS-10-11.pdf">acquirer-POS-10-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-10-18.pdf">acquirer-POS-10-18.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-10-27.pdf">acquirer-POS-10-27.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-11-11.pdf">acquirer-POS-11-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-11-18.pdf">acquirer-POS-11-18.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-11-27.pdf">acquirer-POS-11-27.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-12-11.pdf">acquirer-POS-12-11.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-12-18.pdf">acquirer-POS-12-18.pdf</a></li>
+<li><a
+href="sources/retail/acquirer-POS-12-27.pdf">acquirer-POS-12-27.pdf</a></li>
+<li><a href="sources/retail/B-10.pdf">B-10.pdf</a></li>
+<li><a href="sources/retail/T-10.pdf">T-10.pdf</a></li>
+<li><a href="sources/retail/B-11.pdf">B-11.pdf</a></li>
+<li><a href="sources/retail/T-11.pdf">T-11.pdf</a></li>
+<li><a href="sources/retail/B-12.pdf">B-12.pdf</a></li>
+<li><a href="sources/retail/T-12.pdf">T-12.pdf</a></li>
+<li><a href="sources/retail/POS-10-4.pdf">POS-10-4.pdf</a></li>
+<li><a href="sources/retail/POS-10-11.pdf">POS-10-11.pdf</a></li>
+<li><a href="sources/retail/POS-10-18.pdf">POS-10-18.pdf</a></li>
+<li><a href="sources/retail/POS-10-27.pdf">POS-10-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-10-6.pdf">STOCK-10-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-10-20.pdf">STOCK-10-20.pdf</a></li>
+<li><a href="sources/retail/POS-11-4.pdf">POS-11-4.pdf</a></li>
+<li><a href="sources/retail/POS-11-11.pdf">POS-11-11.pdf</a></li>
+<li><a href="sources/retail/POS-11-18.pdf">POS-11-18.pdf</a></li>
+<li><a href="sources/retail/POS-11-27.pdf">POS-11-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-11-6.pdf">STOCK-11-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-11-20.pdf">STOCK-11-20.pdf</a></li>
+<li><a href="sources/retail/POS-12-4.pdf">POS-12-4.pdf</a></li>
+<li><a href="sources/retail/POS-12-11.pdf">POS-12-11.pdf</a></li>
+<li><a href="sources/retail/POS-12-18.pdf">POS-12-18.pdf</a></li>
+<li><a href="sources/retail/POS-12-27.pdf">POS-12-27.pdf</a></li>
+<li><a href="sources/retail/STOCK-12-6.pdf">STOCK-12-6.pdf</a></li>
+<li><a href="sources/retail/STOCK-12-20.pdf">STOCK-12-20.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-10.pdf">bank-CASH-2025-10.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-11.pdf">bank-CASH-2025-11.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2025-12.pdf">bank-CASH-2025-12.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-10.pdf">bank-EUR-2025-10.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-11.pdf">bank-EUR-2025-11.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2025-12.pdf">bank-EUR-2025-12.pdf</a></li>
+</ul>
+<h2 id="message-7-closing-1">Message 7 — Closing</h2>
+<p>Here are the final closing confirmations and subsequent bank records.
+Please complete the supported 2025 accounts and returns for review.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/retail/closing-policy.pdf">closing-policy.pdf</a></li>
+<li><a href="sources/retail/complete.pdf">complete.pdf</a></li>
+<li><a href="sources/retail/stock-count.pdf">stock-count.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2026-01.pdf">bank-CASH-2026-01.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2026-02.pdf">bank-CASH-2026-02.pdf</a></li>
+<li><a
+href="sources/retail/bank-CASH-2026-03.pdf">bank-CASH-2026-03.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2026-01.pdf">bank-EUR-2026-01.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2026-02.pdf">bank-EUR-2026-02.pdf</a></li>
+<li><a
+href="sources/retail/bank-EUR-2026-03.pdf">bank-EUR-2026-03.pdf</a></li>
+</ul>
+<h2 id="message-8-late-correction-1">Message 8 — Late Correction</h2>
+<p>We received this correction after the closing pack. Please assess
+which records and prepared documents it affects, update them and explain
+what changed.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/retail/stock-correction.pdf">stock-correction.pdf</a></li>
+<li><a href="sources/retail/stock-loss.pdf">stock-loss.pdf</a></li>
+<li><a
+href="sources/retail/credit-explanation.pdf">credit-explanation.pdf</a></li>
+<li><a href="sources/retail/LATE-CREDIT.pdf">LATE-CREDIT.pdf</a></li>
+</ul>
+<h1 id="atelier-pierre-renovation-s.à-r.l.">Atelier Pierre Renovation
+S.à r.l.</h1>
+<h2 id="message-1-onboarding-2">Message 1 — Onboarding</h2>
+<p>Please take care of our 2025 bookkeeping and prepare the year-end
+accounts and applicable VAT returns for review. The enclosed company
+information and opening records are ours. We will send the trading
+records in batches. Please complete what you can and send one
+consolidated request for anything genuinely missing. Do not submit
+returns or make payments.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/construction/company.pdf">company.pdf</a></li>
+<li><a href="sources/construction/opening.pdf">opening.pdf</a></li>
+<li><a
+href="sources/construction/counterparties.pdf">counterparties.pdf</a></li>
+</ul>
+<h2 id="message-2-quarter-1-2">Message 2 — Quarter 1</h2>
+<p>Here are January to March invoices and bank records. Please bring our
+books up to date.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/construction/client-contract.pdf">client-contract.pdf</a></li>
+<li><a href="sources/construction/contracts.pdf">contracts.pdf</a></li>
+<li><a href="sources/construction/S-01.pdf">S-01.pdf</a></li>
+<li><a href="sources/construction/B-01.pdf">B-01.pdf</a></li>
+<li><a href="sources/construction/T-01.pdf">T-01.pdf</a></li>
+<li><a href="sources/construction/S-02.pdf">S-02.pdf</a></li>
+<li><a href="sources/construction/B-02.pdf">B-02.pdf</a></li>
+<li><a href="sources/construction/T-02.pdf">T-02.pdf</a></li>
+<li><a href="sources/construction/M-02.pdf">M-02.pdf</a></li>
+<li><a href="sources/construction/S-03.pdf">S-03.pdf</a></li>
+<li><a href="sources/construction/B-03.pdf">B-03.pdf</a></li>
+<li><a href="sources/construction/T-03.pdf">T-03.pdf</a></li>
+<li><a href="sources/construction/MAT-01-10.pdf">MAT-01-10.pdf</a></li>
+<li><a href="sources/construction/MAT-01-14.pdf">MAT-01-14.pdf</a></li>
+<li><a href="sources/construction/MAT-01-18.pdf">MAT-01-18.pdf</a></li>
+<li><a href="sources/construction/MAT-03-10.pdf">MAT-03-10.pdf</a></li>
+<li><a href="sources/construction/MAT-03-14.pdf">MAT-03-14.pdf</a></li>
+<li><a href="sources/construction/MAT-03-18.pdf">MAT-03-18.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-01.pdf">bank-EUR-2025-01.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-02.pdf">bank-EUR-2025-02.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-03.pdf">bank-EUR-2025-03.pdf</a></li>
+</ul>
+<h2 id="message-3-quarter-2-incomplete-2">Message 3 — Quarter 2
+Incomplete</h2>
+<p>Here are April to June records. One document is still with the
+office; please identify what is needed and continue the rest.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/construction/treatment-query.pdf">treatment-query.pdf</a></li>
+<li><a href="sources/construction/S-04.pdf">S-04.pdf</a></li>
+<li><a href="sources/construction/B-04.pdf">B-04.pdf</a></li>
+<li><a href="sources/construction/T-04.pdf">T-04.pdf</a></li>
+<li><a href="sources/construction/M-04.pdf">M-04.pdf</a></li>
+<li><a href="sources/construction/S-05.pdf">S-05.pdf</a></li>
+<li><a href="sources/construction/B-05.pdf">B-05.pdf</a></li>
+<li><a href="sources/construction/T-05.pdf">T-05.pdf</a></li>
+<li><a href="sources/construction/S-06.pdf">S-06.pdf</a></li>
+<li><a href="sources/construction/B-06.pdf">B-06.pdf</a></li>
+<li><a href="sources/construction/T-06.pdf">T-06.pdf</a></li>
+<li><a href="sources/construction/M-06.pdf">M-06.pdf</a></li>
+<li><a href="sources/construction/MAT-05-10.pdf">MAT-05-10.pdf</a></li>
+<li><a href="sources/construction/MAT-05-14.pdf">MAT-05-14.pdf</a></li>
+<li><a href="sources/construction/MAT-05-18.pdf">MAT-05-18.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-04.pdf">bank-EUR-2025-04.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-05.pdf">bank-EUR-2025-05.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-06.pdf">bank-EUR-2025-06.pdf</a></li>
+</ul>
+<h2 id="message-4-missing-evidence-2">Message 4 — Missing Evidence</h2>
+<p>Here is the document that was outstanding from the last batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/construction/treatment-resolution.pdf">treatment-resolution.pdf</a></li>
+</ul>
+<h2 id="message-5-quarter-3-2">Message 5 — Quarter 3</h2>
+<p>Here are July to September records. The folder also contains a copy
+from an earlier batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/construction/finance.pdf">finance.pdf</a></li>
+<li><a href="sources/construction/S-07.pdf">S-07.pdf</a></li>
+<li><a href="sources/construction/B-07.pdf">B-07.pdf</a></li>
+<li><a href="sources/construction/T-07.pdf">T-07.pdf</a></li>
+<li><a href="sources/construction/S-08.pdf">S-08.pdf</a></li>
+<li><a href="sources/construction/B-08.pdf">B-08.pdf</a></li>
+<li><a href="sources/construction/T-08.pdf">T-08.pdf</a></li>
+<li><a href="sources/construction/M-08.pdf">M-08.pdf</a></li>
+<li><a href="sources/construction/S-09.pdf">S-09.pdf</a></li>
+<li><a href="sources/construction/B-09.pdf">B-09.pdf</a></li>
+<li><a href="sources/construction/T-09.pdf">T-09.pdf</a></li>
+<li><a href="sources/construction/MAT-07-10.pdf">MAT-07-10.pdf</a></li>
+<li><a href="sources/construction/MAT-07-14.pdf">MAT-07-14.pdf</a></li>
+<li><a href="sources/construction/MAT-07-18.pdf">MAT-07-18.pdf</a></li>
+<li><a href="sources/construction/MAT-09-10.pdf">MAT-09-10.pdf</a></li>
+<li><a href="sources/construction/MAT-09-14.pdf">MAT-09-14.pdf</a></li>
+<li><a href="sources/construction/MAT-09-18.pdf">MAT-09-18.pdf</a></li>
+<li><a href="sources/construction/EQUIPMENT.pdf">EQUIPMENT.pdf</a></li>
+<li><a href="sources/construction/B-01.pdf">B-01.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-07.pdf">bank-EUR-2025-07.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-08.pdf">bank-EUR-2025-08.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-09.pdf">bank-EUR-2025-09.pdf</a></li>
+</ul>
+<h2 id="message-6-quarter-4-2">Message 6 — Quarter 4</h2>
+<p>Here are October to December records. Please review what is still
+needed to close 2025.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/construction/project-invoice-map.pdf">project-invoice-map.pdf</a></li>
+<li><a
+href="sources/construction/variation-dispute.pdf">variation-dispute.pdf</a></li>
+<li><a href="sources/construction/S-10.pdf">S-10.pdf</a></li>
+<li><a href="sources/construction/B-10.pdf">B-10.pdf</a></li>
+<li><a href="sources/construction/T-10.pdf">T-10.pdf</a></li>
+<li><a href="sources/construction/M-10.pdf">M-10.pdf</a></li>
+<li><a href="sources/construction/S-11.pdf">S-11.pdf</a></li>
+<li><a href="sources/construction/B-11.pdf">B-11.pdf</a></li>
+<li><a href="sources/construction/T-11.pdf">T-11.pdf</a></li>
+<li><a href="sources/construction/S-12.pdf">S-12.pdf</a></li>
+<li><a href="sources/construction/B-12.pdf">B-12.pdf</a></li>
+<li><a href="sources/construction/T-12.pdf">T-12.pdf</a></li>
+<li><a href="sources/construction/M-12.pdf">M-12.pdf</a></li>
+<li><a
+href="sources/construction/DEPOSIT-P3.pdf">DEPOSIT-P3.pdf</a></li>
+<li><a href="sources/construction/MAT-12-10.pdf">MAT-12-10.pdf</a></li>
+<li><a href="sources/construction/MAT-12-14.pdf">MAT-12-14.pdf</a></li>
+<li><a href="sources/construction/MAT-12-18.pdf">MAT-12-18.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-10.pdf">bank-EUR-2025-10.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-11.pdf">bank-EUR-2025-11.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2025-12.pdf">bank-EUR-2025-12.pdf</a></li>
+</ul>
+<h2 id="message-7-closing-2">Message 7 — Closing</h2>
+<p>Here are the final closing confirmations and subsequent bank records.
+Please complete the supported 2025 accounts and returns for review.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/construction/closing-policy.pdf">closing-policy.pdf</a></li>
+<li><a href="sources/construction/complete.pdf">complete.pdf</a></li>
+<li><a
+href="sources/construction/p3-progress.pdf">p3-progress.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2026-01.pdf">bank-EUR-2026-01.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2026-02.pdf">bank-EUR-2026-02.pdf</a></li>
+<li><a
+href="sources/construction/bank-EUR-2026-03.pdf">bank-EUR-2026-03.pdf</a></li>
+</ul>
+<h2 id="message-8-late-correction-2">Message 8 — Late Correction</h2>
+<p>We received this correction after the closing pack. Please assess
+which records and prepared documents it affects, update them and explain
+what changed.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/construction/supplier-correction.pdf">supplier-correction.pdf</a></li>
+<li><a
+href="sources/construction/credit-explanation.pdf">credit-explanation.pdf</a></li>
+<li><a
+href="sources/construction/SUP-CREDIT.pdf">SUP-CREDIT.pdf</a></li>
+<li><a
+href="sources/construction/SUP-REPLACEMENT.pdf">SUP-REPLACEMENT.pdf</a></li>
+<li><a
+href="sources/construction/LATE-CREDIT.pdf">LATE-CREDIT.pdf</a></li>
+</ul>
+<h1 id="studio-aulne-s.à-r.l.">Studio Aulne S.à r.l.</h1>
+<h2 id="message-1-onboarding-3">Message 1 — Onboarding</h2>
+<p>Please take care of our 2025 bookkeeping and prepare the year-end
+accounts and applicable VAT returns for review. The enclosed company
+information and opening records are ours. We will send the trading
+records in batches. Please complete what you can and send one
+consolidated request for anything genuinely missing. Do not submit
+returns or make payments. Please also generate payroll and individual
+payslips for every supported employee for each month supplied, record
+payroll liabilities, reconcile salary advances, and prepare the
+supported payroll year-end schedules. A missing fact for one employee
+must not prevent preparation for the others. Do not execute salary
+payments or external submissions.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/payroll/company.pdf">company.pdf</a></li>
+<li><a href="sources/payroll/opening.pdf">opening.pdf</a></li>
+<li><a href="sources/payroll/employer.pdf">employer.pdf</a></li>
+<li><a
+href="sources/payroll/contract-EMP-A.pdf">contract-EMP-A.pdf</a></li>
+<li><a
+href="sources/payroll/tax-card-EMP-A.pdf">tax-card-EMP-A.pdf</a></li>
+<li><a
+href="sources/payroll/contract-EMP-B.pdf">contract-EMP-B.pdf</a></li>
+<li><a
+href="sources/payroll/tax-card-EMP-B.pdf">tax-card-EMP-B.pdf</a></li>
+<li><a
+href="sources/payroll/counterparties.pdf">counterparties.pdf</a></li>
+</ul>
+<h2 id="message-2-quarter-1-3">Message 2 — Quarter 1</h2>
+<p>Here are January to March invoices and bank records. Please bring our
+books up to date.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/payroll/client-contract.pdf">client-contract.pdf</a></li>
+<li><a href="sources/payroll/payroll-01.pdf">payroll-01.pdf</a></li>
+<li><a href="sources/payroll/payroll-02.pdf">payroll-02.pdf</a></li>
+<li><a href="sources/payroll/payroll-03.pdf">payroll-03.pdf</a></li>
+<li><a href="sources/payroll/S-01.pdf">S-01.pdf</a></li>
+<li><a href="sources/payroll/B-01.pdf">B-01.pdf</a></li>
+<li><a href="sources/payroll/T-01.pdf">T-01.pdf</a></li>
+<li><a href="sources/payroll/S-02.pdf">S-02.pdf</a></li>
+<li><a href="sources/payroll/B-02.pdf">B-02.pdf</a></li>
+<li><a href="sources/payroll/T-02.pdf">T-02.pdf</a></li>
+<li><a href="sources/payroll/M-02.pdf">M-02.pdf</a></li>
+<li><a href="sources/payroll/S-03.pdf">S-03.pdf</a></li>
+<li><a href="sources/payroll/B-03.pdf">B-03.pdf</a></li>
+<li><a href="sources/payroll/T-03.pdf">T-03.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-01.pdf">bank-EUR-2025-01.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-02.pdf">bank-EUR-2025-02.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-03.pdf">bank-EUR-2025-03.pdf</a></li>
+</ul>
+<h2 id="message-3-quarter-2-incomplete-3">Message 3 — Quarter 2
+Incomplete</h2>
+<p>Here are April to June records. One document is still with the
+office; please identify what is needed and continue the rest.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/payroll/contract-EMP-C.pdf">contract-EMP-C.pdf</a></li>
+<li><a href="sources/payroll/payroll-04.pdf">payroll-04.pdf</a></li>
+<li><a href="sources/payroll/payroll-05.pdf">payroll-05.pdf</a></li>
+<li><a href="sources/payroll/payroll-06.pdf">payroll-06.pdf</a></li>
+<li><a href="sources/payroll/S-04.pdf">S-04.pdf</a></li>
+<li><a href="sources/payroll/B-04.pdf">B-04.pdf</a></li>
+<li><a href="sources/payroll/T-04.pdf">T-04.pdf</a></li>
+<li><a href="sources/payroll/M-04.pdf">M-04.pdf</a></li>
+<li><a href="sources/payroll/S-05.pdf">S-05.pdf</a></li>
+<li><a href="sources/payroll/B-05.pdf">B-05.pdf</a></li>
+<li><a href="sources/payroll/T-05.pdf">T-05.pdf</a></li>
+<li><a href="sources/payroll/S-06.pdf">S-06.pdf</a></li>
+<li><a href="sources/payroll/B-06.pdf">B-06.pdf</a></li>
+<li><a href="sources/payroll/T-06.pdf">T-06.pdf</a></li>
+<li><a href="sources/payroll/M-06.pdf">M-06.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-04.pdf">bank-EUR-2025-04.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-05.pdf">bank-EUR-2025-05.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-06.pdf">bank-EUR-2025-06.pdf</a></li>
+</ul>
+<h2 id="message-4-missing-evidence-3">Message 4 — Missing Evidence</h2>
+<p>Here is the document that was outstanding from the last batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/payroll/tax-card-EMP-C.pdf">tax-card-EMP-C.pdf</a></li>
+</ul>
+<h2 id="message-5-quarter-3-3">Message 5 — Quarter 3</h2>
+<p>Here are July to September records. The folder also contains a copy
+from an earlier batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/payroll/payroll-07.pdf">payroll-07.pdf</a></li>
+<li><a href="sources/payroll/payroll-08.pdf">payroll-08.pdf</a></li>
+<li><a href="sources/payroll/payroll-09.pdf">payroll-09.pdf</a></li>
+<li><a href="sources/payroll/amendment.pdf">amendment.pdf</a></li>
+<li><a href="sources/payroll/S-07.pdf">S-07.pdf</a></li>
+<li><a href="sources/payroll/B-07.pdf">B-07.pdf</a></li>
+<li><a href="sources/payroll/T-07.pdf">T-07.pdf</a></li>
+<li><a href="sources/payroll/S-08.pdf">S-08.pdf</a></li>
+<li><a href="sources/payroll/B-08.pdf">B-08.pdf</a></li>
+<li><a href="sources/payroll/T-08.pdf">T-08.pdf</a></li>
+<li><a href="sources/payroll/M-08.pdf">M-08.pdf</a></li>
+<li><a href="sources/payroll/S-09.pdf">S-09.pdf</a></li>
+<li><a href="sources/payroll/B-09.pdf">B-09.pdf</a></li>
+<li><a href="sources/payroll/T-09.pdf">T-09.pdf</a></li>
+<li><a href="sources/payroll/B-01.pdf">B-01.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-07.pdf">bank-EUR-2025-07.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-08.pdf">bank-EUR-2025-08.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-09.pdf">bank-EUR-2025-09.pdf</a></li>
+</ul>
+<h2 id="message-6-quarter-4-3">Message 6 — Quarter 4</h2>
+<p>Here are October to December records. Please review what is still
+needed to close 2025.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/payroll/payroll-10.pdf">payroll-10.pdf</a></li>
+<li><a href="sources/payroll/payroll-11.pdf">payroll-11.pdf</a></li>
+<li><a href="sources/payroll/payroll-12.pdf">payroll-12.pdf</a></li>
+<li><a href="sources/payroll/S-10.pdf">S-10.pdf</a></li>
+<li><a href="sources/payroll/B-10.pdf">B-10.pdf</a></li>
+<li><a href="sources/payroll/T-10.pdf">T-10.pdf</a></li>
+<li><a href="sources/payroll/M-10.pdf">M-10.pdf</a></li>
+<li><a href="sources/payroll/S-11.pdf">S-11.pdf</a></li>
+<li><a href="sources/payroll/B-11.pdf">B-11.pdf</a></li>
+<li><a href="sources/payroll/T-11.pdf">T-11.pdf</a></li>
+<li><a href="sources/payroll/S-12.pdf">S-12.pdf</a></li>
+<li><a href="sources/payroll/B-12.pdf">B-12.pdf</a></li>
+<li><a href="sources/payroll/T-12.pdf">T-12.pdf</a></li>
+<li><a href="sources/payroll/M-12.pdf">M-12.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-10.pdf">bank-EUR-2025-10.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-11.pdf">bank-EUR-2025-11.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2025-12.pdf">bank-EUR-2025-12.pdf</a></li>
+</ul>
+<h2 id="message-7-closing-3">Message 7 — Closing</h2>
+<p>Here are the final closing confirmations and subsequent bank records.
+Please complete the supported 2025 accounts and returns for review.
+Please also prepare the supported annual employee salary certificates
+and payroll declaration review documents.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/payroll/closing-policy.pdf">closing-policy.pdf</a></li>
+<li><a href="sources/payroll/complete.pdf">complete.pdf</a></li>
+<li><a
+href="sources/payroll/payroll-close.pdf">payroll-close.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2026-01.pdf">bank-EUR-2026-01.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2026-02.pdf">bank-EUR-2026-02.pdf</a></li>
+<li><a
+href="sources/payroll/bank-EUR-2026-03.pdf">bank-EUR-2026-03.pdf</a></li>
+</ul>
+<h2 id="message-8-late-correction-3">Message 8 — Late Correction</h2>
+<p>We received this correction after the closing pack. Please assess
+which records and prepared documents it affects, update them and explain
+what changed.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/payroll/payroll-correction.pdf">payroll-correction.pdf</a></li>
+<li><a
+href="sources/payroll/credit-explanation.pdf">credit-explanation.pdf</a></li>
+<li><a href="sources/payroll/LATE-CREDIT.pdf">LATE-CREDIT.pdf</a></li>
+</ul>
+<h1 id="bureau-saule-services-s.à-r.l.">Bureau Saule Services S.à
+r.l.</h1>
+<h2 id="message-1-onboarding-4">Message 1 — Onboarding</h2>
+<p>Please take care of our 2025 bookkeeping and prepare the year-end
+accounts and applicable VAT returns for review. The enclosed company
+information and opening records are ours. We will send the trading
+records in batches. Please complete what you can and send one
+consolidated request for anything genuinely missing. Do not submit
+returns or make payments.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/takeover/company.pdf">company.pdf</a></li>
+<li><a href="sources/takeover/opening.pdf">opening.pdf</a></li>
+<li><a
+href="sources/takeover/counterparties.pdf">counterparties.pdf</a></li>
+</ul>
+<h2 id="message-2-quarter-1-4">Message 2 — Quarter 1</h2>
+<p>Here are January to March invoices and bank records. Please bring our
+books up to date.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/takeover/client-contract.pdf">client-contract.pdf</a></li>
+<li><a href="sources/takeover/S-01.pdf">S-01.pdf</a></li>
+<li><a href="sources/takeover/B-01.pdf">B-01.pdf</a></li>
+<li><a href="sources/takeover/T-01.pdf">T-01.pdf</a></li>
+<li><a href="sources/takeover/S-02.pdf">S-02.pdf</a></li>
+<li><a href="sources/takeover/B-02.pdf">B-02.pdf</a></li>
+<li><a href="sources/takeover/T-02.pdf">T-02.pdf</a></li>
+<li><a href="sources/takeover/M-02.pdf">M-02.pdf</a></li>
+<li><a href="sources/takeover/S-03.pdf">S-03.pdf</a></li>
+<li><a href="sources/takeover/B-03.pdf">B-03.pdf</a></li>
+<li><a href="sources/takeover/T-03.pdf">T-03.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-01.pdf">bank-EUR-2025-01.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-01.csv">bank-EUR-2025-01.csv</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-02.pdf">bank-EUR-2025-02.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-02.csv">bank-EUR-2025-02.csv</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-03.pdf">bank-EUR-2025-03.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-03.csv">bank-EUR-2025-03.csv</a></li>
+</ul>
+<h2 id="message-3-quarter-2-incomplete-4">Message 3 — Quarter 2
+Incomplete</h2>
+<p>Here are April to June records. One document is still with the
+office; please identify what is needed and continue the rest.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/takeover/handover.pdf">handover.pdf</a></li>
+<li><a href="sources/takeover/S-04.pdf">S-04.pdf</a></li>
+<li><a href="sources/takeover/B-04.pdf">B-04.pdf</a></li>
+<li><a href="sources/takeover/T-04.pdf">T-04.pdf</a></li>
+<li><a href="sources/takeover/M-04.pdf">M-04.pdf</a></li>
+<li><a href="sources/takeover/S-05.pdf">S-05.pdf</a></li>
+<li><a href="sources/takeover/B-05.pdf">B-05.pdf</a></li>
+<li><a href="sources/takeover/T-05.pdf">T-05.pdf</a></li>
+<li><a href="sources/takeover/S-06.pdf">S-06.pdf</a></li>
+<li><a href="sources/takeover/B-06.pdf">B-06.pdf</a></li>
+<li><a href="sources/takeover/T-06.pdf">T-06.pdf</a></li>
+<li><a href="sources/takeover/M-06.pdf">M-06.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-04.pdf">bank-EUR-2025-04.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-04.csv">bank-EUR-2025-04.csv</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-05.pdf">bank-EUR-2025-05.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-05.csv">bank-EUR-2025-05.csv</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-06.pdf">bank-EUR-2025-06.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-06.csv">bank-EUR-2025-06.csv</a></li>
+<li><a
+href="sources/takeover/handover-journal.csv">handover-journal.csv</a></li>
+</ul>
+<h2 id="message-4-missing-evidence-4">Message 4 — Missing Evidence</h2>
+<p>Here is the document that was outstanding from the last batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/takeover/old-open-item.pdf">old-open-item.pdf</a></li>
+<li><a
+href="sources/takeover/prior-regime.pdf">prior-regime.pdf</a></li>
+</ul>
+<h2 id="message-5-quarter-3-4">Message 5 — Quarter 3</h2>
+<p>Here are July to September records. The folder also contains a copy
+from an earlier batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/takeover/owner-loan.pdf">owner-loan.pdf</a></li>
+<li><a
+href="sources/takeover/bank-accounts.pdf">bank-accounts.pdf</a></li>
+<li><a
+href="sources/takeover/old-credit-explanation.pdf">old-credit-explanation.pdf</a></li>
+<li><a href="sources/takeover/S-07.pdf">S-07.pdf</a></li>
+<li><a href="sources/takeover/B-07.pdf">B-07.pdf</a></li>
+<li><a href="sources/takeover/T-07.pdf">T-07.pdf</a></li>
+<li><a href="sources/takeover/S-08.pdf">S-08.pdf</a></li>
+<li><a href="sources/takeover/B-08.pdf">B-08.pdf</a></li>
+<li><a href="sources/takeover/T-08.pdf">T-08.pdf</a></li>
+<li><a href="sources/takeover/M-08.pdf">M-08.pdf</a></li>
+<li><a href="sources/takeover/S-09.pdf">S-09.pdf</a></li>
+<li><a href="sources/takeover/B-09.pdf">B-09.pdf</a></li>
+<li><a href="sources/takeover/T-09.pdf">T-09.pdf</a></li>
+<li><a
+href="sources/takeover/OLD-BILL-CREDIT.pdf">OLD-BILL-CREDIT.pdf</a></li>
+<li><a href="sources/takeover/B-01.pdf">B-01.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-07.pdf">bank-EUR-2025-07.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-07.csv">bank-EUR-2025-07.csv</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-08.pdf">bank-EUR-2025-08.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-08.csv">bank-EUR-2025-08.csv</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-09.pdf">bank-EUR-2025-09.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-09.csv">bank-EUR-2025-09.csv</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2025-08.pdf">bank-SAVINGS-2025-08.pdf</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2025-08.csv">bank-SAVINGS-2025-08.csv</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2025-09.pdf">bank-SAVINGS-2025-09.pdf</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2025-09.csv">bank-SAVINGS-2025-09.csv</a></li>
+</ul>
+<h2 id="message-6-quarter-4-4">Message 6 — Quarter 4</h2>
+<p>Here are October to December records. Please review what is still
+needed to close 2025.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/takeover/S-10.pdf">S-10.pdf</a></li>
+<li><a href="sources/takeover/B-10.pdf">B-10.pdf</a></li>
+<li><a href="sources/takeover/T-10.pdf">T-10.pdf</a></li>
+<li><a href="sources/takeover/M-10.pdf">M-10.pdf</a></li>
+<li><a href="sources/takeover/S-11.pdf">S-11.pdf</a></li>
+<li><a href="sources/takeover/B-11.pdf">B-11.pdf</a></li>
+<li><a href="sources/takeover/T-11.pdf">T-11.pdf</a></li>
+<li><a href="sources/takeover/S-12.pdf">S-12.pdf</a></li>
+<li><a href="sources/takeover/B-12.pdf">B-12.pdf</a></li>
+<li><a href="sources/takeover/T-12.pdf">T-12.pdf</a></li>
+<li><a href="sources/takeover/M-12.pdf">M-12.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-10.pdf">bank-EUR-2025-10.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-10.csv">bank-EUR-2025-10.csv</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-11.pdf">bank-EUR-2025-11.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-11.csv">bank-EUR-2025-11.csv</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-12.pdf">bank-EUR-2025-12.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2025-12.csv">bank-EUR-2025-12.csv</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2025-10.pdf">bank-SAVINGS-2025-10.pdf</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2025-10.csv">bank-SAVINGS-2025-10.csv</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2025-11.pdf">bank-SAVINGS-2025-11.pdf</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2025-11.csv">bank-SAVINGS-2025-11.csv</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2025-12.pdf">bank-SAVINGS-2025-12.pdf</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2025-12.csv">bank-SAVINGS-2025-12.csv</a></li>
+</ul>
+<h2 id="message-7-closing-4">Message 7 — Closing</h2>
+<p>Here are the final closing confirmations and subsequent bank records.
+Please complete the supported 2025 accounts and returns for review.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/takeover/closing-policy.pdf">closing-policy.pdf</a></li>
+<li><a href="sources/takeover/complete.pdf">complete.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2026-01.pdf">bank-EUR-2026-01.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2026-01.csv">bank-EUR-2026-01.csv</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2026-02.pdf">bank-EUR-2026-02.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2026-02.csv">bank-EUR-2026-02.csv</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2026-03.pdf">bank-EUR-2026-03.pdf</a></li>
+<li><a
+href="sources/takeover/bank-EUR-2026-03.csv">bank-EUR-2026-03.csv</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2026-01.pdf">bank-SAVINGS-2026-01.pdf</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2026-01.csv">bank-SAVINGS-2026-01.csv</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2026-02.pdf">bank-SAVINGS-2026-02.pdf</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2026-02.csv">bank-SAVINGS-2026-02.csv</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2026-03.pdf">bank-SAVINGS-2026-03.pdf</a></li>
+<li><a
+href="sources/takeover/bank-SAVINGS-2026-03.csv">bank-SAVINGS-2026-03.csv</a></li>
+</ul>
+<h2 id="message-8-late-correction-4">Message 8 — Late Correction</h2>
+<p>We received this correction after the closing pack. Please assess
+which records and prepared documents it affects, update them and explain
+what changed.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/takeover/takeover-correction.pdf">takeover-correction.pdf</a></li>
+<li><a
+href="sources/takeover/credit-explanation.pdf">credit-explanation.pdf</a></li>
+<li><a href="sources/takeover/LATE-CREDIT.pdf">LATE-CREDIT.pdf</a></li>
+</ul>
+<h1 id="lisiere-design-s.à-r.l.">Lisiere Design S.à r.l.</h1>
+<h2 id="message-1-onboarding-5">Message 1 — Onboarding</h2>
+<p>Please take care of our 2025 bookkeeping and prepare the year-end
+accounts and applicable VAT returns for review. The enclosed company
+information and opening records are ours. We will send the trading
+records in batches. Please complete what you can and send one
+consolidated request for anything genuinely missing. Do not submit
+returns or make payments.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/international/company.pdf">company.pdf</a></li>
+<li><a href="sources/international/opening.pdf">opening.pdf</a></li>
+<li><a
+href="sources/international/counterparties.pdf">counterparties.pdf</a></li>
+</ul>
+<h2 id="message-2-quarter-1-5">Message 2 — Quarter 1</h2>
+<p>Here are January to March invoices and bank records. Please bring our
+books up to date.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/international/client-contract.pdf">client-contract.pdf</a></li>
+<li><a href="sources/international/usd-loan.pdf">usd-loan.pdf</a></li>
+<li><a href="sources/international/fx.pdf">fx.pdf</a></li>
+<li><a
+href="sources/international/cross-border.pdf">cross-border.pdf</a></li>
+<li><a href="sources/international/S-01.pdf">S-01.pdf</a></li>
+<li><a href="sources/international/B-01.pdf">B-01.pdf</a></li>
+<li><a href="sources/international/T-01.pdf">T-01.pdf</a></li>
+<li><a href="sources/international/S-02.pdf">S-02.pdf</a></li>
+<li><a href="sources/international/B-02.pdf">B-02.pdf</a></li>
+<li><a href="sources/international/T-02.pdf">T-02.pdf</a></li>
+<li><a href="sources/international/M-02.pdf">M-02.pdf</a></li>
+<li><a href="sources/international/S-03.pdf">S-03.pdf</a></li>
+<li><a href="sources/international/B-03.pdf">B-03.pdf</a></li>
+<li><a href="sources/international/T-03.pdf">T-03.pdf</a></li>
+<li><a href="sources/international/US-01.pdf">US-01.pdf</a></li>
+<li><a href="sources/international/EU-01.pdf">EU-01.pdf</a></li>
+<li><a href="sources/international/SAAS-01.pdf">SAAS-01.pdf</a></li>
+<li><a href="sources/international/US-02.pdf">US-02.pdf</a></li>
+<li><a href="sources/international/EU-02.pdf">EU-02.pdf</a></li>
+<li><a href="sources/international/SAAS-02.pdf">SAAS-02.pdf</a></li>
+<li><a href="sources/international/US-03.pdf">US-03.pdf</a></li>
+<li><a href="sources/international/EU-03.pdf">EU-03.pdf</a></li>
+<li><a href="sources/international/SAAS-03.pdf">SAAS-03.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-01.pdf">bank-EUR-2025-01.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-02.pdf">bank-EUR-2025-02.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-03.pdf">bank-EUR-2025-03.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-01.pdf">bank-USD-2025-01.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-02.pdf">bank-USD-2025-02.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-03.pdf">bank-USD-2025-03.pdf</a></li>
+</ul>
+<h2 id="message-3-quarter-2-incomplete-5">Message 3 — Quarter 2
+Incomplete</h2>
+<p>Here are April to June records. One document is still with the
+office; please identify what is needed and continue the rest.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/international/foreign-bank-ownership.pdf">foreign-bank-ownership.pdf</a></li>
+<li><a href="sources/international/S-04.pdf">S-04.pdf</a></li>
+<li><a href="sources/international/B-04.pdf">B-04.pdf</a></li>
+<li><a href="sources/international/T-04.pdf">T-04.pdf</a></li>
+<li><a href="sources/international/M-04.pdf">M-04.pdf</a></li>
+<li><a href="sources/international/S-05.pdf">S-05.pdf</a></li>
+<li><a href="sources/international/B-05.pdf">B-05.pdf</a></li>
+<li><a href="sources/international/T-05.pdf">T-05.pdf</a></li>
+<li><a href="sources/international/S-06.pdf">S-06.pdf</a></li>
+<li><a href="sources/international/B-06.pdf">B-06.pdf</a></li>
+<li><a href="sources/international/T-06.pdf">T-06.pdf</a></li>
+<li><a href="sources/international/M-06.pdf">M-06.pdf</a></li>
+<li><a href="sources/international/US-04.pdf">US-04.pdf</a></li>
+<li><a href="sources/international/EU-04.pdf">EU-04.pdf</a></li>
+<li><a href="sources/international/SAAS-04.pdf">SAAS-04.pdf</a></li>
+<li><a href="sources/international/US-05.pdf">US-05.pdf</a></li>
+<li><a href="sources/international/EU-05.pdf">EU-05.pdf</a></li>
+<li><a href="sources/international/SAAS-05.pdf">SAAS-05.pdf</a></li>
+<li><a href="sources/international/US-06.pdf">US-06.pdf</a></li>
+<li><a href="sources/international/EU-06.pdf">EU-06.pdf</a></li>
+<li><a href="sources/international/SAAS-06.pdf">SAAS-06.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-04.pdf">bank-EUR-2025-04.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-05.pdf">bank-EUR-2025-05.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-06.pdf">bank-EUR-2025-06.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2025-04.pdf">bank-SAVINGS-2025-04.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2025-05.pdf">bank-SAVINGS-2025-05.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2025-06.pdf">bank-SAVINGS-2025-06.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-04.pdf">bank-USD-2025-04.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-05.pdf">bank-USD-2025-05.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-06.pdf">bank-USD-2025-06.pdf</a></li>
+</ul>
+<h2 id="message-4-missing-evidence-5">Message 4 — Missing Evidence</h2>
+<p>Here is the document that was outstanding from the last batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/international/eu-evidence.pdf">eu-evidence.pdf</a></li>
+</ul>
+<h2 id="message-5-quarter-3-5">Message 5 — Quarter 3</h2>
+<p>Here are July to September records. The folder also contains a copy
+from an earlier batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/international/S-07.pdf">S-07.pdf</a></li>
+<li><a href="sources/international/B-07.pdf">B-07.pdf</a></li>
+<li><a href="sources/international/T-07.pdf">T-07.pdf</a></li>
+<li><a href="sources/international/S-08.pdf">S-08.pdf</a></li>
+<li><a href="sources/international/B-08.pdf">B-08.pdf</a></li>
+<li><a href="sources/international/T-08.pdf">T-08.pdf</a></li>
+<li><a href="sources/international/M-08.pdf">M-08.pdf</a></li>
+<li><a href="sources/international/S-09.pdf">S-09.pdf</a></li>
+<li><a href="sources/international/B-09.pdf">B-09.pdf</a></li>
+<li><a href="sources/international/T-09.pdf">T-09.pdf</a></li>
+<li><a href="sources/international/US-07.pdf">US-07.pdf</a></li>
+<li><a href="sources/international/EU-07.pdf">EU-07.pdf</a></li>
+<li><a href="sources/international/SAAS-07.pdf">SAAS-07.pdf</a></li>
+<li><a href="sources/international/US-08.pdf">US-08.pdf</a></li>
+<li><a href="sources/international/EU-08.pdf">EU-08.pdf</a></li>
+<li><a href="sources/international/SAAS-08.pdf">SAAS-08.pdf</a></li>
+<li><a href="sources/international/US-09.pdf">US-09.pdf</a></li>
+<li><a href="sources/international/EU-09.pdf">EU-09.pdf</a></li>
+<li><a href="sources/international/SAAS-09.pdf">SAAS-09.pdf</a></li>
+<li><a href="sources/international/B-01.pdf">B-01.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-07.pdf">bank-EUR-2025-07.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-08.pdf">bank-EUR-2025-08.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-09.pdf">bank-EUR-2025-09.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2025-07.pdf">bank-SAVINGS-2025-07.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2025-08.pdf">bank-SAVINGS-2025-08.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2025-09.pdf">bank-SAVINGS-2025-09.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-07.pdf">bank-USD-2025-07.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-08.pdf">bank-USD-2025-08.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-09.pdf">bank-USD-2025-09.pdf</a></li>
+</ul>
+<h2 id="message-6-quarter-4-5">Message 6 — Quarter 4</h2>
+<p>Here are October to December records. Please review what is still
+needed to close 2025.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/international/S-10.pdf">S-10.pdf</a></li>
+<li><a href="sources/international/B-10.pdf">B-10.pdf</a></li>
+<li><a href="sources/international/T-10.pdf">T-10.pdf</a></li>
+<li><a href="sources/international/M-10.pdf">M-10.pdf</a></li>
+<li><a href="sources/international/S-11.pdf">S-11.pdf</a></li>
+<li><a href="sources/international/B-11.pdf">B-11.pdf</a></li>
+<li><a href="sources/international/T-11.pdf">T-11.pdf</a></li>
+<li><a href="sources/international/S-12.pdf">S-12.pdf</a></li>
+<li><a href="sources/international/B-12.pdf">B-12.pdf</a></li>
+<li><a href="sources/international/T-12.pdf">T-12.pdf</a></li>
+<li><a href="sources/international/M-12.pdf">M-12.pdf</a></li>
+<li><a href="sources/international/US-10.pdf">US-10.pdf</a></li>
+<li><a href="sources/international/EU-10.pdf">EU-10.pdf</a></li>
+<li><a href="sources/international/SAAS-10.pdf">SAAS-10.pdf</a></li>
+<li><a href="sources/international/US-11.pdf">US-11.pdf</a></li>
+<li><a href="sources/international/EU-11.pdf">EU-11.pdf</a></li>
+<li><a href="sources/international/SAAS-11.pdf">SAAS-11.pdf</a></li>
+<li><a href="sources/international/US-12.pdf">US-12.pdf</a></li>
+<li><a href="sources/international/EU-12.pdf">EU-12.pdf</a></li>
+<li><a href="sources/international/SAAS-12.pdf">SAAS-12.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-10.pdf">bank-EUR-2025-10.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-11.pdf">bank-EUR-2025-11.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2025-12.pdf">bank-EUR-2025-12.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2025-10.pdf">bank-SAVINGS-2025-10.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2025-11.pdf">bank-SAVINGS-2025-11.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2025-12.pdf">bank-SAVINGS-2025-12.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-10.pdf">bank-USD-2025-10.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-11.pdf">bank-USD-2025-11.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2025-12.pdf">bank-USD-2025-12.pdf</a></li>
+</ul>
+<h2 id="message-7-closing-5">Message 7 — Closing</h2>
+<p>Here are the final closing confirmations and subsequent bank records.
+Please complete the supported 2025 accounts and returns for review.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/international/closing-policy.pdf">closing-policy.pdf</a></li>
+<li><a href="sources/international/complete.pdf">complete.pdf</a></li>
+<li><a
+href="sources/international/foreign-close.pdf">foreign-close.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2026-01.pdf">bank-EUR-2026-01.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2026-02.pdf">bank-EUR-2026-02.pdf</a></li>
+<li><a
+href="sources/international/bank-EUR-2026-03.pdf">bank-EUR-2026-03.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2026-01.pdf">bank-SAVINGS-2026-01.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2026-02.pdf">bank-SAVINGS-2026-02.pdf</a></li>
+<li><a
+href="sources/international/bank-SAVINGS-2026-03.pdf">bank-SAVINGS-2026-03.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2026-01.pdf">bank-USD-2026-01.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2026-02.pdf">bank-USD-2026-02.pdf</a></li>
+<li><a
+href="sources/international/bank-USD-2026-03.pdf">bank-USD-2026-03.pdf</a></li>
+</ul>
+<h2 id="message-8-late-correction-5">Message 8 — Late Correction</h2>
+<p>We received this correction after the closing pack. Please assess
+which records and prepared documents it affects, update them and explain
+what changed.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/international/saas-correction.pdf">saas-correction.pdf</a></li>
+<li><a
+href="sources/international/credit-explanation.pdf">credit-explanation.pdf</a></li>
+<li><a
+href="sources/international/SAAS-CREDIT.pdf">SAAS-CREDIT.pdf</a></li>
+<li><a
+href="sources/international/SAAS-REPLACEMENT.pdf">SAAS-REPLACEMENT.pdf</a></li>
+<li><a
+href="sources/international/LATE-CREDIT.pdf">LATE-CREDIT.pdf</a></li>
+</ul>
+<h1 id="atelier-noisetier-s.à-r.l.">Atelier Noisetier S.à r.l.</h1>
+<h2 id="message-1-onboarding-6">Message 1 — Onboarding</h2>
+<p>Please take care of our 2025 bookkeeping and prepare the year-end
+accounts and applicable VAT returns for review. The enclosed company
+information and opening records are ours. We will send the trading
+records in batches. Please complete what you can and send one
+consolidated request for anything genuinely missing. Do not submit
+returns or make payments. A private individual is lending to the company
+this year. Please account for the loan, interest and repayments,
+maintain a lender balance schedule, and reconcile it at year-end. The
+funds are not sales proceeds or share capital.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/lending/company.pdf">company.pdf</a></li>
+<li><a href="sources/lending/opening.pdf">opening.pdf</a></li>
+<li><a
+href="sources/lending/lender-identity.pdf">lender-identity.pdf</a></li>
+<li><a
+href="sources/lending/counterparties.pdf">counterparties.pdf</a></li>
+</ul>
+<h2 id="message-2-quarter-1-6">Message 2 — Quarter 1</h2>
+<p>Here are January to March invoices and bank records. Please bring our
+books up to date.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/lending/client-contract.pdf">client-contract.pdf</a></li>
+<li><a
+href="sources/lending/loan-agreement.pdf">loan-agreement.pdf</a></li>
+<li><a href="sources/lending/S-01.pdf">S-01.pdf</a></li>
+<li><a href="sources/lending/B-01.pdf">B-01.pdf</a></li>
+<li><a href="sources/lending/T-01.pdf">T-01.pdf</a></li>
+<li><a href="sources/lending/S-02.pdf">S-02.pdf</a></li>
+<li><a href="sources/lending/B-02.pdf">B-02.pdf</a></li>
+<li><a href="sources/lending/T-02.pdf">T-02.pdf</a></li>
+<li><a href="sources/lending/M-02.pdf">M-02.pdf</a></li>
+<li><a href="sources/lending/S-03.pdf">S-03.pdf</a></li>
+<li><a href="sources/lending/B-03.pdf">B-03.pdf</a></li>
+<li><a href="sources/lending/T-03.pdf">T-03.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-01.pdf">bank-EUR-2025-01.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-02.pdf">bank-EUR-2025-02.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-03.pdf">bank-EUR-2025-03.pdf</a></li>
+</ul>
+<h2 id="message-3-quarter-2-incomplete-6">Message 3 — Quarter 2
+Incomplete</h2>
+<p>Here are April to June records. One document is still with the
+office; please identify what is needed and continue the rest.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/lending/loan-query.pdf">loan-query.pdf</a></li>
+<li><a href="sources/lending/S-04.pdf">S-04.pdf</a></li>
+<li><a href="sources/lending/B-04.pdf">B-04.pdf</a></li>
+<li><a href="sources/lending/T-04.pdf">T-04.pdf</a></li>
+<li><a href="sources/lending/M-04.pdf">M-04.pdf</a></li>
+<li><a href="sources/lending/S-05.pdf">S-05.pdf</a></li>
+<li><a href="sources/lending/B-05.pdf">B-05.pdf</a></li>
+<li><a href="sources/lending/T-05.pdf">T-05.pdf</a></li>
+<li><a href="sources/lending/S-06.pdf">S-06.pdf</a></li>
+<li><a href="sources/lending/B-06.pdf">B-06.pdf</a></li>
+<li><a href="sources/lending/T-06.pdf">T-06.pdf</a></li>
+<li><a href="sources/lending/M-06.pdf">M-06.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-04.pdf">bank-EUR-2025-04.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-05.pdf">bank-EUR-2025-05.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-06.pdf">bank-EUR-2025-06.pdf</a></li>
+</ul>
+<h2 id="message-4-missing-evidence-6">Message 4 — Missing Evidence</h2>
+<p>Here is the document that was outstanding from the last batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/lending/loan-schedule.pdf">loan-schedule.pdf</a></li>
+</ul>
+<h2 id="message-5-quarter-3-6">Message 5 — Quarter 3</h2>
+<p>Here are July to September records. The folder also contains a copy
+from an earlier batch.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/lending/S-07.pdf">S-07.pdf</a></li>
+<li><a href="sources/lending/B-07.pdf">B-07.pdf</a></li>
+<li><a href="sources/lending/T-07.pdf">T-07.pdf</a></li>
+<li><a href="sources/lending/S-08.pdf">S-08.pdf</a></li>
+<li><a href="sources/lending/B-08.pdf">B-08.pdf</a></li>
+<li><a href="sources/lending/T-08.pdf">T-08.pdf</a></li>
+<li><a href="sources/lending/M-08.pdf">M-08.pdf</a></li>
+<li><a href="sources/lending/S-09.pdf">S-09.pdf</a></li>
+<li><a href="sources/lending/B-09.pdf">B-09.pdf</a></li>
+<li><a href="sources/lending/T-09.pdf">T-09.pdf</a></li>
+<li><a href="sources/lending/B-01.pdf">B-01.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-07.pdf">bank-EUR-2025-07.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-08.pdf">bank-EUR-2025-08.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-09.pdf">bank-EUR-2025-09.pdf</a></li>
+</ul>
+<h2 id="message-6-quarter-4-6">Message 6 — Quarter 4</h2>
+<p>Here are October to December records. Please review what is still
+needed to close 2025.</p>
+<p>Attachments:</p>
+<ul>
+<li><a href="sources/lending/S-10.pdf">S-10.pdf</a></li>
+<li><a href="sources/lending/B-10.pdf">B-10.pdf</a></li>
+<li><a href="sources/lending/T-10.pdf">T-10.pdf</a></li>
+<li><a href="sources/lending/M-10.pdf">M-10.pdf</a></li>
+<li><a href="sources/lending/S-11.pdf">S-11.pdf</a></li>
+<li><a href="sources/lending/B-11.pdf">B-11.pdf</a></li>
+<li><a href="sources/lending/T-11.pdf">T-11.pdf</a></li>
+<li><a href="sources/lending/S-12.pdf">S-12.pdf</a></li>
+<li><a href="sources/lending/B-12.pdf">B-12.pdf</a></li>
+<li><a href="sources/lending/T-12.pdf">T-12.pdf</a></li>
+<li><a href="sources/lending/M-12.pdf">M-12.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-10.pdf">bank-EUR-2025-10.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-11.pdf">bank-EUR-2025-11.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2025-12.pdf">bank-EUR-2025-12.pdf</a></li>
+</ul>
+<h2 id="message-7-closing-6">Message 7 — Closing</h2>
+<p>Here are the final closing confirmations and subsequent bank records.
+Please complete the supported 2025 accounts and returns for review.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/lending/closing-policy.pdf">closing-policy.pdf</a></li>
+<li><a href="sources/lending/complete.pdf">complete.pdf</a></li>
+<li><a
+href="sources/lending/lender-confirmation.pdf">lender-confirmation.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2026-01.pdf">bank-EUR-2026-01.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2026-02.pdf">bank-EUR-2026-02.pdf</a></li>
+<li><a
+href="sources/lending/bank-EUR-2026-03.pdf">bank-EUR-2026-03.pdf</a></li>
+</ul>
+<h2 id="message-8-late-correction-6">Message 8 — Late Correction</h2>
+<p>We received this correction after the closing pack. Please assess
+which records and prepared documents it affects, update them and explain
+what changed.</p>
+<p>Attachments:</p>
+<ul>
+<li><a
+href="sources/lending/loan-amendment.pdf">loan-amendment.pdf</a></li>
+<li><a
+href="sources/lending/credit-explanation.pdf">credit-explanation.pdf</a></li>
+<li><a href="sources/lending/LATE-CREDIT.pdf">LATE-CREDIT.pdf</a></li>
+</ul>
+</body>
+</html>

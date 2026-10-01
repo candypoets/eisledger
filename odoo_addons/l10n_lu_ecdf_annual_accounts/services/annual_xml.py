@@ -5,6 +5,7 @@ No custom mapping, IFRS, exemption, or guessed mapping of non-leaf balances.
 """
 import hashlib
 import json
+import re
 import xml.etree.ElementTree as ET
 from datetime import date
 from decimal import Decimal
@@ -12,7 +13,24 @@ from odoo.addons.l10n_lu_ecdf_base.services.ecdf import build_envelope, serializ
 from odoo.addons.l10n_lu_ecdf_base.services.profiles import RESOURCES, load_profile, calculate_fields, validate_fields, money
 
 
-def pcn_values(year, accounts, column):
+def validate_source_evidence(value, *, allow_empty=False):
+    """Validate shape before consumers iterate; never guess or rewrite evidence."""
+    message = ('Source evidence must be a nonempty JSON array of objects with '
+               'a nonempty reference and a 64-character hexadecimal sha256; '
+               'use [{"reference":"retained/source.pdf","sha256":"<SHA-256>"}], '
+               'not a sources wrapper or a path key.')
+    if not isinstance(value, list) or (not value and not allow_empty):
+        raise ValueError(message)
+    for item in value:
+        if (not isinstance(item, dict) or not isinstance(item.get('reference'), str)
+                or not item['reference'].strip() or not isinstance(item.get('sha256'), str)
+                or not re.fullmatch(r'[a-fA-F0-9]{64}', item['sha256'])):
+            raise ValueError(message)
+    return value
+
+
+def _pcn_nodes(year):
+    load_profile('CA_PLANCOMPTA', year)
     root = ET.parse(RESOURCES / f'CA_PLANCOMPTA-{year}.fieldlist').getroot()
     nodes = {}
     for line in root.findall('line'):
@@ -20,17 +38,45 @@ def pcn_values(year, accounts, column):
         pairs = {f.get('type'):f.get('id') for f in line.findall('field')}
         if code and 'debit' in pairs and 'credit' in pairs:
             nodes[code] = pairs
+    return nodes
+
+
+def _pcn_leaf(nodes, code):
+    candidates = [n for n in nodes if code == n or (code.startswith(n) and set(code[len(n):]) == {'0'})]
+    if not candidates:
+        return None, 'unmapped_code'
+    node = max(candidates, key=len)
+    if node.startswith('106') or node == '142' or any(n != node and n.startswith(node) for n in nodes):
+        return None, 'leaf_allocation_or_unclosed_balance_required'
+    return node, None
+
+
+def pcn_mapping_issues(year, accounts):
+    """All mapping blockers in one read; does not choose accounting classifications."""
+    nodes = _pcn_nodes(year)
+    issues = []
+    for item in accounts:
+        columns = [column for column in ('current', 'previous') if money(item.get(column, 0))]
+        code = str(item.get('pcn_code') or item['code'])
+        _, problem = _pcn_leaf(nodes, code)
+        if columns and problem:
+            issues.append({'source_code': item['code'], 'name': item.get('name', ''),
+                           'mapped_code': code, 'columns': columns, 'problem': problem})
+    return issues
+
+
+def pcn_values(year, accounts, column):
+    nodes = _pcn_nodes(year)
     balances = {code:Decimal(0) for code in nodes}
     for item in accounts:
         value = money(item.get(column, 0))
         if not value:
             continue
         code = str(item.get('pcn_code') or item['code'])
-        candidates = [n for n in nodes if code == n or (code.startswith(n) and set(code[len(n):]) == {'0'})]
-        if not candidates:
+        node, problem = _pcn_leaf(nodes, code)
+        if problem == 'unmapped_code':
             raise ValueError(f'Unmapped PCN account {code} ({column}: {value})')
-        node = max(candidates,key=len)
-        if node.startswith('106') or node == '142' or any(n != node and n.startswith(node) for n in nodes):
+        if problem:
             raise ValueError(f'PCN account {code} needs leaf allocation or unclosed trial balance ({column})')
         balances[node] += value
     values = {}
@@ -81,8 +127,7 @@ def annual_snapshot(*, year, period_start, period_end, accounts, average_staff, 
     staff = money(average_staff)
     if staff < 0:
         raise ValueError('Average staff cannot be negative')
-    if not source_evidence or any(not e.get('reference') or len(e.get('sha256',''))!=64 for e in source_evidence):
-        raise ValueError('Snapshot source references and SHA-256 digests are required')
+    validate_source_evidence(source_evidence)
     current = pcn_values(year,accounts,'current')
     previous = pcn_values(year,accounts,'previous')
     current['2939'] = staff

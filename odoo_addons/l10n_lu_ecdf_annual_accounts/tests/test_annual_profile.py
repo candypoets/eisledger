@@ -6,6 +6,10 @@ from odoo.addons.l10n_lu_ecdf_annual_accounts.services.annual_profile import pre
 
 
 class TestAnnualProfile(TransactionCase):
+    def setUp(self):
+        super().setUp()
+        self.env['ir.config_parameter'].sudo().set_param('l10n_lu_ecdf.allocator_mode', 'local_test')
+
     def _profile(self):
         accounts = [
             {"code": "101000", "name": "Capital", "account_type": "equity", "current": "-1.00"},

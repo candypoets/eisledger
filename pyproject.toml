@@ -24,6 +24,9 @@ dev = [
 ]
 
 [project.scripts]
+eisledger-allocator-provision = "eisledger.ecdf_allocator_provisioning:main"
+eisledger-company = "eisledger.company_research_cli:main"
+eisledger-statec-import = "eisledger.company_research:main"
 eisledger-agent = "eisledger.agent_runner:main"
 eisledger-odoo = "eisledger.odoo_cli:main"
 

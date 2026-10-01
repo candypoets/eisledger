@@ -63,11 +63,11 @@
                         </group>
                     </group>
                     <notebook>
-                        <page string="Source Snapshots" invisible="source_mode != 'audited_snapshot'">
+                        <page string="Source Snapshots" invisible="source_mode not in ('audited_snapshot', 'ledger_comparative')">
                             <group>
-                                <field name="current_snapshot_csv" filename="current_snapshot_filename"/>
+                                <field name="current_snapshot_csv" filename="current_snapshot_filename" invisible="source_mode != 'audited_snapshot'"/>
                                 <field name="current_snapshot_filename" invisible="1"/>
-                                <field name="current_snapshot_sha256"/>
+                                <field name="current_snapshot_sha256" invisible="source_mode != 'audited_snapshot'"/>
                                 <field name="previous_snapshot_csv" filename="previous_snapshot_filename"/>
                                 <field name="previous_snapshot_filename" invisible="1"/>
                                 <field name="previous_snapshot_sha256"/>

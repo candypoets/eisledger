@@ -47,6 +47,11 @@ unaffected work and record the deployment gap; do not ask the client to fix it.
 
 ## Execute and verify
 
+Follow [Completing accounting work](../odoo-accounting/references/completing-work.md)
+for the shared execution loop and task-specific completion checks. Read it once
+for the job, not again for each skill or document. Use the references below only
+for the applicable accounting workflow.
+
 Use the localization's supported operations and inspect their results. Retain the
 applicable guidance/module version, source evidence, actual Odoo references and
 Odoo-computed control totals in the workpaper. Use Odoo calculations and generators
@@ -55,11 +60,9 @@ facts; do not derive a missing net, tax, gross, rate or adjustment yourself. Com
 Odoo's returned amounts with the document and investigate differences through Odoo
 inputs/configuration. Preserve an unresolved mismatch rather than forcing agreement.
 
-Read structured diagnostics in context. Search retained evidence and configure
-supported facts before classifying an issue as missing client input. Complete
-unaffected employees, periods and outputs. Verify posted records, calculations,
-artifacts and exceptions before reporting completion. Document ordinary accounting
-judgment instead of turning every reasonable choice into a client question.
+Read structured diagnostics in context and assign blockers using the shared
+method. Document ordinary accounting judgment instead of turning every reasonable
+choice into a client question.
 
 ## Application references
 
@@ -67,6 +70,8 @@ These describe Eisledger's evidence and communication workflow, rather than
 maintaining a second localization manual:
 
 - [Client takeover](references/client-takeover.md): recover company context and prior books.
+- [Public company research](references/company-research.md): STATEC lookup, matching,
+  pagination and source provenance; read when establishing identity or retrieving history.
 - [Evidence archive](references/evidence-archive.md): canonical paths, source preservation,
   document completeness and authority-correspondence linkage.
 - [Period close](references/period-close.md): coordinate ledger completeness and preparations.

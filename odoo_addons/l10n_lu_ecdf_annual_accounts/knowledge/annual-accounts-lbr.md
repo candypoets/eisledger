@@ -47,6 +47,40 @@ same presentation or report requirements.
    non-structured documents, signatures/approvals, exceptions, and external submission
    prerequisites.
 
+## Structured evidence and export
+
+For a takeover with current books in Odoo and a supplied complete prior-year trial
+balance, use `source_mode=ledger_comparative` (17.0.3.0.4+). Set
+`previous_snapshot_csv` to the base64-encoded UTF-8 CSV and retain
+`previous_snapshot_filename`. Columns: `account_code,account_name,debit_balance_eur,credit_balance_eur`.
+These are independently evidenced comparative balances, not a second opening entry
+and not a claim of audit assurance. Odoo calculates the current column from posted
+entries and the comparative column from that CSV; the immutable snapshot retains
+its hash and fiscal dates. Preserve source evidence for both periods. Do not use
+an empty CSV or infer a missing comparative balance from the current opening.
+
+Call `inspect_preparation` on the annual record before generation. It returns
+missing configuration and **all** non-zero unmapped source accounts together,
+with names and affected columns. Resolve supported setup from retained evidence;
+classify source accounts to official PCN leaves using `pcn_account_mapping_json`.
+Do not trim account-code suffixes or change ledger account codes to silence errors.
+This read-only diagnostic does not generate files or certify completeness.
+
+`xml_source_evidence_json` is a JSON-encoded array, not an object wrapping a
+`sources` array. Each item has `reference` (retained source path/reference) and
+`sha256` (the actual 64-character hexadecimal digest):
+
+```json
+[{"reference":"inbox/.../source.pdf","sha256":"<actual SHA-256>"}]
+```
+
+Do not substitute `path` for `reference` or use the placeholder digest. A shape
+error is input correction work, not unsupported annual-account preparation.
+Generate the PDFs with `action_generate_pdfs`; use `eisledger-odoo export-pdf`
+on its returned/read-back immutable version with `--statement pcn`, `balance`
+and `pnl`, and `export-xml` for the same version. Then inspect and register the
+workspace files; cached Odoo binaries alone are not client-facing artifacts.
+
 ## Expected workpapers
 
 - final trial balance and PCN mapping;

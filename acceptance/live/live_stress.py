@@ -225,6 +225,8 @@ def _render_image_pdf(root: Path, stem: str, lines: list[str]) -> Path:
             "-annotate",
             "+100+120",
             "\n".join(lines),
+            "-colorspace",
+            "Gray",
             "-quality",
             "88",
             str(image),
@@ -244,7 +246,7 @@ def _render_image_pdf(root: Path, stem: str, lines: list[str]) -> Path:
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1654 2339] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>",
         b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"endstream",
-        b"<< /Type /XObject /Subtype /Image /Width 1654 /Height 2339 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "
+        b"<< /Type /XObject /Subtype /Image /Width 1654 /Height 2339 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode /Length "
         + str(len(jpeg)).encode()
         + b" >>\nstream\n"
         + jpeg

@@ -67,13 +67,27 @@ def result() -> dict:
                 }
             ],
             "risks": [],
-            "payroll_work": False,
             "payroll_case_ids": [],
             "payroll_client_document_issues": [],
             "payroll_review_packages": [],
             "odoo_context": {},
         },
     }
+
+
+def test_unrelated_payroll_document_triage_needs_no_tenant_payroll_case() -> None:
+    triage = result()
+    triage["status"] = "needs_client_input"
+    triage["filing_preparations"] = []
+    triage["reply"]["body"] = "These documents concern another company. Please send your company's documents."
+    triage["summary"]["actions"] = ["Preserved and excluded another company's payroll documents"]
+    triage["summary"]["odoo_records"] = []
+    triage["summary"]["missing_information"] = ["Documents for the assigned company"]
+    assert "payroll_work" not in _validate_codex_result(triage)["summary"]
+    triage["summary"]["payroll_work"] = True
+    normalized = _validate_codex_result(triage)
+    assert "payroll_work" not in normalized["summary"]
+    assert verify_payroll_result_against_odoo(normalized, None).case_ids == ()
 
 
 def test_codex_prompt_references_preserved_job_instead_of_embedding_email() -> None:
@@ -121,6 +135,22 @@ def test_codex_result_validation_accepts_accounting_audit_shape() -> None:
     assert _validate_codex_result(result())["status"] == "ready_for_expert_review"
 
 
+def test_evidence_prefix_is_normalized_in_returned_result_not_free_text() -> None:
+    candidate = result()
+    for prep in candidate["filing_preparations"]:
+        for check in prep["checks"]:
+            for ref in check["evidence"]:
+                ref["path"] = "/workspace/" + ref["path"]
+        for artifact in prep["artifacts"]:
+            artifact["path"] = "/workspace/" + artifact["path"]
+    candidate["reply"]["body"] = "The literal /workspace/ prefix in this fixture reply stays unchanged."
+    normalized = _validate_codex_result(candidate)
+    assert normalized["reply"] == candidate["reply"]
+    for prep in normalized["filing_preparations"]:
+        assert all(not ref["path"].startswith("/") for check in prep["checks"] for ref in check["evidence"])
+        assert all(not ref["path"].startswith("/") for ref in prep["artifacts"])
+
+
 def test_ready_for_expert_review_rejects_missing_client_information() -> None:
     invalid = result()
     invalid["summary"]["missing_information"] = ["Current employee tax card"]
@@ -131,7 +161,6 @@ def test_ready_for_expert_review_rejects_missing_client_information() -> None:
 
 def test_payroll_ready_for_expert_review_requires_immutable_package_reference() -> None:
     payroll = result()
-    payroll["summary"]["payroll_work"] = True
     payroll["summary"]["payroll_case_ids"] = [41]
     payroll["summary"]["odoo_records"] = [
         {
@@ -154,22 +183,20 @@ def test_payroll_ready_for_expert_review_requires_immutable_package_reference() 
             "payload_sha256": "a" * 64,
         }
     ]
-    assert _validate_codex_result(payroll)["summary"]["payroll_work"] is True
+    assert _validate_codex_result(payroll)["summary"]["payroll_review_packages"]
 
 
 @pytest.mark.parametrize(
     "status", ["period_ready", "approved_for_submission", "work_complete"]
 )
-def test_other_payroll_completion_statuses_cannot_bypass_review_package(
+def test_whole_job_completion_does_not_claim_all_payroll_cases_ready(
     status: str,
 ) -> None:
     payroll = result()
     payroll["status"] = status
-    payroll["summary"]["payroll_work"] = True
     payroll["summary"]["payroll_case_ids"] = [41]
 
-    with pytest.raises(ValueError, match="Payroll readiness requires"):
-        _validate_codex_result(payroll)
+    assert _validate_codex_result(payroll)["summary"]["payroll_review_packages"] == []
 
 
 def test_payroll_records_cannot_be_hidden_from_result_work_type() -> None:
@@ -178,7 +205,7 @@ def test_payroll_records_cannot_be_hidden_from_result_work_type() -> None:
         {"model": "hr.payslip", "reference": "SLIP/2026/001", "action": "computed"}
     ]
 
-    with pytest.raises(ValueError, match="identify payroll work explicitly"):
+    with pytest.raises(ValueError, match="Payroll records require declared"):
         _validate_codex_result(invalid)
 
 
@@ -187,7 +214,6 @@ def test_payroll_review_package_details_cannot_leak_into_client_reply(
     leaked_field: str,
 ) -> None:
     invalid = result()
-    invalid["summary"]["payroll_work"] = True
     invalid["summary"]["payroll_case_ids"] = [41]
     package = {
         "model": "eisledger.lu.payroll.review.package",
@@ -288,7 +314,6 @@ def _ready_payroll_contract() -> tuple[dict, FakePayrollOdooClient]:
     payroll = result()
     payroll["summary"].update(
         {
-            "payroll_work": True,
             "payroll_case_ids": [41],
             "payroll_client_document_issues": [],
             "odoo_records": [
@@ -447,8 +472,11 @@ def _set_packaged_professional_issue(
     _rewrite_package_payload(payroll, client, mutate)
 
 
-def test_payroll_readiness_is_verified_from_actual_odoo_package() -> None:
+@pytest.mark.parametrize("legacy_flag", [None, False])
+def test_payroll_readiness_is_verified_from_actual_odoo_package(legacy_flag) -> None:
     payroll, client = _ready_payroll_contract()
+    if legacy_flag is not None:
+        payroll["summary"]["payroll_work"] = legacy_flag
 
     verified = verify_payroll_result_against_odoo(payroll, client)
 
@@ -458,6 +486,23 @@ def test_payroll_readiness_is_verified_from_actual_odoo_package() -> None:
         ("eisledger.lu.payroll.case", "inspect"),
         ("eisledger.lu.payroll.review.package", "read"),
     ]
+
+
+def test_ready_payroll_with_unrelated_invoice_question_keeps_package_verified() -> None:
+    payroll, client = _ready_payroll_contract()
+    payroll["status"] = "needs_client_input"
+    payroll["summary"]["missing_information"] = ["Which bank payment settles supplier INV-204?"]
+    assert verify_payroll_result_against_odoo(payroll, client).case_ids == (41,)
+    assert payroll["summary"]["payroll_client_document_issues"] == []
+
+
+def test_one_ready_payroll_case_does_not_require_packages_for_unfinished_cases() -> None:
+    payroll, client = _ready_payroll_contract()
+    other = copy.deepcopy(client.cases[0])
+    other.update(id=42, expert_review_readiness="not_ready", latest_review_package=None)
+    client.cases.append(other)
+    payroll["summary"]["payroll_case_ids"].append(42)
+    assert verify_payroll_result_against_odoo(payroll, client).case_ids == (41, 42)
 
 
 def test_current_month_package_requires_complete_decsal_review_artifact() -> None:
@@ -567,11 +612,12 @@ def test_payroll_readiness_requires_finalized_packaged_artifacts(
         verify_payroll_result_against_odoo(payroll, client)
 
 
-def test_payroll_client_issues_are_verified_without_rewriting_reply() -> None:
+@pytest.mark.parametrize("job_status", ["needs_client_input", "bookkeeping_in_progress"])
+def test_payroll_client_issues_are_verified_without_rewriting_reply(job_status) -> None:
     payroll = result()
     payroll.update(
         {
-            "status": "needs_client_input",
+            "status": job_status,
             "reply": {
                 "subject": "A document needed for payroll",
                 "body": "Please send the employee's current tax card so I can finish their payroll.",
@@ -580,7 +626,6 @@ def test_payroll_client_issues_are_verified_without_rewriting_reply() -> None:
     )
     payroll["summary"].update(
         {
-            "payroll_work": True,
             "payroll_case_ids": [41],
             "payroll_client_document_issues": [{"case_id": 41, "issue_id": 72}],
             "payroll_review_packages": [],

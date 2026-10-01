@@ -386,6 +386,13 @@ curl -sS -X POST http://127.0.0.1:18081/v1/mock-mail/inbound \
 
 Sending the same `message_id` again returns the original job and does not create a second reply.
 
+## Public company research
+
+Tenant agents can search STATEC published accounts by company name or RCS using
+`eisledger-company`. The shared read-only API provides company profiles, filing
+history and source evidence. See [company research setup and API documentation](product/COMPANY_RESEARCH.md)
+for imports, quarterly updates, endpoints and deployment.
+
 ## Test
 
 ```bash

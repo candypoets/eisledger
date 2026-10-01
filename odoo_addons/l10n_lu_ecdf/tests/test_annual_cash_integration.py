@@ -13,6 +13,10 @@ from odoo.tests.common import TransactionCase
 
 @tagged('post_install', '-at_install')
 class TestAnnualCashIntegration(TransactionCase):
+    def setUp(self):
+        super().setUp()
+        self.env['ir.config_parameter'].sudo().set_param('l10n_lu_ecdf.allocator_mode', 'local_test')
+
     def test_partial_payment_native_exigibility_and_unpaid_exclusion(self):
         company = self.env['res.company'].create({
             'name': f'SYNTHETIC annual cash adapter {uuid4().hex}',

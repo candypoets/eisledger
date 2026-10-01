@@ -79,6 +79,24 @@ def test_no_nonzero_selection_drop(services,transport):
 def account_args():
     return dict(year=2024,period_start='2024-01-01',period_end='2024-12-31',as_of='2026-09-08',accounts=[{'code':'101','current':'-100','previous':'-50'},{'code':'5131','current':'100','previous':'50'}],average_staff=0,small_entity_confirmed=True,source_evidence=[{'reference':'synthetic','sha256':'a'*64}])
 
+
+@pytest.mark.parametrize('evidence', [None, [], 'DO_NOT_ECHO', {'sources': []},
+    ['DO_NOT_ECHO'], [{'path':'source.pdf','sha256':'a'*64}],
+    [{'reference':'source.pdf','sha256':'z'*64}], [{'reference':' ','sha256':'a'*64}],
+    [{'reference':17,'sha256':'a'*64}], [{'reference':'source.pdf','sha256':False}]])
+def test_annual_evidence_shape_has_actionable_non_echoing_error(services, evidence):
+    args=account_args();args['source_evidence']=evidence
+    with pytest.raises(ValueError, match='JSON array') as error:
+        services[1].annual_snapshot(**args)
+    assert 'reference' in str(error.value) and 'sha256' in str(error.value)
+    assert 'DO_NOT_ECHO' not in str(error.value)
+
+
+def test_audited_snapshot_can_add_its_own_references_but_not_accept_wrapper(services):
+    assert services[1].validate_source_evidence([],allow_empty=True)==[]
+    with pytest.raises(ValueError):
+        services[1].validate_source_evidence({'sources':[]},allow_empty=True)
+
 def test_pcn_standard_mapping_comparatives_and_group(services,transport):
     a=services[1];snapshot=a.annual_snapshot(**account_args())
     b=snapshot['forms']['CA_BILANABR']
@@ -142,6 +160,23 @@ def test_explicit_pcn_mapping_preserves_source_codes(services):
     s=services[1].annual_snapshot(**args)
     assert s['accounts'][1]['code']=='513003'
     assert s['forms']['CA_BILANABR']['201']=='100.00'
+
+
+def test_mapping_diagnostics_report_all_nonzero_gaps_without_guessing(services):
+    accounts = [
+        {'code': '513001', 'name': 'Bank', 'current': '100', 'previous': '0'},
+        {'code': '703001', 'name': 'Services', 'current': '-100', 'previous': '-50'},
+        {'code': '703', 'name': 'Parent', 'current': '0', 'previous': '20'},
+        {'code': '999', 'name': 'Unused', 'current': '0', 'previous': '0'},
+    ]
+    issues = services[1].pcn_mapping_issues(2025, accounts)
+    assert [x['source_code'] for x in issues] == ['513001', '703001', '703']
+    assert issues[1]['columns'] == ['current', 'previous']
+    assert issues[-1]['problem'] == 'leaf_allocation_or_unclosed_balance_required'
+    accounts[0]['pcn_code'] = '5131'
+    accounts[1]['pcn_code'] = '7033'
+    accounts[2]['pcn_code'] = '7033'
+    assert services[1].pcn_mapping_issues(2025, accounts) == []
 
 @pytest.mark.parametrize('year', range(2023, 2027))
 @pytest.mark.parametrize('month', range(1, 13))
@@ -349,3 +384,73 @@ def test_restored_annual_mapper_transfers_amounts_without_tax_calculation(servic
     values, issues, _ = mapper.derive_annual_fields(2024,entries,{'accounts':{'10':{
         'fields':['004'],'sign':-1,'reason':'Synthetic income mapping'}}},cash_basis=True)
     assert values == {} and issues[0]['kind'] == 'cash_account_classification'
+
+@pytest.mark.parametrize('configured,expected', [(None, 'ZILFMC'), (False, 'ZILFMC'),
+                                                   ('', 'ZILFMC'), ('  ', 'ZILFMC'),
+                                                   (' CUSTOM1 ', 'CUSTOM1')])
+@pytest.mark.parametrize('prefix', [None, 'ABCDEF'])
+def test_operator_interface_default_across_exporters(services, transport, configured, expected, prefix):
+    ecdf = importlib.import_module('odoo.addons.l10n_lu_ecdf_base.services.ecdf')
+    annual = importlib.import_module('odoo.addons.l10n_lu_ecdf.services.annual_tva')
+    transport = dict(transport, interface=ecdf.resolve_ecdf_interface(configured),
+                     file_reference=ecdf.next_file_reference(ecdf.resolve_ecdf_file_prefix(prefix),
+                                                            __import__('datetime').datetime(2026, 9, 15, 12, 0)))
+    q, accounts, _ = services
+    outputs = [
+        q.build_tva_xml(**transport, year=2024, period=1, fields={})[0],
+        q.build_monthly_tva_xml(**transport, year=2024, period=2, fields={})[0],
+        annual.build_annual_tva_xml(**transport, year=2024, fields={},
+                                   regime='annual_only', choices={'999': 1}, as_of='2027-01-01')[0],
+        accounts.build_annual_accounts_xml(snapshot=accounts.annual_snapshot(**account_args()), **transport),
+    ]
+    for xml in outputs:
+        root = ET.fromstring(xml)
+        assert root.find('.//{*}Interface').text == expected
+        provenance = ecdf.transport_provenance(xml)
+        assert provenance['test_only'] is (prefix is None)
+        assert provenance['submission_ready'] is False
+        assert provenance['ctie_assignment_verified'] is False
+        assert provenance['ctie_activation_verified'] is False
+        assert root.find('.//{*}FileReference').text == transport['file_reference']
+        assert root.find('.//{*}Agent/{*}MatrNbr').text == transport['agent']['MatrNbr']
+
+
+def test_reference_stream_rollover_and_clock_regression(services):
+    from datetime import datetime
+    ecdf = importlib.import_module('odoo.addons.l10n_lu_ecdf_base.services.ecdf')
+    instant = datetime(2026, 9, 15, 12, 0, 0)
+    previous = None
+    references = []
+    for _ in range(205):
+        previous = ecdf.next_file_reference('000000', instant, previous)
+        references.append(previous)
+    assert len(set(references)) == 205
+    assert references[98] == '000000X20260915T12000099'
+    assert references[99] == '000000X20260915T12000101'
+    assert ecdf.next_file_reference('000000', datetime(2020, 1, 1), previous) > previous
+
+@pytest.mark.parametrize('deposited,selected', [(True, '998'), (False, '999')])
+def test_2025_rcs_deposit_choice_means_completed_deposit(services, transport, deposited, selected):
+    annual = importlib.import_module('odoo.addons.l10n_lu_ecdf.services.annual_tva')
+    choices = annual.rcs_deposit_choice(deposited)
+    xml, snapshot = annual.build_annual_tva_xml(**transport, year=2025, fields={},
+        regime='annual_only', choices=choices, as_of='2026-09-15')
+    root = ET.fromstring(xml)
+    assert root.find('.//{*}Choice[@id="%s"]' % selected).text == '1'
+    assert choices['998'] + choices['999'] == 1
+
+
+@pytest.mark.parametrize('unknown', [None, 'unknown', 'no', 0, 1])
+def test_rcs_status_never_defaults_unknown_to_no(services, transport, unknown):
+    annual = importlib.import_module('odoo.addons.l10n_lu_ecdf.services.annual_tva')
+    with pytest.raises(ValueError, match='unknown is not no'):
+        annual.rcs_deposit_choice(unknown)
+    with pytest.raises(ValueError, match='already been deposited'):
+        annual.build_annual_tva_xml(**transport, year=2025, fields={}, regime='annual_only',
+                                  as_of='2026-09-15')
+
+
+def test_pinned_2025_fieldlist_supports_actual_rcs_deposit_semantics():
+    text = (ADDONS / 'l10n_lu_ecdf_base/resources/forms/TVA_DECA-2025.fieldlist').read_text()
+    assert 'Dépôt effectué au Registre de Commerce et des Sociétés (RCS)' in text
+    assert 'oui;998;non;999' in text

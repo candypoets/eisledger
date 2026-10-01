@@ -1,6 +1,6 @@
 # Annual TVA exporter using Odoo accounting results
 
-Source `l10n_lu_ecdf` 17.0.10.0.0 retains the restored `lu.annual.vat.declaration` preparation.
+Source `l10n_lu_ecdf` 17.0.10.0.3 retains the restored `lu.annual.vat.declaration` preparation.
 It requires base `account`, `l10n_lu` and `l10n_lu_ecdf_base`; Enterprise
 `account_reports` / `l10n_lu_reports` are not dependencies of this exporter.
 Verify actual serving source and installed database version before use.
@@ -22,8 +22,34 @@ Local schema and implemented form checks do not establish authority acceptance.
 
 Create `lu.annual.vat.declaration` with the evidenced `year`, `filing_regime`
 (`annual_only`, `quarterly`, `monthly`), `form_type` and `source_mode='ledger'`.
-Standard `TVA_DECA` requires explicit choice `998` or `999` in `choice_fields_json`;
-choice `204`/`205` records sales/receipts basis. Do not infer the client regime.
+Standard `TVA_DECA` asks whether the annual accounts for the relevant year have
+**already been deposited with the Luxembourg RCS**: yes is `998`, no is `999`.
+This is an actual filing-status fact, not a request to file accounts together with
+the TVA return, a discretionary election, or a plan for a future filing. The 2025
+form puts this question in section F, “Comptes annuels”.
+
+Inspect retained client statements, prior work and filing evidence first. An
+explicit statement that no previous filing for the relevant year exists supports
+“No” (including the synthetic fixture's explicit no-previous-2025-filing fact).
+Preparing accounts now does not establish that a deposit has occurred. An absent
+receipt by itself does not prove no deposit. Unknown remains unknown; never
+blanket-default to No. If genuinely missing, ask in ordinary language: “Have the
+2025 annual accounts already been filed with the Luxembourg company register?”
+Never ask the client to choose numeric field codes or decide a future filing option.
+
+Record the evidenced fact through the named Odoo operation:
+`lu.annual.vat.declaration.action_set_rcs_deposit_status(deposited, reference, sha256)`.
+`deposited` must be an actual boolean. The method sets the corresponding mutually
+exclusive choice and retains the source reference/hash and year. Alternatively,
+explicit `choice_fields_json` uses `{"998":1,"999":0}` for yes or
+`{"998":0,"999":1}` for no. Choice `204`/`205` records sales/receipts basis;
+it is a separate question. Do not infer the client regime.
+
+Official 2025 source, checked 2026-09-15:
+https://ecdf.b2g.etat.lu/ecdf/formdocs/2025/TVA_DECA/2025M1V002/TVA_DECA_FORMSTATIC_FR_2025_2025M1V002.pdf
+section F, page 11/13; SHA-256
+`d36761a8513338babf0664c4a3ec05d56c6470f95d4d97b032dc2296b02ce1b5`.
+The pinned 2025 fieldlist independently labels “Dépôt effectué” and “oui;998;non;999”.
 
 Supply `annual_mapping_json` for activity and deduction classifications not
 established by shared annual/periodic tax-tag definitions. Format:
@@ -79,3 +105,14 @@ Call `action_generate_pdf` on the prepared annual record. Changed inputs and
 recomputation detach the current version and clear stale evidence; old versions
 remain unchanged. Re-run preparation after ledger changes; a historical PDF is
 not a live report. External filing requires separate human review and authority.
+
+
+## Exact immutable XML file export
+
+Use `eisledger-odoo export-xml VERSION_ID /workspace/reports/.../annual-tva.xml`.
+This writes the stored UTF-8 XML bytes exactly and verifies `xml_sha256` before
+writing. It refuses to overwrite an existing path. Use the returned digest in the
+artifact record; it must match the immutable version and the review PDF's printed
+XML digest. Never use `echo`, `print`, `jq -r` or shell text redirection to reconstruct
+XML: these may append a newline. Do not strip or normalize existing bytes either.
+Preserve older files; use a new output path when correction is required.

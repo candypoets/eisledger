@@ -137,6 +137,8 @@ class ContributorManager:
             if not owner:
                 return {"ok": False, "error": "owner_required"}
             tenant_id = owner["tenant_id"]
+            if action == "add":
+                return {"ok": False, "error": "contributor_intake_disabled"}
             if action != "list":
                 if not hmac.compare_digest(
                     str(values.get("csrf_token", "")).encode(),

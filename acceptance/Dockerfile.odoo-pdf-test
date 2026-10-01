@@ -1,0 +1,6 @@
+# Non-serving native-test image. Build from the exact deployed Odoo image ID.
+ARG ODOO_TEST_BASE=eisledger-odoo-native-base:required
+FROM ${ODOO_TEST_BASE}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils
+USER odoo

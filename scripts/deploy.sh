@@ -1,9 +1,9 @@
 #!/bin/sh
 # Run from the repository root. Updates production and test from one build.
 set -eu
-docker compose build orchestrator agent-image vault
-docker compose up -d --wait orchestrator orchestrator-test vault vault-test
-for pair in 'orchestrator orchestrator-test' 'vault vault-test'; do
+docker compose build orchestrator agent-image vault odoo-bootstrap-image
+docker compose up -d --wait orchestrator orchestrator-test vault vault-test company-research ecdf-allocator
+for pair in 'orchestrator orchestrator-test' 'vault vault-test' 'orchestrator company-research' 'orchestrator ecdf-allocator'; do
   set -- $pair
   live_id=$(docker compose ps -q "$1")
   test_id=$(docker compose ps -q "$2")

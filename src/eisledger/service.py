@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .agent_runner import (
     _validate_codex_result,
+    has_payroll_references,
     verify_payroll_result_against_odoo,
 )
 from .config import Settings
@@ -160,6 +161,7 @@ class EisledgerService:
         tenant_id = new_id("tnt")
         now = utcnow()
         provisional = {
+            "simulation_mode": int(self.settings.simulation_mode),
             "id": tenant_id,
             "email": email,
             "legal_name": legal_name,
@@ -176,9 +178,29 @@ class EisledgerService:
         try:
             workspace = self.workspaces.create(tenant)
             return self._provision_client(tenant, workspace)
-        except Exception:
+        except Exception as exc:
             self.store.set_tenant_status(tenant["id"], "provisioning_failed")
-            self.store.audit("tenant.provisioning_failed", {}, tenant["id"])
+            stage = getattr(exc, "stage", "orchestrator")
+            diagnostic = getattr(exc, "diagnostic", "")
+            details = {
+                "error_type": type(exc).__name__,
+                "stage": stage,
+                "diagnostic": diagnostic[-4000:],
+            }
+            marker = self.workspaces.workspace(tenant["id"]) / "odoo" / "provisioning.json"
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                ledger_created = bool(json.loads(marker.read_text(encoding="utf-8")).get("ledger_created"))
+            except (OSError, ValueError, AttributeError):
+                ledger_created = False
+            marker.write_text(json.dumps({
+                "mode": self.settings.odoo_provisioner,
+                "database": tenant["odoo_database"],
+                "ledger_created": ledger_created,
+                "state": "failed",
+                **details,
+            }, indent=2) + "\n", encoding="utf-8")
+            self.store.audit("tenant.provisioning_failed", details, tenant["id"])
             raise
 
     def _provision_client(self, tenant: dict, workspace: Path | None = None) -> dict:
@@ -414,29 +436,9 @@ class EisledgerService:
             return self._reject_contribution(mail, authentication, reason, target)
         if own_tenant and target["id"] == own_tenant["id"]:
             return None
-        grant = self.store.contributor(target["id"], mail.from_email)
-        if not grant or grant["state"] != "active":
-            return self._reject_contribution(mail, authentication, "contributor_not_active", target)
-        decision, reason = self._authentication_decision(mail.from_email, authentication, enrollment=True)
-        if decision != "enrollment_pass":
-            return self._reject_contribution(mail, authentication, reason, target)
-        values = decision_values(mail.message_id, mail.from_email, authentication, "accepted", reason, created_at=utcnow())
-        profile = {key: values[key] for key in ("normalized_from", "trusted_authserv_id", "dmarc_result",
-                   "dkim_signing_domain", "dkim_identity", "spf_domain", "spf_identity")}
-        profile.update(status="active", authentication_method=reason)
-        profile_json = json.dumps(profile, sort_keys=True)
-        if grant["profile_json"] and grant["profile_json"] != profile_json:
-            self.vault.contributors.suspend(grant, mail.message_id)
-            return self._reject_contribution(mail, authentication, "contributor_profile_changed", target)
-        try:
-            return self._accept_known_mail(mail, target, authentication, authentication_reason=reason,
-                delegation={"grant_id": grant["id"], "grant_version": grant["version"],
-                            "contributor_email": mail.from_email, "target_tenant_id": target["id"],
-                            "matched_recipients": sorted(e for e in candidates
-                                if (t := self.store.verified_recipient_tenant(e)) and t["id"] == target["id"]),
-                            "profile_json": profile_json})
-        except PermissionError:
-            return self._reject_contribution(mail, authentication, "contributor_grant_changed", target)
+        # Historical grants remain audit evidence, never authority to route a
+        # sender into another company's ledger under the single-company contract.
+        return self._reject_contribution(mail, authentication, "contributor_intake_disabled", target)
 
     def _reject_contribution(self, mail, authentication, reason, tenant=None):
         path = self.workspaces.quarantine_inbound(mail.raw, reason)
@@ -978,7 +980,7 @@ class EisledgerService:
                 # job. Keep this queued work waiting rather than dropping its
                 # scheduling notification when the cross-process claim loses.
                 time.sleep(0.25)
-            tenant = self.store.get_tenant(job["tenant_id"])
+            tenant = self.store.initialize_simulation_mode(job["tenant_id"], self.settings.simulation_mode)
             message = self.store.get_message(job["message_id"])
             self.store.set_tenant_status(tenant["id"], "working")
             try:
@@ -996,6 +998,7 @@ class EisledgerService:
                         "legal_name": tenant["legal_name"],
                         "odoo_database": tenant["odoo_database"],
                         "odoo_provisioner": self.settings.odoo_provisioner,
+                        "simulation_mode": bool(tenant["simulation_mode"]),
                     },
                     "message": message,
                 }
@@ -1010,13 +1013,14 @@ class EisledgerService:
                     else None,
                 )
                 result = _validate_codex_result(result)
-                if result["summary"]["payroll_work"]:
+                if has_payroll_references(result):
                     try:
                         verify_payroll_result_against_odoo(
                             result, self._payroll_odoo_client(tenant)
                         )
                     except Exception as exc:
-                        result["status"] = "bookkeeping_in_progress"
+                        if result["status"] != "needs_client_input":
+                            result["status"] = "bookkeeping_in_progress"
                         result["summary"]["risks"].append(
                             f"needs_review: Payroll verification failed: {exc}"
                         )
@@ -1034,9 +1038,13 @@ class EisledgerService:
                         )
                 preparation_failures = record_preparations(self, tenant, job, result, payload["preparation_context"])
                 if preparation_failures:
+                    failure_notice = (
+                        "Some filing package files could not be verified. Preparation remains incomplete. "
+                        if any(failure.get("artifact_failure") for failure in preparation_failures)
+                        else "Some filing assessments could not be verified and need review. "
+                    )
                     result["reply"]["body"] = (
-                        "Filing review notice: Some filing package files could not "
-                        "be verified. Preparation remains incomplete. Any filing readiness statements below remain "
+                        "Filing review notice: " + failure_notice + "Any filing readiness statements below remain "
                         "provisional pending review. Other accounting updates follow.\n\n"
                         + result["reply"]["body"]
                     )

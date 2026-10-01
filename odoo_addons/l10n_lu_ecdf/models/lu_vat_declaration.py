@@ -91,6 +91,7 @@ class LuVatDeclaration(models.Model):
         readonly=True,
     )
 
+    ecdf_reference_request_key = fields.Char(readonly=True, copy=False)
     filing_version_id = fields.Many2one('ecdf.filing.version', readonly=True, copy=False)
     calculation_trace_json = fields.Text(readonly=True, copy=False)
 
@@ -336,12 +337,9 @@ class LuVatDeclaration(models.Model):
         return agent, declarer
 
     def _ensure_file_reference(self, generated_at):
-        if self.file_reference:
-            return self.file_reference
-        prefix = self.company_id.l10n_lu_ecdf_file_prefix
-        reference = build_file_reference(prefix, generated_at, ((self.id - 1) % 99) + 1)
-        self.file_reference = reference
-        return reference
+        return self.company_id._lu_reference_for(self, {
+            'trace': json.loads(self.calculation_trace_json or '{}'),
+            'identifiers': self._identifiers(), 'language': self.language}, 'file_reference')
 
     def action_generate_xml(self):
         self.ensure_one()
@@ -349,9 +347,7 @@ class LuVatDeclaration(models.Model):
         if self.generation_exceptions:
             raise UserError(self.generation_exceptions)
         company = self.company_id
-        interface = (company.l10n_lu_ecdf_interface or "").strip()
-        if not interface:
-            raise UserError(_("Configure the company's eCDF interface identifier first."))
+        interface = company._lu_ecdf_interface()
         agent, declarer = self._identifiers()
         generated_at = fields.Datetime.now()
         reference = self._ensure_file_reference(generated_at)

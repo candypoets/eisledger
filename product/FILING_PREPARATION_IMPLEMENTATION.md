@@ -22,7 +22,9 @@ case was evaluated). Each item contains kind/scope, exact inclusive dates or exp
 unknown dates, calendar/fiscal basis, original/correction/draft purpose, trigger,
 preparation state, blockers, seven evidenced checks, and generated artifact metadata.
 Old stored/mock results without this field remain readable but establish no readiness.
-Payroll assessments also require the existing payroll_work verification path.
+Payroll case, issue and package references trigger ledger verification directly.
+Prepared payroll assessments require immutable package evidence. Whole-job status
+does not imply that every payroll case is ready or waiting for client documents.
 
 `prepared` requires period/scope/completeness/reconciliation/treatment/prior-filing/
 generation checks with evidence, no source blockers, an actual review PDF and the

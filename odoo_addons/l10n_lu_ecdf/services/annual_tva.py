@@ -109,12 +109,19 @@ def reconcile_periodic(year, annual, periods, regime):
     return {k:{'annual':str(annual[k]),'periodic':str(money(totals[k])), 'difference':str(money(annual[k]-totals[k]))} for k in totals}
 
 
+def rcs_deposit_choice(deposited):
+    """2025 TVA_DECA section F: actual completed RCS annual-accounts deposit."""
+    if type(deposited) is not bool:
+        raise ValueError('Establish whether the annual accounts have already been deposited with the Luxembourg RCS; unknown is not no')
+    return {'998': 1, '999': 0} if deposited else {'998': 0, '999': 1}
+
+
 def build_annual_tva_xml(*, file_reference, interface, agent, declarer, year, fields, regime, periodic=(), language='FR', text_fields=None, expense_rows=(), choices=None, as_of=None):
     if language not in {'FR','DE','EN'}:
         raise ValueError('Unsupported language')
     choices=dict(choices or {})
     if choices.get('998',0)+choices.get('999',0) != 1:
-        raise ValueError('Explicit annual-account deposit choice 998/999 required')
+        raise ValueError('Establish whether the annual accounts for this year have already been deposited with the Luxembourg RCS (yes or no); use retained evidence before asking for a missing fact')
     choices.setdefault('204',1 if not choices.get('205') else 0)
     choices.setdefault('205',0)
     if choices['204']+choices['205'] != 1:

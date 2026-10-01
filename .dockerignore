@@ -6,3 +6,6 @@ __pycache__
 tests
 runtime
 
+# Public datasets are imported separately, never sent in image build contexts.
+*.zip
+*.sqlite3

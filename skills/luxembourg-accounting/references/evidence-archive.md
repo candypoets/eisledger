@@ -108,8 +108,12 @@ Create that projection through
 `eisledger.authority.document.ingest_document(payload)`. The idempotent payload identifies
 the authority, extensible document type, accounting domain, filename/MIME type, Message-ID,
 normalized path beginning with `archive/`, lowercase SHA-256, affected employee IDs and
-typed facts. It returns a draft record ID; verify it, then call `action_record` to freeze the
-projection. Neither method accepts document bytes. A corrected letter is a new email-backed
+typed facts. It returns a draft record ID. Complete and verify its relationships and
+intended use before freezing it; follow the Odoo skill's record-operations reference
+and the installed module's atomic record-and-apply workflow when immediately applying
+the evidence. `action_record` alone records standalone evidence without checking a
+downstream consumer. The projection stores metadata and typed facts, not source bytes.
+A corrected letter is a new email-backed
 record linked with `supersedes_id`, never an edit to recorded evidence.
 
 ## Filename and metadata

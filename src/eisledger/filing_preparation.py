@@ -72,14 +72,22 @@ def verified_bytes(workspace, evidence):
 def record_preparations(service, tenant, job, result, clock):
     """Freeze verified bytes outside agent workspace; commit case pointers together."""
     cases = validated_preparations(result)
+    tenant = service.store.initialize_simulation_mode(tenant["id"], service.settings.simulation_mode)
+    simulation = bool(tenant["simulation_mode"])
     workspace = service.workspaces.workspace(tenant["id"])
+    legacy_simulation = None
     try:
         profile_bytes = (workspace / "company/profile.json").read_bytes()
         profile_sha256 = hashlib.sha256(profile_bytes).hexdigest()
         profile = json.loads(profile_bytes)
-        simulation = profile.get("simulation", {}).get("enabled") is True
+        # Retain old profile formats as source annotations only. Neither form
+        # can change the orchestrator-owned tenant execution mode.
+        legacy = profile.get("simulation") if isinstance(profile, dict) else None
+        if isinstance(legacy, bool):
+            legacy_simulation = legacy
+        elif isinstance(legacy, dict) and isinstance(legacy.get("enabled"), bool):
+            legacy_simulation = legacy["enabled"]
     except (OSError, ValueError, AttributeError):
-        simulation = None
         profile_sha256 = None
     snapshots = []
     verification_failures = []
@@ -87,8 +95,10 @@ def record_preparations(service, tenant, job, result, clock):
         row = case.model_dump()
         case_id = "fil_" + hashlib.sha256(canonical([tenant["id"], case_key(row)])).hexdigest()[:24]
         errors = []
-        if profile_sha256 is None:
+        if profile_sha256 is None and (case.state == "prepared" or case.artifacts):
             errors.append({"code": "company_context_unavailable", "message": "Company context must be restored before preparation readiness can be established."})
+        if legacy_simulation is True and not simulation and (case.state == "prepared" or case.artifacts):
+            errors.append({"code": "simulation_mode_conflict", "message": "Evidence marked fictional cannot establish real filing readiness. Review the source context; the tenant mode has not changed."})
         files = []
         total = 0
         references = ([e for check in case.checks for e in check.evidence]
@@ -111,14 +121,17 @@ def record_preparations(service, tenant, job, result, clock):
                 # Preserve private check evidence as well as downloadable output.
                 files.append((ref, content))
             except (OSError, ValueError, etree.XMLSyntaxError):
-                errors.append({"code": "artifact_verification_failed", "message": "Required evidence is missing, changed, malformed or oversized."})
+                errors.append({"code": "artifact_verification_failed" if isinstance(ref, Artifact) else "evidence_verification_failed",
+                               "message": "Required evidence is missing, changed, malformed or oversized."})
         if case.date_to and case.date_to > clock["current_date"] and case.state == "prepared" and case.trigger not in {"client_requested", "payroll_due"}:
             errors.append({"code": "period_not_closed", "message": "A future period requires an explicit preparation request or supported payroll timing."})
         row["blockers"] += errors
         if errors:
             row["state"] = "preparing"
-            verification_failures.append({"scope": row["scope"], "date_from": row["date_from"], "date_to": row["date_to"]})
+            verification_failures.append({"scope": row["scope"], "date_from": row["date_from"], "date_to": row["date_to"],
+                                          "artifact_failure": any(e["code"] == "artifact_verification_failed" for e in errors)})
         row["simulation"] = simulation
+        row["legacy_profile_simulation"] = legacy_simulation
         row["company_profile_sha256"] = profile_sha256
         # Canonical content defines version: unchanged confirmed packages reuse it.
         version = "fpv_" + hashlib.sha256(canonical([tenant["id"], row])).hexdigest()
@@ -163,7 +176,7 @@ def preparation_view(store, settings, tenant_id, workspace, public_root):
         errors = list(payload["blockers"])
         stale = bool(row["stale"])
         try:
-            if hashlib.sha256((workspace / "company/profile.json").read_bytes()).hexdigest() != payload["company_profile_sha256"]:
+            if payload["company_profile_sha256"] is not None and hashlib.sha256((workspace / "company/profile.json").read_bytes()).hexdigest() != payload["company_profile_sha256"]:
                 stale = True
         except OSError:
             stale = True

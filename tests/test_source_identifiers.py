@@ -206,6 +206,40 @@ def test_bounded_readback_refuses_incomplete_query(prepared):
         source.check_identifiers(ledger, prepared.snapshot, prepared.workspace)
 
 
+def test_runner_feedback_is_wired_to_frozen_sources_and_actual_client(prepared, monkeypatch):
+    from eisledger import agent_runner as runner, codex_workflow
+    p = prepared
+    # Runner normally creates this file exclusively after extraction.
+    (p.job / source.CATALOG).unlink()
+    instructions = p.job / "instructions"; instructions.write_text("test instructions")
+    monkeypatch.setattr(runner, "AGENT_INSTRUCTIONS", instructions)
+    monkeypatch.setattr(runner, "RESULT_SCHEMA", instructions)
+    monkeypatch.setattr(runner, "prepare_document_inputs", lambda *args:
+        SimpleNamespace(manifest_path=p.manifest, image_paths=()))
+    monkeypatch.setattr(runner, "_codex_prompt", lambda *args: "test")
+    monkeypatch.setattr(runner, "_validate_final_with_repair", lambda *args: {"summary": {}})
+    bound = []
+    monkeypatch.setattr(runner.OdooCredentials, "from_file", lambda *a, **kw: bound.append(kw))
+    ledger = Ledger(p, "TS001")
+    monkeypatch.setattr(runner, "OdooClient", lambda *args: ledger)
+    observations = []
+    def workflow(*args, validation_feedback, **kwargs):
+        # Pretend an agent edits its convenience catalog and falsely says complete.
+        (p.job / source.CATALOG).write_text('{}')
+        final = p.job / "codex-final.json"
+        observations.append(validation_feedback(final))
+        ledger.facts[0]["value_text"] = "TST001"
+        ledger.company["lu_seculine_id"] = "TST001"
+        observations.append(validation_feedback(final))
+        return final
+    monkeypatch.setattr(codex_workflow, "run_workflow", workflow)
+    job = {"tenant": {"id": "tnt_test", "odoo_database": "acct_tnt_test"}}
+    result = runner._run_codex_job(job, p.job / "job.json", p.workspace, {"company": {}})
+    assert observations[0] and not observations[1]
+    assert bound == [{"expected_tenant_id": "tnt_test", "expected_database": "acct_tnt_test"}]
+    assert result["summary"]["agent_runtime"] == "codex-cli"
+    report = json.loads((p.job / "source-identifier-check.json").read_text())
+    assert len(report["checked"]) == 2 and not report["issues"]
 
 
 def test_value_occurrence_is_not_semantic_field_authentication(prepared):

@@ -11,6 +11,9 @@ services:
       EISLEDGER_DATA_ROOT: /data
       EISLEDGER_HOST_DATA_ROOT: ${EISLEDGER_HOST_DATA_ROOT:-/srv/eisledger}
       EISLEDGER_AGENT_IMAGE: ${EISLEDGER_AGENT_IMAGE:-eisledger-agent:local}
+      EISLEDGER_ECDF_ALLOCATOR_URL: http://ecdf-allocator:8080
+      EISLEDGER_ECDF_ALLOCATOR_DATABASE: /allocator/ecdf.sqlite3
+      EISLEDGER_COMPANY_RESEARCH_URL: http://company-research:8080
       EISLEDGER_AGENT_RUNTIME: docker
       EISLEDGER_AGENT_ENGINE: ${EISLEDGER_AGENT_ENGINE:-codex}
       EISLEDGER_AGENT_NETWORK: ${EISLEDGER_ODOO_API_NETWORK:-eisledger-odoo-api}
@@ -29,6 +32,7 @@ services:
       EISLEDGER_WORKSPACE_GID: "10001"
       EISLEDGER_VAULT_READER_GID: "10002"
       EISLEDGER_MAIL_MODE: ${EISLEDGER_MAIL_MODE:-mock}
+      EISLEDGER_SIMULATION_MODE: ${EISLEDGER_SIMULATION_MODE:-0}
       EISLEDGER_IMAP_HOST: ${EISLEDGER_IMAP_HOST:-}
       EISLEDGER_IMAP_PORT: ${EISLEDGER_IMAP_PORT:-}
       EISLEDGER_IMAP_TLS_MODE: ${EISLEDGER_IMAP_TLS_MODE:-}
@@ -57,6 +61,7 @@ services:
       - "127.0.0.1:${EISLEDGER_PORT:-18081}:8080"
     volumes:
       - ${EISLEDGER_HOST_DATA_ROOT:-/srv/eisledger}:/data
+      - ${EISLEDGER_ECDF_ALLOCATOR_ROOT:-/srv/eisledger-allocator}:/allocator
       - /var/run/docker.sock:/var/run/docker.sock
       - vault-public:/vault-public
       - vault-control:/vault-control
@@ -76,9 +81,14 @@ services:
     extends:
       service: orchestrator
     environment:
+      EISLEDGER_ACCEPTANCE_CODEX_MODEL: ${EISLEDGER_TEST_CODEX_MODEL:-}
+      EISLEDGER_ACCEPTANCE_CODEX_REASONING_EFFORT: ${EISLEDGER_TEST_CODEX_REASONING_EFFORT:-}
+      # Operator files only; never mounted in agent containers or set by mail.
+      EISLEDGER_ACCEPTANCE_PROFILE_ROOT: /data/control/acceptance-profiles
       EISLEDGER_HOST_DATA_ROOT: ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}
       EISLEDGER_HOST_CODEX_HOME: ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}/codex
       EISLEDGER_MAIL_MODE: mock
+      EISLEDGER_SIMULATION_MODE: "1"
       EISLEDGER_MAIL_AUTHENTICATION_MODE: synthetic
       EISLEDGER_IMAP_HOST: ""
       EISLEDGER_IMAP_PORT: ""
@@ -97,6 +107,7 @@ services:
       - "127.0.0.1:${EISLEDGER_TEST_PORT:-18083}:8080"
     volumes: !override
       - ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}:/data
+      - ${EISLEDGER_ECDF_ALLOCATOR_ROOT:-/srv/eisledger-allocator}:/allocator
       - /var/run/docker.sock:/var/run/docker.sock
       - test-vault-public:/vault-public
       - test-vault-control:/vault-control
@@ -116,6 +127,45 @@ services:
       - test-vault-public:/vault-public:ro
       - test-vault-control:/vault-control
       - ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}/tenants:/tenant-workspaces:ro
+
+  ecdf-allocator:
+    image: eisledger-orchestrator:local
+    command: ["uvicorn", "eisledger.ecdf_allocator_server:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      EISLEDGER_ECDF_ALLOCATOR_DATABASE: /allocator/ecdf.sqlite3
+    volumes:
+      - ${EISLEDGER_ECDF_ALLOCATOR_ROOT:-/srv/eisledger-allocator}:/allocator
+    networks:
+      - odoo-api
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  company-research:
+    image: eisledger-orchestrator:local
+    command: ["uvicorn", "eisledger.company_research_api:app", "--host", "0.0.0.0", "--port", "8080"]
+    restart: unless-stopped
+    read_only: true
+    user: "10001:10001"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      EISLEDGER_COMPANY_RESEARCH_DATABASE: /reference/statec.sqlite3
+    volumes:
+      - ${EISLEDGER_COMPANY_RESEARCH_ROOT:-/srv/eisledger-reference}:/reference:ro
+    networks:
+      - odoo-api
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
 
   agent-image:
     image: eisledger-agent:local
@@ -144,7 +194,7 @@ services:
     labels:
       traefik.enable: "true"
       traefik.docker.network: traefik-net
-      traefik.http.routers.eisledger-landing.rule: Host(`eisledger.eisledger.example`)
+      traefik.http.routers.eisledger-landing.rule: Host(`eisledger.com`)
       traefik.http.routers.eisledger-landing.entrypoints: web
       traefik.http.services.eisledger-landing.loadbalancer.server.port: "80"
 

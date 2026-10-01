@@ -41,7 +41,8 @@
             "version_id"
           ],
           "methods": [
-            "action_prepare"
+            "action_prepare",
+            "action_set_rcs_deposit_status"
           ]
         }
       }

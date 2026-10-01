@@ -15,6 +15,16 @@ fork or test-specific accounting engine exists.
 | Agent profile | /srv/eisledger/codex | /srv/eisledger-test/codex |
 
 Test has no mailbox credentials or Traefik routing. Its Odoo provisioning mode
+is independent from execution mode: `EISLEDGER_SIMULATION_MODE=1` explicitly marks
+this dedicated test deployment as simulation, while production defaults to 0.
+The orchestrator freezes this mode in tenant metadata on creation; legacy tenants
+with no mode initialize once from operator configuration. Subsequent configuration,
+mail or profile changes cannot switch an initialized tenant's mode. Jobs receive
+the boolean as `tenant.simulation_mode`. Legacy profile booleans and
+`{"enabled": true}` objects are retained only as source annotations. Conflicting
+fictional evidence cannot establish real filing readiness.
+
+The test Odoo provisioning mode
 inherits production (live on befree), creating fresh opaque tenant databases on
 the shared Odoo server. Test tenants are tracked solely in the test control DB;
 do not target an existing company database or clone it. Real Codex runs consume

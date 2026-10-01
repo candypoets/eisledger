@@ -3,6 +3,7 @@ import hashlib
 import json
 from odoo import api, fields, models
 from odoo.exceptions import UserError
+from ..services.ecdf import transport_provenance
 
 
 class EcdfFilingVersion(models.Model):
@@ -25,6 +26,10 @@ class EcdfFilingVersion(models.Model):
 
     @api.model
     def prepare_version(self, name, source_model, source_id, snapshot, xml, validation):
+        provenance = transport_provenance(xml)
+        snapshot = dict(snapshot, integration_configuration=provenance)
+        validation = dict(validation, integration_configuration=provenance, submission_ready=False,
+                          authority_acceptance=False)
         canonical = json.dumps(snapshot,sort_keys=True,separators=(',', ':'),ensure_ascii=False)
         digest = hashlib.sha256(canonical.encode()).hexdigest()
         xml_digest = hashlib.sha256(xml.encode()).hexdigest()

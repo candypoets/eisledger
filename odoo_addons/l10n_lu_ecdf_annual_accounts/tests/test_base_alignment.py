@@ -12,6 +12,10 @@ from odoo.exceptions import UserError
 
 @tagged('post_install', '-at_install')
 class TestBaseAlignment(TransactionCase):
+    def setUp(self):
+        super().setUp()
+        self.env['ir.config_parameter'].sudo().set_param('l10n_lu_ecdf.allocator_mode', 'local_test')
+
     def _case(self):
         company=self.env['res.company'].create({'name':'SYNTHETIC year-end '+uuid4().hex,
             'country_id':self.env.ref('base.lu').id,'currency_id':self.env.ref('base.EUR').id,

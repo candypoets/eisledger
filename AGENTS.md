@@ -19,6 +19,10 @@ Eisledger is a multi-tenant Luxembourg accounting orchestration service. Odoo is
 - Default to mock Odoo provisioning until live provisioning is explicitly enabled.
 - Every tenant uses an opaque tenant ID, a separate Odoo database, and a separate workspace.
 - Email addresses are verified routing identities, not tenant identifiers.
+- One verified sender address or sending alias manages one active legal entity. Never
+  replace an established tenant's company; preserve unrelated documents without posting
+  them and ask about ambiguous relevance. Address reuse requires completed closure and
+  fresh onboarding. Delegated contributor intake is disabled.
 - Only the orchestrator may access Docker. Agent containers must never receive the Docker socket or PostgreSQL credentials.
 - Preserve raw inbound and outbound messages and use message IDs as idempotency keys.
 - Permit only one active accounting job per tenant.

@@ -2088,67 +2088,10 @@ def _contributor_date(value: Any) -> str:
 
 
 def _render_contributors(payload: dict[str, Any] | None) -> str:
-    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
-        return ""
-    contributors = payload.get("contributors")
-    if not isinstance(contributors, list):
-        return ""
-    token = payload.get("csrf_token")
-    can_manage = isinstance(token, str) and bool(token)
-    csrf = f'<input type="hidden" name="csrf_token" value="{_esc(token)}">' if can_manage else ""
-    rows = []
-    for item in contributors:
-        if not isinstance(item, dict) or item.get("state") not in {"active", "suspended"}:
-            continue
-        email = str(item.get("email") or "")
-        label = str(item.get("label") or "")
-        state = item["state"]
-        last = _contributor_date(item.get("last_accepted_mail_at"))
-        added = _contributor_date(item.get("added_at"))
-        grant_id = str(item.get("id") or "")
-        remove = ""
-        if can_manage and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", grant_id):
-            remove = (f'<form class="quiet-form" method="post" action="/vault/contributors/{quote(grant_id, safe="")}/remove">'
-                      f'{csrf}<button class="quiet-button" type="submit" aria-label="Remove {_esc(email)}">Remove</button></form>')
-        rows.append(f'<tr><td><strong>{_esc(email)}</strong><small>{_esc(label)}</small></td>'
-                    f'<td><span class="contributor-state contributor-{state}">{state.title()}</span></td>'
-                    f'<td data-label="Added">{_esc(added)}</td>'
-                    f'<td data-label="Last accepted mail">{_esc(last)}</td><td>{remove}</td></tr>')
-    listing = ('<table class="contributor-table" aria-label="Email contributors"><thead><tr>'
-               '<th scope="col">Contributor</th><th scope="col">Status</th><th scope="col">Added</th>'
-               '<th scope="col">Last accepted mail</th><th scope="col"><span class="sr-only">Actions</span></th>'
-               '</tr></thead><tbody>' + ''.join(rows) + '</tbody></table>') if rows else (
-               '<div class="contributor-empty"><h3>No email contributors yet</h3><p>Add a sender, such as your correspondence service, '
-               'to let them copy Eisledger on documents sent to your company.</p></div>')
-    error = payload.get("error")
-    feedback = f'<p class="contributor-error" role="alert">{_esc(_CONTRIBUTOR_ERRORS.get(str(error), "The change could not be completed. Reload this page and try again."))}</p>' if error else ""
-    values = payload.get("form_values")
-    values = values if isinstance(values, dict) else {}
-    form = ""
-    if can_manage and len(rows) < 20:
-        form = f"""<form id="contributor-form" tabindex="-1" class="contributor-form" method="post" action="/vault/contributors/add" aria-label="Add email contributor">
-<h3>Add an email contributor</h3>{csrf}<div class="contributor-fields"><div><label for="contributor-email">Exact email address</label><input id="contributor-email" name="email" type="email" required aria-describedby="contributor-email-help" placeholder="info@theoffice.example" autocomplete="off" autocapitalize="none" spellcheck="false" value="{_esc(values.get('email') or '')}"></div>
-<div><label for="contributor-label">Label (optional)</label><input id="contributor-label" name="label" type="text" maxlength="120" placeholder="The Office · scanned mail" value="{_esc(values.get('label') or '')}"></div></div>
-<p class="contributor-meta" id="contributor-email-help">Use one complete address. This allows mail from that address only, not its whole domain. Up to 20 contributors.</p><div class="contributor-actions"><button class="contributor-button" type="submit">Add contributor</button><a class="contributor-cancel" href="/vault/app/company#contributors-title">Cancel</a></div><p class="contributor-meta">Access starts immediately. No invitation or account is created.</p></form>"""
-    elif can_manage:
-        form = '<p class="quiet">You have reached the limit of 20 contributors. Remove one to add another.</p>'
-    else:
-        form = '<p class="quiet">Contributor management is temporarily unavailable. Reload this page to try again.</p>'
-    owner = str(payload.get("owner_email") or "")
-    owner_note = f'Accounting replies and Ledger access stay with {_esc(owner)}.' if owner else 'Accounting replies and Ledger access stay with the owner.'
-    add_link = '<a class="contributor-button" href="#contributor-form">Add contributor</a>' if can_manage and len(rows) < 20 else ''
-    return f"""<section class="shell rule-section contributors-section" aria-labelledby="contributors-title">
-<div class="contributor-heading"><h2 id="contributors-title">Email contributors</h2>{add_link}</div>
-<p class="contributors-intro">Allow a sender to copy Eisledger on emails to your company. They can contribute documents, but cannot open your Ledger or receive automatic confidential replies.</p>
-<p class="contributor-meta">Changes take effect here, using your current secure session. Additions and removals are recorded. We email you a notice for your records; no email confirmation is needed.</p>
-<p class="contributor-meta">{owner_note}</p>
-{feedback}{form}{listing}
-<div class="contributor-example"><div><h3>A copy for your books.</h3>
-<dl><dt>From</dt><dd>info@theoffice.example</dd><dt>To</dt><dd>client@eisledger.example</dd><dt>Cc</dt><dd>eisledger@eisledger.example</dd></dl></div><div>
-<p>Your company receives its ordinary scanned correspondence. Eisledger processes its copy in your company’s books and document archive.</p>
-<p>The recipient must match one of your company’s verified client email addresses, and the sender must be allowed for your company. Questions and confidential accounting replies go to your company, not the contributor.</p>
-<p>Suspended contributors cannot contribute new mail. Remove and add them again to reset their sender verification. Removing a contributor stops future intake; work already accepted continues and its records remain.</p></div></div>
-</section>"""
+    # Historical grants are retained privately; new delegated intake is retired.
+    return ""
+
+
 
 
 

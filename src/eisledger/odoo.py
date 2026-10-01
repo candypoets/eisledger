@@ -14,10 +14,24 @@ from typing import Any
 from .config import Settings
 
 DATABASE_RE = re.compile(r"^acct_tnt_[a-f0-9]{20}$")
+BOOTSTRAP_STAGE_RE = re.compile(r"^EISLEDGER_BOOTSTRAP_STAGE=([a-z_]+)$", re.MULTILINE)
 
 
 class OdooProvisioningError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, stage: str = "unknown", diagnostic: str = ""):
+        super().__init__(message)
+        self.stage = stage
+        self.diagnostic = diagnostic
+
+
+def sanitized_bootstrap_diagnostic(output: bytes) -> tuple[str, str]:
+    """Return bounded operational stderr without retaining credential-like values."""
+    text = output.decode("utf-8", errors="replace")[-4000:]
+    stages = BOOTSTRAP_STAGE_RE.findall(text)
+    stage = stages[-1] if stages else "unknown"
+    text = re.sub(r"(?i)(password|token|secret)(\s*[=:]\s*)\S+", r"\1\2<redacted>", text)
+    text = re.sub(r"(?i)(authorization:\s*bearer\s+)\S+", r"\1<redacted>", text)
+    return stage, text[-4000:]
 
 
 class OdooAuthenticationError(RuntimeError):
@@ -254,6 +268,9 @@ class OdooProvisioner:
             # The pinned Odoo image runs as uid 101 and alone receives this file.
             os.chown(bootstrap_path, 101, 101)
 
+        from .ecdf_allocator_provisioning import ensure_allocator_credential
+        ensure_allocator_credential(self.settings, bootstrap_path, tenant["id"], database)
+
         marker = workspace / "odoo" / "provisioning.json"
         marker.write_text(
             json.dumps(
@@ -306,7 +323,7 @@ class OdooProvisioner:
             )
         except docker.errors.ContainerError as exc:
             details = exc.stderr or exc.stdout or b""
-            tail = details.decode("utf-8", errors="replace")[-4000:]
+            stage, tail = sanitized_bootstrap_diagnostic(details)
             # Exit 65 means the create-only guard found a pre-existing database.
             # Never let the presence of our newly written secret turn the next
             # attempt into an `ensure` operation against that database.
@@ -318,7 +335,9 @@ class OdooProvisioner:
             if resumed and exc.exit_status == 66:
                 secret_path.unlink(missing_ok=True)
                 bootstrap_path.unlink(missing_ok=True)
-            raise OdooProvisioningError(f"Odoo bootstrap failed: {tail}") from exc
+            raise OdooProvisioningError(
+                "Odoo bootstrap failed", stage=stage, diagnostic=tail
+            ) from exc
         finally:
             client.close()
 

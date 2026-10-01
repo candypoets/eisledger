@@ -25,12 +25,14 @@ class StrictModel(BaseModel):
 
 
 class Evidence(StrictModel):
-    path: str = Field(min_length=1, max_length=500)
+    path: str = Field(min_length=1, max_length=500, description="Canonical tenant-relative path, e.g. company/profile.json or archive/source.pdf. Do not include /workspace/. Traversal and symlinks are forbidden.")
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
     @field_validator("path")
     @classmethod
     def safe_path(cls, value):
+        if value.startswith("/workspace/"):
+            value = value.removeprefix("/workspace/")
         path = PurePosixPath(value)
         if (path.is_absolute() or ".." in path.parts or "\\" in value
                 or str(path) != value or not path.parts
@@ -165,7 +167,6 @@ class Summary(StrictModel):
     missing_information: list[str]
     odoo_records: list[RecordAction]
     risks: list[str]
-    payroll_work: bool
     payroll_case_ids: list[Annotated[int, Field(gt=0)]]
     payroll_client_document_issues: list[PayrollIssue]
     payroll_review_packages: list[PayrollPackage]

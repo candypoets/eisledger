@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import threading
 import time
+import pytest
 from dataclasses import replace
 from pathlib import Path
 
@@ -96,7 +97,6 @@ class PreparedPayrollRuntime:
                     }
                 ],
                 "risks": [],
-                "payroll_work": True,
                 "payroll_case_ids": [41],
                 "payroll_client_document_issues": [],
                 "payroll_review_packages": [
@@ -158,12 +158,19 @@ class PayrollClientDocumentRuntime(PreparedPayrollRuntime):
             {"case_id": 41, "issue_id": 72}
         ]
         result["summary"]["payroll_review_packages"] = []
+        result["summary"]["odoo_records"] = [
+            {"model": "account.move", "reference": "Supplier invoice", "action": "posted"},
+            {"model": "eisledger.lu.payroll.case", "reference": "January payroll", "action": "updated"},
+        ]
         return result
 
 
 def test_service_preserves_agent_wording_for_verified_payroll_document_request(
     tmp_path: Path, monkeypatch
 ) -> None:
+    from email import policy
+    from email.parser import BytesParser
+
     service = EisledgerService(settings(tmp_path), runtime=PayrollClientDocumentRuntime())
     monkeypatch.setattr(service, "_payroll_odoo_client", lambda tenant: object())
     odoo_request = "Please provide the current employee tax card."
@@ -181,10 +188,20 @@ def test_service_preserves_agent_wording_for_verified_payroll_document_request(
     assert outbound[0]["body"] == service.store.get_job(job["id"])["result"]["reply"]["body"]
     assert "supplier invoice is recorded" in outbound[0]["body"]
     assert "employee's current tax card" in outbound[0]["body"]
+    assert "No documents are needed" not in outbound[0]["body"]
     assert odoo_request not in outbound[0]["body"]
     assert "agent_action" not in outbound[0]["body"]
     assert "professional_review" not in outbound[0]["body"]
     assert "Internal reviewer" not in outbound[0]["subject"]
+
+    raw = service.workspaces.read_outbound(job["tenant_id"], outbound[0]["raw_path"])
+    message = BytesParser(policy=policy.default).parsebytes(raw)
+    plain = message.get_body(("plain",)).get_content()
+    html = message.get_body(("html",)).get_content()
+    for rendered_reply in (plain, html):
+        assert "supplier invoice is recorded" in rendered_reply
+        assert "current tax card" in rendered_reply
+        assert "No documents are needed" not in rendered_reply
 
 
 def test_workspace_prepares_all_agent_write_roots(tmp_path: Path, monkeypatch) -> None:
@@ -372,7 +389,8 @@ def test_mixed_accounting_reply_survives_real_payroll_verification_and_retry(tmp
     assert "January payroll is prepared" in html and "INV-204" in html
 
 
-def test_failed_payroll_verification_sends_reply_with_review_notice(tmp_path, monkeypatch):
+@pytest.mark.parametrize("client_question", [False, True])
+def test_failed_payroll_verification_sends_reply_with_review_notice(tmp_path, monkeypatch, client_question):
     import copy
     from test_agent_runner import _ready_payroll_contract
 
@@ -380,6 +398,10 @@ def test_failed_payroll_verification_sends_reply_with_review_notice(tmp_path, mo
     result["filing_preparations"] = []
     odoo.packages[0]["payload_sha256"] = "0" * 64
     result["reply"]["body"] += " Supplier invoice INV-204 was recorded."
+    if client_question:
+        result["status"] = "needs_client_input"
+        result["summary"]["missing_information"] = ["Payment reference for INV-204"]
+        result["reply"]["body"] += " Please provide the payment reference for INV-204."
 
     class Runtime:
         def run(self, *args):
@@ -391,7 +413,7 @@ def test_failed_payroll_verification_sends_reply_with_review_notice(tmp_path, mo
     job, _ = service.receive_mail(mail("<invalid-payroll-package@example>"))
     completed = service.process_job(job["id"])
     assert completed["status"] == "succeeded"
-    assert completed["result"]["status"] == "bookkeeping_in_progress"
+    assert completed["result"]["status"] == ("needs_client_input" if client_question else "bookkeeping_in_progress")
     assert any("needs_review" in risk and "does not match Odoo" in risk
                for risk in completed["result"]["summary"]["risks"])
     replies = service.store.list_outbound(job["tenant_id"])
@@ -415,3 +437,31 @@ def test_runtime_failure_still_queues_one_client_reply(tmp_path):
     assert len(replies) == 1
     assert "could not finish" in replies[0]["body"]
     assert "private internal error" not in replies[0]["body"]
+
+
+@pytest.mark.parametrize("legacy_flag", [None, True, False])
+def test_unrelated_payroll_refusal_delivers_without_payroll_ledger_access(tmp_path, monkeypatch, legacy_flag):
+    class Runtime(PayrollClientDocumentRuntime):
+        def run(self, *args):
+            result = super().run(*args)
+            result["reply"]["body"] = "These documents belong to another company. I preserved them without changing your accounts."
+            result["summary"].update(
+                actions=["Preserved unrelated documents"],
+                missing_information=["Documents for the original company"],
+                odoo_records=[], payroll_case_ids=[], payroll_client_document_issues=[],
+            )
+            if legacy_flag is not None:
+                result["summary"]["payroll_work"] = legacy_flag
+            return result
+
+    service = EisledgerService(settings(tmp_path), runtime=Runtime())
+    monkeypatch.setattr(service, "_payroll_odoo_client", lambda tenant: pytest.fail("No payroll records to verify"))
+    service.create_client("client@example.com")
+    job, _ = service.receive_mail(mail("<unrelated-payroll@example>"))
+    completed = service.process_job(job["id"])
+    assert completed["status"] == "succeeded"
+    assert "payroll_work" not in completed["result"]["summary"]
+    replies = service.store.list_outbound(job["tenant_id"])
+    assert len(replies) == 1
+    assert replies[0]["body"] == completed["result"]["reply"]["body"]
+    assert "Payroll review notice" not in replies[0]["body"]

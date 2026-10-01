@@ -4,7 +4,7 @@ import re
 from datetime import date
 from odoo import api, fields, models
 from odoo.exceptions import UserError
-from odoo.addons.l10n_lu_ecdf.services.annual_tva import build_annual_tva_xml, build_simplified_tva_xml
+from odoo.addons.l10n_lu_ecdf.services.annual_tva import build_annual_tva_xml, build_simplified_tva_xml, rcs_deposit_choice
 from odoo.addons.l10n_lu_ecdf.services.annual_ledger import derive_annual_fields
 from odoo.addons.l10n_lu_ecdf_base.services.ecdf import build_file_reference
 
@@ -32,6 +32,7 @@ class LuAnnualVatDeclaration(models.Model):
     exceptions_json = fields.Text(readonly=True,copy=False)
     preparation_state = fields.Selection([('draft','Draft'),('needs_review','Needs review'),('prepared','Prepared')],default='draft',required=True)
     file_reference = fields.Char(copy=False)
+    ecdf_reference_request_key = fields.Char(readonly=True, copy=False)
     version_id = fields.Many2one('ecdf.filing.version',readonly=True,copy=False)
 
     @api.model_create_multi
@@ -79,6 +80,31 @@ class LuAnnualVatDeclaration(models.Model):
                 raise ValueError('Periodic version year/form mismatch')
             result.append({'type':form,'year':self.year,'period':snapshot['period'],'fields':{key:snapshot['fields'][key] for key in ('103','104','105')},'source_sha256':version.snapshot_sha256,'xml_sha256':version.xml_sha256,'version_id':version.id})
         return sorted(result,key=lambda item:(item['period'],item['version_id']))
+
+    def action_set_rcs_deposit_status(self, deposited, reference, sha256):
+        """Record an attributed past/present filing fact, never a future election."""
+        self.ensure_one()
+        if self.form_type != 'TVA_DECA':
+            raise UserError('RCS deposit status belongs to the standard annual TVA form')
+        try:
+            status = rcs_deposit_choice(deposited)
+        except ValueError as exc:
+            raise UserError(str(exc)) from exc
+        if not isinstance(reference, str) or not reference.strip() or not isinstance(sha256, str) or not re.fullmatch(r'[a-f0-9]{64}', sha256):
+            raise UserError('Retain the source reference and SHA-256 supporting the RCS deposit status')
+        choices = json.loads(self.choice_fields_json or '{}')
+        choices.update(status)
+        evidence = json.loads(self.source_evidence_json or '[]')
+        observation = {'reference': reference, 'sha256': sha256,
+                       'fact': 'rcs_annual_accounts_deposit_performed',
+                       'year': self.year, 'deposited': deposited}
+        if observation not in evidence:
+            evidence.append(observation)
+        values = {'choice_fields_json': json.dumps(choices, sort_keys=True),
+                  'source_evidence_json': json.dumps(evidence, sort_keys=True)}
+        if any(self[field] != value for field, value in values.items()):
+            self.write(values)
+        return {'deposited': deposited, 'year': self.year, 'choices': status}
 
     def action_compute(self):
         """Complete classified work and persist precise exceptions without rollback."""
@@ -149,8 +175,11 @@ class LuAnnualVatDeclaration(models.Model):
             for key,value in adjustments.items():
                 raw[key]=str(money(raw.get(key,0))+money(value))
             periods=self._periodic_sources() if self.periodic_version_ids else json.loads(self.periodic_snapshots_json)
-            reference=self.file_reference or build_file_reference(company.l10n_lu_ecdf_file_prefix,fields.Datetime.now(),((self.id-1)%99)+1)
-            transport=dict(file_reference=reference,interface=company.l10n_lu_ecdf_interface,agent=identifiers,declarer=identifiers,year=self.year,fields=raw)
+            reference=company._lu_reference_for(self,{'year':self.year,'form':self.form_type,
+                'regime':self.filing_regime,'fields':raw,'periods':periods,'identifiers':identifiers,
+                'text_fields':self.text_fields_json,'expense_rows':self.expense_rows_json,
+                'choices':self.choice_fields_json,'evidence':evidence}, 'file_reference')
+            transport=dict(file_reference=reference,interface=company._lu_ecdf_interface(),agent=identifiers,declarer=identifiers,year=self.year,fields=raw)
             if self.form_type=='TVA_DECAS':
                 if self.filing_regime!='annual_only' or periods or json.loads(self.expense_rows_json) or json.loads(self.text_fields_json) or json.loads(self.choice_fields_json):
                     raise ValueError('Simplified annual form has separate fields and no standard annex/periodic reconciliation')

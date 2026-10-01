@@ -15,6 +15,7 @@ from odoo.addons.l10n_lu_ecdf.services.tva_form import (
 class TestTvaForm(TransactionCase):
     def setUp(self):
         super().setUp()
+        self.env['ir.config_parameter'].sudo().set_param('l10n_lu_ecdf.allocator_mode', 'local_test')
         self.env.company.currency_id = self.env.ref('base.EUR')
 
     def test_recompute_invalidates_artifacts_and_preserves_manual_values(self):

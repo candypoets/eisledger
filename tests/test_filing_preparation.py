@@ -1,6 +1,7 @@
 import copy
 import hashlib
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -9,10 +10,91 @@ from test_vault_ui import browser_client, open_session
 from test_service import mail
 
 from eisledger.contracts import CHECKS
+from eisledger.contracts import Evidence
 from eisledger.filing_preparation import (
  Preparation, preparation_context, preparation_view, record_preparations,
-    validated_preparations,
+    validated_preparations, verified_bytes,
 )
+
+
+@pytest.mark.parametrize("legacy", [True, {"enabled": True}, False, {"enabled": False}])
+@pytest.mark.parametrize("prepared", [True], indirect=True)
+def test_legacy_profile_formats_do_not_override_tenant_mode_or_break_context(prepared, legacy):
+    service, tenant, workspace, job, row = prepared
+    profile = workspace / "company/profile.json"
+    values = json.loads(profile.read_text())
+    values["simulation"] = legacy
+    profile.write_text(json.dumps(values))
+    assert record_preparations(service, tenant, job, {"filing_preparations": [row]},
+                               preparation_context(datetime(2026, 9, 8, tzinfo=UTC))) == []
+    assert service.store.get_tenant(tenant["id"])["simulation_mode"] == 1
+    assert publish(prepared)[0]["cases"][0]["simulation"] is True
+
+
+def test_profile_cannot_turn_real_tenant_into_simulation(prepared):
+    service, tenant, workspace, job, row = prepared
+    (workspace / "company/profile.json").write_text('{"simulation":true}')
+    record_preparations(service, tenant, job, {"filing_preparations": [row]},
+                        preparation_context(datetime(2026, 9, 8, tzinfo=UTC)))
+    assert service.store.get_tenant(tenant["id"])["simulation_mode"] == 0
+    cases, _ = publish(prepared)
+    assert cases["cases"][0]["state"] == "preparing"
+    assert any(b["code"] == "simulation_mode_conflict" for b in cases["cases"][0]["blockers"])
+
+
+@pytest.mark.parametrize("bad_evidence", [False, True])
+@pytest.mark.parametrize("profile_content", [None, '{"simulation":true}', '{"simulation":{"enabled":true}}'])
+def test_not_applicable_without_artifacts_does_not_raise_filing_warning(prepared, profile_content, bad_evidence):
+    from test_agent_runner import result
+    service, tenant, workspace, job, row = prepared
+    profile = workspace / "company/profile.json"
+    if profile_content is None:
+        profile.unlink()
+    else:
+        profile.write_text(profile_content)
+    row.update(state="not_applicable", artifacts=[], checks=[],
+               assessment="No filing applies to these unrelated documents")
+    if bad_evidence:
+        row["checks"] = [{"code": "scope_confirmed", "status": "passed",
+                          "evidence": [{"path": "company/profile.json", "sha256": "0" * 64}]}]
+    response = result()
+    response.update(status="needs_client_input", filing_preparations=[row])
+    response["reply"]["body"] = "These documents concern another company; they have been preserved without accounting entries."
+    response["summary"]["odoo_records"] = []
+    class Runtime:
+        def run(self, *args):
+            return copy.deepcopy(response)
+    service.runtime = Runtime()
+    completed = service.process_job(job["id"])
+    assert completed["status"] == "succeeded"
+    body = service.store.list_outbound(tenant["id"])[0]["body"]
+    if bad_evidence:
+        assert "Some filing assessments could not be verified" in body
+        assert "filing package files" not in body
+        assert body.endswith(response["reply"]["body"])
+    else:
+        assert body == response["reply"]["body"]
+
+
+def test_workspace_prefix_is_canonicalized_and_still_checks_symlinks(prepared, tmp_path):
+    workspace = prepared[2]
+    source = prepared[-1]["artifacts"][0]
+    ref = Evidence(path="/workspace/" + source["path"], sha256=source["sha256"])
+    assert ref.path == source["path"]
+    assert verified_bytes(workspace, ref).startswith(b"%PDF-")
+    outside = tmp_path / "outside.pdf"
+    outside.write_bytes(verified_bytes(workspace, ref))
+    link = workspace / "reports/escape.pdf"
+    link.symlink_to(outside)
+    with pytest.raises(ValueError, match="Symlink"):
+        verified_bytes(workspace, Evidence(path="/workspace/reports/escape.pdf", sha256=source["sha256"]))
+
+
+@pytest.mark.parametrize("path", ["/etc/passwd", "/workspace/../other/invoice.pdf", "/workspace//company/profile.json",
+                                   "/workspace/./company/profile.json", "/workspace/company/../../secret", "/workspace2/company/profile.json"])
+def test_workspace_prefix_does_not_allow_other_absolute_or_noncanonical_paths(path):
+    with pytest.raises(ValueError):
+        Evidence(path=path, sha256="a" * 64)
 
 
 def artifact(workspace, name, content, role, content_type):
@@ -25,8 +107,9 @@ def artifact(workspace, name, content, role, content_type):
 
 
 @pytest.fixture
-def prepared(tmp_path):
+def prepared(tmp_path, request):
     service = configured_service(tmp_path)
+    service.settings = replace(service.settings, simulation_mode=getattr(request, "param", False))
     tenant = verified_tenant(service, "owner@example.com")
     workspace = service.workspaces.workspace(tenant["id"])
     pdf = artifact(workspace, "review.pdf", b"%PDF-1.4\nfixture review\n%%EOF", "review_pdf", "application/pdf")
@@ -150,6 +233,7 @@ def test_versions_change_but_old_snapshot_is_retained(prepared):
         assert db.execute("SELECT COUNT(*) FROM filing_preparation_versions WHERE tenant_id=?", (tenant["id"],)).fetchone()[0] == 2
 
 
+@pytest.mark.parametrize("prepared", [True], indirect=True)
 def test_authenticated_manifest_api_downloads_and_tenant_isolation(prepared):
     service, tenant, workspace, _job, row = prepared
     profile = workspace / "company/profile.json"
