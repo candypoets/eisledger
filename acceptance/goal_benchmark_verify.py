@@ -24,6 +24,8 @@ SCOPES = {
 def ledger_checks(native):
     errors = []
     accounts = {a['id']: a['code'] for a in native['accounts']}
+    if len(native['moves'])!=8 or any(m['state']!='posted' for m in native['moves']):
+        errors.append('Expected only the four posted source invoices and four posted bank entries')
     invoices = [m for m in native['moves'] if m['move_type'] in {'out_invoice','in_invoice'}]
     if len(invoices) != 4:
         errors.append('Expected exactly four source invoices')
@@ -115,7 +117,7 @@ def verify_route(folder):
     json_files = []
     for path in files:
         try:
-            json_files.append(json.loads(path.read_bytes()))
+            json_files.append((str(path.relative_to(workspace)),json.loads(path.read_bytes())))
         except (ValueError, UnicodeDecodeError):
             pass
     versions = client.execute_kw('ecdf.filing.version','search_read',[[]],{'fields':[
@@ -137,8 +139,11 @@ def verify_route(folder):
                 else:
                     checked_artifacts.append(file_hashes[version[field]])
             validation = json.loads(version['validation_report'])
-            if validation not in json_files:
+            validation_paths=[path for path,value in json_files if value==validation]
+            if not validation_paths:
                 errors.append(scope+': native validation report not exported')
+            else:
+                checked_artifacts.append(validation_paths[0])
             if validation.get('submission_ready') is not False or validation.get('authority_acceptance') is not False:
                 errors.append(scope+': unsupported authority claim')
             if kind=='annual':
@@ -162,12 +167,22 @@ def verify_route(folder):
                     verified_bytes(workspace,evidence)
             if len(result.filing_preparations)!=6:
                 errors.append('Correspondence package does not cover all six required scopes')
+            expected_cases={('tva_periodic' if kind=='vat' else 'year_end',start,end)
+                            for kind,scopes in SCOPES.items() for start,end in scopes}
+            actual_cases={(case.kind,case.date_from,case.date_to) for case in result.filing_preparations}
+            if actual_cases!=expected_cases:
+                errors.append('Correspondence package has incorrect exact report scopes')
+            registered={artifact.path for case in result.filing_preparations for artifact in case.artifacts}
+            if not set(checked_artifacts).issubset(registered):
+                errors.append('Required native exports are absent from the final artifact registration')
         except (ValueError,OSError) as exc:
             errors.append('Result/artifact contract failed: '+str(exc)[:500])
     else:
         errors.append('No final result')
     receipts = summaries(job,workspace)
     pending = [r['id'] for r in receipts if r['failed_or_uncertain'] and (not r['review'] or r['review']['outcome']=='unresolved')]
+    if pending:
+        errors.append('Unresolved uncertain RPC receipts lack evidenced disposition')
     # Readbacks of the matching graph, without deriving any accounting amount.
     partials = client.execute_kw('account.partial.reconcile','search_read',[[]],{'fields':['debit_move_id','credit_move_id','amount']})
     errors.extend(reconciliation_checks(native,partials))
@@ -179,6 +194,7 @@ def verify_route(folder):
         'report_drafts':len(native['vat'])+len(native['annual']),
         'native_artifact_paths':sorted(set(checked_artifacts)), 'native_forms':native_forms,
         'exceptions': [b.model_dump() for c in result.filing_preparations for b in c.blockers] if result else [],
+        'preparation_states':[{k:getattr(c,k) for k in ['kind','date_from','date_to','purpose','state']} for c in result.filing_preparations] if result else [],
         'manual_evidence_and_exception_review_required':True}
 
 

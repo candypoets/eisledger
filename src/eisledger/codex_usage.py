@@ -52,3 +52,42 @@ def summarize(paths):
             'incomplete_threads': sorted(incomplete), 'unattributed_receipts': unattributed,
             'threads': threads, 'shell_calls': sum(kind == 'command_execution' for kind in calls.values()),
             'tool_calls': len(calls)}
+
+
+def rollout_summary(paths):
+    """Metadata only: native session counters include tools absent from CLI JSON.
+
+    Do not retain arguments, outputs, images or auth in this projection. Completion
+    belongs to the workflow/CLI receipt, not the existence of a usage snapshot.
+    """
+    threads, items, model_calls = {}, {}, set()
+    for path in dict.fromkeys(Path(p).resolve() for p in paths):
+        thread = None
+        with path.open() as source:
+            for line in source:
+                row = json.loads(line)
+                payload = row.get('payload', {})
+                if row.get('type') == 'session_meta':
+                    thread = payload.get('id')
+                if row.get('type') == 'token_usage_record':
+                    identity = payload.get('thread_id') or thread
+                    usage = payload.get('thread_token_usage', {})
+                    if identity and all(type(usage.get(f)) is int and usage[f] >= 0 for f in FIELDS):
+                        totals = threads.setdefault(identity, {f: 0 for f in FIELDS})
+                        for field in FIELDS:
+                            totals[field] = max(totals[field], usage[field])
+                if row.get('type') == 'event_msg' and payload.get('type') == 'item_completed':
+                    item = payload.get('item', {})
+                    if item.get('id'):
+                        items[(payload.get('thread_id') or thread, payload.get('turn_id'), item['id'])] = item.get('type')
+                if row.get('type') == 'response_item' and payload.get('type') in {'function_call', 'custom_tool_call'}:
+                    if payload.get('call_id'):
+                        model_calls.add((thread, payload['call_id']))
+    totals = {field: sum(row[field] for row in threads.values()) for field in FIELDS}
+    totals['uncached_input_tokens'] = totals['input_tokens'] - totals['cached_input_tokens']
+    counts = {kind: sum(value == kind for value in items.values()) for kind in sorted(set(items.values())) if kind}
+    tools = {'CommandExecution', 'ImageView', 'WebSearch', 'McpToolCall', 'DynamicToolCall'}
+    return {'threads': threads, 'known_usage': totals, 'usage_observed': bool(threads),
+        'completed_item_counts': counts, 'shell_calls': counts.get('CommandExecution', 0),
+        'image_views': counts.get('ImageView', 0), 'tool_calls': sum(counts.get(kind, 0) for kind in tools),
+        'model_tool_calls': len(model_calls), 'completion_source': 'workflow_and_cli_events'}

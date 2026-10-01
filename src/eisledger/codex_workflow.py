@@ -14,6 +14,7 @@ import time
 from uuid import UUID
 from .workflow_checkpoint import WorkflowCheckpoint, validate_checkpoint
 from .odoo_receipts import feedback as receipt_feedback
+from .codex_usage import rollout_summary
 
 
 _CAPACITY_MESSAGE = 'Selected model is at capacity. Please try a different model.'
@@ -361,6 +362,14 @@ def run_workflow(
         marker.write_text(json.dumps(report, indent=2) + '\n')
         if private_home is not None:
             try:
+                try:
+                    counters = rollout_summary(Path(private_home.name).glob('sessions/**/*.jsonl'))
+                    counters['workflow_state'] = report['state']
+                    (job_dir / 'codex-rollout-usage.json').write_text(json.dumps(counters, indent=2) + '\n')
+                except (OSError, ValueError, TypeError):
+                    (job_dir / 'codex-rollout-usage.json').write_text(json.dumps({
+                        'usage_observed': False, 'counter_extraction_failed': True,
+                        'workflow_state': report['state']}) + '\n')
                 if auth is not None and original_auth is not None:
                     _save_auth_refresh(auth, original_auth, Path(private_home.name) / 'auth.json')
             finally:

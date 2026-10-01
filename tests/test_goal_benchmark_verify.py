@@ -24,6 +24,7 @@ def native_fixture():
         native['bank'].append({'id':index,'payment_ref':source['ref'],'date':source['date'],
             'amount':-234 if source['kind']=='purchase' else source['total'],
             'is_reconciled':True,'move_id':[index+10,'bank']})
+        native['moves'].append({'id':index+10,'ref':source['ref'],'state':'posted','move_type':'entry'})
         native['lines'].append({'id':index+10,'move_id':[index+10,'bank']})
     for kind,scopes in SCOPES.items():
         native[kind]=[{'period_start':start,'period_end':end,'state':'generated','filing_version_id':[index,'version']}

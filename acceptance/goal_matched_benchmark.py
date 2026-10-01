@@ -223,12 +223,12 @@ def execute(folder, meta, volumes, env, image):
     return manifest
 
 
-def recover_cli(campaign):
+def recover_cli(campaign, agent_image):
     campaign = campaign.resolve()
     if not campaign.is_relative_to(ROOT/'runtime'):
         raise ValueError('Campaign must stay inside goal runtime')
     d = docker.from_env()
-    image = d.images.get('eisledger-jeff-agent:local').id
+    image = d.images.get(agent_image).id
     results = []
     for route in ('baseline','candidate'):
         folder = campaign/route
@@ -275,11 +275,12 @@ def recover_cli(campaign):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run',action='store_true',required=True)
+    parser.add_argument('--agent-image',required=True,help='Explicit disposable worker image with a proven Sol 6.1-capable CLI; same image for both routes')
     parser.add_argument('--recover-cli',type=Path,help='Recover only proven pre-work model rejection using modern CLI')
     parser.add_argument('--resume-setup',type=Path,help='Resume only pre-accounting setup; refuses existing workflow markers')
     args = parser.parse_args()
     if args.recover_cli:
-        recover_cli(args.recover_cli)
+        recover_cli(args.recover_cli,args.agent_image)
         return
     campaign = args.resume_setup.resolve() if args.resume_setup else ROOT/'runtime'/('goal-matched-'+secrets.token_hex(8))
     if not campaign.is_relative_to(ROOT/'runtime'):
@@ -296,7 +297,7 @@ def main():
     text = baseline_runner.read_text().replace('CODEX_MODEL = "gpt-5.6-sol"','CODEX_MODEL = "gpt-6.1-sol"').replace('return CODEX_MODEL, None','return CODEX_MODEL, "medium"')
     baseline_runner.write_text(text)
     sources = json.loads((campaign/'sources/manifest.json').read_text())['files'] if args.resume_setup else fixture(campaign/'sources')
-    image = docker.from_env().images.get('eisledger-agent:local').id
+    image = docker.from_env().images.get(args.agent_image).id
     save(campaign/'campaign.json',{'baseline':BASELINE,'candidate':candidate_commit,'agent_image':image,
         'baseline_adaptation':'model and effort only: gpt-6.1-sol medium','identical_sources':True,
         'equivalent_work_verified':False,'status':'preparing','source_manifest_sha256':hashlib.sha256((campaign/'sources/manifest.json').read_bytes()).hexdigest()})

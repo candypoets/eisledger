@@ -214,3 +214,26 @@ Telemetry refinement: item IDs restart across resumed CLI turns. Deduplicate
 start/completion within a trace/turn segment, not globally by thread/item ID.
 Thread token totals still use maxima, and repeated input paths are deduplicated.
 The focused telemetry, benchmark gate and packaging checks pass (11 tests).
+
+During execution, CLI JSON was found to omit ImageView events. Retain native
+session metadata before temporary-home cleanup, including thread token maxima,
+completed shell/image/MCP items and model tool calls. Store counters only in the
+normal runtime; no arguments, outputs, images or auth enter that projection.
+The frozen first campaign is observed externally into its private job volume to
+recover the same counters without changing its code, ledger or accountant prompt.
+The read-only observer copies the append-only session; instrumentation overhead
+and provenance remain visible. At one interim baseline checkpoint: 5,466,214
+input, 4,758,912 cached, 707,302 uncached, 30,490 output; 125 shell and 34 image
+calls. These are partial counters, not a completed-run performance result.
+
+Readiness and supported-work completion must be distinguished. This source set
+intentionally includes a fee with mutually exclusive alternatives and no issued
+invoice; it requires precise client follow-up and must remain unposted. The user
+requests completed supported ledger work and every native draft/artifact, not a
+fabricated clearance of that ambiguity or an expert approval. The automated gate
+therefore requires every exact report scope and all native exports registered in
+the final contract. Direct review checks whether any non-prepared assessment is
+justified and correctly scoped/owned; it does not require blindly asserting
+prepared for every case. The same expected exceptions apply to both routes.
+Future benchmark commands require an explicit proven worker image, preventing
+accidental reuse of the old unsupported CLI tag.

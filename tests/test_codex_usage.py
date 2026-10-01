@@ -47,3 +47,22 @@ def test_resumed_turn_item_ids_can_restart_at_zero(tmp_path):
     result = summarize([path])
     assert result['shell_calls'] == 2
     assert result['known_usage']['input_tokens'] == 300
+
+
+def test_rollout_includes_images_and_thread_maxima_without_payload_leak(tmp_path):
+    from eisledger.codex_usage import rollout_summary
+    usage={'input_tokens':100,'cached_input_tokens':40,'output_tokens':10}
+    rows=[{'type':'session_meta','payload':{'id':'A'}}]
+    rows += [{'type':'token_usage_record','payload':{'thread_id':'A','thread_token_usage':usage}}]*2
+    for kind,identity in [('CommandExecution','shell'),('ImageView','image')]:
+        event={'type':'event_msg','payload':{'type':'item_completed','thread_id':'A','turn_id':'turn',
+            'item':{'type':kind,'id':identity,'command':'PRIVATE SOURCE','path':'PRIVATE PATH'}}}
+        rows += [event,event]
+    rows += [{'type':'response_item','payload':{'type':'custom_tool_call','call_id':'model1','input':'PRIVATE ARGS'}}]*2
+    path=trace(tmp_path/'rollout',rows)
+    result=rollout_summary([path,path])
+    assert result['tool_calls']==2 and result['shell_calls']==result['image_views']==1
+    assert result['model_tool_calls']==1
+    assert result['known_usage']['input_tokens']==100
+    assert 'PRIVATE' not in json.dumps(result)
+    assert result['completion_source']=='workflow_and_cli_events'
