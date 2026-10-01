@@ -168,3 +168,70 @@ missing or unsupported fields, payroll capability projection and large sources.
 Inputs that require an unsupported capability retain an internal gap, never
 invented amounts or a fabricated client question. Once the first case meets the
 3x target, validate another representative workflow mix before concluding.
+
+## Iteration 1 audit and iteration 2 hypothesis
+
+Frozen 490ee06, campaign `runtime/goal-speed-d1352428251a7c18`: completed
+625.616s (10m26s), 3,363,615 input / 3,200,384 cached / 163,231 uncached /
+13,946 output. One continuous thread, 100 shell / 20 image / 120 tools,
+30 model tool calls, 98 native RPCs. No targeted correction needed. Identical
+source hashes, worker image, company/native starting snapshot and frozen native
+addons; all native financial forms match the completed ef15a9c reference exactly.
+Automated gate passes four posted/paid invoices, four source-bank reconciliation
+links, six drafts and all 30 native artifacts. Direct audit/reply review preserves
+the fee's exact alternatives and three affected scopes, and records the missing
+annual developer XSD internally. No external act or fabricated client gap.
+Speedup 1.768x, input reduction about 30.4%; **3x target not met**.
+
+The private native timeline is retained in candidate/job/audit-timeline.json.
+Shell-running interval union 73.452s; native duration sum 85.975s includes overlap.
+First command to final message 601.335s, outside shell intervals 527.883s.
+Final message gap is now 5.940s, versus about 326s in the reference.
+
+Remaining stages, relative to first command: discovery/planning to 108s; invoice
+posting at 110s; bank import/selected matching complete at 179s; settlement and
+annual setup complete at 264s; artifact helper/scaffold at 280s; visual previews
+and final native readbacks by 350s; result assembly/recovery until 595s.
+The approximately 245-second assembly stage dominates. Two custom finish scripts
+failed on guessed company and inspection page-count shapes. The checker accepted
+the untouched schema-valid scaffold during those failures, although Sol continued
+and completed the real result. No incomplete scaffold is counted as a win.
+
+The initial guessed inspect --save option was rejected before RPC. This caused
+full skill/reference reloads; upfront reads still exceed 60KB. A singleton native
+annual diagnostic was called with two IDs and required readback/disposition.
+The agent browsed native workbench source and the shipped JEV reconcile.mjs.
+More shell/RPC calls did not prevent elapsed/token savings, but prove that call
+count alone is the wrong optimization target.
+
+Iteration 2: expose bounded public CLI contracts plus one progressively disclosed
+workbench skill; no routine helper source reads. Make --save consistent, align
+full/compact inspection page-count fields, reject uncompleted scaffold handoff,
+and compose explicit Sol judgments with immutable native artifact metadata.
+Shared operator-supplied check decisions and $evidence hash handles remove
+repeated JSON/hash scaffolding without making readiness judgments. A probe using
+all retained Sol judgments and 30 artifacts passed in 0.033s with identical
+operator decisions. Target assembly <60s, startup <55s, eliminating >245s of
+measured waste; hypothesis <=368.672s remains unproven until a completed run.
+
+Ported actual JEV reconcileItems guards into the existing tenant CLI, exposed as
+reconcile-items/workbench-help reconcile. Read-only JEV source SHA-256:
+21221e4355947d364c5229f941fb9ef2a7c81e08dbba0d2e32a492e9b7e8cddc.
+No graph, scheduler, model classifier, repair permutations or per-RPC JS/Python
+bridge imported. Source-selected native items are structurally checked; Odoo
+reconciles and calculates; native atomic receipts/readbacks bind source intent.
+A helper shape mismatch remains an internal helper gap, not proof of missing
+native capability or a client question. Generic tenant APIs remain available.
+
+Disposable `runtime/goal-native-20759083b079169e` passes public native contract,
+selected reconciliation, lost response after native commit, existing-state
+recovery without replay, one receipt and changed-intent rejection. The same
+disposable state passes full native regression: four invoices/bank matches, six
+drafts, 23 supported artifacts, future-year capability gap retained, fixed-point
+reuse and bad-readback rollback. This is a native regression, not a model benchmark.
+
+Confirmed terminal CLI failures with zero journaled RPCs retain failed receipts
+and explicit not-called proof, but no longer require ceremonial ledger readback.
+Interrupted/no-terminal-proof or any uncertain RPC still fails closed and needs
+native recovery. Failed classification gets no second model pass and no trial
+repair loop; supported source work continues.

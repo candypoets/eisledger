@@ -50,6 +50,7 @@ class CommandReceipt:
         path = _directory(job, 'odoo-calls') / (self.id + '.jsonl')
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         self.output = os.fdopen(fd, 'w')
+        self.rpc_started = 0
         self.event('started', receipt_id=self.id)
         _sync_directory(path.parent)
 
@@ -60,6 +61,7 @@ class CommandReceipt:
 
     def rpc(self, method, operation):
         # Journal before dispatch: interruption/lost response remains uncertain.
+        self.rpc_started += 1
         self.event('rpc_started', operation=method)
         try:
             result = operation()
@@ -111,6 +113,8 @@ def summaries(job: Path, workspace: Path) -> list[dict]:
         started = sum(e['status'] == 'rpc_started' for e in events)
         completed = sum(e['status'] == 'rpc_succeeded' for e in events)
         failed = events[-1]['status'] != 'succeeded' or started != completed
+        not_called = (started == 0 and events[-1]['status'] == 'failed'
+                      and events[-1].get('ledger_dispatch') == 'not_called')
         review = latest.get(path.stem)
         if review:
             try:
@@ -120,6 +124,7 @@ def summaries(job: Path, workspace: Path) -> list[dict]:
             except (ValueError, OSError):
                 review = None
         results.append({'id': path.stem, 'failed_or_uncertain': failed,
+                        'ledger_rpc_proven_not_called': not_called,
                         'observed_at_ns': events[-1]['at_ns'],
                         'rpc_started': started, 'rpc_succeeded': completed,
                         'operations': list(dict.fromkeys(e['operation'] for e in events if 'operation' in e)),
@@ -163,7 +168,7 @@ def review(job: Path, workspace: Path, receipt_id: str, outcome: str,
 def feedback(job: Path, workspace: Path) -> list[str]:
     try:
         pending = [row['id'] for row in summaries(job, workspace)
-                   if row['failed_or_uncertain'] and row['review'] is None]
+                   if row['failed_or_uncertain'] and not row['ledger_rpc_proven_not_called'] and row['review'] is None]
     except (OSError, ValueError, KeyError, TypeError):
         return ['Odoo call receipts are unreadable; inspect private job evidence, do not replay accounting.']
     if not pending:

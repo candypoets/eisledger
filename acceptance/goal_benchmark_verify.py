@@ -195,7 +195,8 @@ def verify_route(folder):
     else:
         errors.append('No final result')
     receipts = summaries(job,workspace)
-    pending = [r['id'] for r in receipts if r['failed_or_uncertain'] and (not r['review'] or r['review']['outcome']=='unresolved')]
+    pending = [r['id'] for r in receipts if r['failed_or_uncertain'] and not r['ledger_rpc_proven_not_called']
+               and (not r['review'] or r['review']['outcome']=='unresolved')]
     if pending:
         errors.append('Unresolved uncertain RPC receipts lack evidenced disposition')
     # Readbacks of the matching graph, without deriving any accounting amount.
@@ -220,6 +221,25 @@ def main():
     campaign=args.campaign.resolve()
     if not campaign.is_relative_to(ROOT/'runtime'):
         raise ValueError('Campaign must be inside goal runtime')
+    metadata=json.loads((campaign/'campaign.json').read_text())
+    if metadata.get('reference_campaign'):
+        reference=Path(metadata['reference_campaign'])
+        if not reference.is_relative_to(ROOT/'runtime'):
+            raise ValueError('Reference must stay inside goal runtime')
+        candidate=verify_route(campaign/'candidate');save(campaign/'candidate/verification.json',candidate)
+        retained=json.loads((reference/'candidate/verification.json').read_text())
+        initial=json.loads((campaign/'starting-state-match.json').read_text())
+        matched=all(initial.values())
+        native_equal=candidate['native_forms']==retained['native_forms']
+        eligible=matched and native_equal and candidate['automated_complete'] and retained['automated_complete']
+        report={'identical_initial_conditions':matched,'identical_native_calculation_forms':native_equal,
+                'performance_comparison_eligible':eligible,'manual_evidence_and_exception_review_required':True,
+                'reference_elapsed_seconds':retained['elapsed_seconds'],'candidate_elapsed_seconds':candidate['elapsed_seconds'],
+                'elapsed_speedup':retained['elapsed_seconds']/candidate['elapsed_seconds'] if eligible else None,
+                'threefold_target_met':eligible and candidate['elapsed_seconds']<=retained['elapsed_seconds']/3,
+                'reference_usage':retained['usage'],'candidate_usage':candidate['usage'],'errors':candidate['errors']}
+        save(campaign/'verification.json',report)
+        print(json.dumps({k:v for k,v in report.items() if 'usage' not in k},indent=2));return
     report={route:verify_route(campaign/route) for route in ('baseline','candidate')}
     manifests=[json.loads((campaign/r/'manifest.json').read_text()) for r in report]
     matched=all(manifests[0][f]==manifests[1][f] for f in ['model','reasoning_effort','agent_image','source_hashes'])

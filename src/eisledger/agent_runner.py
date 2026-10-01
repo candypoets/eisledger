@@ -625,7 +625,7 @@ def _codex_prompt(
     return (
         "Process the Eisledger accounting job stored at /run/job/job.json.\n\n"
         "Read /workspace/AGENTS.md first and follow its operating policy, then read "
-        "the compact operator contract it identifies. Load detailed references only "
+        "the workbench skill and public helper contracts it identifies. Load detailed references only "
         "for an unresolved task-specific question; reuse guidance already read. "
         "The preserved job contains the client request and trusted "
         "preparation_context; do not substitute email dates for that clock.\n\n"

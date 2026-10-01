@@ -1,0 +1,65 @@
+---
+name: accounting-workbench
+description: Operate the tenant accounting workbench with compact source inspection, evidenced native batches, fixed-point settlement, artifact inspection and result handoff. Use for the continuous Sol accounting operator; detailed accounting treatment comes from installed Odoo knowledge.
+---
+
+# Accounting workbench
+
+Sol establishes source facts and decides accounting treatment. Helpers execute
+and verify that decision through the existing tenant Odoo boundary. Odoo alone
+calculates. AGENTS.md owns the authority, evidence and external-action policy.
+
+Use `eisledger-odoo workbench-help` to discover the interface. Request one topic
+for exact inputs, outputs, schema and failure/recovery behavior: `inspect`,
+`apply`, `settle`, `status`, `artifacts` or `result`. This command makes no RPC.
+The `reconcile` topic exposes JEV's selected-ledger-item execution/readback helper.
+Use these public contracts rather than inspecting helper implementation code.
+Unfamiliar native accounting operations still need installed `knowledge` or
+targeted `fields`; a helper contract is not accounting-treatment guidance.
+
+One session normally follows inspect → apply → settle → inspect artifacts →
+finish. Choose the operations needed for the current work, reuse current facts
+and verified receipts, and load detailed guidance only for a concrete question.
+
+- Inspect bounded current state and exact source/field selections. Follow
+  pagination when relevant. Historical matches/ranks are candidates, never
+  decisions. Inspect every relevant original input page and retain actual visual
+  coverage, source-stated facts and all alternatives in one private source audit.
+- Apply source-bound declarative batches. The `apply` help supplies the exact
+  schema, including required `kwargs` and readbacks. Sol supplies supported facts
+  and selected native IDs; helpers must not classify again. Ambiguous or
+  unsupported classification yields one precise source-keyed blocker before
+  mutation. Continue unaffected work; no speculative repair permutations.
+- Settle affected native drafts after ledger changes, with `--save` to retain
+  full receipts while displaying compact deltas. Unchanged fingerprints reuse
+  versions/files. Missing inputs, capability limits and human review remain
+  separate. Configure supported evidence and inspect native diagnostics before
+  assigning a client owner; payroll follows this same method for every employee.
+- Inspect artifacts with the `artifacts` helper. It compares native financial
+  fields and every page's text/bounds, preserves hashes and prepares previews.
+  Open visual previews/flagged pages, investigate discrepancies and record actual
+  visual coverage. Mechanical checking is not expert review or authority approval.
+- Finish using the `result` scaffold and built-in checker. The scaffold retains
+  all native artifact metadata; readiness starts unknown. Sol supplies source
+  audit references, evidenced checks, precise assessments/blocker ownership and
+  one consolidated business reply. Prefer `result-compose` with the small explicit
+  decisions contract to retyping/mutating a giant result in a custom script.
+  Return the small checksum-bound handoff when
+  requested. Never print or regenerate the full artifact list/result as prose.
+
+On uncertain mutation, use `status --key KEY` and native record readback. Do not
+change keys or replay accounting blindly. `status --deliver` recovers exports
+from existing native drafts without recomputation. A missing receipt while the
+original request may be running is not proof of failure. Preserve uncertain
+outcomes and resolve private RPC receipts with actual native readback evidence.
+
+Account for every input: processed with native links, duplicate with existing
+record, excluded with reason or unresolved with exact missing fact. Never infer
+absent dates/amounts/treatment, invent a substitute calculation or turn internal
+capability/configuration work into client questions. Bank completion needs actual
+native reconciliation links/residuals, not paid flags alone. Generic native
+call/batch/evidence operations remain available across accounting domains.
+
+For readiness/corrections, unfamiliar completion checks, archive rules or payroll
+package details, consult the [complete operator method](../../agent_context/workbench-operator.md)
+and the specific references it identifies. Reuse what has already been read.

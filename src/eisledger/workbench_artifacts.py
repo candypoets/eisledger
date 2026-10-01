@@ -215,7 +215,7 @@ def artifact_check(settlement, workspace, destination):
                 subprocess.run(['pdftoppm', '-f', str(page), '-l', str(page), '-singlefile', '-scale-to', '1500', '-png', str(pdf), str(target)],
                                check=True, capture_output=True, timeout=60)
                 previews.append({'page': page, 'path': str(target.with_suffix('.png').relative_to(root))})
-            row['pdfs'].append({'path': ref.path, 'pages': pages, 'flagged_pages': flagged, 'financial_fields_compared': sum(len(v) for v in wanted.values()),
+            row['pdfs'].append({'path': ref.path, 'pages': pages, 'pages_checked': len(pages), 'flagged_pages': flagged, 'financial_fields_compared': sum(len(v) for v in wanted.values()),
                 'field_errors': field_errors, 'metadata_errors': metadata_errors,
                 'text_path': str(text_path.relative_to(root)), 'layout_path': str(layout_path.relative_to(root)),
                 'visual_previews': previews, 'visual_review': 'pending_agent_review'})
@@ -270,6 +270,12 @@ def result_check(path, workspace):
     payload = path.read_bytes()
     try:
         result = AgentResult.model_validate_json(payload)
+        if (result.reply.subject == 'Draft — operator assessment pending'
+                or result.reply.body == 'Operator must author the consolidated reply before completing this job.'
+                or any(c.assessment == 'Native draft artifacts retained; accounting completion, blockers and visual review await operator assessment.'
+                       for c in result.filing_preparations)
+                or 'Result scaffold only: complete the source audit, checks and client reply before handoff.' in result.summary.risks):
+            raise ValueError('Unfinished result scaffold: supply operator assessments, source audit summary and consolidated reply before handoff')
         for case in result.filing_preparations:
             for ref in case.artifacts + [ref for check in case.checks for ref in check.evidence] + [ref for item in case.external_evidence for ref in item.evidence]:
                 verified_bytes(Path(workspace), ref)
@@ -278,3 +284,53 @@ def result_check(path, workspace):
     return {'valid': True, 'handoff': {'schema_version': 1, 'result_path': str(path.relative_to(Path(workspace).resolve())),
                                      'sha256': hashlib.sha256(payload).hexdigest()},
             'source_and_native_runtime_checks': 'still_required_by_runtime'}
+
+
+def result_compose(scaffold, decisions, workspace, destination):
+    """Apply explicit operator judgments to mechanical metadata without retyping it."""
+    if set(decisions) - {'status', 'reply', 'summary', 'cases', 'case_defaults'} or not {'status', 'reply', 'summary', 'cases'} <= set(decisions):
+        raise ValueError('Decisions need status, reply, summary, cases and optional explicit case_defaults')
+    allowed = {'state', 'purpose', 'correction_reference', 'trigger', 'assessment', 'blockers', 'checks', 'external_evidence'}
+    defaults = decisions.get('case_defaults',{})
+    if not isinstance(defaults,dict) or set(defaults) - allowed:
+        raise ValueError('Shared operator decisions cannot override native scopes/artifacts')
+    def evidence_refs(value):
+        if isinstance(value,dict):
+            if '$evidence' in value:
+                if set(value)!={'$evidence'}:
+                    raise ValueError('Evidence handle contains only $evidence tenant-relative path')
+                ref=Evidence(path=value['$evidence'],sha256='0'*64)
+                root=Path(workspace).resolve();path=root
+                for part in Path(ref.path).parts:
+                    path=path/part
+                    if path.is_symlink():
+                        raise ValueError('Symlink evidence forbidden')
+                if not path.is_file() or path.stat().st_size>25*1024*1024:
+                    raise ValueError('Missing/oversized operator evidence')
+                content=path.read_bytes()
+                ref=Evidence(path=ref.path,sha256=hashlib.sha256(content).hexdigest())
+                verified_bytes(root,ref)
+                return ref.model_dump()
+            return {k:evidence_refs(v) for k,v in value.items()}
+        if isinstance(value,list):
+            return [evidence_refs(v) for v in value]
+        return value
+    index = {(c['kind'], c['date_from'], c['date_to']): c for c in scaffold['filing_preparations']}
+    seen = set()
+    for decision in decisions['cases']:
+        identity = (decision['kind'], decision['date_from'], decision['date_to'])
+        if identity not in index or identity in seen:
+            raise ValueError('Each exact native scope needs one operator assessment')
+        patch = {**defaults, **{k:v for k,v in decision.items() if k not in {'kind','date_from','date_to'}}}
+        if set(patch) - allowed or not {'state','assessment','blockers','checks'} <= set(patch):
+            raise ValueError('Case needs state, assessment, blockers, checks; artifact/native scope overrides forbidden')
+        index[identity].update(evidence_refs(patch))
+        seen.add(identity)
+    if seen != set(index):
+        raise ValueError('Operator assessment missing for a native scope')
+    scaffold['status'], scaffold['reply'] = decisions['status'], decisions['reply']
+    scaffold['summary'] = decisions['summary']
+    AgentResult.model_validate(scaffold)
+    receipt = save_private(workspace, destination, scaffold)
+    checked = result_check(Path(workspace).resolve() / receipt['path'], workspace)
+    return checked

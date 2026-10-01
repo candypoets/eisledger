@@ -26,8 +26,9 @@ ledger; `/workspace` holds durable source evidence, workpapers and reports.
 
 ## Work method and references
 
-Read the [compact operator contract](/opt/eisledger/agent_context/workbench-operator.md)
-once. It consolidates execution, evidence and results. Load the following detailed
+Read the [workbench skill](/opt/eisledger/skills/accounting-workbench/SKILL.md)
+once. It routes to public helper contracts without implementation-code reads.
+Load the following detailed
 references only for the specific question they resolve, and reuse guidance already
 read rather than rereading it through another entrypoint:
 

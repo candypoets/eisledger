@@ -61,7 +61,8 @@ def test_malformed_json_is_recorded_before_authentication(paths, monkeypatch, ca
         call(monkeypatch, 'call', 'res.company', 'write', '--args-json', '{secret-input')
     row, = summaries(job, workspace)
     assert row['failed_or_uncertain'] and row['rpc_started'] == 0
-    assert row['id'] in feedback(job, workspace)[0]
+    assert row['ledger_rpc_proven_not_called']
+    assert not feedback(job, workspace)
     assert 'secret-input' not in next((job / 'odoo-calls').iterdir()).read_text()
     assert 'secret-input' not in capsys.readouterr().err
 
@@ -75,7 +76,9 @@ def test_shell_success_does_not_hide_failed_cli(paths):
                             shell=True, capture_output=True)
     assert result.returncode == 0
     assert len(summaries(job, workspace)) == 1
-    assert feedback(job, workspace)
+    row, = summaries(job, workspace)
+    assert row['failed_or_uncertain'] and row['ledger_rpc_proven_not_called']
+    assert not feedback(job, workspace)
 
 
 def test_rpc_failure_is_durable_before_dispatch_and_not_retried(paths, monkeypatch):
@@ -171,6 +174,14 @@ def test_interrupted_rpc_and_corrupt_receipts_fail_closed(paths):
     assert feedback(job, workspace)
     (job / 'odoo-calls' / (receipt.id + '.jsonl')).write_text('{partial')
     assert 'unreadable' in feedback(job, workspace)[0]
+
+
+def test_interrupted_before_rpc_without_terminal_proof_remains_uncertain(paths):
+    job,workspace=paths
+    receipt=CommandReceipt(job);receipt.output.close()
+    row,=summaries(job,workspace)
+    assert not row['ledger_rpc_proven_not_called'] and row['failed_or_uncertain']
+    assert feedback(job,workspace)
 
 
 def test_symlink_receipt_directory_refused_before_rpc(paths, tmp_path, monkeypatch):

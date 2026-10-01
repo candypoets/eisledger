@@ -81,6 +81,47 @@ def test_scaffold_retains_exact_artifact_metadata_without_readiness_claim(tmp_pa
     assert case['state']=='preparing' and all(c['status']=='unknown' for c in case['checks'])
     assert case['artifacts'][0]['path']=='reports/review.pdf'
     assert receipt['artifacts']==1
+    assert not result_check(tmp_path/'internal/result.json',tmp_path)['valid']
+    value['reply']={'subject':'Supported work and remaining input','body':'Supported source work is complete; the stated input remains unresolved.'}
+    value['summary']['risks']=[]
+    case['assessment']='Native draft output retained; the independently sourced input remains unresolved.'
+    (tmp_path/'internal/result.json').write_text(json.dumps(value))
     assert result_check(tmp_path/'internal/result.json',tmp_path)['valid']
     path.write_bytes(b'changed')
     assert not result_check(tmp_path/'internal/result.json',tmp_path)['valid']
+
+
+def test_compose_preserves_artifacts_and_rejects_omitted_or_overridden_native_scopes(tmp_path):
+    from eisledger.workbench_artifacts import result_compose
+    result_scaffold({'reports':[]},tmp_path,'internal/scaffold.json')
+    scaffold=json.loads((tmp_path/'internal/scaffold.json').read_text())
+    decisions={'status':'needs_client_input','reply':{'subject':'Remaining input','body':'Please clarify the contradictory source fact.'},
+        'summary':{**scaffold['summary'],'risks':[],'missing_information':['Exact source fact missing.']},'cases':[]}
+    assert result_compose(scaffold,decisions,tmp_path,'internal/composed.json')['valid']
+    scaffold['filing_preparations']=[{'kind':'year_end','date_from':'2024-07-01','date_to':'2025-06-30'}]
+    with pytest.raises(ValueError,match='missing'):
+        result_compose(scaffold,decisions,tmp_path,'internal/missing.json')
+    decisions['cases']=[{'kind':'year_end','date_from':'2024-07-01','date_to':'2025-06-30',
+                        'state':'preparing','assessment':'Draft','checks':[],'blockers':[],'artifacts':[]}]
+    with pytest.raises(ValueError,match='overrides forbidden'):
+        result_compose(scaffold,decisions,tmp_path,'internal/override.json')
+
+
+def test_compose_explicit_shared_checks_hash_selected_evidence_without_readiness_inference(tmp_path):
+    from eisledger.workbench_artifacts import result_compose
+    (tmp_path/'internal').mkdir();audit=tmp_path/'internal/audit.json';audit.write_text('{"native_scope_verified":true}')
+    report={'kind':'year_end','model':'lu.annual.accounts','record_id':42,
+            'scope':{'period_start':'2023-08-01','period_end':'2024-07-31'},'blockers':[]}
+    result_scaffold({'reports':[report]},tmp_path,'internal/scaffold.json')
+    scaffold=json.loads((tmp_path/'internal/scaffold.json').read_text())
+    decisions={'status':'bookkeeping_in_progress','reply':{'subject':'Supported draft','body':'The sourced draft is retained for further work.'},
+        'summary':{**scaffold['summary'],'risks':[]},
+        'case_defaults':{'checks':[{'code':'scope_confirmed','status':'passed','evidence':[{'$evidence':'internal/audit.json'}]}],'blockers':[]},
+        'cases':[{'kind':'year_end','date_from':'2023-08-01','date_to':'2024-07-31','state':'preparing','assessment':'Exact native scope retained.'}]}
+    assert result_compose(scaffold,decisions,tmp_path,'internal/composed.json')['valid']
+    case=json.loads((tmp_path/'internal/composed.json').read_text())['filing_preparations'][0]
+    assert case['state']=='preparing' and case['purpose']=='draft'
+    assert case['checks'][0]['evidence'][0]['sha256']==hashlib.sha256(audit.read_bytes()).hexdigest()
+    audit.unlink();audit.symlink_to(tmp_path/'internal/scaffold.json')
+    with pytest.raises(ValueError,match='Symlink'):
+        result_compose(scaffold,decisions,tmp_path,'internal/escape.json')

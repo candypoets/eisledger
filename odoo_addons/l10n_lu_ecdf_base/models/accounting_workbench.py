@@ -152,6 +152,12 @@ class AccountingWorkbench(models.AbstractModel):
             'drafts_has_more': len(drafts) > 100}
 
     @api.model
+    def contract(self):
+        from ..services.workbench import contract
+        self._company()
+        return contract()
+
+    @api.model
     def inspect(self, query=None):
         query = query or {}
         company = self._company()

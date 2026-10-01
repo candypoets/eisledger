@@ -9,13 +9,17 @@ from pathlib import Path
 MODEL = 'eisledger.accounting.workbench'
 
 
-def validate_operations(operations):
+def transport_contract():
     """Use the same pure transport contract before dispatch and inside Odoo."""
     path = Path(__file__).resolve().parents[2] / 'odoo_addons/l10n_lu_ecdf_base/services/workbench.py'
     spec = importlib.util.spec_from_file_location('eisledger_workbench_contract', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.validate_operations(operations)
+    return module
+
+
+def validate_operations(operations):
+    return transport_contract().validate_operations(operations)
 
 
 def select_fields(value, pointers):

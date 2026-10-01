@@ -280,3 +280,11 @@ Schema and agent-context checks passed. The next independent candidate uses the
 retained reference's exact frozen native addons and source bytes; its starting
 snapshot must compare equal before execution. Keep the completed reference,
 failed model attempts, timeout and cheap helper failures separate and visible.
+
+Speed iteration 1 completed and native/evidence/artifact gate passed: 625.616s,
+3.364M input, 3.200M cached, 163,231 uncached, 13,946 output. Native forms equal
+the completed reference. Speedup 1.768x; 3x target remains unmet. See the appended
+SOL_SPEED_AUDIT.md for exact residual stage costs and iteration 2 hypotheses.
+Public helper contracts, guiding skill and actual JEV selected-item guard port
+are validated by focused checks and a separate disposable native regression.
+No original benchmark ledger or other worktree was mutated for these tests.

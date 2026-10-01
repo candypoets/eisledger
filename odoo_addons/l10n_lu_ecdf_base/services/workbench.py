@@ -5,6 +5,36 @@ import json
 import re
 
 
+def operation_schema():
+    """Public transport schema. Semantic/source checks remain validate_operations."""
+    def obj(properties):
+        return {'type': 'object', 'properties': properties,
+                'required': list(properties), 'additionalProperties': False}
+    def array(items, minimum=1):
+        return {'type': 'array', 'items': items, 'minItems': minimum, 'maxItems': 100}
+    text = {'type': 'string', 'minLength': 1}
+    identifier = {'type': 'string', 'pattern': '^[A-Za-z][A-Za-z0-9_.]*$'}
+    source = obj({'reference': text, 'sha256': {'type': 'string', 'pattern': '^[a-f0-9]{64}$'}})
+    step = obj({'id': text, 'model': identifier, 'method': identifier,
+                'args': {'type': 'array'}, 'kwargs': {'type': 'object'}})
+    check = obj({'model': identifier, 'ids': {}, 'fields': array(text), 'expected': {'type': 'object'}})
+    operation = obj({'key': {'type': 'string', 'pattern': '^[A-Za-z0-9_.:-]{1,160}$'},
+                     'sources': array(source), 'steps': array(step), 'verify': array(check)})
+    return {'$schema': 'https://json-schema.org/draft/2020-12/schema', **obj({'operations': array(operation)})}
+
+
+def contract():
+    return {'schema_version': 1, 'operations': ['inspect', 'apply', 'settle', 'status'],
+            'apply_schema': operation_schema(),
+            'semantics': ['Distinct operation keys and step IDs.',
+                '$ref names only an earlier step; optional path selects returned fields.',
+                'Expected readback values must use selected fields.',
+                'All retained source hashes are checked before dispatch.',
+                'Each source operation is atomic; ambiguous/failed work does not block unrelated sources.',
+                'Native readback required. Uncertain mutations require status/readback, never blind retry.',
+                'Odoo alone calculates; source amounts are transcription/comparison evidence.']}
+
+
 def _transport(value):
     if isinstance(value, datetime):
         return value.isoformat(sep=' ')

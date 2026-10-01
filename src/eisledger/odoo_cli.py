@@ -278,14 +278,16 @@ def main() -> None:
     # Inspection/review commands cannot create recursive review obligations.
     # --pretty is the only global presentation option and can precede the command.
     command = next((arg for arg in sys.argv[1:] if arg != '--pretty'), None)
-    if not job.is_dir() or command in {'receipts', 'receipt-review', 'source-text'}:
+    if not job.is_dir() or command in {'receipts', 'receipt-review', 'source-text', 'workbench-help'}:
         return _run_with_diagnostics()
     receipt = CommandReceipt(job)
     token = CURRENT.set(receipt)
     try:
         _run_with_diagnostics()
     except BaseException as error:
-        receipt.event('succeeded' if isinstance(error, SystemExit) and error.code in (0, None) else 'failed')
+        succeeded = isinstance(error,SystemExit) and error.code in (0,None)
+        receipt.event('succeeded' if succeeded else 'failed',
+                      **({'ledger_dispatch':'not_called'} if not succeeded and receipt.rpc_started==0 else {}))
         raise
     else:
         receipt.event('succeeded')
@@ -319,8 +321,13 @@ def _main() -> None:
     inspect.add_argument('--limit', type=int, default=20)
     inspect.add_argument('--after', type=int, default=0)
     inspect.add_argument('--field', action='append', help='Exact JSON Pointer projection; repeat to select fields')
+    inspect.add_argument('--save', type=Path)
     apply = subcommands.add_parser('apply', help='Source-bound declarative native operation batches with idempotent readback receipts')
     apply.add_argument('plan', type=Path)
+    apply.add_argument('--save', type=Path)
+    from .workbench_help import TOPICS
+    helper = subcommands.add_parser('workbench-help', help='Public bounded helper contracts/schemas; no authentication, RPC or code inspection')
+    helper.add_argument('topic', nargs='?', choices=sorted(TOPICS))
     settle = subcommands.add_parser('settle', help='Ensure affected native drafts, calculate changed inputs and deliver artifacts')
     settle.add_argument('--field', action='append')
     settle.add_argument('--save', type=Path, help='Retain complete settlement privately; print compact scope receipts')
@@ -339,6 +346,12 @@ def _main() -> None:
     scaffold.add_argument('--output', type=Path, required=True)
     check = subcommands.add_parser('result-check', help='Validate full result/evidence and return only its checksum handoff or exact issues')
     check.add_argument('result', type=Path)
+    compose = subcommands.add_parser('result-compose', help='Apply explicit operator assessments to native artifact metadata without retyping it')
+    compose.add_argument('scaffold', type=Path)
+    compose.add_argument('decisions', type=Path)
+    compose.add_argument('--output', type=Path, required=True)
+    selected = subcommands.add_parser('reconcile-items', help='Execute source-selected ledger items with JEV native relationship/readback guards; no classification or arithmetic')
+    selected.add_argument('selection', type=Path)
     knowledge = subcommands.add_parser(
         "knowledge", help="List installed localization guidance or read one topic"
     )
@@ -406,13 +419,25 @@ def _main() -> None:
         target.add_argument('--pretty', action='store_true', default=argparse.SUPPRESS,
                             help='Indent single JSON responses; batch receipts remain JSONL')
     args = parser.parse_args()
-    if args.command in {'artifact-check', 'result-scaffold', 'result-check'}:
-        from .workbench_artifacts import artifact_check, result_scaffold, result_check
+    if args.command == 'workbench-help':
+        from .workbench_help import help_contract
+        _print_json(help_contract(args.topic), args.pretty)
+        return
+    if args.command == 'reconcile-items':
+        from .jev_helpers import reconcile_items
+        result = reconcile_items(_recorded_client(), read_json_file(args.selection, dict),
+                                 Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')))
+        _print_json(result,args.pretty)
+        return
+    if args.command in {'artifact-check', 'result-scaffold', 'result-check', 'result-compose'}:
+        from .workbench_artifacts import artifact_check, result_scaffold, result_check, result_compose
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
         if args.command == 'artifact-check':
             result = artifact_check(read_json_file(args.settlement, dict), workspace, args.output)
         elif args.command == 'result-scaffold':
             result = result_scaffold(read_json_file(args.settlement, dict), workspace, args.output)
+        elif args.command == 'result-compose':
+            result = result_compose(read_json_file(args.scaffold, dict), read_json_file(args.decisions, dict), workspace, args.output)
         else:
             result = result_check(args.result, workspace)
         _print_json(result, args.pretty)
@@ -475,7 +500,8 @@ def _main() -> None:
         if getattr(args, 'save', None):
             from .workbench_artifacts import save_private, settlement_brief
             reference = save_private(workspace, args.save, result)
-            result = {'settlement': reference, **settlement_brief(result)}
+            result = ({'settlement': reference, **settlement_brief(result)} if args.command in {'settle','status'}
+                      else {**result, 'saved': reference})
         _print_json(select_fields(result, getattr(args, 'field', None)), args.pretty)
         return
     if args.command in {"search-read", "search_read"}:
