@@ -24,3 +24,48 @@ def test_each_contract_is_bounded_and_unknown_topics_are_not_silently_classified
         value = help_contract(topic)
         assert len(json.dumps(value).encode()) < 8000
     assert set(help_contract()['topics']) == set(TOPICS)
+
+
+def test_cli_recipe_preflight_then_native_apply_and_private_receipt(monkeypatch,tmp_path,capsys):
+    import hashlib
+    source=tmp_path/'source.txt';source.write_text('Explicit source party: Synthetic recipe party')
+    plan={'records':[{'key':'source:party','sources':[{'reference':'source.txt','sha256':hashlib.sha256(source.read_bytes()).hexdigest()}],
+          'model':'res.partner','ids':None,'values':{'name':'Synthetic recipe party'},'actions':[],'expected':{}}]}
+    (tmp_path/'plan.json').write_text(json.dumps(plan))
+    monkeypatch.setenv('EISLEDGER_WORKSPACE',str(tmp_path))
+    (tmp_path/'job').mkdir()
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(tmp_path/'job'))
+    calls=[]
+    class Client:
+        def execute_kw(self,model,method,args,kwargs):
+            calls.append((model,method,args,kwargs))
+            assert method=='apply' and args[0][0]['verify'][0]['expected']=={'name':'Synthetic recipe party'}
+            return {'receipts':[{'key':'source:party','state':'verified'}]}
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda **kw:Client())
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','apply',str(tmp_path/'plan.json'),'--recipes','--save','internal/receipt.json'])
+    odoo_cli.main()
+    assert len(calls)==1
+    output=json.loads(capsys.readouterr().out)
+    assert output['saved']['path']=='internal/receipt.json'
+    assert json.loads((tmp_path/'internal/receipt.json').read_text())['receipts'][0]['state']=='verified'
+    source.write_text('changed evidence')
+    import pytest
+    with pytest.raises(ValueError,match='mismatch'):odoo_cli.main()
+    assert len(calls)==1
+
+
+def test_cli_decision_template_is_compact_unknown_and_needs_no_rpc(monkeypatch,tmp_path,capsys):
+    monkeypatch.setenv('EISLEDGER_WORKSPACE',str(tmp_path))
+    (tmp_path/'job').mkdir()
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(tmp_path/'job'))
+    (tmp_path/'settlement.json').write_text('{"reports":[]}')
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','result-scaffold',str(tmp_path/'settlement.json'),
+        '--output','internal/scaffold.json','--decisions-output','internal/decisions.json'])
+    def forbidden(*args,**kw):raise AssertionError('Templates must not authenticate or call Odoo')
+    monkeypatch.setattr(odoo_cli,'_recorded_client',forbidden)
+    odoo_cli.main()
+    output=json.loads(capsys.readouterr().out)
+    assert output['decisions_template']['path']=='internal/decisions.json'
+    decisions=json.loads((tmp_path/'internal/decisions.json').read_text())
+    assert all(c['status']=='unknown' for c in decisions['case_defaults']['checks'].values())
+    assert decisions['cases']==[]

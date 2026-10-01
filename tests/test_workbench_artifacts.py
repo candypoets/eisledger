@@ -125,3 +125,71 @@ def test_compose_explicit_shared_checks_hash_selected_evidence_without_readiness
     audit.unlink();audit.symlink_to(tmp_path/'internal/scaffold.json')
     with pytest.raises(ValueError,match='Symlink'):
         result_compose(scaffold,decisions,tmp_path,'internal/escape.json')
+
+
+def test_compact_decisions_preserve_unknown_checks_and_explicit_per_scope_exceptions(tmp_path):
+    from eisledger.workbench_artifacts import result_compose, decisions_template
+    report={'kind':'year_end','model':'lu.annual.accounts','record_id':42,
+            'scope':{'period_start':'2023-08-01','period_end':'2024-07-31'},
+            'blockers':[{'reason':'native_configuration_gap'}]}
+    result_scaffold({'reports':[report]},tmp_path,'internal/scaffold.json')
+    scaffold=json.loads((tmp_path/'internal/scaffold.json').read_text())
+    decisions=decisions_template(scaffold)
+    assert decisions['cases'][0]['blockers'][0]['code']=='native_configuration_gap'
+    assert not result_compose(scaffold,decisions,tmp_path,'internal/unfinished.json')['valid']
+    scaffold=json.loads((tmp_path/'internal/scaffold.json').read_text())
+    decisions['reply']={'subject':'Native draft and precise exception','body':'Supported draft retained. Internal configuration remains unresolved.'}
+    decisions['summary']['risks']=['Internal configuration gap is retained, not a client question.']
+    decisions['case_defaults']['assessment']='Native source scope verified; exact internal configuration gap retained.'
+    decisions['case_defaults']['checks']['scope_confirmed']['status']='passed'
+    decisions['cases'][0]['check_overrides']={'generation_checked':{'status':'blocked'}}
+    assert result_compose(scaffold,decisions,tmp_path,'internal/compact.json')['valid']
+    final=json.loads((tmp_path/'internal/compact.json').read_text())
+    checks={c['code']:c['status'] for c in final['filing_preparations'][0]['checks']}
+    assert checks['scope_confirmed']=='passed' and checks['generation_checked']=='blocked'
+    assert checks['records_complete']=='unknown' and len(checks)==7
+    assert final['filing_preparations'][0]['blockers'][0]['code']=='native_configuration_gap'
+
+
+def test_selected_native_reference_handles_reject_blocked_receipts_and_raw_history(tmp_path):
+    from eisledger.workbench_artifacts import result_compose, decisions_template
+    result_scaffold({'reports':[]},tmp_path,'internal/scaffold.json')
+    scaffold=json.loads((tmp_path/'internal/scaffold.json').read_text())
+    decisions=decisions_template(scaffold)
+    decisions['reply']={'subject':'Supported selected native work','body':'Native records retained in the explicit receipt.'}
+    decisions['summary']['risks']=[]
+    decisions['summary']['odoo_records']={'$readback_refs':['internal/selected.json']}
+    selected={'receipts':[{'state':'verified','readbacks':[{'model':'account.move','records':[{'id':7,'state':'posted'}]}]}]}
+    (tmp_path/'internal/selected.json').write_text(json.dumps(selected))
+    assert result_compose(scaffold,decisions,tmp_path,'internal/selected-result.json')['valid']
+    final=json.loads((tmp_path/'internal/selected-result.json').read_text())
+    assert final['summary']['odoo_records']==[{'model':'account.move','reference':'7',
+        'action':'Native readback retained in internal/selected.json (ID 7)'}]
+    selected['receipts'][0]['state']='blocked'
+    (tmp_path/'internal/selected.json').write_text(json.dumps(selected))
+    with pytest.raises(ValueError,match='Blocked'):
+        result_compose(scaffold,decisions,tmp_path,'internal/blocked.json')
+    (tmp_path/'internal/selected.json').write_text('{"events":[]}')
+    with pytest.raises(ValueError,match='raw event history'):
+        result_compose(scaffold,decisions,tmp_path,'internal/history.json')
+
+
+def test_scope_bound_evidence_handle_keeps_every_selected_native_hash_and_no_other_scope(tmp_path):
+    from eisledger.workbench_artifacts import result_compose, decisions_template
+    (tmp_path/'reports').mkdir();path=tmp_path/'reports/xml.xml';path.write_text('<NativeImmutable/>')
+    report={'kind':'year_end','model':'lu.annual.accounts','record_id':42,'version_id':9,
+        'scope':{'period_start':'2023-08-01','period_end':'2024-07-31'},'blockers':[],
+        'artifacts':{'snapshot_sha256':'a'*64},'delivered_artifacts':[{'path':str(path),'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}]}
+    result_scaffold({'reports':[report]},tmp_path,'internal/scaffold.json')
+    scaffold=json.loads((tmp_path/'internal/scaffold.json').read_text());d=decisions_template(scaffold)
+    d['reply']={'subject':'Native draft retained','body':'Exact scoped native output checked.'};d['summary']['risks']=[]
+    d['case_defaults']['assessment']='Exact native output retained; expert review remains separate.'
+    d['case_defaults']['checks']['generation_checked']={'status':'passed','evidence':[{'$case_artifacts':['xml']}]}
+    assert result_compose(scaffold,d,tmp_path,'internal/selected-case.json')['valid']
+    final=json.loads((tmp_path/'internal/selected-case.json').read_text());case=final['filing_preparations'][0]
+    evidence=[c for c in case['checks'] if c['code']=='generation_checked'][0]['evidence']
+    assert evidence==[{'path':'reports/xml.xml','sha256':hashlib.sha256(path.read_bytes()).hexdigest()}]
+    assert final['summary']['odoo_records'][0]['model']=='lu.annual.accounts'
+    d['case_defaults']['checks']['generation_checked']['evidence']=[{'$case_artifacts':['missing']}]
+    with pytest.raises(ValueError,match='absent or ambiguous'):
+        result_compose(scaffold,d,tmp_path,'internal/missing-case.json')

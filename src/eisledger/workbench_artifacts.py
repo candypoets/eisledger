@@ -4,6 +4,7 @@ Compare native exported fields with immutable snapshots. This is not source
 classification, ledger calculation, expert review, or proof of visual review.
 """
 from __future__ import annotations
+from copy import deepcopy
 from decimal import Decimal, InvalidOperation
 import hashlib
 import json
@@ -286,6 +287,17 @@ def result_check(path, workspace):
             'source_and_native_runtime_checks': 'still_required_by_runtime'}
 
 
+def decisions_template(scaffold):
+    """Small editable judgment file; defaults remain unknown/incomplete."""
+    return {'status':scaffold['status'],'reply':deepcopy(scaffold['reply']),
+        'summary':{**deepcopy(scaffold['summary']),'odoo_records':{'$draft_refs':True}},
+        'case_defaults':{'state':'preparing','purpose':'draft',
+            'assessment':'Native draft artifacts retained; accounting completion, blockers and visual review await operator assessment.',
+            'checks':{code:{'status':'unknown','evidence':[]} for code in sorted(CHECKS)}},
+        'cases':[{'kind':case['kind'],'date_from':case['date_from'],'date_to':case['date_to'],
+                  'blockers':deepcopy(case['blockers'])} for case in scaffold['filing_preparations']]}
+
+
 def result_compose(scaffold, decisions, workspace, destination):
     """Apply explicit operator judgments to mechanical metadata without retyping it."""
     if set(decisions) - {'status', 'reply', 'summary', 'cases', 'case_defaults'} or not {'status', 'reply', 'summary', 'cases'} <= set(decisions):
@@ -294,8 +306,20 @@ def result_compose(scaffold, decisions, workspace, destination):
     defaults = decisions.get('case_defaults',{})
     if not isinstance(defaults,dict) or set(defaults) - allowed:
         raise ValueError('Shared operator decisions cannot override native scopes/artifacts')
-    def evidence_refs(value):
+    def evidence_refs(value, artifacts):
         if isinstance(value,dict):
+            if '$case_artifacts' in value:
+                if set(value)!={'$case_artifacts'} or not isinstance(value['$case_artifacts'],list) or not value['$case_artifacts']:
+                    raise ValueError('Case artifact handle selects explicit native artifact basename stems')
+                selected=[]
+                for stem in value['$case_artifacts']:
+                    matches=[ref for ref in artifacts if Path(ref['path']).stem==stem]
+                    if len(matches)!=1:
+                        raise ValueError('Selected case artifact absent or ambiguous: '+str(stem))
+                    ref=Evidence(path=matches[0]['path'],sha256=matches[0]['sha256'])
+                    verified_bytes(Path(workspace),ref)
+                    selected.append(ref.model_dump())
+                return selected
             if '$evidence' in value:
                 if set(value)!={'$evidence'}:
                     raise ValueError('Evidence handle contains only $evidence tenant-relative path')
@@ -311,25 +335,75 @@ def result_compose(scaffold, decisions, workspace, destination):
                 ref=Evidence(path=ref.path,sha256=hashlib.sha256(content).hexdigest())
                 verified_bytes(root,ref)
                 return ref.model_dump()
-            return {k:evidence_refs(v) for k,v in value.items()}
+            return {k:evidence_refs(v,artifacts) for k,v in value.items()}
         if isinstance(value,list):
-            return [evidence_refs(v) for v in value]
+            output=[]
+            for v in value:
+                expanded=evidence_refs(v,artifacts)
+                if isinstance(v,dict) and '$case_artifacts' in v:
+                    output.extend(expanded)
+                else:output.append(expanded)
+            return output
         return value
     index = {(c['kind'], c['date_from'], c['date_to']): c for c in scaffold['filing_preparations']}
+    def checks_map(value, baseline):
+        if isinstance(value,list):
+            return value
+        if not isinstance(value,dict) or set(value)-CHECKS:
+            raise ValueError('Check map uses only the seven documented check codes')
+        merged={check['code']:deepcopy(check) for check in baseline}
+        for code, judgment in value.items():
+            if not isinstance(judgment,dict) or set(judgment)-{'status','evidence'}:
+                raise ValueError('Check decision supplies status/evidence only')
+            merged[code]={**merged.get(code,{'code':code,'status':'unknown','evidence':[]}),**judgment}
+        return list(merged.values())
     seen = set()
     for decision in decisions['cases']:
         identity = (decision['kind'], decision['date_from'], decision['date_to'])
         if identity not in index or identity in seen:
             raise ValueError('Each exact native scope needs one operator assessment')
-        patch = {**defaults, **{k:v for k,v in decision.items() if k not in {'kind','date_from','date_to'}}}
+        patch = {**defaults, **{k:v for k,v in decision.items() if k not in {'kind','date_from','date_to','check_overrides'}}}
         if set(patch) - allowed or not {'state','assessment','blockers','checks'} <= set(patch):
             raise ValueError('Case needs state, assessment, blockers, checks; artifact/native scope overrides forbidden')
-        index[identity].update(evidence_refs(patch))
+        patch['checks']=checks_map(patch['checks'],index[identity]['checks'])
+        if 'check_overrides' in decision:
+            patch['checks']=checks_map(decision['check_overrides'],patch['checks'])
+        index[identity].update(evidence_refs(patch,index[identity]['artifacts']))
         seen.add(identity)
     if seen != set(index):
         raise ValueError('Operator assessment missing for a native scope')
     scaffold['status'], scaffold['reply'] = decisions['status'], decisions['reply']
-    scaffold['summary'] = decisions['summary']
+    scaffold['summary'] = deepcopy(decisions['summary'])
+    refs=scaffold['summary'].get('odoo_records')
+    if isinstance(refs,dict):
+        if set(refs)-{'$draft_refs','$readback_refs'} or '$draft_refs' in refs and refs['$draft_refs'] is not True:
+            raise ValueError('Native reference handle selects $draft_refs=true and/or explicit $readback_refs file paths')
+        records={}
+        if refs.get('$draft_refs'):
+            for case in scaffold['filing_preparations']:
+                for artifact in case['artifacts']:
+                    for ref in artifact['odoo_records']:
+                        records[(ref['model'],ref['id'])]={'model':ref['model'],'reference':str(ref['id']),
+                            'action':'Native artifact-backed draft/version reference retained'}
+        paths=refs.get('$readback_refs',[])
+        if not isinstance(paths,list) or len(paths)>100:
+            raise ValueError('Readback references select at most 100 explicit receipt files')
+        for name in paths:
+            path=private_path(workspace,name)
+            if not path.is_file() or path.stat().st_size>25*1024*1024:
+                raise ValueError('Missing/oversized selected native receipt')
+            receipt=json.loads(path.read_bytes())
+            if not isinstance(receipt,dict) or not isinstance(receipt.get('receipts'),list):
+                raise ValueError('Select verified workbench receipt objects, not raw event history')
+            for operation in receipt['receipts']:
+                if operation['state']!='verified':
+                    raise ValueError('Blocked operations cannot populate verified native references')
+                for readback in operation['readbacks']:
+                    for row in readback['records']:
+                        records.setdefault((readback['model'],row['id']),
+                            {'model':readback['model'],'reference':row.get('ref') or row.get('payment_ref') or str(row['id']),
+                             'action':'Native readback retained in '+name+' (ID '+str(row['id'])+')'})
+        scaffold['summary']['odoo_records']=list(records.values())
     AgentResult.model_validate(scaffold)
     receipt = save_private(workspace, destination, scaffold)
     checked = result_check(Path(workspace).resolve() / receipt['path'], workspace)

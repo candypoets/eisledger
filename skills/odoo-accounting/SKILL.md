@@ -59,10 +59,13 @@ on a worker's source copy. Never read or expose the mounted credential file.
 
 ## Work from records and evidence
 
-Read [Completing accounting work](references/completing-work.md) before execution.
-It owns the shared completion checks, read-back loop, input dispositions, blocker
-ownership and final deliverable inspection. Apply only the checks relevant to the
-current task; do not load unrelated accounting procedures.
+The accounting workbench skill contains the shared execution/readback/completion
+loop. When using it, follow its public helper contracts and reuse the established
+checks. Read [Completing accounting work](references/completing-work.md) for an
+unfamiliar completion check or work outside that flow: it details input
+dispositions, blocker ownership and final deliverable inspection. Apply every
+relevant check; load additional procedure text for the concrete question it
+answers, rather than reloading the same workflow before each execution.
 
 Search stable business identifiers and prior postings before creation. Inspect the
 source documents behind comparable entries before reusing their treatment. Choose

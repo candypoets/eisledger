@@ -325,6 +325,7 @@ def _main() -> None:
     apply = subcommands.add_parser('apply', help='Source-bound declarative native operation batches with idempotent readback receipts')
     apply.add_argument('plan', type=Path)
     apply.add_argument('--save', type=Path)
+    apply.add_argument('--recipes', action='store_true', help='Compile explicit generic native record recipes into the same atomic source-bound batches; no classification or calculation')
     from .workbench_help import TOPICS
     helper = subcommands.add_parser('workbench-help', help='Public bounded helper contracts/schemas; no authentication, RPC or code inspection')
     helper.add_argument('topic', nargs='?', choices=sorted(TOPICS))
@@ -344,6 +345,7 @@ def _main() -> None:
     scaffold = subcommands.add_parser('result-scaffold', help='Build complete artifact metadata and unknown readiness checks, without accounting judgments')
     scaffold.add_argument('settlement', type=Path)
     scaffold.add_argument('--output', type=Path, required=True)
+    scaffold.add_argument('--decisions-output', type=Path, help='Also create a compact editable shared-check/operator-judgment template; unknown until Sol completes it')
     check = subcommands.add_parser('result-check', help='Validate full result/evidence and return only its checksum handoff or exact issues')
     check.add_argument('result', type=Path)
     compose = subcommands.add_parser('result-compose', help='Apply explicit operator assessments to native artifact metadata without retyping it')
@@ -352,6 +354,8 @@ def _main() -> None:
     compose.add_argument('--output', type=Path, required=True)
     selected = subcommands.add_parser('reconcile-items', help='Execute source-selected ledger items with JEV native relationship/readback guards; no classification or arithmetic')
     selected.add_argument('selection', type=Path)
+    bank_selected = subcommands.add_parser('match-bank', help='Execute selected native bank/item relationship with JEV structural guards and atomic readbacks; no matching/classification model')
+    bank_selected.add_argument('selection', type=Path)
     knowledge = subcommands.add_parser(
         "knowledge", help="List installed localization guidance or read one topic"
     )
@@ -423,9 +427,10 @@ def _main() -> None:
         from .workbench_help import help_contract
         _print_json(help_contract(args.topic), args.pretty)
         return
-    if args.command == 'reconcile-items':
-        from .jev_helpers import reconcile_items
-        result = reconcile_items(_recorded_client(), read_json_file(args.selection, dict),
+    if args.command in {'reconcile-items','match-bank'}:
+        from .jev_helpers import reconcile_items, match_bank
+        execute = reconcile_items if args.command=='reconcile-items' else match_bank
+        result = execute(_recorded_client(), read_json_file(args.selection, dict),
                                  Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')))
         _print_json(result,args.pretty)
         return
@@ -436,6 +441,10 @@ def _main() -> None:
             result = artifact_check(read_json_file(args.settlement, dict), workspace, args.output)
         elif args.command == 'result-scaffold':
             result = result_scaffold(read_json_file(args.settlement, dict), workspace, args.output)
+            if args.decisions_output:
+                from .workbench_artifacts import decisions_template, save_private, private_path
+                value = read_json_file(private_path(workspace,args.output), dict)
+                result['decisions_template'] = save_private(workspace,args.decisions_output,decisions_template(value))
         elif args.command == 'result-compose':
             result = result_compose(read_json_file(args.scaffold, dict), read_json_file(args.decisions, dict), workspace, args.output)
         else:
@@ -465,9 +474,14 @@ def _main() -> None:
         else:
             if args.command == 'apply':
                 plan = read_json_file(args.plan, dict)
-                if set(plan) != {'operations'}:
-                    parser.error('Plan must contain only operations')
-                operations = bound_sources(validate_operations(_copy_sources(plan['operations'])), workspace)
+                if set(plan) != ({'records'} if args.recipes else {'operations'}):
+                    parser.error('Plan must contain only records with --recipes, otherwise only operations')
+                if args.recipes:
+                    from .workbench_recipes import compile_records
+                    raw = compile_records(plan)
+                else:
+                    raw = plan['operations']
+                operations = bound_sources(validate_operations(_copy_sources(raw)), workspace)
             elif args.command == 'inspect':
                 if not 1 <= args.limit <= 100 or args.after < 0:
                     parser.error('Use limit 1..100 and nonnegative after')

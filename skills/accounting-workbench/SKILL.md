@@ -11,7 +11,8 @@ calculates. AGENTS.md owns the authority, evidence and external-action policy.
 
 Use `eisledger-odoo workbench-help` to discover the interface. Request one topic
 for exact inputs, outputs, schema and failure/recovery behavior: `inspect`,
-`apply`, `settle`, `status`, `artifacts` or `result`. This command makes no RPC.
+`records`, `bank`, `reports`, `apply`, `settle`, `status`, `artifacts` or `result`.
+This command makes no RPC.
 The `reconcile` topic exposes JEV's selected-ledger-item execution/readback helper.
 Use these public contracts rather than inspecting helper implementation code.
 Unfamiliar native accounting operations still need installed `knowledge` or
@@ -30,6 +31,14 @@ and verified receipts, and load detailed guidance only for a concrete question.
   and selected native IDs; helpers must not classify again. Ambiguous or
   unsupported classification yields one precise source-keyed blocker before
   mutation. Continue unaffected work; no speculative repair permutations.
+  For routine native create/write/post/configuration, prefer `records` recipes:
+  write the selected native inputs as JSON, and let the CLI generate transport
+  envelopes and source/native readbacks. Check stable business identity before
+  explicit create. Include every invoice line in `children`; never aggregate
+  source inputs. Use `bank` for an explicitly proven native bank/item match.
+  These contracts answer routine execution; no helper-code browsing, broad field
+  dumps or custom Python execution scaffolding is necessary. Generic apply/call
+  remains available for novel native operations and supported helper gaps.
 - Settle affected native drafts after ledger changes, with `--save` to retain
   full receipts while displaying compact deltas. Unchanged fingerprints reuse
   versions/files. Missing inputs, capability limits and human review remain
@@ -44,6 +53,15 @@ and verified receipts, and load detailed guidance only for a concrete question.
   audit references, evidenced checks, precise assessments/blocker ownership and
   one consolidated business reply. Prefer `result-compose` with the small explicit
   decisions contract to retyping/mutating a giant result in a custom script.
+  Generate its compact editable template with `result-scaffold --decisions-output`.
+  Fill shared `case_defaults` checks/assessment once, then explicit per-scope
+  `check_overrides`, blockers and state for differences. Select actual native
+  references via `$draft_refs`/`$readback_refs`; no model-name retyping. Select
+  check evidence with `$evidence` for audit files and `$case_artifacts`
+  for exact-scope native exports; no path/hash retyping or metadata guesswork.
+  Write a concise business reply and summary referring to the full source audit and
+  inspection evidence, rather than repeating their history in prose. Keep every
+  exception and actual review limitation in that retained evidence.
   Return the small checksum-bound handoff when
   requested. Never print or regenerate the full artifact list/result as prose.
 
