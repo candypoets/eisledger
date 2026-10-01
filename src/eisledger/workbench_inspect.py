@@ -2,6 +2,17 @@
 import json
 
 
+def account_field_contract(client):
+    """Actual native field names, not semantic aliases or accounting guidance."""
+    metadata=client.execute_kw('account.account','fields_get',[],{'attributes':['type','string','readonly']})
+    base={'id','code','name','account_type','reconcile','currency_id','company_id','company_ids'}
+    matching=sorted(name for name in metadata if 'pcn' in name.lower())
+    selected=sorted(base & set(metadata))+matching[:20]
+    return {'model':'account.account','fields':{name:metadata[name] for name in selected},
+        'pcn_fields_present':matching[:20],'pcn_fields_has_more':len(matching)>20,
+        'semantics':'Exact current native names/types only. Empty pcn_fields_present means no such account field; do not invent localization aliases. Native annual explicit mapping inputs may still be supported. For other unfamiliar fields use targeted fields metadata before read/write. No values, mapping, treatment or calculation inferred.'}
+
+
 def prepare_sources(job,snapshot,limit=20,after=0):
     manifest=json.loads((job/'document-extraction.json').read_text())['attachments']
     sources=[];remaining=16000

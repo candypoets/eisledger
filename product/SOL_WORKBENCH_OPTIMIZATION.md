@@ -774,3 +774,66 @@ These failed approaches are retained; no ledger/model retry. Same pinned worker,
 Sol medium, original sources/clock/native addons, independently empty configuration,
 all30 required artifacts and full financial/source/coverage/owner gate remain.
 Freeze and execute the matched candidate; 3x still unachieved.
+
+## Iteration 8 completed audit and iteration 9 plan
+
+Frozen e6e117f, runtime/goal-speed-ec4f739606262eee: complete399.028s (6m39),
+2.772x reference; not faster than375.621s best and still30.356s over3x threshold.
+Full gate/manual source/owner/coverage pass: four invoices/four exact bank links,
+six scopes/30 artifacts/7 originals/218 mechanical pages/20 actual previews.
+Ambiguous fee unposted/client-owned, annual developer XSD internal, professional
+review and unknown external history explicit; no authority acts. One pass/no
+continuation/no pending reviews. Thread maxima2,700,124input/2,561,792cached/
+138,332uncached/8,472output,743reasoning.58shell/20images/78tools/29modelcalls/
+113RPCs. Shell union68.109s(sum76.489), outside313.247, first-command-to-final
+381.356, gap5.120. Native state exposure worked: no redundant VAT validation batch.
+Audit template used and retained exact sources/proof; no helper-code reading.
+
+Startup repeated job+manifest already in compact prepare, several broad skill/
+knowledge reads and inspect help. At24.421s guessed l10n_lu_pcn_code on
+account.account causes native read failure; actual field metadata retrieved later.
+Tax/page discovery follows native after187 continuation. First partner57.545,
+invoice76.327, bank88.301, JEV matches105.433-109.460. Source audit template161.991;
+initial audit208.100, artifact214.590-219.642, final source audit281.416.
+Annual config144.282; configured settle145.030-176.201. Full result schema read
+259.914 despite now exact public enum/blocker shapes. Audit decisions7,897 bytes
+still duplicate source excerpt/native-field macros already retained by template,
+and repeat each invoice assessment, treatment and comparison (235+118+143 bytes).
+Final decisions7,838bytes at348.499; initial final preflight catches early guessed
+account field, then receipts9,528bytes/help/explicit call-review costs~27s before
+successful375.479. Untouched output path successfully reused after review; no
+extra destination error or ledger replay. Redundant result-check375.970 is small.
+
+Iteration9: initial inspect --prepare exposes a tiny native account-field contract
+(actual basic and PCN-like names/types, bounded metadata not guesses), using one
+successful native metadata call, avoiding both initial invalid read and late
+review. No field-name substitution, query retry, classification or new privileged
+boundary. Tighten the public/skill instruction to retain source text and verified
+readbacks via the existing template and write only each distinct treatment/source
+comparison judgment once; additional selected facts are for uncovered lines,
+channels or genuine differences. Keep all native/source evidence and explicitly
+requested owner/review judgments. Clarify trusted request/manifest already present
+in prepare and exact result contracts sufficient for routine completion; full
+sources/schema remain available for concrete gaps. Prefer saved native state,
+scopes and evidence; settle unchanged work only when a real dependency changes.
+This adds one native call instead of optimizing call count as a goal. Validate
+bounded actual/missing/custom-native field metadata, public contracts and full
+suite; freeze/rerun identical sources/clock/config/state/native/image/medium and
+full artifacts/reviews. No native accounting or calculation change.
+
+Iteration9 pre-run validation: complete ordinary regression suite passes
+(runtime/goal-iteration-9-suite-final.log); focused inspect/audit/native receipt/
+artifacts/CLI/public-contract/runtime suites pass. The new contract exposes actual
+native metadata, explicit PCN-field absence, preserves custom names/types and
+bounded continuation, and never invents aliases or performs calculations. Exact
+--field projections skip metadata unless the contract itself is selected.
+Initial projection test expected a facts-projection wrapper rather than the
+existing exact native JSON-Pointer output; corrected only the test expectation.
+That first full-suite failure is retained; clean rerun passes. Existing source/
+readback/evidence/readiness and native-call review semantics remain unchanged.
+Read-only probe on owned completed iteration8 disposable ledger: one native
+metadata RPC,0.3544s,954JSONbytes, seven actual core account fields, no PCN field,
+zero mutations. Do not treat this as a timed accounting speed result. Context,
+schema, skill and whitespace checks pass; same Sol medium/pinned images/reference
+native/source bytes/trusted clock/start config/30 artifacts/218 mechanical and20
+visual pages remain required. Freeze and run matched iteration9 next.

@@ -584,8 +584,10 @@ def _main() -> None:
                             for key, row in items[args.after:args.after + args.limit]}
                         result['source_texts_has_more'] = len(items) > args.after + args.limit
                     if args.prepare:
-                        from .workbench_inspect import prepare_sources
+                        from .workbench_inspect import prepare_sources, account_field_contract
                         result.update(prepare_sources(job,snapshot if (job/'source-text.json').exists() else {'texts':{}},args.limit,args.after))
+                        if not args.field or any(p=='/native_account_field_contract' or p.startswith('/native_account_field_contract/') for p in args.field):
+                            result['native_account_field_contract']=account_field_contract(client)
             elif args.command == 'status':
                 result = client.execute_kw(MODEL, 'status', [], {'keys': args.key, 'limit': args.limit, 'after': args.after})
                 if args.deliver:

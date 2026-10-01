@@ -25,8 +25,11 @@ finish. Choose the operations needed for the current work, reuse current facts
 and verified receipts, and load detailed guidance only for a concrete question.
 
 - Inspect `--prepare` first for current sources/excerpts, native company/history,
-  open items/drafts and trusted request/clock in one bounded projection. Request
-  token handles only for the required lines. Follow pagination when relevant.
+  open items/drafts and trusted request/clock in one bounded projection.
+  Use its actual native account-field names; unfamiliar fields require targeted
+  metadata before read/write. Do not invent localization aliases. Reuse included
+  request/manifest metadata unless a concrete field/channel is omitted or truncated.
+  Request token handles only for the required lines. Follow pagination when relevant.
   For a tabular field, use the exact literal separator/column selector from
   inspect help; do not guess character offsets or an ambiguous repeated prefix.
   Historical matches/ranks are candidates, never
@@ -37,6 +40,10 @@ and verified receipts, and load detailed guidance only for a concrete question.
   via `source-audit DECISIONS --template-file TEMPLATE --output ...`; the audit
   help gives exact fields. Decide every source's archive, disposition, actual
   pages and facts.assessment; template makes no judgments. It owns mechanical archiving/hash/receipt composition;
+  template already retains bounded source text and all selected verified native
+  readbacks. Write each distinct treatment/comparison once, without another copy
+  of those excerpts/native fields/amounts. Add exact selections for uncovered
+  source content, genuine differences or unresolved facts; no omitted judgment.
   no custom audit-formatting script is needed. Inspect retained facts through
   `inspect --facts` or exact JSON Pointers. For multiword source text use the
   literal `after`/optional `before` selector from `inspect` help, never guessed

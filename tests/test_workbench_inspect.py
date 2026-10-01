@@ -4,7 +4,23 @@ from pathlib import Path
 
 import pytest
 from eisledger import odoo_cli
-from eisledger.workbench_inspect import prepare_sources
+from eisledger.workbench_inspect import account_field_contract, prepare_sources
+
+
+def test_actual_field_contract_keeps_absence_and_bounds_custom_fields_without_aliases():
+    from types import SimpleNamespace
+    calls=[]
+    metadata={'code':{'type':'char'},'unrelated':{'type':'float'},'company_ids':{'type':'many2many'}}
+    def execute(*args):calls.append(args);return metadata
+    client=SimpleNamespace(execute_kw=execute)
+    result=account_field_contract(client)
+    assert result['pcn_fields_present']==[] and set(result['fields'])=={'code','company_ids'}
+    assert calls[0]==('account.account','fields_get',[],{'attributes':['type','string','readonly']})
+    metadata.update({f'native_pcn_{i:02d}':{'type':'char','readonly':False} for i in range(30)})
+    result=account_field_contract(client)
+    assert len(result['pcn_fields_present'])==20 and result['pcn_fields_has_more']
+    assert result['fields']['native_pcn_00']==metadata['native_pcn_00']
+    assert 'l10n_lu_pcn_code' not in result['fields']
 
 
 def test_unified_source_projection_preserves_ambiguities_and_bounds_large_documents(tmp_path):
@@ -39,21 +55,29 @@ def test_native_diagnostics_always_use_actual_singleton_ids(tmp_path,monkeypatch
     assert len(calls)==2
 
 
-def test_prepare_cli_returns_request_and_native_state_in_one_call_even_without_text(tmp_path,monkeypatch,capsys):
+def test_prepare_cli_returns_request_native_state_and_actual_field_contract_even_without_text(tmp_path,monkeypatch,capsys):
     job=tmp_path/'job';job.mkdir();workspace=tmp_path/'workspace';workspace.mkdir()
     (job/'document-extraction.json').write_text('{"attachments":[]}')
     (job/'job.json').write_text(json.dumps({'message':{'message_id':'<missing-text>','body':'Complete supported payroll'},'preparation_context':{'current_date':'2026-10-01'}}))
     monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(workspace))
     calls=[]
     class Client:
-        def execute_kw(self,*args):calls.append(args);return {'company':{'id':7},'ranked_history_candidates':[]}
+        def execute_kw(self,*args):
+            calls.append(args)
+            if args[1]=='fields_get':return {'code':{'type':'char'},'reconcile':{'type':'boolean'},'custom_pcn_leaf':{'type':'char'}}
+            return {'company':{'id':7},'ranked_history_candidates':[]}
     monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:Client())
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--prepare','--save','internal/current.json'])
     odoo_cli.main();result=json.loads(capsys.readouterr().out)
-    assert len(calls)==1 and result['company']['id']==7
+    assert len(calls)==2 and result['company']['id']==7
+    assert result['native_account_field_contract']['pcn_fields_present']==['custom_pcn_leaf']
     assert result['current_request']['text']=='Complete supported payroll'
     assert result['trusted_preparation_context']['current_date']=='2026-10-01'
     assert json.loads((workspace/'internal/current.json').read_text())['current_request']==result['current_request']
+    calls.clear()
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--prepare','--field','/company'])
+    odoo_cli.main();result=json.loads(capsys.readouterr().out)
+    assert len(calls)==1 and result=={'/company':{'id':7}}
 
 
 def test_conventional_read_query_options_preserve_exact_native_arguments(tmp_path,monkeypatch,capsys):
