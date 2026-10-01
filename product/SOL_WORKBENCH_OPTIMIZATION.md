@@ -170,3 +170,47 @@ savepoint and retain a typed blocker while other source operations can continue.
 The full ordinary suite passed (receipt runtime/goal-unit-tests.txt); schema and
 agent-context validation passed. New fingerprint/request refinements will also be
 covered by fresh native initialization in the matched campaign.
+
+Matched campaign checkpoint: `runtime/goal-matched-9811958b01f5ef80` freezes
+baseline 2b44ab1 and candidate ef15a9c. Both native databases were independently
+initialized from the same frozen candidate addons; their exact native starting
+snapshots are identical. Baseline adapts only the requested model/effort to
+Sol 6.1 medium. Seven identical source PDFs contain four invoices, four bank
+movements, explicit company/fiscal/configuration facts, and one ambiguous fee.
+Closed scopes: four VAT quarters (Q4 2024 through Q3 2025 with activity) and two
+July–June financial years ending June 2025/2026. Required supported native
+artifacts include XML, review PDFs, snapshots, validation records and all three
+annual statement PDFs. No independently calculated accounting figures.
+
+Pre-accounting setup failures retained: readiness initially exposed HTTP reset;
+catch only read-only startup connection errors. The installed native tax
+repartition field is `tax_id` plus `document_type`, not guessed
+`invoice_tax_id`; corrected the snapshot after fields_get inspection. Setup
+resume refuses any existing accounting workflow marker.
+
+Both initial workers used CLI 0.147.0 and rejected gpt-6.1-sol before accounting
+or tool execution (baseline 12.185s, candidate 12.293s). These are failed,
+incomplete attempts, not savings; usage is unknown. Exact native snapshots
+remained unchanged. JEV's existing worker image has CLI 0.159.2; a minimal model
+probe with the same isolated HTTP-test login succeeded (14,165 input, 12,288
+cached, 5 output). Retained both rejected traces and the probe. Recovered only
+this proven pre-work rejection into fresh private job directories, with both
+routes using the same modern worker image and unchanged starting ledgers.
+Dockerfile.agent now pins this proven CLI and Node 22 bootstrap for future
+builds; no application deployment or production change was performed.
+
+The modern matched execution is underway. Baseline has posted four invoices,
+matched four bank lines, and configured six report drafts; artifact generation
+and final verification remain. Candidate has not started. No performance gain
+is claimed before semantic/evidence/artifact verification. The read-only gate
+requires exact source amounts/accounts/parties/dates, native invoice-to-bank
+reconciliation links, all required scopes, native artifact hash readbacks,
+retained original/archive source hashes, schema-valid final packages and complete
+thread-maxima usage. Correspondence and exception ownership still receive direct
+review. Focused regression tests reject missing reports, wrong amounts, unmatched
+bank lines and paid flags without the correct source bank link.
+
+Telemetry refinement: item IDs restart across resumed CLI turns. Deduplicate
+start/completion within a trace/turn segment, not globally by thread/item ID.
+Thread token totals still use maxima, and repeated input paths are deduplicated.
+The focused telemetry, benchmark gate and packaging checks pass (11 tests).

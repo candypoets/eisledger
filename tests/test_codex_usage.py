@@ -37,3 +37,13 @@ def test_tool_start_completion_deduplicated_and_missing_usage_retained(tmp_path)
     result = summarize([path, path])
     assert result['shell_calls'] == result['tool_calls'] == 1
     assert not result['usage_complete']
+
+
+def test_resumed_turn_item_ids_can_restart_at_zero(tmp_path):
+    item = {'type': 'command_execution', 'id': 'item_0'}
+    rows = start('A') + [{'type': 'item.completed', 'item': item}, complete(100, 40, 10)]
+    rows += start('A') + [{'type': 'item.completed', 'item': item}, complete(300, 200, 25)]
+    path = trace(tmp_path/'events', rows)
+    result = summarize([path])
+    assert result['shell_calls'] == 2
+    assert result['known_usage']['input_tokens'] == 300

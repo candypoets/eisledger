@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULES = 'base,eisledger_company_seed,l10n_lu_ecdf,l10n_lu_ecdf_annual_accounts,eisledger_agent_access,eisledger_authority_evidence,eisledger_lu_payroll'
 
 
-def start():
+def start(source_root=ROOT):
     state = ROOT / 'runtime' / ('goal-native-' + secrets.token_hex(8))
     state.mkdir(mode=0o700, parents=True)
     client = docker.from_env()
@@ -57,7 +57,7 @@ def start():
     seed.chmod(0o600)
     os.chown(seed, 101, 101)
     os.chown(state, 101, 101)
-    volumes = {str(ROOT / 'odoo_addons'): {'bind': '/goal-addons', 'mode': 'ro'},
+    volumes = {str(source_root / 'odoo_addons'): {'bind': '/goal-addons', 'mode': 'ro'},
                str(seed): {'bind': '/run/goal-seed.json', 'mode': 'ro'}}
     environment = {'EISLEDGER_TENANT_CONFIG': '/run/goal-seed.json'}
     manifest.update(database=database, tenant_id=tenant)

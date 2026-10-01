@@ -8,7 +8,8 @@ TOOLS = {'command_execution', 'mcp_tool_call', 'web_search', 'image_view'}
 
 def summarize(paths):
     threads, calls, incomplete, unattributed = {}, {}, set(), []
-    for path in map(Path, paths):
+    for path in dict.fromkeys(Path(p).resolve() for p in paths):
+        segment = 0
         thread = None
         started = False
         completed = False
@@ -23,6 +24,7 @@ def summarize(paths):
                 if thread:
                     threads.setdefault(thread, {f: 0 for f in FIELDS})
             if kind == 'turn.started':
+                segment += 1
                 started, completed = True, False
             if kind == 'turn.failed':
                 started, completed = True, False
@@ -37,7 +39,7 @@ def summarize(paths):
             if kind in {'item.started', 'item.completed'}:
                 item = event.get('item', {})
                 if item.get('type') in TOOLS:
-                    identity = (thread, item.get('id') or (str(path), number))
+                    identity = (str(path), thread, segment, item.get('id') or ('unidentified', number))
                     calls[identity] = item.get('type')
         if thread and not completed:
             incomplete.add(thread)
