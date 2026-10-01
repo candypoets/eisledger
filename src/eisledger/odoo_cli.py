@@ -709,6 +709,9 @@ def _main() -> None:
             parser.error(str(error))
     elif args.command == 'records':
         result = records_page(client, args.model, args.fields, args.domain_json, args.limit, args.after)
+        receipt=CURRENT.get()
+        if result.get('query_executed') is False and receipt is not None:
+            receipt.event('preflight_blocked',target_model=args.model,target_method='search_read',reason='requested_native_fields_unavailable')
     elif args.command == "evidence-contract":
         result = client.execute_kw("eisledger.authority.document", "describe_application", [args.model], {})
     else:

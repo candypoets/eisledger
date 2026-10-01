@@ -124,6 +124,7 @@ def summaries(job: Path, workspace: Path) -> list[dict]:
             except (ValueError, OSError):
                 review = None
         results.append({'id': path.stem, 'failed_or_uncertain': failed,
+                        'blocked_pre_dispatch':any(e['status']=='preflight_blocked' for e in events),
                         'ledger_rpc_proven_not_called': not_called,
                         'observed_at_ns': events[-1]['at_ns'],
                         'rpc_started': started, 'rpc_succeeded': completed,

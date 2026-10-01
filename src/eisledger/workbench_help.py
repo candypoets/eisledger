@@ -92,6 +92,7 @@ TOPICS = {
         'prepare_output_keys':['current_request','trusted_preparation_context','source_texts','source_texts_has_more','source_selection','native_account_field_contract'],
         'projection':'Use exact JSON Pointers from keys actually returned, e.g. /company, /current_request, /trusted_preparation_context. Never guess aliases such as preparation_context/retained_evidence. Empty pointer selects the whole projection. Exact fields remain available for native records and retained facts.',
         'native_pages':'records MODEL --fields FIELD1 FIELD2 --limit 40 --after LAST_ID [--domain-json JSON_ARRAY]; limit1..100,default40. Follow returned next_after while has_more with unchanged domain. Select exact-domain search-read for specific IDs/refs rather than raising page size or reading the whole chart.',
+        'native_page_preflight':'records checks requested names with native fields_get first. Missing names return state=blocked,query_executed=false,records/count/has_more=null and exact internal_query_input missing fields. Record query was never called: no substituted fields, automatic retry, false empty dataset or native-calculation gap. Choose actual names explicitly. Metadata or dispatched-query failures still require native call review.',
         'preparation':'eisledger-odoo inspect --preparation lu.annual.accounts --ids ACTUAL_ID1 ACTUAL_ID2 --save internal/annual-diagnostics.json. Each ID invokes native inspect_preparation as a singleton; no non-singleton recordset and no mutation.',
         'field_copy':{'$source':{'text':'ACTUAL_TEXT_ID','line':8,'after':'EXACT_SOURCE_LABEL: ','before':'EXACT_OPTIONAL_DELIMITER'}},
         'field_copy_semantics':'Literal after prefix must occur once on the selected line; optional before suffix must occur once after it. Copies the exact multiword value without character counting, whitespace trimming or inferred missing fields. Omit before to copy to line end.',
@@ -116,12 +117,20 @@ TOPICS = {
         'response': 'Compact exact scopes, native fiscal boundaries, immutable versions, readiness/blockers, artifact count and hash-bound private full settlement path.',
         'semantics': 'Native posted activity and filing configuration select VAT periods; native fiscal boundaries select years. Ensure one editable draft per scope; unchanged fingerprint reuses immutable version. Odoo generates every accounting amount/artifact. External authority remains false.',
         'validation_evidence':'Compact state is exact native readback, also retained in full settlement: VAT locally_schema_validated follows native schema validation during settle, so unchanged XML needs no repeated validation batch. Annual locally_validated has only the scope stated by its retained validation report; never infer developer XSD or authority approval. Investigate missing/failed state, changed inputs/XML or specific discrepancy.',
+        'saved_shape':'Full .reports[] contains scope/state/version_id/readiness/blockers, artifacts (native hash metadata object), delivered_artifacts (list of exact {path,sha256,...} files). Use artifact-check/result-scaffold for mechanical inspection/packaging; never interpret artifacts hashes as a path array.',
         'recovery': 'After uncertain native generation, read status. For an already completed settlement, status --deliver --save internal/recovered-settlement.json exports without recalculation. A missing receipt while execution may continue is not failure.'},
     'status': {
         'command': 'eisledger-odoo status [--key KEY] [--limit 40 --after ID]',
         'response': 'Current native operation states and settlement scopes. Exact keys include verified results/readbacks; ordinary status omits full history.',
         'deliver': 'eisledger-odoo status --deliver --save internal/recovered-settlement.json',
         'failure': 'Native ambiguous scopes or changed artifact bytes are retained as exact internal exceptions. Do not overwrite or bypass them.'},
+    'call-review':{
+        'command':'eisledger-odoo receipts',
+        'response':'Bounded private command summaries including RPC counts, failed/uncertain state, proven-zero-RPC local failures and explicit pre-dispatch input blockers. A blocked query is not an empty ledger.',
+        'review':'eisledger-odoo receipt-review EXACT_ID --outcome corrected --audit internal/ACTUAL_AUDIT.json --verified-by ACTUAL_LATER_SUCCESSFUL_READBACK_RECEIPT_ID',
+        'other_outcomes':'not-applicable or unresolved requires a precise existing audit but no invented correction readback. Keep real blockers/uncertainty in final result; never silently dismiss a native failure.',
+        'shapes':'receipts has no --id selector. Reuse the pending ID from result-compose or inspect summaries locally. receipt-review takes positional receipt ID, outcome, audit and optional verified-by. Query preflight blocked before dispatch requires no correction because no query failed; native metadata/query/unknown mutation errors still require explicit disposition.',
+        'scope':'No RPC or accounting retry; reviews remain explicit Sol judgments and private evidence hashes.'},
     'artifacts': {
         'command': 'eisledger-odoo artifact-check internal/settlement.json --output internal/inspection',
         'response': 'Hash-bound full inspection evidence plus bounded field errors, page counts/flags and visual preview paths.',

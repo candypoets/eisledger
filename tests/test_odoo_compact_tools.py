@@ -96,6 +96,9 @@ def test_record_pagination_has_no_silent_loss_and_keeps_domain_fields():
     seen = []
     source = [{'id': index, 'code': f'62{index}'} for index in (3, 8, 15, 21, 30)]
     def execute(model, method, args, kwargs):
+        if method=='fields_get':
+            assert args==[['code']] and kwargs=={'attributes':['type','relation']}
+            return {'code':{'type':'char'}}
         assert (model, method) == ('account.account', 'search_read')
         assert kwargs == {'fields': ['code'], 'order': 'id asc', 'limit': 3}
         assert args[0][0] == '&' and args[0][2:] == [['code', '=like', '62%']]
@@ -117,9 +120,20 @@ def test_record_pagination_has_no_silent_loss_and_keeps_domain_fields():
 
 @pytest.mark.parametrize('rows', [[{'id': 3}, {'id': 3}], [{'id': 8}, {'id': 3}], [{'id': 0}]])
 def test_bad_record_order_does_not_claim_a_complete_page(rows):
-    client = SimpleNamespace(execute_kw=lambda *a: rows)
+    client = SimpleNamespace(execute_kw=lambda model,method,*a: {'code':{'type':'char'}} if method=='fields_get' else rows)
     with pytest.raises(ValueError, match='boundary'):
         records_page(client, 'account.account', ['code'], [], 40)
+
+
+def test_unknown_record_fields_are_explicit_blockers_before_query_not_empty_results():
+    calls=[]
+    def execute(*args):calls.append(args);return {'code':{'type':'char'}}
+    result=records_page(SimpleNamespace(execute_kw=execute),'account.account',['code','invented_localization_field'],[],40)
+    assert len(calls)==1 and calls[0][1]=='fields_get'
+    assert result['state']=='blocked' and result['query_executed'] is False
+    assert result['records'] is None and result['count'] is None and result['has_more'] is None
+    assert result['blocker']['missing_fields']==['invented_localization_field']
+    assert result['supported_requested_fields']=={'code':{'type':'char'}}
 
 
 def knowledge_fixture():
@@ -376,8 +390,11 @@ def test_compact_and_pretty_output_preserve_every_value(monkeypatch, capsys, com
         response = payload
         args = [command, 'custom.model', *(['inspect'] if command == 'call' else [])]
     calls = []
-    monkeypatch.setattr(odoo_cli, '_client', lambda: SimpleNamespace(
-        execute_kw=lambda *a: calls.append(a) or deepcopy(response)))
+    def execute(*a):
+        calls.append(a)
+        if command=='records' and a[1]=='fields_get':return {'identifier':{'type':'char'},'note':{'type':'text'}}
+        return deepcopy(response)
+    monkeypatch.setattr(odoo_cli, '_client', lambda: SimpleNamespace(execute_kw=execute))
     outputs = []
     for before, after in [([], []), (['--pretty'], []), ([], ['--pretty'])]:
         monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', *before, *args, *after])
@@ -386,7 +403,8 @@ def test_compact_and_pretty_output_preserve_every_value(monkeypatch, capsys, com
     assert json.loads(outputs[0]) == json.loads(outputs[1]) == json.loads(outputs[2])
     assert outputs[0].count('\n') == 1 and len(outputs[0]) < len(outputs[1])
     assert outputs[1] == outputs[2]
-    assert calls[0] == calls[1] == calls[2]
+    if command=='records':assert calls[:2]==calls[2:4]==calls[4:6]
+    else:assert calls[0] == calls[1] == calls[2]
 
 
 def test_compact_payroll_preserves_diagnostics_hours_and_salary_line_order(monkeypatch, capsys):

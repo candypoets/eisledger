@@ -840,3 +840,65 @@ execution mutation changed here, so no redundant full-suite rerun. Full source/
 artifact/native/runtime gates remain required on new matched experiment. Same
 reference source/clock/company/start/native addons/pinned worker/medium/required
 artifacts and actual coverage. Freeze and run iteration10.
+
+## Iteration10 completed audit and iteration11 plan
+
+Frozen7760167, runtime/goal-speed-d3411ad3594ca6c5: completed396.448s(6m36),
+2.790x reference, no new best/3x. Full native/evidence/manual source/owner/coverage
+pass4/4/6/30/7/218/20. Client fee unposted, annual XSD internal, professional review/
+external configuration/history separate; one pass/no continuation/no pending calls.
+Maxima2,482,967input/2,346,240cached/136,727uncached/8,530output;1,347reasoning.
+61shell/20images/81tools/27modelcalls. Native RPC count in verification.json.
+Shell union68.249(sum71.114), outside309.595, first-command-to-final377.844,
+finalgap6.503. No native invoice/matching/report result loss. Source audit once,
+full summary schema not read; exact contract guidance worked there. Audit decisions
+8,718bytes/final decisions7,242 still substantial. Local jq used artifacts hash
+metadata as path list; delivered_artifacts is the actual list. No accounting RPC.
+But early records request AGAIN guesses l10n_lu_pcn_code despite successful exact
+metadata projection. It dispatches invalid search_read, then metadata recovery,
+and final unresolved-call preflight adds24s (347.235→371.341) with receipt/help/
+unsupported receipts--id detours before explicit corrected review. Instructions
+alone are not a reliable guard against guessed fields. Preserve all failures.
+
+Iteration11: make the existing generic bounded records inspector preflight its
+requested field names with native fields_get, before search_read. Supported fields
+execute unchanged query and native pagination. Unsupported field request returns
+an explicit blocked/no-record-query projection with null records/count/continuation,
+actual supported requested metadata and precise internal input blocker. No field
+substitution, retries, classification or false empty/full result. Journal this
+pre-dispatch blocker explicitly; native metadata RPC succeeded, original record
+query was never called. This removes a genuine native failure/review without
+hiding a failed RPC. Metadata failure or valid-field query failure remains native
+failed/uncertain and requires explicit review. Generic call/apply authority and
+all mutations stay unchanged. One native metadata call per records page is the
+cost; no extra model pass. This generalizes across models/tenants, and specifically
+addresses repeated measured contract failures rather than counting fewer calls.
+Expose exact delivered_artifacts and receipt-review command shapes; preserve
+immutable native bytes/uncertainty/source ownership. Validate unknown fields,
+unchanged keyset domains, metadata/query failure evidence, private preflight
+journal and actual owned-disposable probe. Then full suite/freeze/same matched
+medium accounting case and complete financial/source/artifact/coverage gates.
+Do not drop OCR or original/preview evidence to chase startup time; no measured
+case for that quality tradeoff. Native time remains~68s; model/contract detours
+and repeated writing remain primary. 3x unachieved.
+
+Iteration11 pre-run validation: complete ordinary suite passes
+(runtime/goal-iteration-11-suite-final.log), focused generic compact tools/private
+receipts/help/projections/runtime suites pass. First suite had one existing compact
+records-output fixture returning records for fields_get; fixed the mock to supply
+real metadata and retain identical compact/pretty values/query arguments. Failed
+attempt remains retained. Native valid queries preserve source domain, selected
+fields, strict ID ordering, count/continuation and all actual values. Missing fields
+return blocked/null/no-query, no implicit substitutions or empty/full result.
+Tests prove metadata and dispatched-query transport errors remain failed/uncertain
+with review required; only successful metadata pre-dispatch blocker is journaled
+explicitly and not misreported as a failed record query. Generic call/apply and
+mutation/recovery guards unchanged. Actual owned iteration10 disposable probe:
+invalid requested PCN field blocked after fields_get in0.3169s; zero record queries
+or mutations. Separate explicit valid source-code query0.0295s, metadata+query,
+returns native513001; no automatic retry/substitution. Probe is not an accounting
+speed win. Public topic/context/schema/skill/diff checks pass; public topics remain
+bounded and no helper code navigation is needed. No OCR/source/visual/evidence
+reduction, no deployments/other-worktree/client DB changes. Same reference byte
+inputs/trusted clock/native addons/config/empty start/pinned images/Sol medium/
+4+4+6+30/218+20 gate. Freeze/run iteration11.

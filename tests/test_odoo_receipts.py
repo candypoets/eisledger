@@ -54,6 +54,34 @@ def test_generic_call_output_unchanged_and_private_values_not_copied(paths, monk
     assert not feedback(job, workspace)
 
 
+def test_missing_record_field_is_a_visible_predispatch_blocker_not_a_failed_native_query(paths,monkeypatch,capsys):
+    job,workspace=paths;calls=[]
+    def execute(*args):
+        calls.append(args);assert args[1]=='fields_get';return {'code':{'type':'char'}}
+    monkeypatch.setattr(odoo_cli,'_client',lambda:SimpleNamespace(execute_kw=execute))
+    call(monkeypatch,'records','account.account','--fields','code','invented_field')
+    result=json.loads(capsys.readouterr().out);assert result['state']=='blocked' and result['records'] is None
+    assert result['blocker']['missing_fields']==['invented_field'] and not result['query_executed']
+    row,=summaries(job,workspace)
+    assert row['blocked_pre_dispatch'] and not row['failed_or_uncertain'] and row['rpc_succeeded']==1
+    assert row['operations']==['account.account.fields_get'] and not feedback(job,workspace)
+    assert len(calls)==1 and row['review'] is None
+
+
+@pytest.mark.parametrize('failed_method',['fields_get','search_read'])
+def test_record_preflight_never_hides_native_metadata_or_dispatched_query_failures(paths,monkeypatch,capsys,failed_method):
+    job,workspace=paths;calls=[]
+    def execute(*args):
+        calls.append(args[1])
+        if args[1]==failed_method:raise RuntimeError('Native transport outcome uncertain')
+        return {'code':{'type':'char'}}
+    monkeypatch.setattr(odoo_cli,'_client',lambda:SimpleNamespace(execute_kw=execute))
+    with pytest.raises(RuntimeError):call(monkeypatch,'records','account.account','--fields','code')
+    row,=summaries(job,workspace)
+    assert row['failed_or_uncertain'] and not row['blocked_pre_dispatch'] and feedback(job,workspace)
+    assert calls==(['fields_get'] if failed_method=='fields_get' else ['fields_get','search_read'])
+
+
 def test_malformed_json_is_recorded_before_authentication(paths, monkeypatch, capsys):
     job, workspace = paths
     monkeypatch.setattr(odoo_cli, '_client', lambda: pytest.fail('must not authenticate'))

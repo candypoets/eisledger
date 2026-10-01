@@ -104,6 +104,16 @@ def records_page(client, model, fields, domain, limit=40, after=0):
     """Keyset pagination; never silently call an incomplete page the full set."""
     if not fields or not 1 <= limit <= 100 or after < 0:
         raise ValueError('Select fields, a limit from 1 to 100, and a nonnegative --after ID')
+    metadata=client.execute_kw(model,'fields_get',[fields],{'attributes':['type','relation']})
+    if not isinstance(metadata,dict):raise ValueError('Native field metadata is unavailable; record query was not dispatched')
+    missing=[name for name in fields if name not in metadata]
+    if missing:
+        return {'model':model,'state':'blocked','query_executed':False,'records':None,'count':None,
+            'has_more':None,'next_after':None,
+            'blocker':{'owner':'internal_query_input','reason':'requested_native_fields_unavailable','missing_fields':missing},
+            'supported_requested_fields':{name:metadata[name] for name in fields if name in metadata},
+            'scope':'Native metadata checked; original record query never dispatched. No fields substituted, retry, completeness or accounting-capability inference.',
+            'hint':'Choose actual supported names explicitly; fields MODEL --match TEXT exposes other native names. This is an invalid query input, not a client missing fact.'}
     page_domain = ['&', ['id', '>', after], *domain] if domain else [['id', '>', after]]
     rows = client.execute_kw(model, 'search_read', [page_domain],
                             {'fields': fields, 'order': 'id asc', 'limit': limit + 1})

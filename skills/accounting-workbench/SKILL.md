@@ -30,6 +30,9 @@ and verified receipts, and load detailed guidance only for a concrete question.
   metadata before read/write. Do not invent localization aliases. Reuse included
   request/manifest metadata unless a concrete field/channel is omitted or truncated.
   Request token handles only for the required lines. Follow pagination when relevant.
+  `records` preflights fields: a blocked/no-query result is no data, never an
+  empty ledger or accounting capability gap. Choose actual names explicitly;
+  dispatched native failures remain failed/uncertain and need explicit review.
   For a tabular field, use the exact literal separator/column selector from
   inspect help; do not guess character offsets or an ambiguous repeated prefix.
   Historical matches/ranks are candidates, never
@@ -129,6 +132,7 @@ and verified receipts, and load detailed guidance only for a concrete question.
   concrete validation issue. Return the handoff when requested.
   Never print or regenerate the full artifact list/result as prose.
 
+Read `workbench-help call-review` for exact private receipt/review command shapes.
 On uncertain mutation, use `status --key KEY` and native record readback. Do not
 change keys or replay accounting blindly. `status --deliver` recovers exports
 from existing native drafts without recomputation. A missing receipt while the
