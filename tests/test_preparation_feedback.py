@@ -76,12 +76,12 @@ def test_real_feedback_resumes_same_session_without_restarting_accounting(
     if correct_after is None:
         with pytest.raises(RuntimeError, match='correction limit exhausted'):
             codex_workflow.run_workflow(job, tmp_path, 'Accounting job', build,
-                validation_feedback=agent_runner._final_validation_feedback)
+                validation_feedback=agent_runner._final_validation_feedback, strategy="three-pass-baseline")
         assert len(calls) == 5
         assert not (job / 'codex-final.before-correction.json').exists()
     else:
         final = codex_workflow.run_workflow(job, tmp_path, 'Accounting job', build,
-            validation_feedback=agent_runner._final_validation_feedback)
+            validation_feedback=agent_runner._final_validation_feedback, strategy="three-pass-baseline")
         actual = agent_runner._validate_final_with_repair(final)
         assert actual == corrected
         assert len(calls) == 3 + correct_after

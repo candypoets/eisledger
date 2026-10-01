@@ -2,3 +2,5 @@ from . import res_company
 
 from . import filing_version
 from . import accounting_knowledge
+
+from . import accounting_workbench

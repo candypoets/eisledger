@@ -90,6 +90,9 @@ counts and representative records first, then verify the resulting counts and to
 
 ## Execution references
 
+- [Compact workbench](references/workbench.md): bounded inspect, source-bound apply,
+  native settlement and compact status with idempotent readback/recovery.
+
 - [Record operations](references/record-operations.md): queries, posting, corrections
   and completing drafts before immutable transitions.
 - [RPC execution](references/rpc-execution.md): inspect `evidence-contract` before

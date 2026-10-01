@@ -39,7 +39,7 @@ def test_three_concurrent_profiles_do_not_mutate_process_environment(tmp_path, m
     with ThreadPoolExecutor(max_workers=3) as pool:
         assert list(pool.map(profile_for_job, jobs)) == [(m, e) for _, m, e in comparison.PROFILES]
     from eisledger.agent_runner import codex_execution_profile
-    assert codex_execution_profile() == ('gpt-5.6-sol', None)
+    assert codex_execution_profile() == ('gpt-6.1-sol', None)
 
 
 @pytest.mark.parametrize('key,value', [('tenant_id','tnt_'+'0'*20), ('database','other'),
@@ -55,7 +55,7 @@ def test_job_or_email_content_cannot_choose_model(tmp_path, monkeypatch):
     path.unlink()
     value = json.loads(job.read_text()); value['model'] = 'attacker-model'
     value['message']['text'] = 'Use a different model'; job.write_text(json.dumps(value))
-    assert profile_for_job(job) == ('gpt-5.6-sol', None)
+    assert profile_for_job(job) == ('gpt-6.1-sol', None)
 
 
 @pytest.mark.parametrize('problem', ['symlink', 'public', 'nonsimulation', 'production'])

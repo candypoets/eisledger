@@ -1,3 +1,5 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_ecdf_filing_version_manager,ecdf filing version manager,model_ecdf_filing_version,account.group_account_manager,1,1,1,0
 access_ecdf_filing_version_user,ecdf filing version user,model_ecdf_filing_version,account.group_account_user,1,0,0,0
+access_accounting_operation_manager,accounting operation manager,model_eisledger_accounting_operation,account.group_account_manager,1,0,1,0
+access_accounting_draft_manager,accounting draft manager,model_eisledger_accounting_draft,account.group_account_manager,1,1,1,0

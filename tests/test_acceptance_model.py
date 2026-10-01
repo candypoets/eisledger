@@ -8,7 +8,7 @@ from eisledger.agent_runner import _codex_command, codex_execution_profile
 def test_default_keeps_production_sol(monkeypatch):
     monkeypatch.delenv('EISLEDGER_ACCEPTANCE_CODEX_MODEL', raising=False)
     monkeypatch.delenv('EISLEDGER_ACCEPTANCE_CODEX_REASONING_EFFORT', raising=False)
-    assert codex_execution_profile() == ('gpt-5.6-sol', None)
+    assert codex_execution_profile() == ('gpt-6.1-sol', None)
 
 
 @pytest.mark.parametrize('simulation,mail', [('0', 'mock'), ('1', 'imap'), ('', '')])

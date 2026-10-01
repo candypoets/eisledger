@@ -100,3 +100,73 @@ same tenant agent identity. Store operation keys, source hashes, native readback
 and draft fingerprints inside the existing eCDF base addon. Native transactional
 receipts allow readback after a lost RPC response; no separately privileged
 service or operation allowlist. CLI remains the credential/source/export boundary.
+
+### Native workbench milestone — 2026-10-01
+
+Added inspect/apply/settle/status to the existing tenant Odoo CLI and eCDF base
+addon, using the ordinary accounting operator identity. Native operation receipts
+are source-bound, idempotent and immutable. Readback mismatch rolls back only that
+source operation; blocked receipts persist. Report scope uses native fiscal-year
+calculation and filing configuration. Draft tracking fingerprints ledger lines,
+report source inputs, company/account/tax configuration, including comparative
+activity. Native generators calculate and produce files; delivery checks exact
+hashes and preserves existing bytes. Added exact JSON Pointer/source selection,
+bounded manifests/excerpts and native history candidates. No event scheduler or
+additional model/operator calls.
+
+Native disposable regression evidence:
+`runtime/goal-native-40de2bee64b7a154/native-regression.json` (private, untracked).
+Normal tenant operator completed four posted/paid test invoices, four bank
+reconciliations, six drafts and 23 supported artifacts. Fixed-point settlement
+reused the same native versions and exported bytes. These are transport/recovery
+and generator regressions, not a Sol accounting correctness/performance claim.
+
+Failed approaches retained:
+
+- Initial disposable network allocation failed because Docker's automatic pools
+  were exhausted. Use an explicitly nonoverlapping private subnet. A nullable
+  Docker IPAM Config and missing company-seed configuration were harness defects.
+- Native internal date objects initially failed comparison with JSON source dates.
+  The attempted invoice rolled back; receipt `regression:invoice:GOAL-0001` stays
+  blocked. Normalize native transport before comparing; corrected operation has
+  a distinct key only after confirmed rollback.
+- Locking res_company FOR UPDATE deadlocked native PDF asset attachment creation.
+  Native PG evidence showed ir_attachment INSERT waiting on transactionid. The
+  dedicated disposable renderer was terminated; native readback confirmed zero
+  reports/versions/checkpoints committed (`settlement-timeout-readback.json`).
+  Replace the company-row lock with a workbench-only transaction advisory lock.
+  This fixed-point/rendering regression then passed. No blind mutation replay.
+- Existing default bank code 513001 needs the evidenced PCN leaf mapping 5131.
+  Native annual preparation exposes this setup gap; it is not missing invoice
+  evidence. An explicit mapping completed the closed financial year.
+- Native annual XML rejects a financial year ending after as_of. Preserve its
+  editable draft with `native_future_year_xml_unsupported`, owned by capability;
+  do not invent a client question or future accounting amounts. Closed-year
+  benchmark dates will exercise all required supported artifacts.
+- Recovery of already matched bank lines must read their current reconciliation,
+  not search again for a suspense counterpart that no longer exists.
+
+Unit telemetry now uses maxima per thread and explicitly marks failed/incomplete
+usage unknown; tool item start/completion pairs are deduplicated. Initial full
+suite found only stale default-model/three-pass assertions; updated those to the
+new default or explicit baseline. Focused contracts/context checks pass. Next:
+finish native changed-input/lost-response regressions, run the full suite, commit
+this milestone, and execute a strictly matched closed-year Sol case from fresh
+independently initialized disposable ledgers. No performance gain claimed yet.
+
+Additional native regression passed (`native-recovery.json` in the same private
+state): a simulated lost response was resolved from its native key receipt and
+current target readback, with one contact creation; an evidenced non-monetary
+ledger clarification invalidated exactly its VAT quarter and financial year;
+subsequent settlement reused all results, including the future-year capability
+blocker. Receipt edits were rejected. The loss-injection harness initially checked
+wrong RPC argument positions; retain that first successful native receipt rather
+than pretending a response was lost. Corrected test used a fresh source/key.
+
+Audit refinement: native receipts retain the complete declarative request privately,
+not merely its digest and readbacks. Fingerprints include native report expression
+and installed-module changes. Unexpected operation failures roll back their
+savepoint and retain a typed blocker while other source operations can continue.
+The full ordinary suite passed (receipt runtime/goal-unit-tests.txt); schema and
+agent-context validation passed. New fingerprint/request refinements will also be
+covered by fresh native initialization in the matched campaign.

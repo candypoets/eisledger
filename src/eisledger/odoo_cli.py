@@ -312,6 +312,22 @@ def _main() -> None:
     source.add_argument("text_id", nargs="?")
     source.add_argument("--first", type=int, default=1)
     source.add_argument("--count", type=int, default=40)
+    inspect = subcommands.add_parser('inspect', help='Bounded current work, native candidates, or exact source/record fields')
+    inspect.add_argument('--query-file', type=Path)
+    inspect.add_argument('--source', help='Exact source-text ID; returns bounded excerpts/handles')
+    inspect.add_argument('--first', type=int, default=1)
+    inspect.add_argument('--limit', type=int, default=20)
+    inspect.add_argument('--after', type=int, default=0)
+    inspect.add_argument('--field', action='append', help='Exact JSON Pointer projection; repeat to select fields')
+    apply = subcommands.add_parser('apply', help='Source-bound declarative native operation batches with idempotent readback receipts')
+    apply.add_argument('plan', type=Path)
+    settle = subcommands.add_parser('settle', help='Ensure affected native drafts, calculate changed inputs and deliver artifacts')
+    settle.add_argument('--field', action='append')
+    status = subcommands.add_parser('status', help='Compact settlement and mutation status; exact keys include readback receipts')
+    status.add_argument('--key', action='append')
+    status.add_argument('--limit', type=int, default=40)
+    status.add_argument('--after', type=int, default=0)
+    status.add_argument('--field', action='append')
     knowledge = subcommands.add_parser(
         "knowledge", help="List installed localization guidance or read one topic"
     )
@@ -390,6 +406,45 @@ def _main() -> None:
         except (ValueError, OSError, KeyError, TypeError):
             parser.error('Invalid receipt review or unreadable audit; inspect job receipts and supply an in-workspace audit and verification receipt')
         _print_json(result, args.pretty)
+        return
+    if args.command in {'inspect', 'apply', 'settle', 'status'}:
+        from .accounting_workbench import MODEL, bound_sources, document_manifest, deliver_settlement, select_fields
+        job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
+        workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
+        if args.command == 'inspect' and args.source:
+            result = describe(_source_catalog(), args.source, args.first, args.limit)
+        else:
+            if args.command == 'apply':
+                plan = read_json_file(args.plan, dict)
+                if set(plan) != {'operations'}:
+                    parser.error('Plan must contain only operations')
+                operations = bound_sources(_copy_sources(plan['operations']), workspace)
+            elif args.command == 'inspect':
+                if not 1 <= args.limit <= 100 or args.after < 0:
+                    parser.error('Use limit 1..100 and nonnegative after')
+                query = read_json_file(args.query_file, dict) if args.query_file else {}
+                query.setdefault('limit', args.limit)
+                query.setdefault('after', args.after)
+            client = _recorded_client()
+            if args.command == 'apply':
+                result = client.execute_kw(MODEL, 'apply', [operations], {})
+            elif args.command == 'inspect':
+                result = client.execute_kw(MODEL, 'inspect', [query], {})
+                if not query.get('model'):
+                    result['sources'] = document_manifest(job, args.limit, args.after)
+                    if (job / 'source-text.json').exists():
+                        snapshot = _source_catalog()
+                        catalog = describe(snapshot)
+                        items = list(catalog.items())
+                        result['source_texts'] = {key: {**row, 'excerpt': [{'line': i + 1, 'text': text[:360], 'truncated': len(text) > 360}
+                                for i, text in enumerate(snapshot['texts'][key]['lines'][:6])]}
+                            for key, row in items[args.after:args.after + args.limit]}
+                        result['source_texts_has_more'] = len(items) > args.after + args.limit
+            elif args.command == 'status':
+                result = client.execute_kw(MODEL, 'status', [], {'keys': args.key, 'limit': args.limit, 'after': args.after})
+            else:
+                result = deliver_settlement(client, client.execute_kw(MODEL, 'settle', [], {}), workspace)
+        _print_json(select_fields(result, getattr(args, 'field', None)), args.pretty)
         return
     if args.command in {"search-read", "search_read"}:
         args.command, args.method, args.full = "call", "search_read", False
