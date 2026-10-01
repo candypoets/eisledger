@@ -141,7 +141,7 @@ def test_compact_decisions_preserve_unknown_checks_and_explicit_per_scope_except
     decisions['reply']={'subject':'Native draft and precise exception','body':'Supported draft retained. Internal configuration remains unresolved.'}
     decisions['summary']['risks']=['Internal configuration gap is retained, not a client question.']
     decisions['case_defaults']['assessment']='Native source scope verified; exact internal configuration gap retained.'
-    decisions['case_defaults']['checks']['scope_confirmed']['status']='passed'
+    decisions['case_defaults']['checks']['scope_confirmed']={'status':'passed','evidence':[]}
     decisions['cases'][0]['check_overrides']={'generation_checked':{'status':'blocked'}}
     assert result_compose(scaffold,decisions,tmp_path,'internal/compact.json')['valid']
     final=json.loads((tmp_path/'internal/compact.json').read_text())
@@ -149,6 +149,30 @@ def test_compact_decisions_preserve_unknown_checks_and_explicit_per_scope_except
     assert checks['scope_confirmed']=='passed' and checks['generation_checked']=='blocked'
     assert checks['records_complete']=='unknown' and len(checks)==7
     assert final['filing_preparations'][0]['blockers'][0]['code']=='native_configuration_gap'
+
+
+def test_short_check_judgments_keep_full_shared_evidence_and_unknown_omissions(tmp_path):
+    from eisledger.workbench_artifacts import result_compose,decisions_template
+    report={'kind':'year_end','model':'lu.annual.accounts','record_id':42,
+            'scope':{'period_start':'2023-08-01','period_end':'2024-07-31'},'blockers':[]}
+    result_scaffold({'reports':[report]},tmp_path,'internal/scaffold.json')
+    scaffold=json.loads((tmp_path/'internal/scaffold.json').read_text());decisions=decisions_template(scaffold)
+    (tmp_path/'internal/audit.json').write_text('{"explicit_source_review":"All comparisons retained; internal gap stays blocked"}')
+    decisions['reply']={'subject':'Supported native draft','body':'Supported work retained. Exact internal capability gap remains.'}
+    decisions['summary']['risks']=[]
+    decisions['case_defaults'].update(assessment='Source and native scope evidence retained.',
+        checks={'scope_confirmed':'passed','generation_checked':'passed'},check_evidence=[{'$evidence':'internal/audit.json'}])
+    decisions['cases'][0]['check_overrides']={'generation_checked':'blocked'}
+    assert result_compose(scaffold,decisions,tmp_path,'internal/short.json')['valid']
+    case=json.loads((tmp_path/'internal/short.json').read_text())['filing_preparations'][0]
+    checks={c['code']:c for c in case['checks']}
+    assert checks['records_complete']['status']=='unknown' and checks['generation_checked']['status']=='blocked'
+    assert checks['scope_confirmed']['evidence']==checks['generation_checked']['evidence']
+    assert checks['scope_confirmed']['evidence'][0]['sha256']==hashlib.sha256((tmp_path/'internal/audit.json').read_bytes()).hexdigest()
+    assert 'check_evidence' not in case
+    del decisions['case_defaults']['check_evidence']
+    fresh=json.loads((tmp_path/'internal/scaffold.json').read_text())
+    with pytest.raises(ValueError,match='evidence'):result_compose(fresh,decisions,tmp_path,'internal/no-evidence.json')
 
 
 def test_selected_native_reference_handles_reject_blocked_receipts_and_raw_history(tmp_path):

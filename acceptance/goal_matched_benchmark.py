@@ -313,6 +313,14 @@ def main():
             'audit_sha256':hashlib.sha256((ROOT/'product/SOL_SPEED_AUDIT.md').read_bytes()).hexdigest(),'status':'preparing'})
         print('Campaign '+str(campaign),flush=True)
         prepared = prepare_route(campaign,'candidate',campaign/'candidate-source',addon_root,sources,image)
+        # Preserve trusted fixture clock across midnight; mail cannot supply it.
+        job_path=prepared[0]/'job/job.json'
+        candidate_job=json.loads(job_path.read_text())
+        reference_clock=json.loads((reference/'candidate/job/job.json').read_text())['preparation_context']
+        candidate_job['preparation_context']=reference_clock
+        save(job_path,candidate_job)
+        save(campaign/'clock-match.json',{'identical':True,'preparation_context':reference_clock,
+             'native_time_note':'Native generation timestamps use actual dedicated-test server time; accounting periods/rates/forms must still pass the unchanged matched gate.'})
         before = json.loads((prepared[0]/'before.json').read_text())
         if before != json.loads((reference/'candidate/before.json').read_text()):
             save(campaign/'starting-state-mismatch.json',{'reference':json.loads((reference/'candidate/before.json').read_text()),'candidate':before})

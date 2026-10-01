@@ -92,6 +92,17 @@ def test_literal_field_delimiters_copy_complete_names_without_counting_character
         source.select(snapshot,{'text':'s1-embedded','line':1,'after':'Company: '})
 
 
+def test_delimited_column_preserves_exact_source_zeroes_unicode_and_missing_inputs():
+    snapshot={'texts':{'s1-embedded':{'lines':['2025-04-10 | 00-ÉT.001/25 | Société S.à r.l. | EUR -234','001234;unknown;;50 or 80']}}}
+    selector={'text':'s1-embedded','line':1,'separator':' | ','column':2}
+    assert source.select(snapshot,selector)=='00-ÉT.001/25'
+    assert source.select(snapshot,{**selector,'column':4})=='EUR -234'
+    assert source.select(snapshot,{**selector,'line':2,'separator':';','column':1})=='001234'
+    assert source.select(snapshot,{**selector,'line':2,'separator':';','column':4})=='50 or 80'
+    for change in [{'column':5},{'column':0},{'column':True},{'separator':''},{'line':0}, {'line':2,'separator':';','column':3}]:
+        with pytest.raises(ValueError):source.select(snapshot,{**selector,**change})
+
+
 @pytest.mark.parametrize("change", [{"line": 0}, {"line": -1}, {"line": True}, {"line": 4},
     {"start": -1}, {"end": 999}, {"text": "../../secret"}, {"extra": "not-allowed"}])
 def test_invalid_selections_rejected_without_echoing_content(prepared, change):

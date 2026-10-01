@@ -103,6 +103,18 @@ def select(snapshot: dict, spec: dict | str) -> str:
         except (KeyError, IndexError, ValueError):
             raise ValueError("Source token handle is outside retained text") from None
         spec = {"text": match[1], "line": int(match[2]), "start": token.start(), "end": token.end()}
+    if isinstance(spec,dict) and set(spec)=={'text','line','separator','column'}:
+        if (not isinstance(spec['text'],str) or type(spec['line']) is not int or type(spec['column']) is not int
+                or not 1<=spec['column']<=128 or not isinstance(spec['separator'],str) or not 1<=len(spec['separator'])<=32):
+            raise ValueError('Exact column selection needs text,line,literal separator,one-based column')
+        try:
+            lines=snapshot['texts'][spec['text']]['lines']
+            if not 1<=spec['line']<=len(lines):raise ValueError('Source line outside retained text')
+            line=lines[spec['line']-1];parts=line.split(spec['separator'])
+            if len(parts)==1 or spec['column']>len(parts):raise ValueError('Selected source column absent; no value inferred')
+            start=sum(len(part)+len(spec['separator']) for part in parts[:spec['column']-1])
+            spec={'text':spec['text'],'line':spec['line'],'start':start,'end':start+len(parts[spec['column']-1])}
+        except (KeyError,TypeError):raise ValueError('Unknown source text reference') from None
     if isinstance(spec,dict) and set(spec)=={'text','line'}:
         if not isinstance(spec['text'],str) or type(spec['line']) is not int:
             raise ValueError('Exact full-line selection needs text and one-based line')

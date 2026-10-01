@@ -75,5 +75,6 @@ def test_cli_decision_template_is_compact_unknown_and_needs_no_rpc(monkeypatch,t
     output=json.loads(capsys.readouterr().out)
     assert output['decisions_template']['path']=='internal/decisions.json'
     decisions=json.loads((tmp_path/'internal/decisions.json').read_text())
-    assert all(c['status']=='unknown' for c in decisions['case_defaults']['checks'].values())
+    assert all(c=='unknown' for c in decisions['case_defaults']['checks'].values())
+    assert decisions['case_defaults']['check_evidence']==[]
     assert decisions['cases']==[]

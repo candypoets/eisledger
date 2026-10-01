@@ -293,7 +293,7 @@ def decisions_template(scaffold):
         'summary':{**deepcopy(scaffold['summary']),'odoo_records':{'$draft_refs':True}},
         'case_defaults':{'state':'preparing','purpose':'draft',
             'assessment':'Native draft artifacts retained; accounting completion, blockers and visual review await operator assessment.',
-            'checks':{code:{'status':'unknown','evidence':[]} for code in sorted(CHECKS)}},
+            'check_evidence':[], 'checks':{code:'unknown' for code in sorted(CHECKS)}},
         'cases':[{'kind':case['kind'],'date_from':case['date_from'],'date_to':case['date_to'],
                   'blockers':deepcopy(case['blockers'])} for case in scaffold['filing_preparations']]}
 
@@ -302,7 +302,7 @@ def result_compose(scaffold, decisions, workspace, destination):
     """Apply explicit operator judgments to mechanical metadata without retyping it."""
     if set(decisions) - {'status', 'reply', 'summary', 'cases', 'case_defaults'} or not {'status', 'reply', 'summary', 'cases'} <= set(decisions):
         raise ValueError('Decisions need status, reply, summary, cases and optional explicit case_defaults')
-    allowed = {'state', 'purpose', 'correction_reference', 'trigger', 'assessment', 'blockers', 'checks', 'external_evidence'}
+    allowed = {'state', 'purpose', 'correction_reference', 'trigger', 'assessment', 'blockers', 'checks', 'external_evidence','check_evidence'}
     defaults = decisions.get('case_defaults',{})
     if not isinstance(defaults,dict) or set(defaults) - allowed:
         raise ValueError('Shared operator decisions cannot override native scopes/artifacts')
@@ -346,16 +346,23 @@ def result_compose(scaffold, decisions, workspace, destination):
             return output
         return value
     index = {(c['kind'], c['date_from'], c['date_to']): c for c in scaffold['filing_preparations']}
-    def checks_map(value, baseline):
+    def checks_map(value, baseline, shared=None):
+        if shared is not None and not isinstance(shared,list):
+            raise ValueError('Shared check evidence is an explicit selected evidence array')
         if isinstance(value,list):
             return value
         if not isinstance(value,dict) or set(value)-CHECKS:
             raise ValueError('Check map uses only the seven documented check codes')
         merged={check['code']:deepcopy(check) for check in baseline}
         for code, judgment in value.items():
+            short=isinstance(judgment,str)
+            if short:judgment={'status':judgment}
             if not isinstance(judgment,dict) or set(judgment)-{'status','evidence'}:
                 raise ValueError('Check decision supplies status/evidence only')
+            if shared is not None and 'evidence' not in judgment:judgment={**judgment,'evidence':deepcopy(shared)}
             merged[code]={**merged.get(code,{'code':code,'status':'unknown','evidence':[]}),**judgment}
+            if short and judgment['status']=='passed' and not merged[code]['evidence']:
+                raise ValueError('Short passed check needs explicit selected shared or existing evidence')
         return list(merged.values())
     seen = set()
     for decision in decisions['cases']:
@@ -365,9 +372,10 @@ def result_compose(scaffold, decisions, workspace, destination):
         patch = {**defaults, **{k:v for k,v in decision.items() if k not in {'kind','date_from','date_to','check_overrides'}}}
         if set(patch) - allowed or not {'state','assessment','blockers','checks'} <= set(patch):
             raise ValueError('Case needs state, assessment, blockers, checks; artifact/native scope overrides forbidden')
-        patch['checks']=checks_map(patch['checks'],index[identity]['checks'])
+        shared=patch.pop('check_evidence',None)
+        patch['checks']=checks_map(patch['checks'],index[identity]['checks'],shared)
         if 'check_overrides' in decision:
-            patch['checks']=checks_map(decision['check_overrides'],patch['checks'])
+            patch['checks']=checks_map(decision['check_overrides'],patch['checks'],shared)
         index[identity].update(evidence_refs(patch,index[identity]['artifacts']))
         seen.add(identity)
     if seen != set(index):

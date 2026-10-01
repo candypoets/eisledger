@@ -37,7 +37,7 @@ def codex_execution_profile() -> tuple[str, str | None]:
     if not comparison:
         if effort:
             raise ValueError("Acceptance reasoning requires an explicit acceptance model")
-        return CODEX_MODEL, None
+        return CODEX_MODEL, "medium"
     effort = effort or "low"
     if (comparison, effort) not in {
         ("gpt-6.1-sol", "medium"), ("gpt-6.1-sol", "low"), ("gpt-5.6-luna", "low"), ("gpt-5.6-luna", "max"), ("gpt-5.6-sol", "low")
@@ -646,6 +646,9 @@ def _codex_prompt(
          "treatment/comparison and owner exceptions. Do not write Python audit/archiving or result-formatting "
          "scaffolding when the data contracts suffice. Finish with result-scaffold --decisions-output, edit "
          "its compact shared checks and precise per-scope overrides, and result-compose. "
+         "Write compact JSON data. State each judgment once and bind its full evidence; "
+         "reuse verified native readbacks, settlement and artifact checks unless a "
+         "specific discrepancy, changed input or uncertain outcome needs another read. "
          "Reference the full retained source audit in concise summary/correspondence "
          "instead of rewriting its history. Preserve every exception and review limit. "
          "Write the complete result JSON under /workspace/internal/ using the full "

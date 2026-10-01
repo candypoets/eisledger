@@ -612,3 +612,81 @@ collection before testing; corrected to existing repository tests and passed.
 No production/test deployment or other-worktree changes. Next candidate remains
 same Sol medium model, pinned images, reference native addons/source bytes,
 company configuration, initial ledger and complete 30-artifact gate.
+
+## Iteration 6 completed audit and iteration 7 plan
+
+Frozen 3599800, runtime/goal-speed-8fc1e1041427429e: complete 468.720s
+(7m49s), 2.360x reference, slower than 375.621s best. Native/evidence and direct
+source/reply/owner review pass all matched conditions, four invoices/four graph
+links, six scopes, 30 artifacts, all seven source pages, 218 mechanical artifact
+pages and same 20 actual visual previews. Fee unposted/client-owned, annual XSD
+internal, professional review and external filing history unconfirmed; no expert,
+submission or authority claims. One pass, no continuation, zero pending calls.
+3,680,623 input / 3,533,440 cached / 147,183 uncached / 10,562 output; reasoning
+677. 80 shell / 20 images / 100 tools / 36 model calls / 137 RPCs. Native shell
+union 71.926s, sum 75.616s, outside-shell 375.030s; first command to final
+446.956s, final gap 4.933s. Ten extra model calls and 2,394 extra output tokens
+vs iteration 5 dominate the regression; native execution differs by only 1.169s.
+
+Startup reduced to 115,506 bytes before first partner apply at 53.228s; compact
+native domain queries and saved match receipts worked. But two source selectors
+still failed locally before bank import; final bank JSON retyped at 129.908s.
+One unknown annual field lookup required supported fields/readback and explicit
+read-only receipt review. Initial audit 12,698 bytes fails a scope-object shape,
+corrected audit 12,723; delta 3,011; late extra readonly VAT validation recipes
+2,516 bytes plus query/projection and another 1,369-byte audit delta. Final
+operator decisions 11,298 bytes at 435.519s. Native settlement 145.633–159.385
+and 187.935–218.842s, artifact check 244.192–249.374s. Source/native hashes,
+validation reports and exact artifact cells were already retained, yet Sol added
+further read/proof formatting. These did not change any required native outputs.
+Common annual inputs were written separately for two IDs, same values (892 bytes
+per record) and no extra expected fields; combine only genuinely identical
+source-supported inputs via already supported multi-ID writes.
+
+Output-control investigation used OpenAI Docs and fetched official configuration
+and model guidance: https://learn.chatgpt.com/docs/config-file/config-reference
+and https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.1-sol .
+Tiny isolated pinned-image probe runtime/goal-verbosity-probe-f4d7d3d3e4 returned
+{ok:true}, no tools/ledger credentials/operations. Model registry already defaults
+text verbosity to low; its support_verbosity capability is explicitly true.
+Explicit low is therefore not a demonstrated saving. Do not claim it as a new
+optimization. Registry default reasoning is low while all matched experiments
+explicitly used medium; production default must match validated medium before
+any future deployment, without changing accounting benchmark reasoning.
+
+Iteration 7: retain exact explicit check judgments but allow shared selected
+hash-bound evidence without repeating paths/check wrappers; produce compact JSON
+input data. Clarify that source comparisons already verified atomically in apply,
+reconciliation already read back by JEV helper, and delivered native validation/
+mechanical artifact evidence are reused unless a precise discrepancy, blocker,
+new change or unknown outcome requires further inspection. Still inspect original
+source pages and generated previews; never skip judgments or unresolved exceptions.
+Support exact literal delimited-column copying for tabular source fields instead
+of repeated offset/prefix guesses; no classifier, arithmetic or blind truncation.
+Guide native multi-ID configuration only when values/source support are actually
+identical. Keep Sol medium and every existing completion/evidence/artifact gate.
+Validate typed statuses/evidence/owner/field-source/recovery/general CLI before a
+new frozen matched case; 3x remains a required, unachieved performance result.
+
+Iteration 7 pre-run validation: the complete ordinary regression suite passes
+(runtime/goal-iteration-7-suite-final.log), plus focused source/recipe/JEV/native
+receipt/audit/artifact/runtime/completion tests. Initial full-suite attempt had
+three expectations of an implicit reasoning default; corrected the assertions
+to explicit validated medium, preserving trusted-profile isolation and rejection
+of job/email-selected models. Accounting experiments already used medium: no
+reasoning change in this comparison. Public context/schema/skill/diff checks pass.
+Exact column copying preserves Unicode, leading zeroes, negative amount text and
+ambiguous alternatives; missing/empty/malformed selectors fail locally before
+any mutation. Short check judgments preserve selected evidence and per-scope
+blocked overrides; omissions stay unknown and unsupported passed-without-evidence
+shortcuts fail. Retained iteration-6 result probe
+runtime/goal-short-check-probe-5a5242c00a takes 0.0306s, decisions 9,113 to 8,227
+bytes; complete typed final JSON is identical, with every artifact/check/evidence/
+judgment unchanged and zero RPC. This is serialization evidence, not a speed win.
+Matched harness now copies the original trusted preparation clock, recording
+clock-match.json, to prevent midnight from altering model report readiness.
+Native generation timestamps remain actual dedicated-server time; unchanged
+native period/rate/form/output gates still bind. Fresh empty ledger, source bytes,
+company configuration, reference native addons, pinned image, all seven original
+pages, 218 mechanical pages and 20 actual previews remain required. No deployment,
+client database or other worktree changes. Freeze and run the matched case next.

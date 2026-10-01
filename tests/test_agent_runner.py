@@ -125,6 +125,7 @@ def test_codex_command_attaches_every_rendered_document_page(tmp_path) -> None:
 
     assert command[-1] == "-"
     assert command[command.index("--model") + 1] == CODEX_MODEL
+    assert 'model_reasoning_effort="medium"' in command
     assert command.count("--image") == 2
     assert command[command.index("--cd") + 1] == "/workspace"
     for image in images:

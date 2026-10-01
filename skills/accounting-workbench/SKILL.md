@@ -27,6 +27,8 @@ and verified receipts, and load detailed guidance only for a concrete question.
 - Inspect `--prepare` first for current sources/excerpts, native company/history,
   open items/drafts and trusted request/clock in one bounded projection. Request
   token handles only for the required lines. Follow pagination when relevant.
+  For a tabular field, use the exact literal separator/column selector from
+  inspect help; do not guess character offsets or an ambiguous repeated prefix.
   Historical matches/ranks are candidates, never
   decisions. Inspect every relevant original input page and retain actual visual
   coverage, source-stated facts and all alternatives in one private source audit.
@@ -59,6 +61,8 @@ and verified receipts, and load detailed guidance only for a concrete question.
   Use helper `--save` to retain native receipts immediately. Audit/reference
   selections accept that file or exact-key saved status directly; do not issue
   extra status reads or write receipt-envelope conversion scripts for saved work.
+  Combine inspected native records in one multi-ID write only when the actual
+  source-supported input values are identical; preserve distinct inputs otherwise.
   These contracts answer routine execution; no helper-code browsing, broad field
   dumps or custom Python execution scaffolding is necessary. Generic apply/call
   remains available for novel native operations and supported helper gaps.
@@ -90,6 +94,12 @@ and verified receipts, and load detailed guidance only for a concrete question.
   Keep shared assessments concise. Read full result schema only for novel fields
   or a precise validation question. The checker catches pending native call reviews
   before handoff; proven zero-RPC syntax failures need no ledger review.
+  Write compact JSON inputs. Use shared `check_evidence` and explicit status maps
+  to avoid repeated path wrappers; every judgment remains explicit. Reuse source
+  comparisons verified in apply, JEV reconciliation readbacks and immutable
+  settlement/validation/inspection evidence. Further reads address a concrete
+  discrepancy, new change, native blocker or uncertain outcome. Original-page and
+  preview review, full artifacts and precise owner exceptions remain required.
   Return the small checksum-bound handoff when
   requested. Never print or regenerate the full artifact list/result as prose.
 
