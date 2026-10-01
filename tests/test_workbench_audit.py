@@ -189,3 +189,64 @@ def test_exact_fact_selections_retain_source_and_native_values_without_transcrip
     plan['documents'][0]['facts']['selected_source']['$source_excerpt']['count']=3
     with pytest.raises(ValueError,match='outside'):
         source_audit(plan,job,workspace,'internal/nonexistent-source-lines.json')
+
+
+def template_fixture(tmp_path):
+    from eisledger.source_identifiers import snapshot_sources,save_catalog
+    from eisledger.workbench_audit import audit_template
+    job,workspace,plan,receipt=prepared(tmp_path)
+    extraction=job/'document-extraction';extraction.mkdir()
+    (extraction/'exact.txt').write_text('Source number: 00-ÉT.001/25\nAmbiguous alternatives: EUR 50 or EUR 80\n')
+    manifest_path=job/'document-extraction.json';manifest=json.loads(manifest_path.read_text())
+    manifest['attachments'][0]['embedded_text_path']='exact.txt';manifest_path.write_text(json.dumps(manifest))
+    save_catalog(snapshot_sources(manifest_path,workspace),job)
+    template=audit_template(job,workspace,['internal/receipt.json'])
+    (workspace/'internal/template.json').write_text(json.dumps(template))
+    doc=plan['documents'][0];doc['facts']={'assessment':'Both printed alternatives retained; native source links inspected; unread page remains explicit.'}
+    doc.pop('native_receipts');doc.pop('unreadable_pages')
+    return job,workspace,plan,receipt,template
+
+
+def test_template_retains_unassessed_inventory_then_explicit_all_source_judgments(tmp_path):
+    from eisledger.workbench_audit import template_plan
+    job,workspace,decisions,receipt,template=template_fixture(tmp_path)
+    doc=template['plan']['documents'][0]
+    assert doc['disposition']=='needs_review' and doc['archive_path'] is None and doc['reviewed_pages']==[]
+    assert doc['native_receipts']==[{'path':'internal/receipt.json','key':'source:post'}]
+    assert not (workspace/'archive').exists()
+    plan=template_plan(decisions,'internal/template.json',job,workspace)
+    result=source_audit(plan,job,workspace,'internal/complete.json')
+    value=json.loads((workspace/result['audit']['path']).read_text());facts=value['documents'][0]['facts']
+    assert facts['retained_source_text']['lines'][1]['text']=='Ambiguous alternatives: EUR 50 or EUR 80'
+    assert facts['assessment']==decisions['documents'][0]['facts']['assessment']
+    assert value['documents'][0]['reviewed_pages']==[1] and value['documents'][0]['unreviewed_pages']==[2,3]
+    assert value['exceptions']==decisions['exceptions'] and value['external_authority'] is False
+
+
+@pytest.mark.parametrize('failure',['missing_source','missing_assessment','stale_intake','changed_receipt','changed_source'])
+def test_template_missing_judgments_or_stale_proof_cannot_archive(tmp_path,failure):
+    from eisledger.workbench_audit import template_plan
+    job,workspace,decisions,receipt,template=template_fixture(tmp_path)
+    if failure=='missing_source':decisions['documents']=[]
+    if failure=='missing_assessment':decisions['documents'][0]['facts']={}
+    if failure=='stale_intake':
+        value=json.loads((job/'job.json').read_text());value['message']['message_id']='<other>'; (job/'job.json').write_text(json.dumps(value))
+    if failure=='changed_receipt':(workspace/'internal/receipt.json').write_text('{}')
+    if failure=='changed_source':(workspace/'inbox/source.pdf').write_bytes(b'changed')
+    with pytest.raises(ValueError):
+        plan=template_plan(decisions,'internal/template.json',job,workspace)
+        source_audit(plan,job,workspace,'internal/complete.json')
+    assert not (workspace/'archive').exists()
+
+
+def test_template_cli_generation_and_compact_composition_use_no_rpc(tmp_path,monkeypatch,capsys):
+    from eisledger import odoo_cli
+    job,workspace,decisions,_,_=template_fixture(tmp_path)
+    monkeypatch.chdir(workspace)
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(workspace))
+    monkeypatch.setattr(odoo_cli,'_client',lambda:pytest.fail('Audit templates never authenticate or call Odoo'))
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','source-audit','--template','--receipts','internal/receipt.json','--output','internal/cli-template.json'])
+    odoo_cli.main();assert json.loads(capsys.readouterr().out)['documents']==1
+    (workspace/'internal/decisions.json').write_text(json.dumps(decisions))
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','source-audit','internal/decisions.json','--template-file','internal/cli-template.json','--output','internal/cli-audit.json'])
+    odoo_cli.main();assert json.loads(capsys.readouterr().out)['source_native_receipts']==1

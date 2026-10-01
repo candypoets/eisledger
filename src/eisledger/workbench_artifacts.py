@@ -45,7 +45,7 @@ def save_private(workspace, destination, value):
 
 def settlement_brief(value):
     return {'reports': [{k: row[k] for k in ('kind', 'model', 'record_id', 'scope', 'financial_year',
-                        'version_id', 'readiness', 'blockers', 'recomputed') if k in row}
+                        'version_id', 'state', 'readiness', 'blockers', 'recomputed') if k in row}
                        | {'artifact_count': len(row.get('delivered_artifacts', []))}
                        for row in value.get('reports', [])],
             'blockers': value.get('blockers', []),

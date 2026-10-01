@@ -150,6 +150,77 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
             'judgment_owner':'Sol; no automatic readiness or classification'}
 
 
+def audit_template(job, workspace, receipt_paths=()):
+    """Mechanical current-intake inventory; no assessed facts, archive or review."""
+    from .source_identifiers import load_catalog
+    job=Path(job);root=Path(workspace).resolve()
+    manifest=json.loads((job/'document-extraction.json').read_text())['attachments']
+    message=json.loads((job/'job.json').read_text())
+    if len(receipt_paths)>100:raise ValueError('Select at most 100 native receipt files')
+    catalog=load_catalog(job,root);texts={}
+    for text_id,item in catalog['texts'].items():
+        if item['lines']:texts.setdefault((item['source_path'],item['source_sha256']),[]).append((text_id,item))
+    sources=[{'path':s['source_path'],'sha256':s['sha256']} for s in manifest]
+    by_hash={s['sha256']:[] for s in manifest};evidence=[]
+    for name in receipt_paths:
+        path=private_path(root,name)
+        if not path.is_file() or path.stat().st_size>25*1024*1024:raise ValueError('Missing/oversized selected native receipt')
+        raw=path.read_bytes();evidence.append({'path':str(path.relative_to(root)),'sha256':hashlib.sha256(raw).hexdigest()})
+        for receipt in native_receipts(json.loads(raw)):
+            if receipt['state']!='verified':raise ValueError('Template selects verified receipts only; retain blocked operations as explicit exceptions')
+            linked={s['sha256'] for s in receipt['sources']} & set(by_hash)
+            if not linked:raise ValueError('Selected native receipt belongs to no current source; no template created')
+            selection={'path':str(path.relative_to(root)),'key':receipt['key']}
+            for checksum in linked:
+                if selection not in by_hash[checksum]:by_hash[checksum].append(selection)
+    documents=[]
+    for sid,source in enumerate(manifest,1):
+        verified_bytes(root,Evidence(path=source['source_path'],sha256=source['sha256']))
+        selected=texts.get((source['source_path'],source['sha256']),[])
+        # One channel is a bounded starting selection, never all-source coverage.
+        selected.sort(key=lambda x:(x[1]['channel']!='embedded',x[1]['page'] or 0))
+        facts={}
+        if selected:
+            text_id,item=selected[0]
+            facts['retained_source_text']={'$source_excerpt':{'text':text_id,'first':1,'count':min(40,len(item['lines']))}}
+        documents.append({'source_id':sid,'archive_path':None,'disposition':'needs_review','facts':facts,
+            'reviewed_pages':[],'unreadable_pages':[],'native_receipts':deepcopy(by_hash[source['sha256']])})
+    return {'schema_version':1,'source_message_id':message.get('message',{}).get('message_id'),
+        'source_inventory':sources,'receipt_evidence':evidence,
+        'plan':{'documents':documents,'checks':{},'exceptions':[], 'scope_assessment':{},'review_limits':{}},
+        'semantics':'Unassessed source text and selected verified receipt links only; Sol supplies every disposition, treatment, actual visual review and owner judgment.'}
+
+
+def template_plan(decisions, template, job, workspace):
+    """Fill mechanical inventory with explicit decisions, refusing stale inputs."""
+    root=Path(workspace).resolve();job=Path(job);path=private_path(root,template)
+    if not path.is_file() or path.stat().st_size>25*1024*1024:raise ValueError('Missing/oversized audit template')
+    raw=path.read_bytes();value=json.loads(raw)
+    message=json.loads((job/'job.json').read_text());manifest=json.loads((job/'document-extraction.json').read_text())['attachments']
+    inventory=[{'path':s['source_path'],'sha256':s['sha256']} for s in manifest]
+    if (value.get('schema_version')!=1 or value.get('source_message_id')!=message.get('message',{}).get('message_id')
+            or value.get('source_inventory')!=inventory):raise ValueError('Audit template belongs to different intake/source bytes')
+    for ref in value['receipt_evidence']:verified_bytes(root,Evidence(**ref))
+    required={'documents','checks','exceptions','scope_assessment','review_limits'}
+    if not isinstance(decisions,dict) or set(decisions)!=required:raise ValueError('Template decisions explicitly supply every top-level audit judgment')
+    base=deepcopy(value['plan']);docs={d['source_id']:d for d in base['documents']};seen=set()
+    if not isinstance(decisions['documents'],list):raise ValueError('Template decisions need explicit source-keyed documents')
+    for patch in decisions['documents']:
+        if (not isinstance(patch,dict) or not {'source_id','archive_path','disposition','reviewed_pages','facts'}<=set(patch)
+                or type(patch['source_id']) is not int or patch['source_id'] not in docs or patch['source_id'] in seen
+                or set(patch)-set(docs[patch['source_id']]) or not isinstance(patch['facts'],dict)
+                or not isinstance(patch['facts'].get('assessment'),str) or not patch['facts']['assessment'].strip()):
+            raise ValueError('Every source needs explicit archive/disposition/actual pages/facts.assessment; template makes no judgments')
+        sid=patch['source_id'];seen.add(sid);facts={**docs[sid]['facts'],**deepcopy(patch['facts'])}
+        docs[sid].update(deepcopy(patch));docs[sid]['facts']=facts
+    if seen!=set(docs):raise ValueError('Every template source requires its own explicit operator decision')
+    for key in required-{'documents'}:base[key]=deepcopy(decisions[key])
+    base['documents']=list(docs.values())
+    if not isinstance(base['checks'],dict):raise ValueError('Template checks are an explicit operator object')
+    base['checks']['source_inventory_template']={'path':str(path.relative_to(root)),'sha256':hashlib.sha256(raw).hexdigest()}
+    return base
+
+
 def _selected_facts(value,job,root,source,receipts,cache,catalog_cache):
     """Copy explicitly selected existing facts, never establish their treatment."""
     if isinstance(value,dict) and '$source_excerpt' in value:

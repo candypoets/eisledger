@@ -152,6 +152,27 @@ def test_local_preflight_exclusion_never_hides_an_rpc_in_current_receipt(paths):
         CURRENT.reset(token);receipt.event('failed');receipt.output.close()
 
 
+def test_compose_pending_native_review_leaves_destination_untouched_for_correction(paths,monkeypatch,capsys):
+    from eisledger.workbench_artifacts import result_scaffold
+    job,workspace=paths
+    monkeypatch.chdir(workspace)
+    result_scaffold({'reports':[]},workspace,'internal/scaffold.json')
+    scaffold=json.loads((workspace/'internal/scaffold.json').read_text())
+    decisions={'status':'work_complete','reply':{'subject':'Supported work','body':'Sources checked; exact limitations retained.'},
+        'summary':{**scaffold['summary'],'risks':[]},'cases':[]}
+    (workspace/'internal/decisions.json').write_text(json.dumps(decisions))
+    monkeypatch.setattr(odoo_cli,'_client',lambda:pytest.fail('Composition makes no RPC'))
+    bad=failed(job)
+    with pytest.raises(SystemExit):call(monkeypatch,'result-compose','internal/scaffold.json','internal/decisions.json','--output','internal/final.json')
+    result=json.loads(capsys.readouterr().out)
+    assert not result['valid'] and not result['output_written'] and bad in str(result['issues'])
+    assert not (workspace/'internal/final.json').exists()
+    audit=workspace/'internal/review.md';audit.write_text('Explicit native readback and unchanged supported outcomes verified.')
+    review(job,workspace,bad,'corrected',audit,successful(job))
+    call(monkeypatch,'result-compose','internal/scaffold.json','internal/decisions.json','--output','internal/final.json')
+    assert json.loads(capsys.readouterr().out)['valid'] and (workspace/'internal/final.json').exists()
+
+
 def test_prior_success_is_not_a_correction_readback(paths):
     job, workspace = paths
     prior = successful(job)

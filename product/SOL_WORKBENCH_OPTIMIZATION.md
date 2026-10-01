@@ -690,3 +690,87 @@ native period/rate/form/output gates still bind. Fresh empty ledger, source byte
 company configuration, reference native addons, pinned image, all seven original
 pages, 218 mechanical pages and 20 actual previews remain required. No deployment,
 client database or other worktree changes. Freeze and run the matched case next.
+
+## Iteration 7 completed audit and iteration 8 plan
+
+Frozen 4822a4a, runtime/goal-speed-47179f98b3e30e49: completed 521.090s
+(8m41), 2.123x reference, worse than iteration 5. Gate passes four invoices/four
+actual bank links/six scopes/30 files with identical source financial forms.
+Manual source/owner/coverage review retains fee unposted, internal annual XSD gap,
+review/authority limitations, all seven original pages, 218 mechanical PDF pages,
+20 actual previews. Annotation: inherited artifact_visual_review string remains
+pending despite later explicit preview_review proving completed supplied-preview
+coverage. Retain annotation; this run is not a new best. One pass/no continuation;
+no pending call reviews. Native thread maxima 3,169,240 input / 3,026,688 cached /
+142,552 uncached / 12,403 output, reasoning 1,839. 58 shell/20 images/78 tools/
+32 model calls/119 RPCs. Shell union 68.330s, sum 71.209; outside shell 432.803s,
+first command to final 501.133s, final gap 5.692s. Fewer calls did not save time.
+
+Startup 112,142 bytes; partner at50.789, invoices67.875, bank83.468, four actual
+JEV match receipts101.853-105.672. Both annual IDs correctly combined in one
+same-value recipe (1,693 bytes), column source selection worked without retries.
+First settlement105.835-119.078, configured settlement142.087-172.853;
+artifact check196.893-201.967. Full schema read at204.864 adds14,728 bytes.
+The public result contract lacks exact status/state/blocker shapes, explaining a
+legitimate schema lookup. Annual input lookup126.470 guessed unsupported field(s)
+despite reports help listing actual inputs; this read-only native failure needed
+explicit review. In-flight/source audit8,681 bytes190.131; delta2,893 at306.076;
+company verification and another1,245-byte delta344.173-361.682; decisions7,120
+bytes at462.251. Initial result-compose correctly blocks unreviewed native call,
+but already writes its output; after review reuse of that same destination fails,
+requiring another output filename. Preserve failed files, no accounting replay.
+
+Native code and retained final settlement prove every VAT state already
+locally_schema_validated; settle invoked action_validate_xml before PDF export.
+Compact settlement_brief omitted state, leaving the agent with an immutable
+version validation note made before schema validation. It read VAT knowledge/
+fields and repeated four action_validate_xml recipes at272.623, yielding no new
+required financial/artifact result. This is a helper evidence-projection failure,
+not a reason to skip validation. Annual states locally_validated do not imply a
+developer XSD exists; exact annual validation records still control that gap.
+
+Iteration 8: expose exact native state in compact settlement and explain its
+scope; no readiness or authority inference. Add exact public result statuses,
+case states, blockers and targeted field/review instructions, avoiding guessed
+field names and routine whole-schema reads. Check unresolved private call reviews
+before composing/writing a final file so correction can reuse the untouched
+chosen path; never auto-dispose a native failure. Add a local source-audit template
+and compact explicit operator overlay: mechanically retain current intake/source
+inventory, bounded exact source text and explicitly selected verified receipt
+links. Defaults remain unassessed/no visual claims/no classifications; every
+source needs explicit archive/disposition/review/assessment, every top-level check/
+exception/scope/review judgment remains Sol's. Verify template intake/source and
+receipt hashes before use; no source archival or RPC during template generation.
+This removes repeated manifest/receipt/path/excerpt boilerplate across accounting
+domains, without another model or classifier pass. Still inspect all source pages,
+previews, native calculations/fields and all artifacts. Keep medium, source bytes,
+native addons/config/start state and unchanged complete matched gate. Failed
+classification stays precise/local with unaffected work progressing. Validate
+focused/general contracts, probe retained audit/result equality, freeze, then run.
+
+Iteration 8 pre-run validation: full ordinary suite passes
+(runtime/goal-iteration-8-suite.log); focused source-template, audit, artifacts,
+receipts, runtime, recipes and native envelope suites pass. Tests establish
+unassessed template defaults/no archive/no RPC; every source needs explicit actual
+review/assessment/disposition/archive and all top-level judgments. Missing source/
+assessment, changed intake/source/receipt evidence fails before archiving.
+Unresolved native review now blocks composition before writing; after explicit
+verified review the original untouched destination succeeds. No automatic native
+failure dismissal, mutation retry or authority claim. Compact settlement keeps
+exact native state and internal annual limits. Public contracts remain <8KB per
+topic, use canonical status/state enums, and give exact blocker shape. Context,
+result schema, skill and whitespace validations pass. Two new CLI tests initially
+used worker-relative paths from repository cwd; fixed only test cwd, no RPC or
+accounting effect. Private retained probe runtime/goal-audit-template-probe-59234d4342
+runs in 0.0224s with zero RPC, seven exact source excerpts, all26 previously selected
+native keys plus9 genuine additional source-bound links from explicitly selected
+receipt files; exact owners/scope/review limits preserved. Same initial judgments
+serialize9,077→7,748 bytes; complete expanded review proof is21,332 bytes and is
+not a comparable initial input or a performance estimate. Probe first rejected
+container-absolute extraction paths; remapped only its disposable copy. An exact
+key-equality assertion then failed because of the9 real additional links; fixed
+the probe to assert complete prior-link preservation and kept every extra link.
+These failed approaches are retained; no ledger/model retry. Same pinned worker,
+Sol medium, original sources/clock/native addons, independently empty configuration,
+all30 required artifacts and full financial/source/coverage/owner gate remain.
+Freeze and execute the matched candidate; 3x still unachieved.

@@ -1,7 +1,7 @@
 import hashlib
 import json
 import pytest
-from eisledger.workbench_artifacts import (compare_fields, xml_fields, pdf_fields,
+from eisledger.workbench_artifacts import (settlement_brief, compare_fields, xml_fields, pdf_fields,
     page_layout, private_path, result_scaffold, result_check, save_private, xml_comparison)
 from eisledger.accounting_workbench import validate_operations
 
@@ -14,6 +14,15 @@ def test_preflight_rejects_failed_envelope_before_native_dispatch():
         validate_operations([operation])
     operation['steps'][0]['kwargs'] = {}
     assert validate_operations([operation]) == [operation]
+
+
+def test_compact_settlement_keeps_exact_native_validation_state_and_limits():
+    native={'reports':[{'kind':'vat','state':'locally_schema_validated','readiness':'draft_generated_requires_review'},
+        {'kind':'year_end','state':'locally_validated','blockers':[{'owner':'capability','reason':'developer XSD absent'}]}]}
+    brief=settlement_brief(native)
+    assert brief['reports'][0]['state']=='locally_schema_validated'
+    assert brief['reports'][1]['state']=='locally_validated' and brief['reports'][1]['blockers']==native['reports'][1]['blockers']
+    assert brief['external_authority'] is False
 
 
 def test_export_comparison_checks_zero_fields_and_does_not_round():

@@ -1,10 +1,15 @@
 """Bounded public helper contracts, progressively disclosed without code reads."""
+from typing import get_args
 from .accounting_workbench import transport_contract
+from .contracts import AccountingStatus, Preparation
 
 
 TOPICS = {
     'audit': {
         'command':'eisledger-odoo source-audit internal/audit-decisions.json --output internal/source-audit.json',
+        'template':'eisledger-odoo source-audit --template --receipts internal/SELECTED_RECEIPTS.json --output internal/audit-template.json; no RPC or archives. Generates source inventory, bounded exact text handles and selected verified source-hash receipt links; makes no disposition, accounting or visual judgments.',
+        'template_compose':'eisledger-odoo source-audit internal/audit-decisions.json --template-file internal/audit-template.json --output internal/source-audit.json',
+        'template_decisions':'Supply documents/checks/exceptions/scope_assessment/review_limits. Each document explicitly supplies source_id,archive_path,disposition,reviewed_pages,facts:{assessment:ACTUAL_JUDGMENT,...}; optional unreadable_pages/native_receipts replace template selections. Every source must be decided; unchanged inventory/text/receipt links need no retyping. Template and original receipt hashes/intake must still match. Unread/unresolved facts remain explicit, not fabricated.',
         'request':{'required':['documents','checks','exceptions','scope_assessment','review_limits'],
             'documents':'One explicit decision per current manifest source_id: source_id,archive_path,disposition,facts,reviewed_pages,unreadable_pages,native_receipts.',
             'facts':'All established printed facts, source comparisons/treatment and every ambiguous alternative. Sol decides; helper does no arithmetic or classification. $source exact text handles are supported.',
@@ -61,6 +66,7 @@ TOPICS = {
         'configure':'Use records recipes on exact returned native report IDs, ids=[ID], actions=[], explicit evidenced values, expected={}; settle again only after changed inputs.',
         'native_models':{'vat':'lu.vat.declaration','year_end':'lu.annual.accounts','immutable_version':'ecdf.filing.version'},
         'annual_inputs':['small_entity_confirmed','average_staff','average_staff_confirmed','pcn_account_mapping_json','xml_source_evidence_json'],
+        'field_selection':'Use advertised actual native fields; staff input is average_staff. Do not invent xml_ prefixed aliases or previous/current input fields. For genuinely unfamiliar fields request targeted fields metadata before native read/write. inspect_preparation already returns source_mode, account/mapping diagnostics and exact blockers.',
         'source_evidence':'Native JSON text fields need their installed contract: inspect the specific annual knowledge section for source-evidence shape/PCN mapping and exact diagnostics. Do not read all unrelated annual sections or derive staff/eligibility values.',
         'inspection':'lu.annual.accounts inspect_preparation receives a singleton record ID list: [[ID]] per draft, not a batch of two IDs. Reuse saved diagnostics. It owns mapping/configuration/source blockers; capability issues stay internal.',
         'completion':'Native boundaries/fingerprints/artifacts remain settlement-owned. An unchanged settlement reuses versions. Current native workbench contains fiscal projection; older native versions use existing annual scope readback, never worker date calculations.'},
@@ -102,6 +108,7 @@ TOPICS = {
         'command': 'eisledger-odoo settle --save internal/settlement.json',
         'response': 'Compact exact scopes, native fiscal boundaries, immutable versions, readiness/blockers, artifact count and hash-bound private full settlement path.',
         'semantics': 'Native posted activity and filing configuration select VAT periods; native fiscal boundaries select years. Ensure one editable draft per scope; unchanged fingerprint reuses immutable version. Odoo generates every accounting amount/artifact. External authority remains false.',
+        'validation_evidence':'Compact state is exact native readback, also retained in full settlement: VAT locally_schema_validated follows native schema validation during settle, so unchanged XML needs no repeated validation batch. Annual locally_validated has only the scope stated by its retained validation report; never infer developer XSD or authority approval. Investigate missing/failed state, changed inputs/XML or specific discrepancy.',
         'recovery': 'After uncertain native generation, read status. For an already completed settlement, status --deliver --save internal/recovered-settlement.json exports without recalculation. A missing receipt while execution may continue is not failure.'},
     'status': {
         'command': 'eisledger-odoo status [--key KEY] [--limit 40 --after ID]',
@@ -121,6 +128,12 @@ TOPICS = {
         'check': 'eisledger-odoo result-check internal/result.json; also rejects pending failed/uncertain native call reviews before final handoff. Proven zero-RPC parsing failures stay retained and do not need ledger review.',
         'compose': 'eisledger-odoo result-compose internal/scaffold.json internal/decisions.json --output internal/result.json',
         'decisions_contract': {'required': ['status','reply','summary','cases'],
+            'status_values':list(get_args(AccountingStatus)),
+            'reply':{'subject':'Explicit consolidated business subject','body':'Concise completed work, exact client fact requests and material draft/review limits; full evidence stays in the audit/artifacts'},
+            'state_values':list(get_args(Preparation.model_fields['state'].annotation)),
+            'purpose_values':list(get_args(Preparation.model_fields['purpose'].annotation)),
+            'trigger_values':list(get_args(Preparation.model_fields['trigger'].annotation)),
+            'blockers':'Array of {code:1..100 characters,message:1..2000 characters}; encode exact owner/cause/source in code/message. No extra owner/state fields. Client factual ambiguity, internal capability/configuration and professional review remain distinct.',
             'cases': 'One per scaffold exact kind/date_from/date_to; supply state, assessment, blockers, checks and optional purpose/correction_reference/trigger/external_evidence. Native scope/artifacts are preserved and cannot be overridden.',
             'summary': 'Full AgentResult summary: actions, missing_information, odoo_records, risks, payroll_case_ids, payroll_client_document_issues, payroll_review_packages, odoo_context.',
             'case_defaults':'Optional explicit shared operator decisions for the case fields above, with per-case overrides. No automatic pass/readiness judgments.',
@@ -136,7 +149,7 @@ TOPICS = {
             'evidence_semantics':'Inside case check evidence arrays, $evidence records the selected file current hash; it does not establish that the check passed.'},
         'handoff': 'Return only the checked schema_version=1/result_path/sha256 receipt when the runtime requests it. Full result remains private and fully validated. Never print/repeat the full file.',
         'template_method':'Edit generated decisions.json directly: concise reply/status/summary, one explicit shared assessment/check map with $evidence references, then short per-case differences. Keep full facts/exceptions/coverage in the hash-bound audit; do not repeat them in actions, risks, assessments and reply. Full result.schema.json is for novel fields/validation questions, not a routine reread after this exact template contract. Unknown defaults/placeholders cannot finish.',
-        'failure': 'Exact validation issues; correct existing file/work only. Runtime still verifies source identifiers, receipts and complete contract.'},
+        'failure': 'Exact validation issues; correct existing work only. Unreviewed native call preflight runs before composition writes output, so after explicit review the same untouched destination can be used. Existing files never overwrite. Runtime still verifies source identifiers, receipts and complete contract.'},
 }
 
 

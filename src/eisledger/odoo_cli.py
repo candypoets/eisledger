@@ -365,9 +365,12 @@ def _main() -> None:
     bank_selected.add_argument('selection', type=Path)
     bank_selected.add_argument('--save',type=Path,help='Retain exact native receipts privately; print compact outcome')
     audit = subcommands.add_parser('source-audit', help='Retain explicit Sol source facts/review/dispositions, archive exact originals and bind selected verified native receipts; no RPC or calculations')
-    audit.add_argument('plan', type=Path)
+    audit.add_argument('plan', type=Path, nargs='?')
     audit.add_argument('--output', type=Path, required=True, help='New private audit checkpoint; never overwrite prior evidence')
     audit.add_argument('--previous', type=Path, help='Reuse verified unchanged same-intake facts/receipts and apply only explicit checkpoint deltas')
+    audit.add_argument('--template', action='store_true', help='Create unassessed current-intake/source/selected-receipt inventory; no archive, RPC or review claims')
+    audit.add_argument('--receipts', type=Path, nargs='*', default=[], help='Explicit verified native receipt files to join mechanically by exact source hash in a template')
+    audit.add_argument('--template-file', type=Path, help='Bind compact explicit per-source decisions to an unchanged current-intake template')
     knowledge = subcommands.add_parser(
         "knowledge", help="List installed localization guidance or read one topic"
     )
@@ -465,9 +468,19 @@ def _main() -> None:
         _print_json(result,args.pretty)
         return
     if args.command=='source-audit':
-        from .workbench_audit import source_audit
-        result=source_audit(_copy_sources(read_json_file(args.plan,dict)),
-            Path(os.environ.get('EISLEDGER_JOB_DIR','/run/job')),Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')),args.output,args.plan,args.previous)
+        from .workbench_audit import source_audit, audit_template, template_plan
+        from .workbench_artifacts import save_private
+        job=Path(os.environ.get('EISLEDGER_JOB_DIR','/run/job'));workspace=Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace'))
+        if args.template:
+            if args.plan or args.previous or args.template_file:parser.error('Template generation has no plan/previous/template-file')
+            value=audit_template(job,workspace,args.receipts)
+            result={'template':save_private(workspace,args.output,value),'documents':len(value['plan']['documents']),
+                    'readiness':'Unassessed; explicit archive/disposition/actual pages/facts.assessment per source and all top-level judgments required'}
+        else:
+            if not args.plan or args.receipts or args.previous and args.template_file:parser.error('Select plan plus previous or template-file; --receipts is only for template generation')
+            plan=_copy_sources(read_json_file(args.plan,dict))
+            if args.template_file:plan=template_plan(plan,args.template_file,job,workspace)
+            result=source_audit(plan,job,workspace,args.output,args.plan,args.previous)
         _print_json(result,args.pretty)
         return
     if args.command in {'artifact-check', 'result-scaffold', 'result-check', 'result-compose'}:
@@ -482,6 +495,11 @@ def _main() -> None:
                 value = read_json_file(private_path(workspace,args.output), dict)
                 result['decisions_template'] = save_private(workspace,args.decisions_output,decisions_template(value))
         elif args.command == 'result-compose':
+            from .odoo_receipts import feedback
+            issues=feedback(Path(os.environ.get('EISLEDGER_JOB_DIR','/run/job')),workspace,exclude_current_local_check=True)
+            if issues:
+                _print_json({'valid':False,'issues':issues,'output_written':False},args.pretty)
+                raise SystemExit(1)
             result = result_compose(read_json_file(args.scaffold, dict), read_json_file(args.decisions, dict), workspace, args.output)
         else:
             result = result_check(args.result, workspace)

@@ -32,8 +32,11 @@ and verified receipts, and load detailed guidance only for a concrete question.
   Historical matches/ranks are candidates, never
   decisions. Inspect every relevant original input page and retain actual visual
   coverage, source-stated facts and all alternatives in one private source audit.
-  Use `source-audit` to retain explicit facts/coverage/dispositions and selected
-  verified receipt keys. It owns mechanical archiving/hash/receipt composition;
+  Use `source-audit --template --receipts SELECTED_FILES --output ...` to build
+  the mechanical intake/text/receipt inventory. Supply compact explicit decisions
+  via `source-audit DECISIONS --template-file TEMPLATE --output ...`; the audit
+  help gives exact fields. Decide every source's archive, disposition, actual
+  pages and facts.assessment; template makes no judgments. It owns mechanical archiving/hash/receipt composition;
   no custom audit-formatting script is needed. Inspect retained facts through
   `inspect --facts` or exact JSON Pointers. For multiword source text use the
   literal `after`/optional `before` selector from `inspect` help, never guessed
@@ -73,6 +76,11 @@ and verified receipts, and load detailed guidance only for a concrete question.
   assigning a client owner; payroll follows this same method for every employee.
   Use `inspect --preparation MODEL --ids ...` for several native preparation
   records; the helper calls each singleton correctly.
+  Reuse its exact diagnostics and advertised fields; unfamiliar field names need
+  targeted metadata, never invented aliases. Settlement's compact state proves
+  native validation already performed; annual developer-schema limits still
+  come from the exact validation report. Repeat validation only for a concrete
+  failure, changed inputs/artifact or uncertainty.
 - Inspect artifacts with the `artifacts` helper. It compares native financial
   fields and every page's text/bounds, preserves hashes and prepares previews.
   Open visual previews/flagged pages, investigate discrepancies and record actual
@@ -91,7 +99,8 @@ and verified receipts, and load detailed guidance only for a concrete question.
   Write a concise business reply and summary referring to the full source audit and
   inspection evidence, rather than repeating their history in prose. Keep every
   exception and actual review limitation in that retained evidence.
-  Keep shared assessments concise. Read full result schema only for novel fields
+  Keep shared assessments concise; exact result status/state/blocker shapes are
+  in the result help. Read full result schema only for novel fields
   or a precise validation question. The checker catches pending native call reviews
   before handoff; proven zero-RPC syntax failures need no ledger review.
   Write compact JSON inputs. Use shared `check_evidence` and explicit status maps
