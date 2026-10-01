@@ -333,7 +333,7 @@ def _main() -> None:
     apply.add_argument('--recipes', action='store_true', help='Compile explicit generic native record recipes into the same atomic source-bound batches; no classification or calculation')
     from .workbench_help import TOPICS
     helper = subcommands.add_parser('workbench-help', help='Public bounded helper contracts/schemas; no authentication, RPC or code inspection')
-    helper.add_argument('topic', nargs='?', choices=sorted(TOPICS))
+    helper.add_argument('topic', nargs='*', help='One or several explicit public topics; no topics returns discovery')
     helper.add_argument('--topic', dest='topic_option', choices=sorted(TOPICS), help='Equivalent explicit topic selector')
     settle = subcommands.add_parser('settle', help='Ensure affected native drafts, calculate changed inputs and deliver artifacts')
     settle.add_argument('--field', action='append')
@@ -360,8 +360,10 @@ def _main() -> None:
     compose.add_argument('--output', type=Path, required=True)
     selected = subcommands.add_parser('reconcile-items', help='Execute source-selected ledger items with JEV native relationship/readback guards; no classification or arithmetic')
     selected.add_argument('selection', type=Path)
+    selected.add_argument('--save',type=Path,help='Retain exact native receipts privately; print compact outcome')
     bank_selected = subcommands.add_parser('match-bank', help='Execute selected native bank/item relationship with JEV structural guards and atomic readbacks; no matching/classification model')
     bank_selected.add_argument('selection', type=Path)
+    bank_selected.add_argument('--save',type=Path,help='Retain exact native receipts privately; print compact outcome')
     audit = subcommands.add_parser('source-audit', help='Retain explicit Sol source facts/review/dispositions, archive exact originals and bind selected verified native receipts; no RPC or calculations')
     audit.add_argument('plan', type=Path)
     audit.add_argument('--output', type=Path, required=True, help='New private audit checkpoint; never overwrite prior evidence')
@@ -439,13 +441,27 @@ def _main() -> None:
         from .workbench_help import help_contract
         if args.topic and args.topic_option:
             parser.error('Select one topic, positional or --topic')
-        _print_json(help_contract(args.topic or args.topic_option), args.pretty)
+        topics=args.topic or ([args.topic_option] if args.topic_option else [])
+        if len(topics)!=len(set(topics)) or any(t not in TOPICS for t in topics):
+            parser.error('Select distinct known public topics; workbench-help lists them')
+        _print_json({'topics':{t:help_contract(t) for t in topics}} if len(topics)>1 else help_contract(topics[0] if topics else None), args.pretty)
         return
     if args.command in {'reconcile-items','match-bank'}:
         from .jev_helpers import reconcile_items, match_bank
+        if args.save:
+            from .workbench_artifacts import private_path
+            target=private_path(Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')),args.save)
+            if target.exists():raise FileExistsError('Receipt destination exists; inspect its exact prior outcome before execution')
         execute = reconcile_items if args.command=='reconcile-items' else match_bank
         result = execute(_recorded_client(), read_json_file(args.selection, dict),
                                  Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')))
+        if args.save:
+            from .workbench_artifacts import save_private
+            workspace=Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace'))
+            ref=save_private(workspace,args.save,result)
+            result={k:v for k,v in result.items() if k not in {'receipts','receipt','readbacks'}}|{'saved':ref,
+                'receipt_states':[{'key':r['key'],'state':r['state']} for r in result.get('receipts',[])],
+                'native_readbacks':'Retained exactly in saved evidence; source audit accepts this file without conversion'}
         _print_json(result,args.pretty)
         return
     if args.command=='source-audit':

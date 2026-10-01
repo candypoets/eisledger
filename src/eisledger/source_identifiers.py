@@ -103,6 +103,14 @@ def select(snapshot: dict, spec: dict | str) -> str:
         except (KeyError, IndexError, ValueError):
             raise ValueError("Source token handle is outside retained text") from None
         spec = {"text": match[1], "line": int(match[2]), "start": token.start(), "end": token.end()}
+    if isinstance(spec,dict) and set(spec)=={'text','line'}:
+        if not isinstance(spec['text'],str) or type(spec['line']) is not int:
+            raise ValueError('Exact full-line selection needs text and one-based line')
+        try:
+            lines=snapshot['texts'][spec['text']]['lines']
+            if not 1<=spec['line']<=len(lines):raise ValueError('Source line outside retained text')
+            spec={**spec,'start':0,'end':len(lines[spec['line']-1])}
+        except (KeyError,TypeError):raise ValueError('Unknown source text reference') from None
     if isinstance(spec,dict) and 'after' in spec:
         if (not {'text','line','after'}<=set(spec) or set(spec)-{'text','line','after','before'}
                 or not isinstance(spec['text'],str) or type(spec['line']) is not int

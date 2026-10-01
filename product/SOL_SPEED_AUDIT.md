@@ -492,3 +492,70 @@ present in those exact receipts and passed. Original campaign/source/native stat
 unchanged. No helper classifiers, authority defaults, omitted artifacts, reduced
 visual coverage, or speculative accounting repairs. Next matched candidate remains
 same medium model/image/reference native addons/source inputs/company/start state.
+
+## Iteration 5 completed audit and iteration 6 plan
+
+Frozen 3e9675c; runtime/goal-speed-d5c3c828b1300cdf completes in 375.621s
+(6m16s), 2.9445x completed reference. The strict 3x threshold 368.672s is
+missed by 6.949s. Native/evidence gate passes identical starting state/sources/
+configuration, four invoices, four actual bank graph links, six scopes, 30
+native files and matching financial forms. Direct reply/source/check review
+preserves every alternative and correct owner, all seven source pages, 218
+mechanically inspected artifact pages and the same 20 visual previews. Fee
+unposted/client-owned; developer XSD internal; no expert/external assurance.
+One continuous pass, no targeted continuation and no pending calls. Thread
+maxima 2,428,759 input / 2,281,856 cached / 146,903 uncached / 8,168 output;
+reasoning output only 440. 82 shell, 20 images, 102 tools, 26 model tool calls,
+123 RPCs. More shell/RPC calls than iteration 4, much less model output/input
+and elapsed: call count alone remains an unreliable savings target.
+
+Native timeline shell union 70.757s vs summed 75.867s; outside-shell 285.633s,
+first command to final 356.390s, final gap 5.348s. Native first settlement
+137.455–150.724s; final 181.602–212.582s; full artifacts 246.712–251.771s.
+Singleton helper used before/after annual configuration, no native failures.
+Fact macros and checkpoint update actually used. Source-audit decision file
+still 10,204 bytes, delta 2,126, decisions 9,929; efficient copying alone does
+not guarantee minimal operator prose. Startup still 133,844 output bytes before
+first invoice command at 71.248s, so the preparation interface must be used
+instead of additional monolithic reads, not merely alongside them.
+
+Failed approaches: workbench-help with several positional topics unsupported;
+bank source reference requested an unsupported span shape, correctly rejected
+before RPC; two source-audit attempts failed selecting a nonexistent/null native
+receipt, then a key absent from the incorrectly reformatted file. Sol retrieved
+four exact-key native statuses at 267.935s and reformatted them to supported
+receipts. Final source audit succeeds 269.505s. These local failures had zero
+ledger dispatch and did not trigger an extra classifier/run or accounting replay;
+retain original attempts and precise dispositions. Avoid making Sol guess
+native status envelope nesting or write conversion loops.
+
+Iteration 6: give JEV selected reconciliation helpers direct --save receipts;
+accept exact-key native status/recovery envelopes directly in audit/reference
+composition, preserving original bytes and verified state/source/request hashes.
+Unkeyed status with null receipts must fail with precise local guidance. Support
+explicit multi-topic contract discovery and full-line source copying, with the
+same bounds/whitespace/provenance checks. Keep all per-source uncertainty guards,
+comparison fields, required artifacts and review coverage. Prioritize eliminating
+observed contract retries/status conversion over more architectural machinery or
+a model-effort change. No automatic classification, counterpart guessing, hidden
+failed-call review or recipe repair permutations. Freeze after focused/general
+checks, then rerun exactly matched medium model/native environment.
+
+Iteration 6 pre-run validation: focused CLI/source/native-envelope/helper/runtime/
+artifact/completion/benchmark suites pass, plus broad CLI/batch/recipe/workbench
+compatibility checks. New receipts parser accepts unchanged native apply,
+exact-key status and existing-selection recovery, checks key/state/request/source
+hash structure, and refuses null/duplicate/changed metadata or event history.
+Blocked receipts remain blocked. Source audit retains original status file SHA
+and exact native record IDs, no envelope conversion or readback invention.
+Helper --save validates destination before RPC and preserves complete returned
+native bytes/fields privately. Matching/calculation/atomic guards are unchanged.
+Actual four retained iteration-5 status files parse directly in 0.0014s without
+RPC. Full-line selection preserves exact text and existing bounded/nonblank/
+whitespace checks. Multi-topic help remains explicit, exact and local; no
+classifier/repair/scheduler calls. Public topic/context/schema/skill/whitespace
+checks pass. One root test invocation used nonexistent test filenames and failed
+collection before testing; corrected to existing repository tests and passed.
+No production/test deployment or other-worktree changes. Next candidate remains
+same Sol medium model, pinned images, reference native addons/source bytes,
+company configuration, initial ledger and complete 30-artifact gate.

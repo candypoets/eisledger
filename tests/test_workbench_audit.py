@@ -131,6 +131,17 @@ def test_checkpoint_refuses_changed_native_receipt_evidence(tmp_path):
         source_audit({},job,workspace,'internal/audit-v2.json',previous='internal/audit-v1.json')
 
 
+def test_exact_status_file_keeps_native_provenance_without_conversion(tmp_path):
+    job,workspace,plan,value=prepared(tmp_path);native=value['receipts'][0]
+    status={'operations':[{'id':3,**{k:native[k] for k in ['key','state','request_sha256']},'receipt':native}]}
+    path=workspace/'internal/receipt.json';path.write_text(json.dumps(status))
+    source_audit(plan,job,workspace,'internal/status-audit.json')
+    audit=json.loads((workspace/'internal/status-audit.json').read_text())
+    selected=audit['documents'][0]['native_receipts'][0]
+    assert selected['evidence']['sha256']==hashlib.sha256(path.read_bytes()).hexdigest()
+    assert selected['readback_records']==[{'model':'account.move','ids':[17]}]
+
+
 def test_cli_source_audit_delta_and_exact_facts_require_no_ledger_connection(tmp_path,monkeypatch,capsys):
     from eisledger import odoo_cli
     job,workspace,plan,_=prepared(tmp_path)

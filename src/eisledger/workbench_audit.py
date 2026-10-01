@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from .contracts import Evidence
 from .filing_preparation import verified_bytes
 from .workbench_artifacts import private_path, save_private
+from .workbench_receipts import native_receipts
 
 
 def _archive(root, name, source_path, checksum):
@@ -101,8 +102,7 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
                 raise ValueError('Missing/oversized selected native receipt')
             if name not in receipt_cache:
                 raw=path.read_bytes();value=json.loads(raw)
-                if not isinstance(value,dict) or not isinstance(value.get('receipts'),list):
-                    raise ValueError('Select workbench receipts, not a raw event snapshot')
+                value={'receipts':native_receipts(value)}
                 receipt_cache[name]=(value,hashlib.sha256(raw).hexdigest())
             value,sha=receipt_cache[name]
             selected=[r for r in value['receipts'] if r['key']==selection['key']]

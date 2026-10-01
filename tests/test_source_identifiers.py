@@ -80,6 +80,7 @@ def test_token_handle_preserves_punctuation_unicode_and_zeroes():
 
 def test_literal_field_delimiters_copy_complete_names_without_counting_characters():
     snapshot={'texts':{'s1-embedded':{'lines':['Company: Goal Disposable Accounting','Supplier: Société 00-ÉT S.à r.l.; customer: Exact tenant']}}}
+    assert source.select(snapshot,{'text':'s1-embedded','line':1})=='Company: Goal Disposable Accounting'
     assert source.select(snapshot,{'text':'s1-embedded','line':1,'after':'Company: '})=='Goal Disposable Accounting'
     assert source.select(snapshot,{'text':'s1-embedded','line':2,'after':'Supplier: ','before':'; customer:'})=='Société 00-ÉT S.à r.l.'
     for spec in ({'text':'s1-embedded','line':2,'after':'Missing: '},

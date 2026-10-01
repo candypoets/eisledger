@@ -30,6 +30,8 @@ def test_explicit_topic_option_matches_positional_without_rpc(monkeypatch,capsys
     monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:(_ for _ in ()).throw(AssertionError('No RPC')))
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','workbench-help','--topic','audit'])
     odoo_cli.main();assert json.loads(capsys.readouterr().out)==help_contract('audit')
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','workbench-help','inspect','records','bank','audit'])
+    odoo_cli.main();assert json.loads(capsys.readouterr().out)=={'topics':{t:help_contract(t) for t in ['inspect','records','bank','audit']}}
 
 
 def test_cli_recipe_preflight_then_native_apply_and_private_receipt(monkeypatch,tmp_path,capsys):

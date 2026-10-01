@@ -13,6 +13,8 @@ Use `eisledger-odoo workbench-help` to discover the interface. Request one topic
 for exact inputs, outputs, schema and failure/recovery behavior: `inspect`,
 `records`, `bank`, `reports`, `audit`, `apply`, `settle`, `status`, `artifacts` or `result`.
 This command makes no RPC.
+Several explicit topics may be requested together, for example
+`workbench-help inspect records bank audit`; reuse the returned contracts.
 The `reconcile` topic exposes JEV's selected-ledger-item execution/readback helper.
 Use these public contracts rather than inspecting helper implementation code.
 Unfamiliar native accounting operations still need installed `knowledge` or
@@ -54,6 +56,9 @@ and verified receipts, and load detailed guidance only for a concrete question.
   envelopes and source/native readbacks. Check stable business identity before
   explicit create. Include every invoice line in `children`; never aggregate
   source inputs. Use `bank` for an explicitly proven native bank/item match.
+  Use helper `--save` to retain native receipts immediately. Audit/reference
+  selections accept that file or exact-key saved status directly; do not issue
+  extra status reads or write receipt-envelope conversion scripts for saved work.
   These contracts answer routine execution; no helper-code browsing, broad field
   dumps or custom Python execution scaffolding is necessary. Generic apply/call
   remains available for novel native operations and supported helper gaps.
@@ -99,7 +104,7 @@ record, excluded with reason or unresolved with exact missing fact. Never infer
 absent dates/amounts/treatment, invent a substitute calculation or turn internal
 capability/configuration work into client questions. Bank completion needs actual
 native reconciliation links/residuals, not paid flags alone. Generic native
-call/batch/evidence operations remain available across accounting domains.
+  call/batch/evidence operations remain available across accounting domains.
 
 For readiness/corrections, unfamiliar completion checks, archive rules or payroll
 package details, consult the [complete operator method](../../agent_context/workbench-operator.md)

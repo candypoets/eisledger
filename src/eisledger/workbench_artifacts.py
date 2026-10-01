@@ -393,9 +393,8 @@ def result_compose(scaffold, decisions, workspace, destination):
             if not path.is_file() or path.stat().st_size>25*1024*1024:
                 raise ValueError('Missing/oversized selected native receipt')
             receipt=json.loads(path.read_bytes())
-            if not isinstance(receipt,dict) or not isinstance(receipt.get('receipts'),list):
-                raise ValueError('Select verified workbench receipt objects, not raw event history')
-            for operation in receipt['receipts']:
+            from .workbench_receipts import native_receipts
+            for operation in native_receipts(receipt):
                 if operation['state']!='verified':
                     raise ValueError('Blocked operations cannot populate verified native references')
                 for readback in operation['readbacks']:

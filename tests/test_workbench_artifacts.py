@@ -159,7 +159,8 @@ def test_selected_native_reference_handles_reject_blocked_receipts_and_raw_histo
     decisions['reply']={'subject':'Supported selected native work','body':'Native records retained in the explicit receipt.'}
     decisions['summary']['risks']=[]
     decisions['summary']['odoo_records']={'$readback_refs':['internal/selected.json']}
-    selected={'receipts':[{'state':'verified','readbacks':[{'model':'account.move','records':[{'id':7,'state':'posted'}]}]}]}
+    selected={'receipts':[{'key':'source:post','state':'verified','request_sha256':'a'*64,'sources':[{'reference':'source.pdf','sha256':'b'*64}],
+        'readbacks':[{'model':'account.move','records':[{'id':7,'state':'posted'}]}]}]}
     (tmp_path/'internal/selected.json').write_text(json.dumps(selected))
     assert result_compose(scaffold,decisions,tmp_path,'internal/selected-result.json')['valid']
     final=json.loads((tmp_path/'internal/selected-result.json').read_text())
