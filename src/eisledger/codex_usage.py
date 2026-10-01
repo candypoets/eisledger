@@ -6,7 +6,7 @@ FIELDS = ('input_tokens', 'cached_input_tokens', 'output_tokens')
 TOOLS = {'command_execution', 'mcp_tool_call', 'web_search', 'image_view'}
 
 
-def summarize(paths):
+def summarize(paths, *, rollout_counters=None):
     threads, calls, incomplete, unattributed = {}, {}, set(), []
     for path in dict.fromkeys(Path(p).resolve() for p in paths):
         segment = 0
@@ -45,13 +45,24 @@ def summarize(paths):
             incomplete.add(thread)
         elif not thread:
             unattributed.append({'path': str(path), 'reason': 'missing_thread_identity'})
+    if rollout_counters and rollout_counters.get('usage_observed'):
+        for identity, usage in rollout_counters['threads'].items():
+            totals = threads.setdefault(identity, {f: 0 for f in FIELDS})
+            for field in FIELDS:
+                totals[field] = max(totals[field], usage[field])
     totals = {field: sum(row[field] for row in threads.values()) for field in FIELDS}
     totals['uncached_input_tokens'] = totals['input_tokens'] - totals['cached_input_tokens']
-    return {'thread_count': len(threads), 'known_usage': totals,
+    result = {'thread_count': len(threads), 'known_usage': totals,
             'usage_complete': not incomplete and not unattributed,
             'incomplete_threads': sorted(incomplete), 'unattributed_receipts': unattributed,
             'threads': threads, 'shell_calls': sum(kind == 'command_execution' for kind in calls.values()),
             'tool_calls': len(calls)}
+    if rollout_counters and rollout_counters.get('usage_observed'):
+        result.update(cli_tool_calls=result['tool_calls'], cli_shell_calls=result['shell_calls'],
+            tool_calls=rollout_counters['tool_calls'], shell_calls=rollout_counters['shell_calls'],
+            image_views=rollout_counters['image_views'], model_tool_calls=rollout_counters['model_tool_calls'],
+            tool_calls_source='native_session_completed_items')
+    return result
 
 
 def rollout_summary(paths):

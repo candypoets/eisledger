@@ -66,3 +66,13 @@ def test_rollout_includes_images_and_thread_maxima_without_payload_leak(tmp_path
     assert result['known_usage']['input_tokens']==100
     assert 'PRIVATE' not in json.dumps(result)
     assert result['completion_source']=='workflow_and_cli_events'
+
+
+def test_partial_native_counters_do_not_clear_failed_turn_unknown_usage(tmp_path):
+    path=trace(tmp_path/'events',start('A')+[{'type':'turn.failed'}])
+    counters={'usage_observed':True,'threads':{'A':{'input_tokens':300,'cached_input_tokens':200,'output_tokens':25}},
+              'tool_calls':3,'shell_calls':2,'image_views':1,'model_tool_calls':1}
+    result=summarize([path],rollout_counters=counters)
+    assert result['known_usage']['input_tokens']==300
+    assert result['tool_calls']==3 and result['image_views']==1
+    assert not result['usage_complete']

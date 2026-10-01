@@ -26,6 +26,7 @@ REQUIRED_ONBOARDING_FIELDS = {
 
 AGENT_INSTRUCTIONS = Path("/opt/eisledger/agent_context/AGENTS.md")
 RESULT_SCHEMA = Path("/opt/eisledger/agent_context/result.schema.json")
+HANDOFF_SCHEMA = Path('/opt/eisledger/agent_context/result-handoff.schema.json')
 CODEX_MODEL = "gpt-6.1-sol"
 
 
@@ -588,6 +589,7 @@ def _codex_prompt(
     job: dict[str, Any],
     context: dict[str, Any] | None,
     document_manifest: Path | None = None,
+    file_handoff: bool = False,
 ) -> str:
     document_context = ""
     if document_manifest is not None:
@@ -623,14 +625,21 @@ def _codex_prompt(
     return (
         "Process the Eisledger accounting job stored at /run/job/job.json.\n\n"
         "Read /workspace/AGENTS.md first and follow its operating policy, then read "
-        "the applicable repository accounting skills and preparation reference it "
-        "identifies. The preserved job contains the client request and trusted "
+        "the compact operator contract it identifies. Load detailed references only "
+        "for an unresolved task-specific question; reuse guidance already read. "
+        "The preserved job contains the client request and trusted "
         "preparation_context; do not substitute email dates for that clock.\n\n"
         + document_context
         + f"The wrapper verified this Odoo context before starting: {json.dumps(context)}\n"
         f"The assigned tenant is {job['tenant']['id']} and case is {job['id']}.\n\n"
-        "Return JSON only, conforming to the supplied result schema. Follow AGENTS.md "
-        "for the client reply, accounting audit and preparation evidence."
+        + ("Write the complete result JSON under /workspace/internal/ using the full "
+         "contract at /opt/eisledger/agent_context/result.schema.json. Retain every "
+         "assessment, check, evidence/artifact reference and the consolidated client reply. "
+         "Your final message is ONLY the small schema_version=1, result_path (tenant-relative), "
+         "sha256 handoff conforming to the supplied schema; the runtime reads and validates "
+         "the full file. Do not repeat the full file in tool output or the final message. "
+         if file_handoff else "Return JSON only, conforming to the supplied result schema. ")
+        + "Follow AGENTS.md for the client reply, accounting audit and preparation evidence."
     )
 
 
@@ -640,6 +649,7 @@ def _codex_command(
     workspace: Path,
     image_paths: tuple[Path, ...] = (),
     session_id: str | None = None,
+    output_schema: Path | None = None,
 ) -> list[str]:
     model, reasoning = codex_execution_profile()
     command = [
@@ -662,7 +672,7 @@ def _codex_command(
         "--output-schema",
         str(final_path.parent / 'codex-checkpoint.schema.json'
             if final_path.name in {'codex-process.json', 'codex-reconcile.json'}
-            else RESULT_SCHEMA),
+            else output_schema or RESULT_SCHEMA),
         "--output-last-message",
         str(final_path),
     ]
@@ -699,6 +709,12 @@ def _run_codex_job(
         source_client = OdooClient(credentials)
 
     def final_feedback(final_path):
+        if strategy == 'solo':
+            from .result_handoff import resolve_handoff
+            try:
+                resolve_handoff(final_path,workspace)
+            except (OSError,ValueError,TypeError) as exc:
+                return ['Invalid complete-result file handoff: '+str(exc)[:1000]]
         issues = _final_validation_feedback(final_path)
         if source_snapshot is not None:
             report = check_identifiers(source_client, source_snapshot, workspace)
@@ -726,9 +742,10 @@ def _run_codex_job(
             os.getenv("EISLEDGER_MAIL_MODE") != "mock"):
         raise ValueError("Three-pass baseline requires trusted mock-mail simulation")
     final_path = run_workflow(
-        job_path.parent, workspace, _codex_prompt(job, context, documents.manifest_path),
+        job_path.parent, workspace, _codex_prompt(job, context, documents.manifest_path,file_handoff=strategy=='solo'),
         lambda final, session: _codex_command(
-            final, workspace, documents.image_paths if session is None else (), session),
+            final, workspace, documents.image_paths if session is None else (), session,
+            output_schema=HANDOFF_SCHEMA if strategy=='solo' else None),
         # Only the orchestrator-owned tenant flag enables synthetic evidence;
         # never infer permission from email text, attachments, or company profiles.
         simulation_mode=job.get("tenant", {}).get("simulation_mode") is True,

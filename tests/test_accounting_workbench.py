@@ -68,3 +68,14 @@ def test_manifest_bounds_preserve_source_hashes_and_pagination(tmp_path):
     assert [r['source_id'] for r in result['documents']] == [2, 3]
     assert result['has_more'] and result['next_after'] == 3
     assert 'large_unselected_payload' not in result['documents'][0]
+
+
+def test_delivery_folder_uses_native_noncalendar_fiscal_boundaries():
+    from eisledger.accounting_workbench import fiscal_folder
+    report={'scope':{'period_start':'2025-04-01','period_end':'2025-06-30'},
+            'financial_year':{'date_from':'2024-07-01','date_to':'2025-06-30'}}
+    assert fiscal_folder(report)=='2024-2025'
+    report['financial_year']={'date_from':'2025-01-01','date_to':'2025-12-31'}
+    assert fiscal_folder(report)=='2025'
+    with pytest.raises(ValueError,match='projection missing'):
+        fiscal_folder({'scope':report['scope']})

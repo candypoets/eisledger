@@ -1,0 +1,170 @@
+# Sol speed audit and next iteration
+
+User target: treatment elapsed time at least three times faster, without reducing
+supported completion, accounting correctness, evidence, auditability or artifacts.
+For the completed 1,106.017-second candidate, the target is at most 368.672 seconds.
+This is a target, not a demonstrated result. Audit each previous trace before
+choosing the next changes. Avoid broad accounting-correction work in this phase.
+
+## Retained evidence
+
+Campaign: `runtime/goal-matched-9811958b01f5ef80`; candidate frozen at ef15a9c;
+Sol 6.1 medium, CLI 0.159.2, independently initialized disposable native ledger.
+One inbound request, seven attachments, four invoices, four bank movements,
+four VAT quarters, two noncalendar financial years, 30 required native files.
+No real clients, external messages, filings, salary payments or deployment.
+
+Candidate: 1,106.017s; 4,829,914 input, 4,637,824 cached, 192,090 uncached, 27,343
+output. One completed thread; 83 shell calls, 20 image views, 67 Odoo RPCs.
+Counters use thread maxima, not sums of cumulative snapshots. The private native
+session observation includes image calls omitted by CLI JSON. Native readbacks
+verify four posted/paid source invoices, four exact bank matches, six drafts,
+all 30 registered native artifacts, original/archive source hashes and no
+unresolved RPC receipts. Source fee AMB-0001 remains unposted with precise client
+questions. Annual native validation records explicitly preserve the unavailable
+developer XSD; this is an internal capability limit, not a client question.
+The agent honestly records annual visual sampling and retained text, rather than
+complete annual visual review or complete field comparison. The next inspection
+helper must compare every native financial field and inspect all page text/layout;
+it must not use this sampling limitation as permission to lower verification.
+
+The original main-based three-pass baseline timed out at 1,807.409s after ledger
+work and exports. Its last observed usage is 5,775,029 input, 5,050,240 cached,
+724,789 uncached and 34,436 output; late usage is unknown. It is not eligible for
+a performance claim. Two earlier workers rejected the model before any accounting.
+
+The artifact gate initially read enriched runtime `result.json` as the strict
+model contract, and selected unregistered duplicates when files had identical
+bytes. Corrected it to read the retained typed `codex-final.json` and select
+registered artifacts per exact scope. These were verification defects, not ledger
+or accounting corrections. Candidate automated gate now passes with 30 artifacts;
+direct evidence/readiness review remains visible.
+
+## Timing attribution
+
+Native session command timestamps, relative to the first command:
+
+| Interval | Observed work | Elapsed |
+| --- | --- | ---: |
+| 0–137s | Policy/source reads, native discovery, constructing the entry plan | 137s |
+| 137–194s | Entry and matching batches, including invalid envelope recovery | 57s |
+| 194–300s | Settlement, annual setup, 15s RPC timeout and native readback/export recovery | 106s |
+| 300–554s | Field rediscovery, artifact relocation, PDF inspection and receipt disposition | 254s |
+| 554–760s | Ad hoc result assembly/validation and printing a 47.5KB result | 206s |
+| 760–1085s | Final model response repeats the full result JSON | 326s |
+| Other | Worker/extraction/startup/final wrapper boundaries | approximately 21s |
+
+The union of all shell execution intervals is **80.64s**; summing overlapping
+shell durations gives 95.64s and must not be called critical-path time. Roughly
+1,025s is outside running shell commands: model/provider latency, reasoning,
+output decoding, context processing and image work. The trace cannot separate
+all those factors exactly. Reducing Docker or Odoo latency alone cannot reach 3x.
+
+The startup reads 41.6KB of policy/skills/preparation guidance and then another
+37KB of references, including the completion reference a second time. More
+references and knowledge follow. These repeated context bytes remain available
+on subsequent model requests. The source catalog and context are read both
+through raw files and inspect. Native account/tax/journal queries require several
+model turns although the actual commands finish in fractions of a second.
+
+The first entry plan omits required kwargs and dispatches to Odoo before its
+transport contract is checked locally. Uncertain RPC disposition is then needed.
+The second settlement exceeds the CLI's 15s timeout, although native settlement
+finishes; the agent inspects source code and constructs its own delivery recovery.
+The workbench exports into start-calendar-year folders, so the agent copies all
+files into fiscal-year folders. It probes missing fitz/jsonschema modules and
+writes replacement PDF/result scripts. These are general interface costs.
+
+The 12 PDFs contain **218 pages**, mostly native annual tables with many zero
+fields: two 58-page generic annual reviews, two 39-page PCN statements, four
+5-page VAT reviews and four single-page annual statements. All files stay required.
+Mechanical checking of every field/page must be reusable and compact, so the
+accountant can focus visual inspection on actual layout/content exceptions.
+
+## What the JEV audit establishes
+
+The completed solo trace did **not** call `eisledger-workflow` or a JEV classifier.
+It used JEV's newer Codex worker image and workbench patterns adapted from JEV.
+Its 18-minute elapsed time cannot be attributed to JEV classification calls.
+
+Read-only JEV references: `src/eisledger/workflow_cli.py`, `operator_tool.mjs`,
+`accounting_services.mjs`, `automatic_report_scope.mjs`, `report_scope.mjs`,
+`invoice_context.mjs`, `invoice.mjs`, `bank_rows.mjs` and `branching/transport.mjs`.
+The limitations newsletter records a matched hybrid with 263 JEV calls, 14
+Gemini calls and 13 auxiliary Codex threads, greater aggregate tokens/elapsed
+and incomplete supported work. Summed JEV call latency (78.85s) is not its
+critical path and does not explain the whole loss.
+
+Useful pieces: compact current work/exception projections, exact JSON Pointer
+selection, provenance-preserving relevance projection, native candidate labels,
+source/native line identity checks, source import identities, bank/native
+reconciliation readbacks, mutation intent/result recovery, and fixed-point scopes.
+Reuse these behind the existing tenant-bound CLI/Odoo boundary.
+
+Costs to avoid: context selection and classification micro-calls before Sol,
+fragment cross-product decisions for oversized evidence, repeated full tax/chart
+catalogs, event publication/drain/replay after direct verified native work,
+trial invoice repair permutations, giant correspondence snapshots, and Python
+process creation for each individual RPC in the JS transport. A direct batch
+must retain native readbacks and receipt guards; it need not pay those costs.
+
+## Next implementation, in order
+
+1. **Compact result-file handoff.** Sol creates the complete schema-valid result
+   once. Final model response contains only its private path and SHA-256. Runtime
+   preserves that receipt and applies the existing full validator and source-ID
+   checks. Same assessments, source audit, files and correspondence remain.
+   Target final response below 5s versus 326s. Pending code has focused tests.
+2. **Make CLI own mechanical packaging and complete output checks.** Correct
+   native fiscal folders; export once, reuse exact immutable bytes. Provide native
+   artifact/schema metadata and a typed result scaffold. Compare all XML/PDF
+   financial cells with native snapshots without arithmetic; retain full text,
+   page/layout diagnostics, hashes and visual previews. Sol reviews real
+   exceptions and representative render layouts instead of writing validators,
+   relocating files or printing a giant result. Target assembly/review below 110s.
+3. **One compact startup packet and ready batch contracts.** Load a short operator
+   contract; detailed guidance stays accessible by topic/field/source. Bundle
+   relevant company/configuration, native contract versions, selected/ranked
+   candidates and exact source excerpts. JEV source projections and native
+   verification helpers supply these invariants. No automatic second accountant.
+   Target source/discovery/planning below 55s and entries/matching below 40s.
+4. **Source-bound operation recipes plus the generic native escape hatch.** Sol
+   supplies facts and selected accounting treatment. CLI expands supported
+   invoice/bank/configuration recipes into the existing declarative operations,
+   validates transport before dispatch and reads back every change. Recipes must
+   support multiline/refund/FX/duplicates as capabilities permit, without fixed
+   references, accounts, rates or years. Payroll and other domains use the same
+   generic source/native contract, not an invoice-only permission boundary.
+5. **Bounded exception handling.** No speculative JEV model classification pass
+   before Sol. Reuse Sol's established classification and source facts. An
+   unsupported recipe or unclear classification returns one precise, source-keyed
+   blocker before mutation and leaves unaffected work progressing. No automatic
+   trial permutations, repeated classification/re-extraction, event drain or
+   whole-job restart. Uncertain mutations still require native readback. Give
+   long native generation a suitable timeout without retrying it blindly.
+   Target settlement/configuration/recovery below 55s.
+
+These budgets sum to approximately 270s plus model variability, leaving margin
+inside 368.672s. They are engineering hypotheses to test, not forecasts or guarantees.
+Use the same model and effort first, so savings come from the workbench/working
+set rather than an unexplained model downgrade.
+
+## Iteration discipline and wide applicability
+
+Before every new measured candidate: retain the prior command/usage timeline,
+list its dominant costs, write a concrete change hypothesis, pin source/image
+revisions and verify expected supported outcomes. Run the next candidate from
+independently initialized state with identical source bytes, company setup,
+required artifacts and expected exceptions. The completed ef15a9c solo route can
+serve as the first completed performance reference; the timed-out main route
+remains separately failed. No success is based on call count or cached token cost.
+
+Use focused source/transport/helper probes first to catch failures cheaply. The
+acceptance gate must cover full source identifiers, dates/parties/account/tax
+inputs, native computed amounts, reconciliation links, scopes, all artifacts,
+source evidence and exception ownership. Add general regression cases for
+multiline/refunds, duplicate/correction identity, partial/foreign bank matching,
+missing or unsupported fields, payroll capability projection and large sources.
+Inputs that require an unsupported capability retain an internal gap, never
+invented amounts or a fabricated client question. Once the first case meets the
+3x target, validate another representative workflow mix before concluding.

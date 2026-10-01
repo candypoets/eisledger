@@ -17,7 +17,7 @@ import tarfile
 import time
 
 import docker
-from eisledger.codex_usage import summarize
+from eisledger.codex_usage import summarize, rollout_summary
 from eisledger.filing_preparation import preparation_context, verified_bytes
 from eisledger.odoo import OdooClient, OdooCredentials, OdooProvisioningError
 from goal_disposable_odoo import start
@@ -185,7 +185,7 @@ def prepare_route(campaign, route, source_root, addon_root, sources, agent_image
     for directory in ('src','skills','agent_context','odoo_addons'):
         volumes[str(source_root/directory)] = {'bind':'/opt/eisledger/'+directory,'mode':'ro'}
     env = {'PYTHONPATH':'/opt/eisledger/src','CODEX_HOME':'/run/codex','EISLEDGER_WORKSPACE':'/workspace',
-        'EISLEDGER_AGENT_ENGINE':'codex','EISLEDGER_AGENT_TIMEOUT_SECONDS':'1800',
+        'EISLEDGER_AGENT_ENGINE':'codex','EISLEDGER_AGENT_TIMEOUT_SECONDS':'1800','EISLEDGER_BENCHMARK_RETAIN_TRACE':'1',
         'EISLEDGER_ODOO_SECRET':'/run/secrets/odoo.json','EISLEDGER_TENANT_ID':seed['tenant_id'],
         'EISLEDGER_ODOO_DATABASE':seed['database'],'EISLEDGER_SIMULATION_MODE':'1','EISLEDGER_MAIL_MODE':'mock'}
     if route != 'baseline':
@@ -206,6 +206,8 @@ def execute(folder, meta, volumes, env, image):
         security_opt=['no-new-privileges:true'],tmpfs={'/tmp':'rw,noexec,nosuid,size=512m'},
         labels={'eisledger.goal.disposable':meta['prefix'],'com.eisledger.role':'agent-job','com.eisledger.job':manifest['job_id']})
     manifest.update(status='running',container=container.name,started_at=time.time())
+    manifest.pop('elapsed_seconds',None)
+    manifest.pop('exit_code',None)
     save(folder/'manifest.json',manifest)
     started = time.monotonic()
     container.start()
@@ -216,7 +218,9 @@ def execute(folder, meta, volumes, env, image):
     save(folder/'manifest.json',manifest)
     events = folder/manifest.get('active_job_directory','job')/'codex-events.jsonl'
     if events.exists():
-        save(folder/'usage.json',summarize([events]))
+        counters_path=events.parent/'codex-rollout-usage.json'
+        counters=json.loads(counters_path.read_text()) if counters_path.exists() else None
+        save(folder/'usage.json',summarize([events],rollout_counters=counters))
     after = snapshot(client_for(Path(manifest['state'])))
     save(folder/'after.json',after)
     print(json.dumps({'route':manifest['route'],'status':manifest['status'],'elapsed_seconds':manifest['elapsed_seconds']}),flush=True)
@@ -278,9 +282,45 @@ def main():
     parser.add_argument('--agent-image',required=True,help='Explicit disposable worker image with a proven Sol 6.1-capable CLI; same image for both routes')
     parser.add_argument('--recover-cli',type=Path,help='Recover only proven pre-work model rejection using modern CLI')
     parser.add_argument('--resume-setup',type=Path,help='Resume only pre-accounting setup; refuses existing workflow markers')
+    parser.add_argument('--reference-campaign',type=Path,help='Run only a new candidate against a retained completed solo reference, with identical sources/native addons/starting state')
     args = parser.parse_args()
     if args.recover_cli:
         recover_cli(args.recover_cli,args.agent_image)
+        return
+    if args.reference_campaign:
+        reference = args.reference_campaign.resolve()
+        if not reference.is_relative_to(ROOT/'runtime'):
+            raise ValueError('Reference must stay inside goal runtime')
+        original = json.loads((reference/'candidate/manifest.json').read_text())
+        verified = json.loads((reference/'candidate/verification.json').read_text())
+        if original['status'] != 'execution_completed' or not verified['automated_complete']:
+            raise ValueError('Performance reference must be completed and pass native/evidence gate')
+        if not (ROOT/'product/SOL_SPEED_AUDIT.md').is_file():
+            raise ValueError('Audit previous trace before next iteration')
+        campaign = ROOT/'runtime'/('goal-speed-'+secrets.token_hex(8));campaign.mkdir(mode=0o700,parents=True)
+        commit = subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+        freeze(commit,campaign/'candidate-source')
+        import shutil
+        shutil.copytree(reference/'sources',campaign/'sources')
+        sources = json.loads((campaign/'sources/manifest.json').read_text())['files']
+        image = docker.from_env().images.get(args.agent_image).id
+        if image != original['agent_image']:
+            raise ValueError('Worker image differs from retained reference')
+        addon_root = reference/'candidate-source'
+        save(campaign/'campaign.json',{'candidate':commit,'reference_campaign':str(reference),
+            'reference_elapsed_seconds':original['elapsed_seconds'],'reference_candidate':json.loads((reference/'campaign.json').read_text())['candidate'],
+            'agent_image':image,'native_addon_root':str(addon_root),'identical_sources':True,'equivalent_work_verified':False,
+            'audit_sha256':hashlib.sha256((ROOT/'product/SOL_SPEED_AUDIT.md').read_bytes()).hexdigest(),'status':'preparing'})
+        print('Campaign '+str(campaign),flush=True)
+        prepared = prepare_route(campaign,'candidate',campaign/'candidate-source',addon_root,sources,image)
+        before = json.loads((prepared[0]/'before.json').read_text())
+        if before != json.loads((reference/'candidate/before.json').read_text()):
+            save(campaign/'starting-state-mismatch.json',{'reference':json.loads((reference/'candidate/before.json').read_text()),'candidate':before})
+            raise ValueError('Native starting state differs; no matched execution allowed')
+        save(campaign/'starting-state-match.json',{'identical':True,'native_addons_unchanged':True,'source_hashes_match':sources==json.loads((reference/'sources/manifest.json').read_text())['files']})
+        run = execute(*prepared,image)
+        report=json.loads((campaign/'campaign.json').read_text());report.update(status='execution_finished',runs=[run])
+        save(campaign/'campaign.json',report)
         return
     campaign = args.resume_setup.resolve() if args.resume_setup else ROOT/'runtime'/('goal-matched-'+secrets.token_hex(8))
     if not campaign.is_relative_to(ROOT/'runtime'):

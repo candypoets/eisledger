@@ -216,7 +216,9 @@ def test_runner_feedback_is_wired_to_frozen_sources_and_actual_client(prepared, 
     monkeypatch.setattr(runner, "RESULT_SCHEMA", instructions)
     monkeypatch.setattr(runner, "prepare_document_inputs", lambda *args:
         SimpleNamespace(manifest_path=p.manifest, image_paths=()))
-    monkeypatch.setattr(runner, "_codex_prompt", lambda *args: "test")
+    monkeypatch.setattr(runner, "_codex_prompt", lambda *args, **kwargs: "test")
+    from eisledger import result_handoff
+    monkeypatch.setattr(result_handoff, 'resolve_handoff', lambda *args: None)
     monkeypatch.setattr(runner, "_validate_final_with_repair", lambda *args: {"summary": {}})
     bound = []
     monkeypatch.setattr(runner.OdooCredentials, "from_file", lambda *a, **kw: bound.append(kw))

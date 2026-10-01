@@ -296,14 +296,18 @@ class AccountingWorkbench(models.AbstractModel):
                 report = editable or model.create({**scope, 'company_id': company.id, 'name': 'Eisledger draft ' + key[:24]})
                 if not tracker:
                     tracker = checkpoints.create({'company_id': company.id, 'key': key, 'report_model': name, 'report_id': report.id})
+                financial_year = ({'date_from':report.period_start,'date_to':report.period_end} if kind=='year_end'
+                                  else company.compute_fiscalyear_dates(report.period_end))
+                financial_year = {key:str(financial_year[key]) for key in ('date_from','date_to')}
                 outcome = {'kind': kind, 'model': name, 'record_id': report.id, 'scope': scope,
+                           'financial_year': financial_year,
                            'filing_ready': False, 'blockers': [], 'recomputed': False}
                 fingerprint = None
                 try:
                     fingerprint = self._fingerprint(report)
                     saved = json.loads(tracker.result_json)
                     if tracker.fingerprint == fingerprint and tracker.report_id == report.id and saved.get('blockers'):
-                        results.append({**saved, 'recomputed': False, 'reused_blocker': True})
+                        results.append({**saved, 'financial_year': financial_year, 'recomputed': False, 'reused_blocker': True})
                         continue
                     reusable = tracker.fingerprint == fingerprint and tracker.report_id == report.id and report.filing_version_id
                     if not reusable:

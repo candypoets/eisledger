@@ -102,6 +102,13 @@ def verify_route(folder):
     native = snapshot(client)
     save(folder/'verified-native.json',native)
     errors = ledger_checks(native)
+    result_path=job/'codex-final.json'
+    result=None
+    if result_path.exists():
+        try:
+            result=AgentResult.model_validate_json(result_path.read_bytes())
+        except ValueError as exc:
+            errors.append('Result contract failed: '+str(exc)[:500])
     if manifest['status'] != 'execution_completed':
         errors.append('Worker did not complete')
     usage = json.loads((folder/'usage.json').read_text()) if (folder/'usage.json').exists() else {}
@@ -127,6 +134,15 @@ def verify_route(folder):
     checked_artifacts = []
     for kind, model in [('vat','lu.vat.declaration'),('annual','lu.annual.accounts')]:
         for report in native[kind]:
+            case=next((c for c in result.filing_preparations if c.kind==('tva_periodic' if kind=='vat' else 'year_end')
+                       and c.date_from==report['period_start'] and c.date_to==report['period_end']),None) if result else None
+            registered={a.path for a in case.artifacts} if case else set()
+            try:
+                scoped_hashes={a.sha256:a.path for a in case.artifacts if verified_bytes(workspace,a)} if case else {}
+            except (OSError,ValueError) as exc:
+                errors.append('Registered artifact verification failed: '+str(exc)[:300])
+                scoped_hashes={}
+            lookup=scoped_hashes if case else file_hashes
             version = next((v for v in versions if report['filing_version_id'] and v['id']==report['filing_version_id'][0]), None)
             scope = kind+':'+report['period_start']+':'+report['period_end']
             if not version:
@@ -134,12 +150,12 @@ def verify_route(folder):
             snap = json.loads(version['snapshot_json'])
             native_forms[scope] = snap.get('forms',snap.get('fields'))
             for field in ['xml_sha256','pdf_sha256','snapshot_sha256']:
-                if not version[field] or version[field] not in file_hashes:
+                if not version[field] or version[field] not in lookup:
                     errors.append(scope+': native '+field+' bytes not exported')
                 else:
-                    checked_artifacts.append(file_hashes[version[field]])
+                    checked_artifacts.append(lookup[version[field]])
             validation = json.loads(version['validation_report'])
-            validation_paths=[path for path,value in json_files if value==validation]
+            validation_paths=[path for path,value in json_files if value==validation and (not case or path in registered)]
             if not validation_paths:
                 errors.append(scope+': native validation report not exported')
             else:
@@ -152,24 +168,23 @@ def verify_route(folder):
                 report_pdfs = client.execute_kw(model,'read',[[report['id']]],{'fields':['pcn_pdf_sha256','balance_pdf_sha256','pnl_pdf_sha256']})[0]
                 for section in ['pcn','balance','pnl']:
                     digests = [statements.get(section,{}).get('sha256'),report_pdfs[section+'_pdf_sha256']]
-                    paths = [file_hashes[h] for h in digests if h in file_hashes]
+                    paths = [lookup[h] for h in digests if h in lookup]
                     if not paths:
                         errors.append(scope+': native '+section+' statement not exported')
                     else:
                         checked_artifacts.append(paths[0])
-    result_path = job/'result.json'
-    result = None
+    # The worker adds trusted transport metadata after validating AgentResult.
+    # Verify its retained typed candidate, not that enriched runtime envelope.
+    result_path = job/'codex-final.json'
     if result_path.exists():
         try:
             result = AgentResult.model_validate_json(result_path.read_bytes())
             for case in result.filing_preparations:
                 for evidence in [*case.artifacts, *(e for check in case.checks for e in check.evidence)]:
                     verified_bytes(workspace,evidence)
-            if len(result.filing_preparations)!=6:
-                errors.append('Correspondence package does not cover all six required scopes')
             expected_cases={('tva_periodic' if kind=='vat' else 'year_end',start,end)
                             for kind,scopes in SCOPES.items() for start,end in scopes}
-            actual_cases={(case.kind,case.date_from,case.date_to) for case in result.filing_preparations}
+            actual_cases={(case.kind,case.date_from,case.date_to) for case in result.filing_preparations if case.state!='not_applicable'}
             if actual_cases!=expected_cases:
                 errors.append('Correspondence package has incorrect exact report scopes')
             registered={artifact.path for case in result.filing_preparations for artifact in case.artifacts}

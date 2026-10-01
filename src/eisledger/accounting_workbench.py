@@ -3,9 +3,19 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import importlib.util
 from pathlib import Path
 
 MODEL = 'eisledger.accounting.workbench'
+
+
+def validate_operations(operations):
+    """Use the same pure transport contract before dispatch and inside Odoo."""
+    path = Path(__file__).resolve().parents[2] / 'odoo_addons/l10n_lu_ecdf_base/services/workbench.py'
+    spec = importlib.util.spec_from_file_location('eisledger_workbench_contract', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.validate_operations(operations)
 
 
 def select_fields(value, pointers):
@@ -90,15 +100,47 @@ def _save_native_json(client, version, field, destination, expected=None):
             'odoo_model': 'ecdf.filing.version', 'odoo_id': version}
 
 
+def fiscal_folder(report):
+    """Format native fiscal boundaries; do not reconstruct company periods."""
+    from datetime import date
+    native=report.get('financial_year',{})
+    try:
+        start,end=(date.fromisoformat(native[field]) for field in ('date_from','date_to'))
+    except (KeyError,TypeError,ValueError) as exc:
+        raise ValueError('Native financial-year projection missing; inspect installed workbench version') from exc
+    if start>end:
+        raise ValueError('Native financial-year boundaries conflict')
+    return str(start.year) if start.year==end.year else str(start.year)+'-'+str(end.year)
+
+
 def deliver_settlement(client, result, workspace):
     from .odoo_cli import export_xml, export_pdf
     root = Path(workspace).resolve()
     for report in result['reports']:
         if not report.get('version_id'):
             continue
+        if not report.get('financial_year'):
+            # Compatibility with the previous native workbench. Read actual
+            # report dates/company, then select a native annual scope; never
+            # infer a fiscal year in the worker.
+            native = client.execute_kw(report['model'], 'read', [[report['record_id']],
+                ['company_id', 'period_start', 'period_end']], {})
+            if len(native) != 1 or native[0]['id'] != report['record_id'] or any(
+                    native[0][field] != report['scope'][field] for field in ('period_start', 'period_end')):
+                raise ValueError('Native report scope readback changed before delivery')
+            row = native[0]
+            if report['kind'] == 'year_end':
+                report['financial_year'] = {'date_from': row['period_start'], 'date_to': row['period_end']}
+            else:
+                annual = client.execute_kw('lu.annual.accounts', 'search_read', [[
+                    ['company_id', '=', row['company_id'][0]], ['period_start', '<=', row['period_end']],
+                    ['period_end', '>=', row['period_end']]]], {'fields': ['period_start', 'period_end'], 'limit': 2})
+                if len(annual) != 1:
+                    raise ValueError('Native financial-year projection missing or ambiguous; inspect installed workbench version')
+                report['financial_year'] = {'date_from': annual[0]['period_start'], 'date_to': annual[0]['period_end']}
         version = report['version_id']
         category = 'vat_tva' if report['kind'] == 'vat' else 'annual_accounts'
-        folder = root / 'reports' / category / report['scope']['period_start'][:4] / ('native-v' + str(version))
+        folder = root / 'reports' / category / fiscal_folder(report) / ('native-v' + str(version))
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         if not folder.resolve().is_relative_to(root):
             raise ValueError('Artifact destination escaped tenant workspace')

@@ -26,7 +26,10 @@ ledger; `/workspace` holds durable source evidence, workpapers and reports.
 
 ## Work method and references
 
-Read these entrypoints once, then load only the references relevant to the task:
+Read the [compact operator contract](/opt/eisledger/agent_context/workbench-operator.md)
+once. It consolidates execution, evidence and results. Load the following detailed
+references only for the specific question they resolve, and reuse guidance already
+read rather than rereading it through another entrypoint:
 
 - [Odoo skill](/opt/eisledger/skills/odoo-accounting/SKILL.md): tenant-bound tools,
   installed knowledge, mutations and verification.
@@ -144,9 +147,10 @@ historical applicability rather than assuming today's configuration always appli
 
 ## Results and client reply
 
-Return schema version 2, exactly matching the supplied schema. Read the
+Return schema version 2, exactly matching the supplied schema. Use the compact
+contract's scaffold/check commands; consult the
 [result/preparation contract](/opt/eisledger/agent_context/filing-preparation.md)
-for overall/per-period states, payroll references and artifact/external-evidence
+for detailed overall/per-period states, payroll references and artifact/external-evidence
 requirements. Verified preparation, expert review and external submission are
 distinct. An empty `filing_preparations` list is not a completeness claim.
 

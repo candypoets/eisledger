@@ -237,3 +237,46 @@ justified and correctly scoped/owned; it does not require blindly asserting
 prepared for every case. The same expected exceptions apply to both routes.
 Future benchmark commands require an explicit proven worker image, preventing
 accidental reuse of the old unsupported CLI tag.
+
+## Completed reference and speed iteration 1
+
+The solo reference completed in 1,106.017s (18m26s), with 4,829,914 input,
+4,637,824 cached, 192,090 uncached and 27,343 output tokens. Native gate passes:
+four posted/paid invoices, four exact native invoice-to-bank links, six drafts,
+all 30 required artifacts registered, source/archive hashes preserved and no
+pending worker RPC receipts. One inbound request, seven attachments; this was
+not three email exchanges. The original main three-pass route timed out at
+1,807.409s and cannot be used as a completed performance comparator.
+
+See SOL_SPEED_AUDIT.md for measured timing and the JEV review. Final response
+repeated full JSON for about 326s; mechanical assembly/review also dominated.
+Shell-running interval union was only 80.64s. The next target is <=368.672s,
+with the same model/effort, fixture, native accounting capabilities and outcomes.
+
+Iteration 1 adds checksum-bound private result handoff; built-in full result
+validation and artifact metadata scaffolding; compact startup guidance retaining
+the full safety policy; native fiscal-folder delivery; saved compact settlement;
+status-only export recovery; suitable 120s native-generation transport timeout;
+and local preflight using the exact same pure operation contract as Odoo.
+No extra model classification, trial permutations, broad pass or ledger replay.
+
+Mechanical artifact helper probe 1 failed because it treated optional zero XML
+cells as required and mistook native PCN presentation choices for financial
+snapshot fields. Retained exact errors privately. Native generator code confirms
+optional zero omission; native validation owns required/presence constraints.
+Probe 2 checks every PDF cell (including zeros), every exported XML financial
+cell and omitted nonzero cells, all 30 hashes and all 218 page text/bounds. It
+passes in 4.752s and supplies visual previews; visual review remains Sol's work.
+It does not imply expert review, source correctness or authority acceptance.
+
+A read-only compatibility probe of public res.company.compute_fiscalyear_dates
+failed because JSON dates arrive as strings; no mutation occurred. The old-addon
+compatibility path instead selects a unique existing native annual scope and
+refuses absent/ambiguous boundaries. The current native workbench projects fiscal
+boundaries directly. No worker reconstructs dates or calculates accounting values.
+
+Focused runtime/CLI/handoff/telemetry/artifact/gate checks passed (91 tests).
+Schema and agent-context checks passed. The next independent candidate uses the
+retained reference's exact frozen native addons and source bytes; its starting
+snapshot must compare equal before execution. Keep the completed reference,
+failed model attempts, timeout and cheap helper failures separate and visible.

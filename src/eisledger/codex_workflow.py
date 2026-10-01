@@ -189,7 +189,8 @@ Keep client, review, configuration and capability exceptions separate. Ask only
 for genuinely missing client facts after checking retained sources. Preserve all
 unaffected work. Base the consolidated correspondence on compact verified
 settlement outcomes and the audit, without rereading a giant operation history.
-Return the complete final result JSON and verified artifact references. No external
+Deliver the complete final result and verified artifact references through the
+runtime's stated output contract. No external
 filing, submission or payment is authorized.
 """
 
@@ -332,7 +333,7 @@ def run_workflow(
                             'with that assessment. '
                             'Preserve all unaffected work and the consolidated client reply. '
                             'Do not repeat completed accounting operations or recreate records. '
-                            'Return the complete corrected result JSON, not a patch.'))
+                            'Deliver the complete corrected result through the runtime output contract, not a patch.'))
             except Exception:
                 entry['state'] = 'failed'
                 raise
@@ -363,9 +364,19 @@ def run_workflow(
         if private_home is not None:
             try:
                 try:
-                    counters = rollout_summary(Path(private_home.name).glob('sessions/**/*.jsonl'))
+                    native_traces = list(Path(private_home.name).glob('sessions/**/*.jsonl'))
+                    counters = rollout_summary(native_traces)
                     counters['workflow_state'] = report['state']
                     (job_dir / 'codex-rollout-usage.json').write_text(json.dumps(counters, indent=2) + '\n')
+                    if (simulation_mode and os.getenv('EISLEDGER_MAIL_MODE') == 'mock'
+                            and os.getenv('EISLEDGER_BENCHMARK_RETAIN_TRACE') == '1'):
+                        # Test-only private audit; normal runtime retains counters.
+                        trace_dir = job_dir / 'benchmark-native-traces'
+                        trace_dir.mkdir(mode=0o700)
+                        for index, trace in enumerate(native_traces):
+                            target = trace_dir / (str(index) + '.jsonl')
+                            shutil.copyfile(trace, target)
+                            target.chmod(0o600)
                 except (OSError, ValueError, TypeError):
                     (job_dir / 'codex-rollout-usage.json').write_text(json.dumps({
                         'usage_observed': False, 'counter_extraction_failed': True,

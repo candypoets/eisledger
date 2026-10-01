@@ -49,6 +49,13 @@ def setup_run(tmp_path, monkeypatch, failure=None):
             value = {'phase': final.stem.removeprefix('codex-'), 'completed': [],
                      'records': [], 'evidence': [], 'affected_periods': [],
                      'unresolved': [], 'preparation_handoff': []}
+        if Path(command[command.index('--output-schema')+1]).name=='result-handoff.schema.json':
+            import hashlib
+            source=Path(kwargs['cwd'])/'internal'/f'result-{index}.json'
+            source.parent.mkdir(exist_ok=True)
+            source.write_text(json.dumps(value))
+            value={'schema_version':1,'result_path':str(source.relative_to(kwargs['cwd'])),
+                   'sha256':hashlib.sha256(source.read_bytes()).hexdigest()}
         final.write_text('not json' if failure == 'json' and index == 1 else json.dumps(value))
         return SimpleNamespace(returncode=0)
 

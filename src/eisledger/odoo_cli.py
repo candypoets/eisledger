@@ -112,14 +112,14 @@ def _validate_call(method: str, args: list[Any], kwargs: dict[str, Any]) -> None
         raise ValueError(hint)
 
 
-def _client() -> OdooClient:
+def _client(timeout=15) -> OdooClient:
     path = Path(os.environ.get("EISLEDGER_ODOO_SECRET", "/run/secrets/odoo.json"))
     credentials = OdooCredentials.from_file(
         path,
         expected_tenant_id=os.environ.get("EISLEDGER_TENANT_ID"),
         expected_database=os.environ.get("EISLEDGER_ODOO_DATABASE"),
     )
-    return OdooClient(credentials)
+    return OdooClient(credentials, timeout=timeout)
 
 
 def export_xml(client: OdooClient, version_id: int, destination: Path) -> dict[str, Any]:
@@ -217,8 +217,8 @@ def describe_fields(client: OdooClient, model: str, names: list[str],
     return result
 
 
-def _recorded_client():
-    client = _client()
+def _recorded_client(timeout=15):
+    client = _client() if timeout == 15 else _client(timeout=timeout)
     receipt = CURRENT.get()
     return RecordedClient(client, receipt) if receipt is not None else client
 
@@ -323,11 +323,22 @@ def _main() -> None:
     apply.add_argument('plan', type=Path)
     settle = subcommands.add_parser('settle', help='Ensure affected native drafts, calculate changed inputs and deliver artifacts')
     settle.add_argument('--field', action='append')
+    settle.add_argument('--save', type=Path, help='Retain complete settlement privately; print compact scope receipts')
     status = subcommands.add_parser('status', help='Compact settlement and mutation status; exact keys include readback receipts')
     status.add_argument('--key', action='append')
     status.add_argument('--limit', type=int, default=40)
     status.add_argument('--after', type=int, default=0)
     status.add_argument('--field', action='append')
+    status.add_argument('--deliver', action='store_true', help='Read back already settled drafts and recover export delivery; no recomputation')
+    status.add_argument('--save', type=Path)
+    artifacts = subcommands.add_parser('artifact-check', help='Check immutable artifact fields/pages against native snapshots; prepare visual previews')
+    artifacts.add_argument('settlement', type=Path)
+    artifacts.add_argument('--output', type=Path, required=True, help='New private inspection directory')
+    scaffold = subcommands.add_parser('result-scaffold', help='Build complete artifact metadata and unknown readiness checks, without accounting judgments')
+    scaffold.add_argument('settlement', type=Path)
+    scaffold.add_argument('--output', type=Path, required=True)
+    check = subcommands.add_parser('result-check', help='Validate full result/evidence and return only its checksum handoff or exact issues')
+    check.add_argument('result', type=Path)
     knowledge = subcommands.add_parser(
         "knowledge", help="List installed localization guidance or read one topic"
     )
@@ -395,6 +406,19 @@ def _main() -> None:
         target.add_argument('--pretty', action='store_true', default=argparse.SUPPRESS,
                             help='Indent single JSON responses; batch receipts remain JSONL')
     args = parser.parse_args()
+    if args.command in {'artifact-check', 'result-scaffold', 'result-check'}:
+        from .workbench_artifacts import artifact_check, result_scaffold, result_check
+        workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
+        if args.command == 'artifact-check':
+            result = artifact_check(read_json_file(args.settlement, dict), workspace, args.output)
+        elif args.command == 'result-scaffold':
+            result = result_scaffold(read_json_file(args.settlement, dict), workspace, args.output)
+        else:
+            result = result_check(args.result, workspace)
+        _print_json(result, args.pretty)
+        if result.get('valid') is False:
+            raise SystemExit(1)
+        return
     if args.command in {'receipts', 'receipt-review'}:
         job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
@@ -408,7 +432,7 @@ def _main() -> None:
         _print_json(result, args.pretty)
         return
     if args.command in {'inspect', 'apply', 'settle', 'status'}:
-        from .accounting_workbench import MODEL, bound_sources, document_manifest, deliver_settlement, select_fields
+        from .accounting_workbench import MODEL, bound_sources, document_manifest, deliver_settlement, select_fields, validate_operations
         job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
         if args.command == 'inspect' and args.source:
@@ -418,14 +442,14 @@ def _main() -> None:
                 plan = read_json_file(args.plan, dict)
                 if set(plan) != {'operations'}:
                     parser.error('Plan must contain only operations')
-                operations = bound_sources(_copy_sources(plan['operations']), workspace)
+                operations = bound_sources(validate_operations(_copy_sources(plan['operations'])), workspace)
             elif args.command == 'inspect':
                 if not 1 <= args.limit <= 100 or args.after < 0:
                     parser.error('Use limit 1..100 and nonnegative after')
                 query = read_json_file(args.query_file, dict) if args.query_file else {}
                 query.setdefault('limit', args.limit)
                 query.setdefault('after', args.after)
-            client = _recorded_client()
+            client = _recorded_client(timeout=120) if args.command == 'settle' or getattr(args, 'deliver', False) else _recorded_client()
             if args.command == 'apply':
                 result = client.execute_kw(MODEL, 'apply', [operations], {})
             elif args.command == 'inspect':
@@ -442,8 +466,16 @@ def _main() -> None:
                         result['source_texts_has_more'] = len(items) > args.after + args.limit
             elif args.command == 'status':
                 result = client.execute_kw(MODEL, 'status', [], {'keys': args.key, 'limit': args.limit, 'after': args.after})
+                if args.deliver:
+                    if result['drafts_has_more']:
+                        raise ValueError('Draft delivery needs exact scopes; more than 100 native drafts')
+                    result = deliver_settlement(client, {'reports': result['drafts'], 'blockers': [], 'external_authority': False}, workspace)
             else:
                 result = deliver_settlement(client, client.execute_kw(MODEL, 'settle', [], {}), workspace)
+        if getattr(args, 'save', None):
+            from .workbench_artifacts import save_private, settlement_brief
+            reference = save_private(workspace, args.save, result)
+            result = {'settlement': reference, **settlement_brief(result)}
         _print_json(select_fields(result, getattr(args, 'field', None)), args.pretty)
         return
     if args.command in {"search-read", "search_read"}:
