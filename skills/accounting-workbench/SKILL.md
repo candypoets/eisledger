@@ -11,7 +11,7 @@ calculates. AGENTS.md owns the authority, evidence and external-action policy.
 
 Use `eisledger-odoo workbench-help` to discover the interface. Request one topic
 for exact inputs, outputs, schema and failure/recovery behavior: `inspect`,
-`records`, `bank`, `reports`, `apply`, `settle`, `status`, `artifacts` or `result`.
+`records`, `bank`, `reports`, `audit`, `apply`, `settle`, `status`, `artifacts` or `result`.
 This command makes no RPC.
 The `reconcile` topic exposes JEV's selected-ledger-item execution/readback helper.
 Use these public contracts rather than inspecting helper implementation code.
@@ -26,6 +26,19 @@ and verified receipts, and load detailed guidance only for a concrete question.
   pagination when relevant. Historical matches/ranks are candidates, never
   decisions. Inspect every relevant original input page and retain actual visual
   coverage, source-stated facts and all alternatives in one private source audit.
+  Use `source-audit` to retain explicit facts/coverage/dispositions and selected
+  verified receipt keys. It owns mechanical archiving/hash/receipt composition;
+  no custom audit-formatting script is needed. Inspect retained facts through
+  `inspect --facts` or exact JSON Pointers. For multiword source text use the
+  literal `after`/optional `before` selector from `inspect` help, never guessed
+  character offsets. Keep owner/source-specific exceptions in the audit.
+  For the same intake, `source-audit --previous` accepts only changed fields and
+  new native receipt keys/review findings. Reuse established facts; do not write
+  them or the archive loops again. New intake sources get their own inventory.
+  After opening artifact previews, acknowledge actual reviewed preview paths or
+  all supplied previews with explicit findings in `review_limits.preview_review`.
+  The audit helper retains exact reviewed/remaining pages and inspection evidence;
+  do not write repeated per-PDF page/metadata loops or claim unseen pages reviewed.
 - Apply source-bound declarative batches. The `apply` help supplies the exact
   schema, including required `kwargs` and readbacks. Sol supplies supported facts
   and selected native IDs; helpers must not classify again. Ambiguous or

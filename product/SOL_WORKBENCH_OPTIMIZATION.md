@@ -381,3 +381,80 @@ Relevant recipe/refund, payroll generic-input, source mismatch, partial/FX helpe
 gap, native rollback/recovery, scope/check/owner/evidence and CLI regressions pass.
 Public topic outputs remain under 8KB and schema/context checks pass. The next
 matched candidate will decide whether these savings materialize; no 3x claim yet.
+
+
+## Iteration 3 audit and iteration 4 hypothesis
+
+Frozen 8c2677b, campaign runtime/goal-speed-85b56b6b0fb04a72: completed
+560.132s (9m20s); 3,048,679 input, 2,888,832 cached, 159,847 uncached,
+11,967 output. One continuous thread, 95 shell / 20 images / 115 tools,
+29 model tool calls, 123 RPCs, no pending receipts. Matched native gate passes
+all four source invoices, four source-bank links, six exact scopes and 30 files;
+initial conditions and native financial forms identical. Direct audit/reply/check
+review passes exact source facts, all original/archive hashes, seven reviewed
+source pages, 218 mechanically inspected artifact pages and the same 20 visual
+previews. Fee remains unposted with both alternatives and client owner; annual
+XSD remains internal; professional/external review is not claimed. Supported
+work is complete. Four actual match-bank executions used the ported JEV guards.
+
+Elapsed speedup 1.975x against 1106.017s, not 3x. Improvement over iteration 2
+only 16.181s; total input falls 569,100 tokens, but output falls only 51 tokens.
+Native provider counters explicitly separate output reasoning: 1,520 of 11,967
+output tokens. Thus most output is generated text/code, not hidden reasoning.
+Lowering effort alone is not a sufficient speed strategy; keep medium first.
+Native timeline: shell union 71.736s, duration sum 82.294s, outside-shell
+467.985s, first-command to final message 539.721s, final handoff gap 6.019s.
+
+Startup reads returned 132,364 bytes before a 6,173-byte first script at 108.580s.
+Invoices complete 109.830s, bank imports 125.723s, four guarded matches 153.161s,
+first settle 166.659s. Annual configuration and final generation finish 257.193s;
+full artifact inspection/template at 272.128s. A 5,833-byte source-audit update
+appears at 396.905s; a final 8,204-byte decisions script at 490.698s. Together
+these repeated data/formatting scripts still dominate generated output despite
+mechanical source/native readbacks and the compact template. The template and
+shared check maps worked, but did not remove audit/metadata/prose reconstruction.
+The script that wrote initial facts also wrote native recipes and archive loops.
+
+Failure evidence is retained: guessed account l10n_lu_pcn_code does not exist;
+receipts --limit is unsupported; annual inspect_preparation requires singleton
+but was again called on two IDs despite the public contract. These were read or
+pre-dispatch errors, with precise readback dispositions, no failed ledger work.
+The first artifact check inspected partial first-settlement VAT files, then the
+changed final annual artifacts were inspected: this is not an unchanged-cache
+miss for the whole package. Retain completed per-artifact checks, rather than
+repeating every unchanged file after adding scopes. Late company verification
+selected a source name span one character too short, correctly rolled back its
+read-only operation, and caused result reference expansion to reject a blocked
+receipt. Sol corrected the span and native readback with no company change; audit
+records both outcomes. Do not count the blocked receipt as verified or remove
+these native guards. The failed compose had no ledger RPC.
+
+Iteration 4 hypothesis: a documented source-audit/archiving helper accepts Sol's
+explicit document facts, review coverage, dispositions and selected native receipt
+keys. It preserves source/extraction hashes and original bytes, composes exact
+source-to-native evidence and owns mechanical audit packaging, without classifying
+or calculating. Expose a safe literal-delimiter source selector so multiword names
+need no character arithmetic. Retain native per-artifact verification by exact
+hash/version, with explicit visual coverage retained separately; no stale-pass
+reuse or mechanical-to-expert-review claims. Tighten progressive guidance around
+audit/results so repetitive Python and full reference rereads are unnecessary.
+Target removal of >190s remains a measured-bottleneck hypothesis. Keep exact model,
+source, company, native addons and output gate for the next candidate; validate
+focused general regressions and cheap disposable/helper probes before that run.
+
+Iteration 4 pre-run validation: full ordinary pytest suite passes (exit 0),
+including source/hash/coverage, generic dispatch, runtime and benchmark gates.
+Focused CLI tests prove source-audit/checkpoint updates and exact facts inspection
+instantiate no ledger client. A changed native receipt or prior inspection hash
+refuses reuse; unseen/unknown pages, every alternative and owner exception remain.
+Public help stays below 8KB per topic; agent context, generated result schema,
+skill validator and git whitespace checks pass. Retained completed-data probe
+runtime/goal-audit-probe-d2d6d93d8e/checkpoint-report.json creates an initial audit
+and delta in 0.1157s with seven exact source fact sets, 31 selected native receipt
+links, 20 actual visual pages and all 218 artifact pages covered/remaining.
+This is packaging evidence, not a new model performance claim. The first root
+probe passed a relative workspace-prefixed operator path and was rejected before
+archiving; corrected to canonical internal/ path, unchanged accounting state.
+The next frozen candidate retains Sol 6.1 medium, original source bytes, empty
+native state/configuration, pinned worker/native images and reference native addons.
+No deployment, existing client database, external message or authority action.

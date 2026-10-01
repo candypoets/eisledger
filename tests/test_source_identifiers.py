@@ -78,6 +78,19 @@ def test_token_handle_preserves_punctuation_unicode_and_zeroes():
     assert source.resolve_sources(token['reference'], snapshot) == '00-ÉT.001/25'
 
 
+def test_literal_field_delimiters_copy_complete_names_without_counting_characters():
+    snapshot={'texts':{'s1-embedded':{'lines':['Company: Goal Disposable Accounting','Supplier: Société 00-ÉT S.à r.l.; customer: Exact tenant']}}}
+    assert source.select(snapshot,{'text':'s1-embedded','line':1,'after':'Company: '})=='Goal Disposable Accounting'
+    assert source.select(snapshot,{'text':'s1-embedded','line':2,'after':'Supplier: ','before':'; customer:'})=='Société 00-ÉT S.à r.l.'
+    for spec in ({'text':'s1-embedded','line':2,'after':'Missing: '},
+                 {'text':'s1-embedded','line':2,'after':'Supplier: ','before':'; absent'},
+                 {'text':'s1-embedded','line':2,'after':'Supplier: ','start':10}):
+        with pytest.raises(ValueError):source.select(snapshot,spec)
+    snapshot['texts']['s1-embedded']['lines'][0]='Company: A; Company: B'
+    with pytest.raises(ValueError,match='ambiguous'):
+        source.select(snapshot,{'text':'s1-embedded','line':1,'after':'Company: '})
+
+
 @pytest.mark.parametrize("change", [{"line": 0}, {"line": -1}, {"line": True}, {"line": 4},
     {"start": -1}, {"end": 999}, {"text": "../../secret"}, {"extra": "not-allowed"}])
 def test_invalid_selections_rejected_without_echoing_content(prepared, change):

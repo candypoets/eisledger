@@ -1,0 +1,272 @@
+"""Retain explicit Sol judgments and source/native evidence without bookkeeping math.
+
+Mechanical provenance, exact archiving and evidence composition only. Source
+facts, dispositions, accounting treatment, review coverage and blocker owners are
+operator decisions. This is not another accountant or a ledger authority.
+"""
+from copy import deepcopy
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+
+from .contracts import Evidence
+from .filing_preparation import verified_bytes
+from .workbench_artifacts import private_path, save_private
+
+
+def _archive(root, name, source_path, checksum):
+    reference=Evidence(path=name,sha256=checksum)
+    path=root/ reference.path
+    if PurePosixPath(reference.path).parts[0]!='archive':
+        raise ValueError('Operator selects a canonical archive path')
+    current=root
+    for part in PurePosixPath(reference.path).parts:
+        current=current/part
+        if current.is_symlink():
+            raise ValueError('Symlink archive forbidden')
+    path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    if path.exists():
+        verified_bytes(root,reference)
+        return {'path':reference.path,'sha256':checksum,'reused':True}
+    fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+    hasher=hashlib.sha256()
+    with source_path.open('rb') as original,os.fdopen(fd,'wb') as stream:
+        for block in iter(lambda:original.read(1024*1024),b''):
+            hasher.update(block);stream.write(block)
+        stream.flush();os.fsync(stream.fileno())
+    if hasher.hexdigest()!=checksum:
+        raise ValueError('Source changed while archiving; retain exact exception before continuing')
+    verified_bytes(root,reference)
+    return {'path':reference.path,'sha256':checksum,'reused':False}
+
+
+def source_audit(plan, job, workspace, destination, operator_plan=None, previous=None):
+    """Commit a complete new-input audit checkpoint from explicit operator data.
+
+    New destination per checkpoint preserves old judgments/failed approaches.
+    Selected verified receipt keys provide their original native readbacks; no
+    automatic readiness or review attribution and no raw event-history import.
+    """
+    required={'documents','checks','exceptions','scope_assessment','review_limits'}
+    root=Path(workspace).resolve();job=Path(job).resolve()
+    if previous is not None:
+        plan=_updated_plan(plan,private_path(root,previous),job,root)
+    if not isinstance(plan,dict) or set(plan)!=required:
+        raise ValueError('Audit needs documents,checks,exceptions,scope_assessment,review_limits')
+    if not isinstance(plan['documents'],list) or not isinstance(plan['checks'],dict) or not isinstance(plan['exceptions'],list):
+        raise ValueError('Supply explicit document array, operator check object and exceptions array')
+    if not isinstance(plan['scope_assessment'],dict) or not isinstance(plan['review_limits'],dict):
+        raise ValueError('Supply explicit scope and actual review-limit objects')
+    selection_ref=None
+    if operator_plan is not None:
+        path=private_path(root,operator_plan)
+        raw=path.read_bytes()
+        selection_ref={'path':str(path.relative_to(root)),'sha256':hashlib.sha256(raw).hexdigest()}
+    manifest=json.loads((job/'document-extraction.json').read_text())['attachments']
+    required_doc={'source_id','archive_path','disposition','facts','reviewed_pages','unreadable_pages','native_receipts'}
+    seen=set();prepared=[];receipt_cache={}
+    # Validate every source/evidence/selection before archiving any bytes.
+    for decision in plan['documents']:
+        if not isinstance(decision,dict) or set(decision)!=required_doc:
+            raise ValueError('Document needs source_id,archive_path,disposition,facts,reviewed_pages,unreadable_pages,native_receipts')
+        sid=decision['source_id']
+        if type(sid) is not int or not 1<=sid<=len(manifest) or sid in seen:
+            raise ValueError('One explicit disposition per actual current source ID')
+        seen.add(sid);source=manifest[sid-1]
+        if not isinstance(decision['disposition'],str) or not decision['disposition'] or not isinstance(decision['facts'],dict):
+            raise ValueError('Operator supplies exact disposition and all established source facts')
+        source_ref=Evidence(path=source['source_path'],sha256=source['sha256'])
+        verified_bytes(root,source_ref)
+        archive=Evidence(path=decision['archive_path'],sha256=source['sha256'])
+        if PurePosixPath(archive.path).parts[0]!='archive':
+            raise ValueError('Select a canonical archive category/native fiscal folder from evidence; no year inferred')
+        pages=source.get('page_count')
+        reviewed,unreadable=(decision[name] for name in ('reviewed_pages','unreadable_pages'))
+        for selected in (reviewed,unreadable):
+            if (not isinstance(selected,list) or any(type(i) is not int or i<=0 or type(pages) is int and i>pages for i in selected)
+                    or len(selected)!=len(set(selected))):
+                raise ValueError('Review coverage uses distinct actual page numbers')
+        if set(reviewed)&set(unreadable):
+            raise ValueError('A page cannot be claimed reviewed and unreadable')
+        selected_receipts=decision['native_receipts']
+        if not isinstance(selected_receipts,list) or len(selected_receipts)>100:
+            raise ValueError('Select bounded exact verified receipt keys, not event history')
+        receipts=[]
+        for selection in selected_receipts:
+            if not isinstance(selection,dict) or set(selection)!={'path','key'}:
+                raise ValueError('Native receipt selection needs private path and exact operation key')
+            name=selection['path'];path=private_path(root,name)
+            if not path.is_file() or path.stat().st_size>25*1024*1024:
+                raise ValueError('Missing/oversized selected native receipt')
+            if name not in receipt_cache:
+                raw=path.read_bytes();value=json.loads(raw)
+                if not isinstance(value,dict) or not isinstance(value.get('receipts'),list):
+                    raise ValueError('Select workbench receipts, not a raw event snapshot')
+                receipt_cache[name]=(value,hashlib.sha256(raw).hexdigest())
+            value,sha=receipt_cache[name]
+            selected=[r for r in value['receipts'] if r['key']==selection['key']]
+            if len(selected)!=1 or selected[0]['state']!='verified':
+                raise ValueError('Selected source receipt absent, ambiguous or blocked; retain it as an exception')
+            native=selected[0]
+            if not any(s['sha256']==source['sha256'] for s in native['sources']):
+                raise ValueError('Native receipt is not bound to this retained source')
+            receipts.append({'evidence':{'path':name,'sha256':sha},'key':native['key'],
+                'request_sha256':native['request_sha256'],'sources':deepcopy(native['sources']),
+                'readback_records':[{'model':row['model'],'ids':[r['id'] for r in row['records']]} for row in native['readbacks']],
+                'native_readback_detail':'Exact selected key in the retained hash-bound receipt file; no repeated event/line payload'})
+        prepared.append((source,decision,root/source_ref.path,receipts,pages))
+    if seen!=set(range(1,len(manifest)+1)):
+        raise ValueError('Every current input needs an explicit disposition; no incomplete audit checkpoint')
+    review_limits=deepcopy(plan['review_limits'])
+    if 'preview_review' in review_limits:
+        if not isinstance(review_limits['preview_review'],dict):
+            raise ValueError('Preview review is an explicit coverage/findings object')
+        if 'inspection' in review_limits['preview_review']:
+            review_limits['preview_review']=_preview_review(root,review_limits['preview_review'])
+    message=json.loads((job/'job.json').read_text()) if (job/'job.json').exists() else {}
+    documents=[]
+    for source,decision,source_path,receipts,pages in prepared:
+        archived=_archive(root,decision['archive_path'],source_path,source['sha256'])
+        documents.append({'source_id':decision['source_id'],'source_path':source['source_path'],
+            'sha256':source['sha256'],'archive_path':archived['path'],'manifest_status':source.get('status'),
+            'warnings':deepcopy(source.get('warnings',[])),'page_count':pages,
+            'disposition':decision['disposition'],'facts':deepcopy(decision['facts']),
+            'reviewed_pages':decision['reviewed_pages'],'unreadable_pages':decision['unreadable_pages'],
+            'unreviewed_pages':[i for i in range(1,pages+1) if i not in decision['reviewed_pages'] and i not in decision['unreadable_pages']] if type(pages) is int else None,
+            'coverage_owner':'operator; explicit actual coverage, not extraction success',
+            'native_receipts':receipts})
+    result={'schema_version':1,'source_message_id':message.get('message',{}).get('message_id'),
+            'clock':message.get('preparation_context'),'documents':documents,
+            'operator_selection':selection_ref,
+            **{k:deepcopy(plan[k]) for k in required-{'documents'}},
+            'accounting_calculations':'Odoo only','external_authority':False}
+    result['review_limits']=review_limits
+    reference=save_private(root,destination,result)
+    return {'audit':reference,'documents':len(documents),'source_native_receipts':sum(len(d['native_receipts']) for d in documents),
+            'unreviewed_or_unknown_source_coverage':[d['source_id'] for d in documents if d['unreviewed_pages'] is None or d['unreviewed_pages'] or d['unreadable_pages']],
+            'judgment_owner':'Sol; no automatic readiness or classification'}
+
+
+def _updated_plan(updates,previous,job,root):
+    """Reuse unchanged current-job facts; explicit deltas never clear exceptions silently."""
+    allowed={'documents','checks','exceptions','scope_assessment','review_limits'}
+    if not isinstance(updates,dict) or set(updates)-allowed:
+        raise ValueError('Audit update selects documents/checks/exceptions/scope_assessment/review_limits only')
+    if not previous.is_file() or previous.stat().st_size>25*1024*1024:
+        raise ValueError('Missing/oversized previous audit checkpoint')
+    raw=previous.read_bytes();old=json.loads(raw)
+    message=json.loads((job/'job.json').read_text()) if (job/'job.json').exists() else {}
+    if old['source_message_id']!=message.get('message',{}).get('message_id'):
+        raise ValueError('Previous audit belongs to different intake; inspect prior facts, create this new source inventory separately')
+    manifest=json.loads((job/'document-extraction.json').read_text())['attachments']
+    if len(old['documents'])!=len(manifest):
+        raise ValueError('Current source inventory changed; no stale fact reuse')
+    base={k:deepcopy(old[k]) for k in allowed-{'documents'}};docs={}
+    prior_review=base['review_limits'].get('preview_review',{})
+    if isinstance(prior_review,dict) and prior_review.get('inspection_evidence'):
+        verified_bytes(root,Evidence(**prior_review['inspection_evidence']))
+    for doc in old['documents']:
+        source=manifest[doc['source_id']-1]
+        if (doc['source_path'],doc['sha256'])!=(source['source_path'],source['sha256']):
+            raise ValueError('Previous facts do not bind current source bytes')
+        for receipt in doc['native_receipts']:
+            verified_bytes(root,Evidence(**receipt['evidence']))
+        docs[doc['source_id']]={k:deepcopy(doc[k]) for k in
+            ('source_id','archive_path','disposition','facts','reviewed_pages','unreadable_pages')}
+        docs[doc['source_id']]['native_receipts']=[{'path':r['evidence']['path'],'key':r['key']} for r in doc['native_receipts']]
+    changes=updates.get('documents',[])
+    if not isinstance(changes,list):
+        raise ValueError('Audit document updates are explicit source-keyed objects')
+    seen=set()
+    for change in changes:
+        if (not isinstance(change,dict) or 'source_id' not in change or type(change['source_id']) is not int
+                or change['source_id'] not in docs or change['source_id'] in seen or set(change)-set(docs[change['source_id']])):
+            raise ValueError('Update only exact current source IDs and known document decision fields')
+        sid=change['source_id'];seen.add(sid)
+        patch=deepcopy(change)
+        if 'facts' in patch:
+            if not isinstance(patch['facts'],dict):raise ValueError('Updated facts are explicit fields; null means known unresolved')
+            patch['facts']={**docs[sid]['facts'],**patch['facts']}
+        docs[sid].update(patch)
+    for name in allowed-{'documents'}:
+        if name not in updates:continue
+        value=updates[name]
+        base[name]={**base[name],**deepcopy(value)} if isinstance(base[name],dict) and isinstance(value,dict) else deepcopy(value)
+    base['documents']=list(docs.values())
+    # Durable lineage is an operator check, not accounting readiness.
+    base['checks']['previous_checkpoint']={'path':str(previous.relative_to(root)),'sha256':hashlib.sha256(raw).hexdigest()}
+    return base
+
+
+def _preview_review(root, selection):
+    """Expand an explicit operator view acknowledgment, never infer a review."""
+    required={'inspection','findings'}
+    allowed=required|{'all_supplied_previews','reviewed_preview_paths','exceptions'}
+    if not isinstance(selection,dict) or not required<=set(selection) or set(selection)-allowed:
+        raise ValueError('Preview review needs inspection,explicit findings and actual selected preview coverage')
+    if not isinstance(selection['findings'],str) or not selection['findings']:
+        raise ValueError('Operator supplies actual visual findings')
+    path=private_path(root,selection['inspection']);raw=path.read_bytes();inspection=json.loads(raw)
+    previews={p['path']:p for report in inspection['reports'] for pdf in report['pdfs'] for p in pdf['visual_previews']}
+    if 'all_supplied_previews' in selection:
+        if selection['all_supplied_previews'] is not True or 'reviewed_preview_paths' in selection:
+            raise ValueError('Explicit all_supplied_previews=true acknowledges actual views, not automatic review')
+        selected=set(previews)
+    else:
+        selected=selection.get('reviewed_preview_paths')
+        if not isinstance(selected,list) or any(not isinstance(p,str) for p in selected) or len(selected)!=len(set(selected)):
+            raise ValueError('Select distinct actual reviewed preview paths')
+        selected=set(selected)
+    if not selected<=set(previews):
+        raise ValueError('Claimed preview is absent from selected inspection')
+    reviews=[]
+    for report in inspection['reports']:
+        for pdf in report['pdfs']:
+            actual=sorted(p['page'] for p in pdf['visual_previews'] if p['path'] in selected)
+            for p in pdf['visual_previews']:
+                if p['path'] in selected:
+                    private_path(root,p['path']).read_bytes()  # Missing/symlink view evidence is not retained coverage.
+            pages=[p['page'] for p in pdf['pages']]
+            reviews.append({'path':pdf['path'],'version_id':report['version_id'],'scope':deepcopy(report['scope']),
+                'reviewed_pages':actual,'unreviewed_pages':[p for p in pages if p not in actual],
+                'field_errors':deepcopy(pdf['field_errors']),'metadata_errors':deepcopy(pdf['metadata_errors']),
+                'flagged_pages':deepcopy(pdf['flagged_pages']),'finding':selection['findings']})
+    return {'inspection_evidence':{'path':selection['inspection'],'sha256':hashlib.sha256(raw).hexdigest()},
+        'mechanical_checks_passed':inspection['mechanical_checks_passed'],
+        'reviews':reviews,'operator_exceptions':deepcopy(selection.get('exceptions',[])),
+        'coverage_owner':'explicit Sol acknowledgment of actual views; no expert/external review inference'}
+
+
+def facts_projection(workspace,path,limit=20,after=0,fields=None):
+    """Bounded working facts or exact full-file JSON Pointers, never event replay."""
+    from .accounting_workbench import select_fields
+    if type(limit) is not int or not 1<=limit<=100 or type(after) is not int or after<0:
+        raise ValueError('Use limit 1..100 and nonnegative after')
+    path=private_path(workspace,path)
+    if not path.is_file() or path.stat().st_size>25*1024*1024:
+        raise ValueError('Missing/oversized source-audit checkpoint')
+    raw=path.read_bytes();value=json.loads(raw)
+    reference={'path':str(path.relative_to(Path(workspace).resolve())),'sha256':hashlib.sha256(raw).hexdigest()}
+    if fields:
+        return {'audit':reference,'selected':select_fields(value,fields)}
+    def brief(child):
+        if isinstance(child,str) and len(child)>360:
+            return {'excerpt':child[:360],'truncated':True}
+        if isinstance(child,(list,dict)):
+            return {'type':type(child).__name__,'count':len(child),'exact_detail':'Select --field from the original audit JSON'}
+        return child
+    docs=value['documents'];rows=[]
+    for index,doc in enumerate(docs[after:after+limit],after):
+        items=list(doc['facts'].items())
+        rows.append({k:doc[k] for k in ('source_id','source_path','sha256','archive_path','disposition','page_count','reviewed_pages','unreadable_pages','unreviewed_pages')}|
+            {'json_pointer':'/documents/'+str(index),'facts':{key:brief(child) for key,child in items[:24]},
+             'facts_truncated':len(items)>24,'warnings':doc['warnings'][:12],'warnings_truncated':len(doc['warnings'])>12,
+             'native_receipt_keys':[r['key'] for r in doc['native_receipts']]})
+    def exception_brief(row):
+        if not isinstance(row,dict):return brief(row)
+        return {key:([brief(v) for v in child[:12]] if isinstance(child,list) else brief(child)) for key,child in row.items()}
+    return {'audit':reference,'documents':rows,'has_more':len(docs)>after+limit,'next_after':after+len(rows),
+            'exception_count':len(value['exceptions']),'exceptions': [exception_brief(v) for v in value['exceptions'][:limit]],
+            'exceptions_truncated':len(value['exceptions'])>limit,
+            'detail':'Exact --field /documents/INDEX/facts/FIELD or /exceptions/INDEX selects full preserved facts/owner/blocker; no source reread.'}

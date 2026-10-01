@@ -3,6 +3,26 @@ from .accounting_workbench import transport_contract
 
 
 TOPICS = {
+    'audit': {
+        'command':'eisledger-odoo source-audit internal/audit-decisions.json --output internal/source-audit.json',
+        'request':{'required':['documents','checks','exceptions','scope_assessment','review_limits'],
+            'documents':'One explicit decision per current manifest source_id: source_id,archive_path,disposition,facts,reviewed_pages,unreadable_pages,native_receipts.',
+            'facts':'All established printed facts, source comparisons/treatment and every ambiguous alternative. Sol decides; helper does no arithmetic or classification. $source exact text handles are supported.',
+            'archive_path':'Operator-selected canonical archive/category/native-fiscal-folder/filename; unknown dates remain unknown, no helper year calculation.',
+            'native_receipts':'[{path: internal/RECEIPT.json,key: EXACT_OPERATION_KEY}]; selected verified receipts must include this source hash. Blocked attempts belong in explicit exceptions, never verified links.',
+            'reviewed_pages':'Actual original pages Sol reviewed. Manifest page count derives remaining coverage; unknown page count remains unknown. Never substitute OCR success for visual review.',
+            'checks':'Explicit operator checks/field-source/native-readback notes or selected evidence paths; not automatic passes.',
+            'exceptions':'Exact source-keyed alternatives/missing facts and owner: client, professional review, internal capability/configuration/helper. No invented client question.',
+            'scope_assessment':'Explicit requested/supported scopes and source completeness assessment.',
+            'review_limits':'Explicit actual generated-artifact visual coverage/findings and mechanical inspection references; keep unknown review unknown.'},
+        'preview_review':{'inspection':'internal/INSPECTION/inspection.json','all_supplied_previews':True,
+            'findings':'ACTUAL_OPERATOR_FINDINGS','exceptions':[]},
+        'preview_review_semantics':'Optional review_limits.preview_review. Only after actually viewing every supplied preview, explicitly acknowledge all_supplied_previews=true, or select reviewed_preview_paths. Helper derives exact reviewed and remaining PDF pages; retains all field/metadata/flag diagnostics. No complete intermediate-page, expert or external review claim.',
+        'response':'Small hash-bound checkpoint reference and counts; full audit retains all selected facts, originals, warnings, native source/readback evidence and trusted clock.',
+        'workflow':'Write compact operator data as JSON. Helper owns archive copying/checksums and source-to-native joining; no custom Python loops are needed. After posting/settlement, a new audit checkpoint adds verified receipt keys, exceptions and actual visual coverage; retain the prior checkpoint.',
+        'updates':'source-audit internal/audit-delta.json --previous internal/source-audit.json --output internal/source-audit-final.json. Delta may contain only changed top-level fields and source_id-keyed document fields; omitted facts/exceptions stay unchanged. Prior message/source/receipt hashes must still match; a new intake has its own full source inventory.',
+        'inspection':'eisledger-odoo inspect --facts internal/source-audit.json [--limit 20 --after 0]; exact --field /documents/INDEX/facts/FIELD or /exceptions/INDEX returns original full value without rereading sources or whole native history.',
+        'failure':'Every source/selection is checked before archiving; existing same-hash originals are reused, conflicting bytes/symlinks are refused. All native receipt states and uncertainty remain unchanged. No RPC.'},
     'records': {
         'command':'eisledger-odoo apply internal/records.json --recipes --save internal/record-receipts.json',
         'scope':'Generic native create/write and explicit public lifecycle actions. Sol inspects business/source identity before selecting create; selects every field, treatment and action. Helpers do not classify or select taxes/accounts.',
@@ -52,6 +72,8 @@ TOPICS = {
     'inspect': {
         'command': 'eisledger-odoo inspect [--query-file FILE] [--field /JSON/POINTER] [--save internal/inspection.json]',
         'source_command': 'eisledger-odoo inspect --source SOURCE_TEXT_ID --first 1 --limit 20',
+        'field_copy':{'$source':{'text':'ACTUAL_TEXT_ID','line':8,'after':'EXACT_SOURCE_LABEL: ','before':'EXACT_OPTIONAL_DELIMITER'}},
+        'field_copy_semantics':'Literal after prefix must occur once on the selected line; optional before suffix must occur once after it. Copies the exact multiword value without character counting, whitespace trimming or inferred missing fields. Omit before to copy to line end.',
         'query_example': {'model': 'account.move', 'fields': ['ref', 'state', 'amount_total'],
                           'domain': [['ref', '=', 'EXACT_SOURCE_IDENTIFIER']], 'limit': 20, 'after': 0},
         'history_query': {'partner_ids': ['ACTUAL_NATIVE_PARTNER_ID'], 'partner_name': 'SOURCE_NAME', 'limit': 20},

@@ -322,6 +322,7 @@ def _main() -> None:
     inspect.add_argument('--after', type=int, default=0)
     inspect.add_argument('--field', action='append', help='Exact JSON Pointer projection; repeat to select fields')
     inspect.add_argument('--save', type=Path)
+    inspect.add_argument('--facts', type=Path, help='Inspect a retained source-audit checkpoint locally; exact --field reads its full JSON without dumping it')
     apply = subcommands.add_parser('apply', help='Source-bound declarative native operation batches with idempotent readback receipts')
     apply.add_argument('plan', type=Path)
     apply.add_argument('--save', type=Path)
@@ -356,6 +357,10 @@ def _main() -> None:
     selected.add_argument('selection', type=Path)
     bank_selected = subcommands.add_parser('match-bank', help='Execute selected native bank/item relationship with JEV structural guards and atomic readbacks; no matching/classification model')
     bank_selected.add_argument('selection', type=Path)
+    audit = subcommands.add_parser('source-audit', help='Retain explicit Sol source facts/review/dispositions, archive exact originals and bind selected verified native receipts; no RPC or calculations')
+    audit.add_argument('plan', type=Path)
+    audit.add_argument('--output', type=Path, required=True, help='New private audit checkpoint; never overwrite prior evidence')
+    audit.add_argument('--previous', type=Path, help='Reuse verified unchanged same-intake facts/receipts and apply only explicit checkpoint deltas')
     knowledge = subcommands.add_parser(
         "knowledge", help="List installed localization guidance or read one topic"
     )
@@ -434,6 +439,12 @@ def _main() -> None:
                                  Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')))
         _print_json(result,args.pretty)
         return
+    if args.command=='source-audit':
+        from .workbench_audit import source_audit
+        result=source_audit(_copy_sources(read_json_file(args.plan,dict)),
+            Path(os.environ.get('EISLEDGER_JOB_DIR','/run/job')),Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')),args.output,args.plan,args.previous)
+        _print_json(result,args.pretty)
+        return
     if args.command in {'artifact-check', 'result-scaffold', 'result-check', 'result-compose'}:
         from .workbench_artifacts import artifact_check, result_scaffold, result_check, result_compose
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
@@ -469,6 +480,13 @@ def _main() -> None:
         from .accounting_workbench import MODEL, bound_sources, document_manifest, deliver_settlement, select_fields, validate_operations
         job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
+        if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file))>1:
+            parser.error('Select one native query, source text or retained facts projection')
+        if args.command=='inspect' and args.facts:
+            from .workbench_audit import facts_projection
+            result=facts_projection(workspace,args.facts,args.limit,args.after,args.field)
+            _print_json(result,args.pretty)
+            return
         if args.command == 'inspect' and args.source:
             result = describe(_source_catalog(), args.source, args.first, args.limit)
         else:

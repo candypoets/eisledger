@@ -103,6 +103,29 @@ def select(snapshot: dict, spec: dict | str) -> str:
         except (KeyError, IndexError, ValueError):
             raise ValueError("Source token handle is outside retained text") from None
         spec = {"text": match[1], "line": int(match[2]), "start": token.start(), "end": token.end()}
+    if isinstance(spec,dict) and 'after' in spec:
+        if (not {'text','line','after'}<=set(spec) or set(spec)-{'text','line','after','before'}
+                or not isinstance(spec['text'],str) or type(spec['line']) is not int
+                or not isinstance(spec['after'],str) or not spec['after']
+                or 'before' in spec and (not isinstance(spec['before'],str) or not spec['before'])):
+            raise ValueError('Source delimiter selection needs text,line,after and optional before literal')
+        try:
+            lines=snapshot['texts'][spec['text']]['lines']
+            if not 1<=spec['line']<=len(lines):
+                raise ValueError('Source line is outside retained text')
+            line=lines[spec['line']-1]
+        except (KeyError,TypeError):
+            raise ValueError('Unknown source text reference') from None
+        if line.count(spec['after'])!=1:
+            raise ValueError('Source prefix absent or ambiguous; no value inferred')
+        start=line.index(spec['after'])+len(spec['after'])
+        end=len(line)
+        if 'before' in spec:
+            suffix=line[start:]
+            if suffix.count(spec['before'])!=1:
+                raise ValueError('Source suffix absent or ambiguous; no value inferred')
+            end=start+suffix.index(spec['before'])
+        spec={'text':spec['text'],'line':spec['line'],'start':start,'end':end}
     if (not isinstance(spec, dict) or set(spec) != {"text", "line", "start", "end"}
             or not isinstance(spec["text"], str)
             or any(type(spec[k]) is not int for k in ("line", "start", "end"))):
