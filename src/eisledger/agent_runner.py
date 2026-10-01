@@ -652,6 +652,8 @@ def _codex_prompt(
          "The template already binds source text and complete selected native readbacks: "
          "state each treatment/comparison once, adding selections for uncovered facts or differences. "
          "Use actual native field names from inspect/fields; never guess localization aliases. "
+         "Prefer composing the source audit once after actual preview/native-validation review; "
+         "if an early checkpoint is needed, retain it and update only changed facts with --previous. "
          "Reuse verified native readbacks, settlement and artifact checks unless a "
          "specific discrepancy, changed input or uncertain outcome needs another read. "
          "Reference the full retained source audit in concise summary/correspondence "

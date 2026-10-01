@@ -44,14 +44,19 @@ and verified receipts, and load detailed guidance only for a concrete question.
   readbacks. Write each distinct treatment/comparison once, without another copy
   of those excerpts/native fields/amounts. Add exact selections for uncovered
   source content, genuine differences or unresolved facts; no omitted judgment.
-  no custom audit-formatting script is needed. Inspect retained facts through
+  Saved template inventory is inside `.plan`; compact decisions use the five
+  audit fields directly. Prefer committing the complete audit once after actual
+  source/preview/native-validation review. If an early checkpoint is needed,
+  commit it then update only changed findings with `--previous`; keep all
+  unchanged source decisions and unknown reviews, no full-plan rewrite.
+  No custom audit-formatting script is needed. Inspect retained facts through
   `inspect --facts` or exact JSON Pointers. For multiword source text use the
   literal `after`/optional `before` selector from `inspect` help, never guessed
   character offsets. Keep owner/source-specific exceptions in the audit.
   For the same intake, `source-audit --previous` accepts only changed fields and
   new native receipt keys/review findings. Reuse established facts; do not write
   them or the archive loops again. New intake sources get their own inventory.
-  In `facts`, select exact `$source_excerpt` and `$native_fields` from the audit
+  For extra facts beyond the template, select `$source_excerpt` and `$native_fields` from the audit
   contract instead of retyping dates, names, lines and native amounts. Add explicit
   treatment/comparison findings and owner-specific ambiguities alongside them.
   After opening artifact previews, acknowledge actual reviewed preview paths or
@@ -107,8 +112,10 @@ and verified receipts, and load detailed guidance only for a concrete question.
   inspection evidence, rather than repeating their history in prose. Keep every
   exception and actual review limitation in that retained evidence.
   Keep shared assessments concise; exact result status/state/blocker shapes are
-  in the result help. Read full result schema only for novel fields
-  or a precise validation question. The checker catches pending native call reviews
+  in the result help. Read full result schema for novel payroll/correction fields
+  or a precise validation question. Routine summary arrays, native reference macros and
+  strict empty `odoo_context` are documented in result help.
+  The checker catches pending native call reviews
   before handoff; proven zero-RPC syntax failures need no ledger review.
   Write compact JSON inputs. Use shared `check_evidence` and explicit status maps
   to avoid repeated path wrappers; every judgment remains explicit. Reuse source
@@ -116,8 +123,11 @@ and verified receipts, and load detailed guidance only for a concrete question.
   settlement/validation/inspection evidence. Further reads address a concrete
   discrepancy, new change, native blocker or uncertain outcome. Original-page and
   preview review, full artifacts and precise owner exceptions remain required.
-  Return the small checksum-bound handoff when
-  requested. Never print or regenerate the full artifact list/result as prose.
+  Reuse the small checksum-bound handoff when result-compose succeeds;
+  it already checked the exact file and pending native
+  reviews. Repeat result-check only for an independently created/changed file or
+  concrete validation issue. Return the handoff when requested.
+  Never print or regenerate the full artifact list/result as prose.
 
 On uncertain mutation, use `status --key KEY` and native record readback. Do not
 change keys or replay accounting blindly. `status --deliver` recovers exports

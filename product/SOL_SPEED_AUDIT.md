@@ -784,3 +784,59 @@ zero mutations. Do not treat this as a timed accounting speed result. Context,
 schema, skill and whitespace checks pass; same Sol medium/pinned images/reference
 native/source bytes/trusted clock/start config/30 artifacts/218 mechanical and20
 visual pages remain required. Freeze and run matched iteration9 next.
+
+## Iteration9 completed audit and iteration10 plan
+
+Frozen4922aff, runtime/goal-speed-6d2601409d37f88c: complete383.850s(6m24),
+2.881x reference, still15.178s over3x. Full native/evidence and manual source/
+owner/coverage gate pass4/4/6/30/7/218/20. Fee unposted/client-owned with exact
+alternatives, annual XSD internal, review/configuration/external history limits
+explicit. One pass/no continuation/no pending call reviews. Native maxima
+2,513,994input/2,374,528cached/139,466uncached/8,682output,896reasoning.
+70shell/20images/90tools/26modelcalls/117RPCs. Native shell union68.437s(sum68.969),
+outside296.937, first-command-to-final365.374, finalgap3.574. New account metadata
+worked: no guessed native PCN field and no late final rejection/repair. One early
+local page-limit200 error, then missing projection pointers (retained_evidence,
+preparation_context instead of actual names), explicitly reviewed not-applicable
+with native/source audit evidence. These remain retained; no mutation replay.
+Template envelope guessed at first: jq.documents returns null rather than plan.
+Full result summary and empty context queried via schema; first jq.$defs syntax
+fails locally, then exact schema query returns1,442bytes. These contract-discovery
+mistakes add model turns even though shell times are tiny.
+
+Artifact check188.596-193.728, annual validation reports separately251.616 and
+259.805; source audit decisions first236.430 then rewritten289.618 (final8,394
+bytes) before source-audit290.071. Final decisions6,787bytes at357.593; result
+composition358.075, repeated check361.800. Distinct facts.assessment now used per
+document, retyped source/native macros removed; template retains complete native
+proof and primary source lines. Remaining full audit rewrite is a larger decoding
+cost than the tiny native API savings. Good workbench parts are retained.
+
+Iteration10: document exact template envelope, always-present prepare output keys,
+existing records1..100/default40/after pagination and exact result summary types/
+strict empty odoo_context. These are public contract gaps, not new accounting
+rules. Guide final audit composition once after actual generated-preview/native
+validation review; if an early checkpoint is needed, commit it then use existing
+explicit source-audit --previous deltas, never rewrite unchanged source decisions.
+Keep unknown review unknown before actual review. Use result-compose's already
+validated checksum receipt directly; repeat check only after changed file/evidence
+or precise issue. Full schema remains available for genuinely novel payroll/
+correction fields. Fix empty JSON Pointer root projection to include its requested
+metadata contract, same as full prepare (a minor exact-selection invariant).
+No new classifier/service/prompt pass, no reduced evidence/readbacks/artifacts or
+review. Focused contracts/projection/runtime tests suffice for this small doc/
+projection change; existing full suite is clean. Freeze and run identically matched
+candidate. 3x remains unachieved; do not count partial/improper output as a saving.
+
+Iteration10 pre-run validation: focused public contracts/projections/source audit/
+artifact/receipt/runtime tests pass (runtime/goal-iteration-10-focused.log).
+Empty-pointer projection includes exactly the full account metadata contract;
+other exact field selections still avoid it. All help topics remain bounded,
+canonical states and blocker/source/evidence contracts unchanged. Context/schema/
+skill/whitespace validation passes. One root patch attempt failed atomically on
+stale skill context; verified no implementation file changed, applied against
+actual text. Existing full suite passed iteration9; no native accounting or core
+execution mutation changed here, so no redundant full-suite rerun. Full source/
+artifact/native/runtime gates remain required on new matched experiment. Same
+reference source/clock/company/start/native addons/pinned worker/medium/required
+artifacts and actual coverage. Freeze and run iteration10.

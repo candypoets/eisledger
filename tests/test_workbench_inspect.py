@@ -78,6 +78,10 @@ def test_prepare_cli_returns_request_native_state_and_actual_field_contract_even
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--prepare','--field','/company'])
     odoo_cli.main();result=json.loads(capsys.readouterr().out)
     assert len(calls)==1 and result=={'/company':{'id':7}}
+    calls.clear()
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--prepare','--field',''])
+    odoo_cli.main();result=json.loads(capsys.readouterr().out)
+    assert len(calls)==2 and result['']['native_account_field_contract']['pcn_fields_present']==['custom_pcn_leaf']
 
 
 def test_conventional_read_query_options_preserve_exact_native_arguments(tmp_path,monkeypatch,capsys):
