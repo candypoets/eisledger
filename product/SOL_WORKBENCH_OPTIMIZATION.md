@@ -1487,3 +1487,12 @@ Native addons are frozen from the same candidate source for both routes. Observe
 started before any stage completed. The read-only measurement report now counts
 actual annual VAT drafts separately; an unavailable model/snapshot is unknown,
 never zero. No speed or correctness eligibility is inferred while work is active.
+
+Read-only audit tooling additionally projects native annual VAT calendar scope,
+actual preparation/version fields and source-bound exception codes. A blocked
+partial calculation must have a parseable native snapshot for that exact year
+and matching explicit result blockers; missing registration, omitted native
+exceptions, wrong-year snapshots or claimed readiness remain failures. Missing
+native model observations remain unknown. These checks never certify accounting
+content from record counts or manufacture a filing version. Existing accounting
+workers and frozen inputs are unchanged. Focused audit/report tests: 59 passed.

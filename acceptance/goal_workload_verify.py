@@ -135,13 +135,28 @@ def report_projection(native, result, file_hashes, json_files):
     versions = {v["id"]: v for v in native.get("versions", [])}
     cases = result.get("filing_preparations", [])
     rows, errors, forms, unresolved = [], [], {}, []
-    for kind, model in (("vat", "lu.vat.declaration"), ("annual", "lu.annual.accounts")):
-        for report in native.get(kind, []):
+    for kind, model in (("vat", "lu.vat.declaration"), ("annual_vat", "lu.annual.vat.declaration"),
+                        ("annual", "lu.annual.accounts")):
+        observed = native.get(kind, [])
+        if not isinstance(observed, list):
+            unresolved.append("native_report_model_observation:" + kind)
+            continue
+        for original in observed:
+            report = original
+            if kind == 'annual_vat':
+                year = original.get('year')
+                if type(year) is not int or not 1 <= year <= 9999:
+                    errors.append('annual_vat: invalid native calendar year')
+                    continue
+                report = {**original, 'period_start': f'{year:04d}-01-01',
+                          'period_end': f'{year:04d}-12-31',
+                          'state': original.get('preparation_state'),
+                          'filing_version_id': original.get('version_id')}
             scope = f"{kind}:{report.get('period_start')}:{report.get('period_end')}"
             version_id = _id(report.get("filing_version_id"))
             version = versions.get(version_id)
-            kind_name = "tva_periodic" if kind == "vat" else "year_end"
-            matches = [case for case in cases if case.get("kind") == ("tva_periodic" if kind == "vat" else "year_end")
+            kind_name = "tva_periodic" if kind == "vat" else "tva_annual" if kind == "annual_vat" else "year_end"
+            matches = [case for case in cases if case.get("kind") == kind_name
                        and case.get("date_from") == report.get("period_start")
                        and case.get("date_to") == report.get("period_end")
                        and case.get("state") != "not_applicable"]
@@ -166,7 +181,22 @@ def report_projection(native, result, file_hashes, json_files):
                 registration = "unscoped_blocked_observation"
             if uncomputed and registration != "exact":
                 unresolved.append("semantic:native_scope_registration:" + scope)
+            blocked_partial = False
+            native_exceptions = None
+            if kind == 'annual_vat' and not version_id and report.get('state') == 'needs_review':
+                partial_snapshot = None
+                try:
+                    native_exceptions = json.loads(report.get('exceptions_json') or '[]')
+                    partial_snapshot = json.loads(report.get('ledger_snapshot_json') or 'null')
+                except (ValueError, TypeError):
+                    errors.append(scope + ': invalid native annual exceptions/partial snapshot')
+                observed_reasons = {item.get('kind') for item in native_exceptions
+                                    if isinstance(item, dict) and isinstance(item.get('kind'), str)} if isinstance(native_exceptions,list) else set()
+                blocked_partial = (blocked(case) and bool(observed_reasons) and
+                    observed_reasons <= {item['code'] for item in case['blockers']} and
+                    isinstance(partial_snapshot,dict) and partial_snapshot.get('year')==year)
             blocked_uncomputed = uncomputed and blocked(case)
+            blocked_native = blocked_uncomputed or blocked_partial
             artifacts = case.get("artifacts", [])
             verified = [a for a in artifacts if _evidence_verified(a, file_hashes)]
             checks = []
@@ -176,7 +206,7 @@ def report_projection(native, result, file_hashes, json_files):
                 if not _evidence_verified(artifact, file_hashes):
                     errors.append(scope + ": artifact file/hash mismatch: " + str(artifact.get("path")))
             if not version:
-                if not blocked_uncomputed:
+                if not blocked_native:
                     errors.append(scope + ": native filing version absent")
                     if uncomputed:
                         errors.append(scope + ": uncomputed draft lacks evidenced preparation blockers")
@@ -233,9 +263,12 @@ def report_projection(native, result, file_hashes, json_files):
                          "version_id": version_id,
                          "fingerprint": report.get("ledger_fingerprint"),
                          "native_artifact_checks": checks, "registered_artifact_count": len(artifacts),
-                         "generation_status": "blocked_uncomputed" if blocked_uncomputed else (
+                         "generation_status": "blocked_native_partial" if blocked_partial else "blocked_uncomputed" if blocked_uncomputed else (
                              "native_version_present" if version else "generation_evidence_missing"),
-                         "native_artifacts_required": not blocked_uncomputed,
+                         "native_artifacts_required": not blocked_native,
+                         "native_exceptions": native_exceptions,
+                         "native_partial_snapshot_sha256": _hash(report['ledger_snapshot_json'])
+                             if kind == 'annual_vat' and isinstance(report.get('ledger_snapshot_json'),str) else None,
                          "registration_status": registration,
                          "case_dates": {"date_from": case.get("date_from"), "date_to": case.get("date_to")},
                          "native_configuration": {field: deepcopy(report[field]) for field in (

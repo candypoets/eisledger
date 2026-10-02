@@ -68,6 +68,50 @@ def test_observed_completed_counts_do_not_certify_source_semantics_or_equivalenc
     assert output["sources"]["documents"][0]["native_links"][0]["receipt_file_verified"]
 
 
+def annual_example():
+    native,kwargs=example()
+    native['annual_vat']=[{'id':12,'year':2025,'filing_regime':'quarterly',
+        'source_mode':'ledger','preparation_state':'needs_review','version_id':False,
+        'ledger_snapshot_json':json.dumps({'year':2025,'entries':[]}),
+        'exceptions_json':json.dumps([{'kind':'unmapped_account','account_id':99}])}]
+    kwargs['result']['filing_preparations'].append({'kind':'tva_annual','date_from':'2025-01-01',
+        'date_to':'2025-12-31','state':'preparing','artifacts':[],
+        'blockers':[{'code':'unmapped_account','message':'Native mapping classification remains review work'}]})
+    return native,kwargs
+
+
+def test_actual_annual_vat_partial_draft_retained_without_inventing_generated_artifacts():
+    native,kwargs=annual_example()
+    result=audit_stage(native,**kwargs)
+    annual=next(r for r in result['reports']['drafts'] if r['scope'].startswith('annual_vat:'))
+    assert result['reports']['observed_draft_count']==2
+    assert annual['native_state']=='needs_review' and annual['version_id'] is None
+    assert annual['generation_status']=='blocked_native_partial'
+    assert not annual['native_artifacts_required'] and annual['native_partial_snapshot_sha256']
+    assert not result['errors']
+    assert not result['performance_comparison_eligible']
+
+
+@pytest.mark.parametrize('fault',['missing_registration','missing_exception','wrong_year','invalid_partial','false_ready'])
+def test_annual_vat_missing_or_misleading_partial_evidence_cannot_pass(fault):
+    native,kwargs=annual_example()
+    report=native['annual_vat'][0];case=kwargs['result']['filing_preparations'][-1]
+    if fault=='missing_registration':kwargs['result']['filing_preparations'].pop()
+    if fault=='missing_exception':case['blockers']=[{'code':'different','message':'Not the native exception'}]
+    if fault=='wrong_year':report['ledger_snapshot_json']='{"year":2026}'
+    if fault=='invalid_partial':report['ledger_snapshot_json']='unverified claimed calculation'
+    if fault=='false_ready':case['state']='ready'
+    result=audit_stage(native,**kwargs)
+    assert result['errors'] and not result['performance_comparison_eligible']
+
+
+def test_missing_native_annual_model_is_explicit_unknown():
+    native,kwargs=example()
+    native['annual_vat']={'capability':'model_not_installed'}
+    result=audit_stage(native,**kwargs)
+    assert 'native_report_model_observation:annual_vat' in result['unresolved_gates']
+
+
 def test_reversal_excludes_extinguished_original_and_reversal_without_hiding_active_correction():
     native, _ = example()
     native["moves"].extend([
