@@ -189,6 +189,8 @@ test('an unresolved first line does not prevent classifying the next line or cou
     assert.equal(resultAssessment.classification_complete, true);
     assert.equal(resultAssessment.partner.choice, 3);
     assert.equal(resultAssessment.lines[0].decision, 'unresolved');
+    assert.equal(resultAssessment.lines[0].tax.status, 'selected');
+    assert.equal(resultAssessment.lines[0].tax_disposition, 'no_vat');
     assert.equal(resultAssessment.lines[1].decision, 'selected');
     assert.equal(result.items[0].reason, 'classification_has_unresolved_components');
   } finally {rmSync(folder, {recursive: true, force: true});}

@@ -26,16 +26,22 @@ export async function classifyInvoice(input, decisions) {
         clientRequest: input.clientRequest, groupLabels: input.groupLabels}, decisions);
       if (row.account.status !== 'selected') throw Error(row.account.reason ?? 'account_unresolved');
       row.account_id = row.account.account_id;
-      if (input.taxContext?.taxBaseKind === 'special_basis') throw Error('tax_base_requires_native_representation');
-      const account = input.accounts.find(a => a.id === row.account_id);
-      row.tax = await chooseInvoiceTax({...input, direction, line, account,
-        accountDefaultTaxIds: account.tax_ids ?? [], companyDefaultTaxId: (direction === 'purchase' ? input.company.account_purchase_tax_id : input.company.account_sale_tax_id)?.[0]}, decisions);
-      if (row.tax.status !== 'selected') throw Error(row.tax.reason ?? 'tax_unresolved');
-      row.tax_id = row.tax.tax_id; row.tax_disposition = row.tax.tax_disposition ?? 'native';
-      row.decision = 'selected';
     } catch (error) {
       row.reason = error.reason ?? error.message;
-      issues.push({component: 'line', line_index: line.line_index, reason: row.reason});
+      issues.push({component: 'account', line_index: line.line_index, reason: row.reason});
+    }
+    try {
+      if (input.taxContext?.taxBaseKind === 'special_basis') throw Error('tax_base_requires_native_representation');
+      const account = input.accounts.find(a => a.id === row.account_id) ?? null;
+      row.tax = await chooseInvoiceTax({...input, direction, line, account,
+        accountDefaultTaxIds: account?.tax_ids ?? [], companyDefaultTaxId: (direction === 'purchase' ? input.company.account_purchase_tax_id : input.company.account_sale_tax_id)?.[0]}, decisions);
+      if (row.tax.status !== 'selected') throw Error(row.tax.reason ?? 'tax_unresolved');
+      row.tax_id = row.tax.tax_id; row.tax_disposition = row.tax.tax_disposition ?? 'native';
+      if (row.account_id !== null) row.decision = 'selected';
+    } catch (error) {
+      const reason = error.reason ?? error.message;
+      row.reason ??= reason;
+      issues.push({component: 'tax', line_index: line.line_index, reason});
     }
     const scores = decisions.history?.slice(decisionStart) ?? [];
     row.confidence = scores.length ? Math.min(...scores.map(s => s.minimum ?? 0)) : null;

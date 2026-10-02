@@ -39,13 +39,15 @@
     "invoice_structure.mjs": "Transcribe printed payment terms without computing dates; optional original-page transcription envelope for internal routing/POS extraction",
     "payment_evidence.mjs": "Keep pure reference and candidate filtering; remove event-registry source adapter",
     "accounting/workflows/pos_exception_executor.mjs": "Use existing source-backed customer payment execution for ordinary POS tenders; require native full reconciliation for a single full tender",
-    "invoice_account_hierarchy.mjs": "Expose installed native leaf names for groups without account.group labels; preserve bounded hierarchical selection"
+    "invoice_account_hierarchy.mjs": "Expose installed native leaf names for groups without account.group labels; preserve bounded hierarchical selection",
+    "invoice_tax_selection.mjs": "Allow unresolved native account in an independent source-backed tax assessment, without guessing an account or its default taxes"
   },
   "adapted_sha256": {
     "jev_core.mjs": "49863357e49f08c402c8e66283f9285e0860eb4158edb54dc4d63adf05adf43d",
     "invoice_structure.mjs": "f4dfaa15352ed4259a48c8716893e2ca7f021c816223bc297d97a877025b714e",
     "payment_evidence.mjs": "96784c2b982dc3ff4f972f65a42678586be63f9751603ab35d2b474cb1690c3e",
     "accounting/workflows/pos_exception_executor.mjs": "c104eab99e45ee8fde8e8fb1a2de482df82a63d8a43c1d3e4c52bd4dd008c35c",
-    "invoice_account_hierarchy.mjs": "d9f8ffec77857d81f55e0e0461e813d9ed818e09de35d1664f08fe435ee97704"
+    "invoice_account_hierarchy.mjs": "d9f8ffec77857d81f55e0e0461e813d9ed818e09de35d1664f08fe435ee97704",
+    "invoice_tax_selection.mjs": "cda0c5ab61bb3f27840bc1765c334c964fca692243b4ca2f8930d628449b38df"
   }
 }

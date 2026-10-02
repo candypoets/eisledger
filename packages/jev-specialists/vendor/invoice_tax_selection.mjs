@@ -301,7 +301,7 @@ async function selectInvoiceTax(input,jev){
   GROSS_NO_DEDUCTION:'Record a supported gross purchase expense with no input VAT claim, when no reverse-charge treatment is supported',
   NO_VAT:'Record a source-supported exempt or outside-scope obligation without VAT due or claimed, including a net-labelled charge; not a substitute for reverse charge or missing VAT evidence',
   ...Object.fromEntries(shortlist.candidates.map(tax=>[`t_${tax.id}`,taxOption(tax,input)]))};
- const packet={state:{task:'invoice_tax_selection.v1',company:input.company,companyVatEvidenceRejected:input.companyVatEvidenceRejected??null,simulationMode:input.simulationMode===true,account:{id:input.account.id,code:input.account.code,name:input.account.name},
+ const packet={state:{task:'invoice_tax_selection.v1',company:input.company,companyVatEvidenceRejected:input.companyVatEvidenceRejected??null,simulationMode:input.simulationMode===true,account:input.account?{id:input.account.id,code:input.account.code,name:input.account.name}:null,
   direction:input.direction,sourceRegime:input.sourceRegime??regimeEvidence?.regime??null,
   regimeEvidence:input.regimeEvidence??regimeEvidence??null,geographyEvidence,
   sourcePart:input.sourcePart,sourceFacts:input.facts,taxContext:input.taxContext??null,line:input.line,
