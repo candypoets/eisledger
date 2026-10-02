@@ -74,6 +74,13 @@ def test_cli_decision_template_is_compact_unknown_and_needs_no_rpc(monkeypatch,t
     odoo_cli.main()
     output=json.loads(capsys.readouterr().out)
     assert output['decisions_template']['path']=='internal/decisions.json'
+    contract=output['decision_contract']
+    assert len(json.dumps(contract).encode())<3500
+    assert contract['status']==TOPICS['result']['decisions_contract']['status_values']
+    assert contract['state']==TOPICS['result']['decisions_contract']['state_values']
+    assert contract['checks']['status']==['passed','blocked','unknown']
+    assert contract['summary_types']['odoo_context'].startswith('Strict empty object')
+    assert '$text' in contract['reply'] and 'unknown' in contract['readiness']
     decisions=json.loads((tmp_path/'internal/decisions.json').read_text())
     assert all(c=='unknown' for c in decisions['case_defaults']['checks'].values())
     assert decisions['case_defaults']['check_evidence']==[]

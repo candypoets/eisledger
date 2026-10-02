@@ -962,3 +962,59 @@ no auto-assignment, unknown/malformed/duplicate failure before output. No model
 performance gain claimed from mechanical probe. Freeze/run identical reference
 source/clock/company/native addons/empty disposable start/pinned images/Sol medium/
 complete4+4+6+30/7+218+20 gates. No production/deployment/client/other-worktree edits.
+
+## Iteration12 completed audit and iteration13 plan
+
+Frozen726e547, runtime/goal-speed-2fabb7139de0224e: completed394.107s,2.806x
+reference, not new best/3x. Full automated/native/manual source/owner gates pass
+4invoices/4reconciliations/6drafts/30artifacts/7originals/218mechanical/20previews.
+One continuous pass/thread, no pending native calls or mutation replay. Source
+ambiguity remains client-owned/unposted, Q2/firstFY/nextcomparative propagated;
+annual developerXSD internal; professional review/external history unknown, no
+external acts. Native maxima2,089,863input/1,958,016cached/131,847uncached/
+8,970output;33shell/20images/53tools/23modelcalls/111RPC. Lowest completed input
+so far, but cached-input reduction is not uncached reduction or a 3x time win.
+Shell union64.310(sum75.450), outside311.936, firstcommand→final376.246, gap3.7.
+Invoices80.648–81.839, bank106.085–107.640, matches/firstsettle127.385–144.755,
+annualconfig/finalsettle162.514–194.530, artifacts200.615–206.143. Startup still
+rereadsjob/manifest10,724bytes and broadreferences22,306. Exact record metadata
+preflight/selected inspection create no native failures. Shared blocker catalog
+actually used with precise per-scope fee/comparative and internal/review distinctions.
+Source audit~300.7s; resulthelp6,311bytes already read142s yet fullfilingguide7,412
+read236.8 and fullschema14,728 read306.1. Finaldecision6,6KB356s has literal reply
+newlines in JSON, zeroRPC parsefailure; prints6,638bytes and fixes whitespace before
+success372.5s, ~16s contract-only detour. All failure evidence retained, no ledger
+review needed because provenzeroRPC. Best still375.621; target368.672.
+
+Iteration13: support explicit reply.body {$text:internal/FILE.txt} selection in
+result-compose, exact bounded UTF8 private authored text without escaping/retyping.
+No trimming/normalization/interpretation, hashes/complete final reply/schema checks
+unchanged; path/symlink/traversal/size/invalidUTF8/empty text fail before output.
+Keep ordinary inline string behavior. This generalizes correspondence across all
+accounting work and avoids the observed JSON-newline failure without a model pass.
+When emitting --decisions-output, return a compact decision contract with exact
+status/state/check/summary/blocker/reference shapes and explicit validation boundary.
+Scaffold owns unchanged native metadata/AgentResult assembly; Sol still decides
+all assessments/scope assignments/checks/client questions/readiness. Fullschema
+remains available for novel payroll/correction fields or actual validator issues.
+Do not duplicate full6KB help or every artifact. No accounting-service/calculation/
+classification change; no reduced supported completion/original/preview/evidence
+coverage. Probe complete retained decisions with exact plain text reply, prove
+identical complete final bytes; focused/full tests and public/skill/context/schema
+checks. Freeze then run same matched inputs/config/clock/nativeaddons/emptyDB/
+pinnedimages/Solmedium/required4+4+6+30/7+218+20; audit before further changes.
+
+Iteration13 pre-run validation: full ordinary suite1,520passed(68.76s) and focused
+artifact/help/receipt regressions pass; logs runtime/goal-iteration-13-suite.log
+and-focused.log. Public/context/schema/skill links/diff checks pass, all topics
+<8KB. Scaffold adds2,716byte complete routine decision contract only when explicit
+decisions template requested; no auth/RPC or readiness inference. Reply exact-copy
+tests preserve quotes/LF/CRLF/UTF8 and reject empty/oversize/invalidUTF8/non-private/
+traversal/symlink/unknown handle keys before output. Inline strings unchanged.
+Saved completed case probe runtime/goal-reply-text-probe-d506c6bb513947c5:
+0.1713s two full compositions, zeroRPC, complete final bytes identical; no trimming
+or normalization,857byte actual reply. Probe is not a model performance claim.
+Freeze/run same reference sources/trustedclock/company/config/nativeaddons/empty
+disposable start/pinnedimages/Solmedium/full4+4+6+30/7+218+20 quality gates.
+Best375.621s;3x threshold368.672 remains unachieved. No production/client DBs,
+deployments or other-worktree edits.

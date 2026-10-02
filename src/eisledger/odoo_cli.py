@@ -494,6 +494,8 @@ def _main() -> None:
                 from .workbench_artifacts import decisions_template, save_private, private_path
                 value = read_json_file(private_path(workspace,args.output), dict)
                 result['decisions_template'] = save_private(workspace,args.decisions_output,decisions_template(value))
+                from .workbench_help import compact_decision_contract
+                result['decision_contract']=compact_decision_contract()
         elif args.command == 'result-compose':
             from .odoo_receipts import feedback
             issues=feedback(Path(os.environ.get('EISLEDGER_JOB_DIR','/run/job')),workspace,exclude_current_local_check=True)

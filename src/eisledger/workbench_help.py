@@ -147,6 +147,7 @@ TOPICS = {
             'blocker_catalog':'Optional map of names to exact {code,message} blockers. Scope blockers may mix selected catalog-name strings and inline objects. Every scope explicitly selects its blockers; no automatic propagation, owner, state or readiness inference. Unknown names, invalid shapes and duplicate scope codes fail before output. Inline contract unchanged.',
             'status_values':list(get_args(AccountingStatus)),
             'reply':{'subject':'Explicit consolidated business subject','body':'Concise completed work, exact client fact requests and material draft/review limits; full evidence stays in the audit/artifacts'},
+            'reply_text':'reply.body may be {$text:internal/REPLY.txt}: explicit private UTF8 text up to 64KiB, copied exactly with original line breaks; no escaping, trimming or interpretation. No other handle keys, external/symlink paths or empty text. Inline strings remain supported.',
             'state_values':list(get_args(Preparation.model_fields['state'].annotation)),
             'purpose_values':list(get_args(Preparation.model_fields['purpose'].annotation)),
             'trigger_values':list(get_args(Preparation.model_fields['trigger'].annotation)),
@@ -173,6 +174,23 @@ TOPICS = {
         'template_method':'Edit generated decisions.json directly: concise reply/status/summary, one explicit shared assessment/check map with $evidence references, then short per-case differences. Keep full facts/exceptions/coverage in the hash-bound audit; do not repeat them in actions, risks, assessments and reply. Full result.schema.json is for novel fields/validation questions, not a routine reread after this exact template contract. Unknown defaults/placeholders cannot finish.',
         'failure': 'Exact validation issues; correct existing work only. Unreviewed native call preflight runs before composition writes output, so after explicit review the same untouched destination can be used. Existing files never overwrite. Runtime still verifies source identifiers, receipts and complete contract.'},
 }
+
+
+def compact_decision_contract():
+    """Exact routine completion shapes beside the editable template, no RPC."""
+    full=TOPICS['result']['decisions_contract']
+    return {'assembly':'Template contains all required routine fields; scaffold supplies native metadata/artifacts. Sol supplies every judgment; compose validates full schema/evidence and returns checksum handoff. Full schema is needed only for novel payroll/correction fields or precise validation issues.',
+        'status':full['status_values'],'state':full['state_values'],
+        'purpose':full['purpose_values'],'trigger':full['trigger_values'],
+        'summary_types':full['summary_types'],
+        'cases':'Each exact kind/date_from/date_to from template once. Explicit case_defaults plus per-scope overrides; never change native scopes/artifacts.',
+        'checks':{'codes':full['check_codes'],'status':['passed','blocked','unknown'],
+            'evidence':'Explicit shared check_evidence or per-check evidence; passed needs evidence, omitted remains unknown. Per-case check_overrides select differences.'},
+        'blockers':'Explicit {code,message} objects, or catalog-name strings from optional blocker_catalog map. Every scope selects its blockers; no propagation inferred. Owner/cause/source in code/message, no extra fields.',
+        'references':{'evidence':{'$evidence':'internal/AUDIT.json'},'artifacts':{'$case_artifacts':['xml','pdf','snapshot_json','validation_report']},
+            'native':{'$draft_refs':True,'$readback_refs':['internal/RECEIPTS.json']}},
+        'reply':'Explicit subject and body string or body {$text:internal/REPLY.txt}; private UTF8 <=64KiB copied exactly. Plain text avoids JSON newline escaping. Keep all precise client questions and material draft/review limits.',
+        'readiness':'Evidence-backed checks only; draft stays preparing. Missing input, internal gaps, review/external history unknown remain distinct. No inferred expert/authority/submission approval.'}
 
 
 def help_contract(topic=None):

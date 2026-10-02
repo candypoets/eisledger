@@ -222,6 +222,34 @@ def test_short_check_judgments_keep_full_shared_evidence_and_unknown_omissions(t
     with pytest.raises(ValueError,match='evidence'):result_compose(fresh,decisions,tmp_path,'internal/no-evidence.json')
 
 
+def test_private_reply_text_preserves_exact_authored_correspondence_and_blocks_bad_inputs(tmp_path):
+    from copy import deepcopy
+    from eisledger.workbench_artifacts import result_compose,decisions_template
+    result_scaffold({'reports':[]},tmp_path,'internal/scaffold.json')
+    scaffold=json.loads((tmp_path/'internal/scaffold.json').read_text())
+    d=decisions_template(scaffold)
+    text='Supported work complete.\n\nConfirm "50 or 80" — source ambiguity.\r\nNo filing/payment.\n'
+    d['reply']={'subject':'Draft and precise remaining question','body':text}
+    d['summary']['risks']=['Client fact remains absent; no external approval inferred.']
+    assert result_compose(deepcopy(scaffold),d,tmp_path,'internal/inline-reply.json')['valid']
+    f=tmp_path/'internal/reply.txt';f.write_bytes(text.encode())
+    d['reply']['body']={'$text':'internal/reply.txt'}
+    assert result_compose(deepcopy(scaffold),d,tmp_path,'internal/text-reply.json')['valid']
+    assert (tmp_path/'internal/text-reply.json').read_bytes()==(tmp_path/'internal/inline-reply.json').read_bytes()
+    assert json.loads((tmp_path/'internal/text-reply.json').read_text())['reply']['body']==text
+    for name,payload in [('empty',b''),('oversize',b'x'*(64*1024+1)),('invalid-utf8',b'\xff')]:
+        f.write_bytes(payload)
+        with pytest.raises(ValueError):result_compose(deepcopy(scaffold),d,tmp_path,'internal/'+name+'.json')
+        assert not (tmp_path/'internal'/f'{name}.json').exists()
+    f.unlink();f.symlink_to(tmp_path/'internal/scaffold.json')
+    with pytest.raises(ValueError,match='symlink|Symlink'):result_compose(deepcopy(scaffold),d,tmp_path,'internal/symlink-reply.json')
+    for path in ['../external.txt','inbox/source.txt','/outside.txt','internal/missing.txt']:
+        d['reply']['body']={'$text':path}
+        with pytest.raises(ValueError):result_compose(deepcopy(scaffold),d,tmp_path,'internal/bad-path.json')
+    d['reply']['body']={'$text':'internal/reply.txt','normalize':True}
+    with pytest.raises(ValueError,match='only'):result_compose(deepcopy(scaffold),d,tmp_path,'internal/bad-shape.json')
+
+
 def test_selected_native_reference_handles_reject_blocked_receipts_and_raw_history(tmp_path):
     from eisledger.workbench_artifacts import result_compose, decisions_template
     result_scaffold({'reports':[]},tmp_path,'internal/scaffold.json')

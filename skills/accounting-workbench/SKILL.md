@@ -75,6 +75,9 @@ helper contracts do not decide accounting. Full native APIs remain available.
   to the complete audit; preserve every precise client question and material limit.
   Successful compose already validates its checksum-bound handoff. Repeat checks
   only after changed evidence/result or a concrete issue; never reprint all artifacts.
+  Scaffold returns the exact compact decision contract beside the template.
+  Reply body may select a private UTF8 text file with `{"$text":"internal/reply.txt"}`;
+  this preserves authored line breaks without JSON escaping or retyping.
 
 For uncertain mutation, `status --key KEY` and native readback precede retry; never
 change keys or replay blindly. `status --deliver` recovers existing exports without

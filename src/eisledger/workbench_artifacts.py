@@ -401,6 +401,20 @@ def result_compose(scaffold, decisions, workspace, destination):
     if seen != set(index):
         raise ValueError('Operator assessment missing for a native scope')
     scaffold['status'], scaffold['reply'] = decisions['status'], decisions['reply']
+    scaffold['reply']=deepcopy(scaffold['reply'])
+    if not isinstance(scaffold['reply'],dict):
+        raise ValueError('Reply supplies explicit subject/body object')
+    body=scaffold['reply'].get('body')
+    if isinstance(body,dict):
+        if set(body)!={'$text'} or not isinstance(body['$text'],str):
+            raise ValueError('Reply text handle contains only $text private authored UTF8 file path')
+        path=private_path(workspace,body['$text'])
+        if not path.is_file() or path.stat().st_size>64*1024:
+            raise ValueError('Missing/oversized private reply text')
+        content=path.read_bytes()
+        if not content or len(content)>64*1024:
+            raise ValueError('Empty/oversized private reply text')
+        scaffold['reply']['body']=content.decode('utf-8')
     scaffold['summary'] = deepcopy(decisions['summary'])
     refs=scaffold['summary'].get('odoo_records')
     if isinstance(refs,dict):
