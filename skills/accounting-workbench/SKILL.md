@@ -24,6 +24,10 @@ selected `fields` answer concrete unfamiliar treatment/configuration questions;
 helper contracts do not decide accounting. Full native APIs remain available.
 
 - Apply source-bound batches with stable idempotency keys and `--save` receipts.
+  Saved apply output gives exact native IDs and uncompared native outputs; source
+  fields already verified by Odoo are not repeated. The full saved file is unchanged.
+  For another exact value use `inspect --saved FILE --field POINTER`; optionally
+  bind `--sha256` to its saved reference. This is local inspection, no new RPC.
   Prefer `apply FILE --recipes` for selected create/write/post inputs and every
   source invoice line. Recipes generate transport/readbacks, not classifications.
   Verify identity before create. Use exact source selectors, not guessed offsets

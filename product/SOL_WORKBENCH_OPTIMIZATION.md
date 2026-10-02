@@ -1111,3 +1111,82 @@ This is variance validation, not an optimization claim or a new accountant. Keep
 all slow/failed results; no cherry-picked typical guarantee from fastest sample.
 Then audit replication, decide measured compact-output change or best safe endpoint.
 The3x target is demonstrated once, not yet a general elapsed guarantee.
+
+## Frozen iteration13 replication audit and iteration14 plan
+
+Architecture unchanged a9ec1b6, journal-only frozen1616a16, campaign
+runtime/goal-speed-4ad58c4536ae9487: completed397.549s(6m38),2.782x reference,
+above3x target. Full automated/native/manual4/4/6/30/7/218/20 pass; all exact
+source facts/archive/source-native links/partial graph/financial forms/artifacts/
+owners/actualcoverage intact. One thread/one turn, no pending calls, no failed
+commands or mutation replay. Maxima2,397,712input/2,272,768cached/124,944uncached/
+8,734output;38shell/20images/10FileChanges/68inclusive toolitems/25modeltoolcalls/
+121RPC. Shell union69.326(sum76.454), outside307.794, first→final377.120, gap4.954.
+Audit273.279→273.573, initialcompose330.440→330.805, later reads/compose361s,
+summary guessed eisledger.filing.version instead of actual ecdf.filing.version;
+operator inspected scaffold actual model, corrected and recomposed371.847→372.166.
+This is same-turn self-correction, not a failed native mutation or a runtime
+continuation; all38command exits0 and one turn. Don't misclassify all late edits
+as targeted repair. Plaintext option not used; fullschema reread remains.
+Two frozen completed samples339.562/397.549s: best3.257x, arithmetic time mean
+368.5555s (~3.001x) is barely below target and sample too small for reliable
+wide-task elapsed guarantee. Preserve both, no cherry-picked typical claim.
+
+Measurement correction: codex_usage now includes FileChange items in native/CLI
+tool totals, separate file_change_calls; legacy cached native projections get
+missing count exactly once. Focused7tests pass, native item dedup/maxima/privacy
+unchanged. Reparse retained reference job-cli-recovery/rollout-observed.jsonl:
+83shell/20images/0FileChanges/103toolitems/41modeltoolcalls. Historical67 model
+call statement was wrong (67 native RPCs); corrected definition/source here.
+Reference4,829,914input/4,637,824cached/192,090uncached/27,343output unchanged.
+
+Iteration14: compact successful apply --save receipts rather than reprinting all
+already verified source inputs and relational labels. Save full native bytes
+unchanged first, include exact native keys/state/request/source hashes and actual
+record IDs; keep every readback value not already compared against source-bound
+expected fields, including new native calculation outputs. Collapse only fields
+whose exact operation digest and verified native receipt prove comparisons passed.
+Ambiguous/blocked outcomes remain explicit with full native reason/source evidence;
+unknown shape/digest uses full-evidence fallback, never invented verification.
+No accounting arithmetic/classification/retry, no hidden ledger uncertainty.
+Provide inspect --saved FILE --field POINTER [--sha256 EXPECTED] for bounded exact
+private JSON projection with file hash, zeroRPC; no forced full reread/code browse.
+Invalid path/hash/field or oversize selection fails locally before RPC. This
+generalizes native inputs/readbacks/IDs across all supported domains, no model
+permission allowlist or second service. Public exact output/recovery contract,
+source audit/result native-reference readers keep using unchanged full saved files.
+Probe actual saved receipts for bytes and full-source/native equivalence; focus
+comparison-proven projection/fallback/blocked/symlink/hash/unknown native outputs,
+fullsuite/end-to-end freeze same matched configuration and fullquality gates.
+Retain all slower attempts. Best339.562 is proven, repeatability remains variable.
+
+Iteration14 pre-run validation: complete ordinary suite1,524passed(69.54s),
+focused compact receipts/exact saved inspection/publiccontracts/nativeMAX telemetry
+pass. Native request digest/key/model/check inventory must match before verified
+inputs are collapsed. Uncompared native values (including payroll outputs) and
+actual IDs remain; blocked receipts complete; unknown/differing shape/digest/
+source hash uses full evidence fallback without inferred verification/retry.
+Full saved files remain exactly unchanged; source/native reference readers use them.
+Local exact private JSON inspection has SHA binding, stable-byte check, finite/
+unique-key JSON, bounded input/selection, no RPC; paths/symlinks/missing/changed
+hash/fields/oversize requests fail locally.
+First focused regression exposed apply --save dispatching before existing destination
+check. Added pre-dispatch destination guard (already present on JEV match helper);
+repeat command now zeroRPC, inspect prior outcome rather than mutate/retry blindly.
+Initial full suite had this one failure; retained log. Existing source-drift test
+was shadowed by new destination guard; selects fresh output to independently prove
+source-hash mismatch still blocks before RPC. All final tests pass.
+Initial mechanical probe failed because worker text paths /run/job don't exist on
+host; original evidence unchanged, host-only probe maps paths and independently
+checks every source/text hash/line. Initial compared-field-list/repeated-source
+format invoice4,579→3,808bytes but bank2,158→2,375 (217larger); retained report
+runtime/goal-saved-receipt-probe-73a80cc57ca94237. Revised shared source_hashes and
+request-digest verification policy: runtime/goal-saved-receipt-probe-00561975481e4ea6
+0.00894s/zeroRPC, invoice4,579→2,575 andbank2,158→1,726, savedSHA/eachsourcebinding/
+everyuncompared output identical. Don't infer model/time savings from byte probe.
+Public topics<8KB, context/schema/skill/diff valid. Telemetry includes FileChange
+without double-counting old projections; MAX semantics/privacy unchanged.
+Freeze and run same matched reference/source/clock/company/config/nativeaddons/
+emptydisposable/pinnedimages/Solmedium/full4+4+6+30/7+218+20 gates. No production/
+deployment/realclient/other-worktree changes. Best339.562s, frozenreplica397.549s;
+report variance, never count incomplete quality as faster.

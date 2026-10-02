@@ -323,6 +323,8 @@ def _main() -> None:
     inspect.add_argument('--field', action='append', help='Exact JSON Pointer projection; repeat to select fields')
     inspect.add_argument('--save', type=Path)
     inspect.add_argument('--facts', type=Path, help='Inspect a retained source-audit checkpoint locally; exact --field reads its full JSON without dumping it')
+    inspect.add_argument('--saved',type=Path,help='Exact local private JSON evidence fields; requires --field, no RPC')
+    inspect.add_argument('--sha256',help='Optional exact saved evidence SHA-256; requires --saved')
     inspect.add_argument('--tokens', action='store_true', help='Include exact token handles for selected source lines; default returns compact exact text')
     inspect.add_argument('--prepare', action='store_true', help='Bounded current-work projection including useful source excerpts and trusted request/clock; no mutations')
     inspect.add_argument('--preparation', help='Native model with inspect_preparation; each selected ID gets its own singleton diagnostic call')
@@ -531,8 +533,15 @@ def _main() -> None:
         from .accounting_workbench import MODEL, bound_sources, document_manifest, deliver_settlement, select_fields, validate_operations
         job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
-        if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation))>1:
+        if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation,args.saved))>1:
             parser.error('Select one native query, source text or retained facts projection')
+        if args.command=='inspect' and args.sha256 and not args.saved:
+            parser.error('--sha256 requires --saved')
+        if args.command=='inspect' and args.saved:
+            if args.save or args.ids:parser.error('Saved inspection reads exact fields without output copy or native IDs')
+            from .workbench_inspect import saved_projection
+            _print_json(saved_projection(workspace,args.saved,args.field,args.sha256),args.pretty)
+            return
         if args.command=='inspect' and args.ids and not args.preparation:
             parser.error('--ids requires --preparation MODEL')
         if args.command=='inspect' and args.field and not any((args.source,args.facts,args.query_file,args.prepare,args.preparation)) and all(
@@ -564,6 +573,10 @@ def _main() -> None:
             result = describe(_source_catalog(), args.source, args.first, args.limit, tokens=args.tokens)
         else:
             if args.command == 'apply':
+                if args.save:
+                    from .workbench_artifacts import private_path
+                    if private_path(workspace,args.save).exists():
+                        raise FileExistsError('Receipt destination exists; inspect its exact prior outcome before execution')
                 plan = read_json_file(args.plan, dict)
                 if set(plan) != ({'records'} if args.recipes else {'operations'}):
                     parser.error('Plan must contain only records with --recipes, otherwise only operations')
@@ -611,8 +624,12 @@ def _main() -> None:
         if getattr(args, 'save', None):
             from .workbench_artifacts import save_private, settlement_brief
             reference = save_private(workspace, args.save, result)
-            result = ({'settlement': reference, **settlement_brief(result)} if args.command in {'settle','status'}
-                      else {**result, 'saved': reference})
+            if args.command=='apply':
+                from .workbench_receipts import saved_apply_brief
+                result=saved_apply_brief(result,operations,reference)
+            else:
+                result = ({'settlement': reference, **settlement_brief(result)} if args.command in {'settle','status'}
+                          else {**result, 'saved': reference})
         _print_json(select_fields(result, getattr(args, 'field', None)), args.pretty)
         return
     if args.command in {"search-read", "search_read"}:

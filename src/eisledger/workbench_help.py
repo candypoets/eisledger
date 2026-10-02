@@ -104,10 +104,11 @@ TOPICS = {
                           'domain': [['ref', '=', 'EXACT_SOURCE_IDENTIFIER']], 'limit': 20, 'after': 0},
         'history_query': {'partner_ids': ['ACTUAL_NATIVE_PARTNER_ID'], 'partner_name': 'SOURCE_NAME', 'limit': 20},
         'response': 'Current bounded company/configuration, source manifest/excerpts/hashes, records, ranked history candidates, open bank/match hints, settlement and blockers. Exact fields return JSON Pointer projection. Explicit /native_account_field_contract selection works with or without --prepare; metadata-only selection reads only native fields metadata.',
+        'saved_fields':'eisledger-odoo inspect --saved internal/NATIVE_RECEIPTS.json --field /receipts/0/results/record [--sha256 EXACT_SAVED_SHA]. Zero RPC, exact private JSON fields, response {evidence:{path,sha256},selected:{POINTER:VALUE},semantics}. Requires explicit pointers; input <=4MiB/selection <=8KiB. No new native validation or origin inference. Invalid path/hash/pointer or oversize selection is local failure; choose narrower fields. Reuse full saved receipt directly for audit/recovery.',
         'continuation': 'Follow has_more/next_after using unchanged domain. Hints are not treatment decisions.'},
     'apply': {
         'command': 'eisledger-odoo apply internal/operations.json',
-        'response': 'receipts: key, state, source-bound native readbacks/results or precise blocker; idempotent unchanged keys reuse receipts.',
+        'response': 'Without --save: full receipts. With --save: saved hash-bound full native file plus receipt_summaries (keys/state/request hash, source_refs into one source_hashes map, exact model/record IDs, all native values not already compared against source-bound expected fields). Only Odoo-proven equality under the exact request digest is collapsed. Audit/native-reference readers use full saved file directly, never this projection. Blocked receipts retain full reasons/evidence; unknown projection shape uses full_evidence_fallback, no verification/retry inferred. Idempotent unchanged keys reuse native receipts.',
         'references': {'prior_result': {'$ref': 'EARLIER_STEP_ID', 'path': ['FIELD']},
                        'source_copy': {'$source': 'EXACT_SOURCE_TEXT_HANDLE'}},
         'failure': 'Malformed envelope is rejected before RPC. An ambiguous classification is not an operation: retain its source alternatives/blocker and continue supported source operations. No model classification prepass or trial permutations.',

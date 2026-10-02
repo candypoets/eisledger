@@ -1,5 +1,37 @@
 """Bounded source preparation projection, no classifications or calculations."""
 import json
+import hashlib
+import re
+
+
+def saved_projection(workspace,path,pointers,expected_hash=None):
+    """Exact bounded private JSON fields, no RPC or native-origin inference."""
+    from .workbench_artifacts import private_path
+    from .odoo_evidence import read_json_file
+    from .accounting_workbench import select_fields
+    if not pointers:
+        raise ValueError('Saved evidence inspection requires exact --field selection')
+    target=private_path(workspace,path)
+    if not target.is_file() or target.stat().st_size>4*1024*1024:
+        raise ValueError('Missing/oversized private saved JSON')
+    with target.open('rb') as source:
+        content=source.read(4*1024*1024+1)
+    if len(content)>4*1024*1024:
+        raise ValueError('Oversized private saved JSON')
+    actual=hashlib.sha256(content).hexdigest()
+    if expected_hash is not None and (not re.fullmatch(r'[0-9a-f]{64}',expected_hash) or actual!=expected_hash):
+        raise ValueError('Saved evidence hash differs from selected reference')
+    value=read_json_file(target,dict)
+    # Detect any change between hashing and structured parse.
+    with target.open('rb') as source:
+        stable=source.read(4*1024*1024+1)
+    if stable!=content:
+        raise ValueError('Saved evidence changed during inspection')
+    selected=select_fields(value,pointers)
+    if len(json.dumps(selected,ensure_ascii=False).encode())>8192:
+        raise ValueError('Selected fields exceed 8KiB; select precise nested fields')
+    return {'evidence':{'path':str(target.relative_to(workspace.resolve())),'sha256':actual},'selected':selected,
+        'semantics':'Exact selected saved bytes only; no new native readback, classification or calculation.'}
 
 
 def account_field_contract(client):

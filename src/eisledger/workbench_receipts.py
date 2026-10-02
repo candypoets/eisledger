@@ -1,5 +1,49 @@
 """Select native receipts from public apply/status/helper envelopes, no inference."""
 import re
+from copy import deepcopy
+
+
+def saved_apply_brief(value,operations,reference):
+    """Collapse only inputs proven by the exact native verified operation."""
+    from .accounting_workbench import transport_contract
+    try:
+        rows=native_receipts(value)
+        selected={op['key']:op for op in operations}
+        if set(selected)!={row['key'] for row in rows}:
+            raise ValueError('Native keys differ from requested operation keys')
+        output=[];source_hashes={}
+        for receipt in rows:
+            op=selected[receipt['key']]
+            if receipt['request_sha256']!=transport_contract().digest(op):
+                raise ValueError('Native request digest differs from exact operation')
+            if receipt['state']!='verified':
+                output.append(deepcopy(receipt))
+                continue
+            if len(receipt['readbacks'])!=len(op['verify']):
+                raise ValueError('Native readback/check inventory differs')
+            for source in receipt['sources']:
+                if source['reference'] in source_hashes and source_hashes[source['reference']]!=source['sha256']:
+                    raise ValueError('Source reference has conflicting retained hashes')
+                source_hashes[source['reference']]=source['sha256']
+            row={k:deepcopy(receipt[k]) for k in ('key','state','request_sha256')}
+            row['source_refs']=[s['reference'] for s in receipt['sources']]
+            row['readbacks']=[]
+            for readback,check in zip(receipt['readbacks'],op['verify']):
+                if readback['model']!=check['model'] or not isinstance(readback['records'],list):
+                    raise ValueError('Native model/readback contract differs')
+                compared=set(check['expected'])
+                records=[]
+                for record in readback['records']:
+                    if not isinstance(record,dict) or type(record.get('id')) is not int or record['id']<=0 or not compared<=set(record):
+                        raise ValueError('Native identity/verified input fields absent')
+                    records.append({k:deepcopy(v) for k,v in record.items() if k=='id' or k not in compared})
+                row['readbacks'].append({'model':readback['model'],'records':records})
+            output.append(row)
+        return {'saved':reference,'receipt_summaries':output,'source_hashes':source_hashes,
+            'semantics':'Odoo verified declared expected inputs under each exact request digest; those values are retained in saved evidence. Other native readback values remain here. Audit/recovery use the full saved file; inspect --saved selects exact additional fields locally.'}
+    except (ValueError,KeyError,TypeError):
+        return {'saved':reference,'native':deepcopy(value),'projection':'full_evidence_fallback',
+            'reason':'Native receipt/request shape not proven for compact projection; no verification, retry or accounting outcome inferred.'}
 
 
 def native_receipts(value):

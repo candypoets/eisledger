@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 FIELDS = ('input_tokens', 'cached_input_tokens', 'output_tokens')
-TOOLS = {'command_execution', 'mcp_tool_call', 'web_search', 'image_view'}
+TOOLS = {'command_execution', 'file_change', 'mcp_tool_call', 'web_search', 'image_view'}
 
 
 def summarize(paths, *, rollout_counters=None):
@@ -56,10 +56,15 @@ def summarize(paths, *, rollout_counters=None):
             'usage_complete': not incomplete and not unattributed,
             'incomplete_threads': sorted(incomplete), 'unattributed_receipts': unattributed,
             'threads': threads, 'shell_calls': sum(kind == 'command_execution' for kind in calls.values()),
+            'file_change_calls':sum(kind=='file_change' for kind in calls.values()),
             'tool_calls': len(calls)}
     if rollout_counters and rollout_counters.get('usage_observed'):
+        changes=rollout_counters.get('file_change_calls',rollout_counters.get('completed_item_counts',{}).get('FileChange',0))
+        native_tools=rollout_counters['tool_calls']
+        if 'file_change_calls' not in rollout_counters:
+            native_tools+=changes  # Legacy projections excluded FileChange items.
         result.update(cli_tool_calls=result['tool_calls'], cli_shell_calls=result['shell_calls'],
-            tool_calls=rollout_counters['tool_calls'], shell_calls=rollout_counters['shell_calls'],
+            tool_calls=native_tools, shell_calls=rollout_counters['shell_calls'],file_change_calls=changes,
             image_views=rollout_counters['image_views'], model_tool_calls=rollout_counters['model_tool_calls'],
             tool_calls_source='native_session_completed_items')
     return result
@@ -97,8 +102,9 @@ def rollout_summary(paths):
     totals = {field: sum(row[field] for row in threads.values()) for field in FIELDS}
     totals['uncached_input_tokens'] = totals['input_tokens'] - totals['cached_input_tokens']
     counts = {kind: sum(value == kind for value in items.values()) for kind in sorted(set(items.values())) if kind}
-    tools = {'CommandExecution', 'ImageView', 'WebSearch', 'McpToolCall', 'DynamicToolCall'}
+    tools = {'CommandExecution', 'FileChange', 'ImageView', 'WebSearch', 'McpToolCall', 'DynamicToolCall'}
     return {'threads': threads, 'known_usage': totals, 'usage_observed': bool(threads),
         'completed_item_counts': counts, 'shell_calls': counts.get('CommandExecution', 0),
+        'file_change_calls':counts.get('FileChange',0),
         'image_views': counts.get('ImageView', 0), 'tool_calls': sum(counts.get(kind, 0) for kind in tools),
         'model_tool_calls': len(model_calls), 'completion_source': 'workflow_and_cli_events'}

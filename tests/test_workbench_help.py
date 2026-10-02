@@ -57,6 +57,7 @@ def test_cli_recipe_preflight_then_native_apply_and_private_receipt(monkeypatch,
     assert output['saved']['path']=='internal/receipt.json'
     assert json.loads((tmp_path/'internal/receipt.json').read_text())['receipts'][0]['state']=='verified'
     source.write_text('changed evidence')
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','apply',str(tmp_path/'plan.json'),'--recipes','--save','internal/changed-receipt.json'])
     import pytest
     with pytest.raises(ValueError,match='mismatch'):odoo_cli.main()
     assert len(calls)==1

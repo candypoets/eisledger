@@ -115,3 +115,23 @@ def test_exact_account_metadata_selection_needs_no_prepare_or_unrelated_intake_r
     def failed(*args):raise RuntimeError('Native metadata unavailable')
     monkeypatch.setattr(odoo_cli,'_recorded_client',failed)
     with pytest.raises(RuntimeError,match='Native metadata'):odoo_cli.main()
+
+
+def test_saved_exact_field_projection_is_hash_bound_local_and_bounded(tmp_path,monkeypatch,capsys):
+    import hashlib
+    from eisledger.workbench_inspect import saved_projection
+    (tmp_path/'internal').mkdir();f=tmp_path/'internal/saved.json'
+    f.write_text(json.dumps({'receipts':[{'results':{'record':9},'native_value':'ODOO ONLY'}],'long':'x'*9000}))
+    digest=hashlib.sha256(f.read_bytes()).hexdigest()
+    monkeypatch.setenv('EISLEDGER_WORKSPACE',str(tmp_path));monkeypatch.setenv('EISLEDGER_JOB_DIR',str(tmp_path))
+    def forbidden(*a,**kw):raise AssertionError('No native RPC for saved selection')
+    monkeypatch.setattr(odoo_cli,'_recorded_client',forbidden)
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--saved','internal/saved.json',
+        '--sha256',digest,'--field','/receipts/0/results/record','--field','/receipts/0/native_value'])
+    odoo_cli.main();result=json.loads(capsys.readouterr().out)
+    assert result['evidence']=={'path':'internal/saved.json','sha256':digest}
+    assert result['selected']=={'/receipts/0/results/record':9,'/receipts/0/native_value':'ODOO ONLY'}
+    for pointers,sha in [([],digest),(['/missing'],digest),(['/long'],digest),(['/receipts/0/results'], 'a'*64)]:
+        with pytest.raises(ValueError):saved_projection(tmp_path,'internal/saved.json',pointers,sha)
+    f.unlink();f.symlink_to(tmp_path/'foreign.json')
+    with pytest.raises(ValueError,match='symlink|Symlink'):saved_projection(tmp_path,'internal/saved.json',[''])
