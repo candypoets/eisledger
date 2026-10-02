@@ -128,7 +128,7 @@ class Backend:
         fields = [f for f in fields if f in installed]
         domain = list(domain or [])
         if 'company_id' in installed:
-            if model == 'res.partner':
+            if model in {'res.partner', 'account.payment.term', 'account.payment.term.line', 'account.fiscal.position'}:
                 domain.extend(['|', ['company_id', '=', False], ['company_id', '=', self.company['id']]])
             else:
                 domain.append(['company_id', '=', self.company['id']])
@@ -158,6 +158,9 @@ class Backend:
                 'fiscalMappings': self.query('account.fiscal.position.tax', ['position_id', 'tax_src_id', 'tax_dest_id']),
                 'groupLabels': {g['code_prefix_start']: g['name'] for g in groups},
                 'partners': self.query('res.partner', ['name', 'vat', 'country_id'], limit=1000),
+                'paymentTerms': self.query('account.payment.term', ['name', 'note', 'line_ids'], [['active', '=', True]]),
+                'paymentTermLines': self.query('account.payment.term.line', ['payment_id', 'value', 'value_amount',
+                                                                          'nb_days', 'days_next_month', 'delay_type']),
                 'currencies': self.rpc('res.currency', 'search_read', [[]], {'fields': ['name', 'symbol'], 'limit': 1000})}
 
     def apply(self, operations):

@@ -14,6 +14,7 @@ import {executePosException} from './vendor/accounting/workflows/pos_exception_e
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const rid = value => Array.isArray(value) ? value[0] : value;
+const identity = value => String(value ?? '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const ref = (id, path) => ({$ref: id, ...(path ? {path} : {})});
 const source = doc => ({reference: doc.sourcePath, sha256: doc.sourceSha256});
 const save = (path, value) => writeFileSync(path, JSON.stringify(value), {mode: 0o600});
@@ -71,7 +72,19 @@ export function validateStructure(bill, doc) {
       .some(f => f.source.evidenceKind === 'model_inference'))) throw new Attention('source_line_inputs_incomplete');
 }
 
-export function invoiceOperation({bill, assessment, doc, context, pos = false}) {
+export function nativeCounterparties(bill, partners) {
+  const party = bill.relationship === 'buyer' ? bill.taxContext?.issuer : bill.taxContext?.buyer;
+  const vat = bill.relationship === 'buyer' ? bill.taxContext?.seller_vat : bill.taxContext?.buyer_vat;
+  if (party?.value && identity(party.value) !== identity(bill.facts.partner.value))
+    throw new Attention('counterparty_conflicts_with_source_transaction_role');
+  const supportedVat = vat?.value && vat.source?.evidenceKind !== 'model_inference' ? identity(vat.value) : null;
+  // Exact source/native identities need no model call. Unrelated ledger parties
+  // must not compete with NEW merely because they happen to be in the database.
+  return partners.filter(p => identity(p.name) === identity(bill.facts.partner.value) ||
+    supportedVat && p.vat && identity(p.vat) === supportedVat);
+}
+
+export function invoiceOperation({bill, assessment, doc, context, pos = false, paymentTermId = null}) {
   const facts = bill.facts, direction = bill.relationship === 'buyer' ? 'purchase' : 'sale';
   const currency = context.currencies.filter(row => row.name === facts.currency.value);
   if (currency.length !== 1) throw new Attention('source_currency_not_installed');
@@ -111,6 +124,7 @@ export function invoiceOperation({bill, assessment, doc, context, pos = false}) 
   const values = {company_id: context.companyId, move_type: moveType, ref: facts.reference.value,
     partner_id: partner, currency_id: currency[0].id, invoice_date: facts.date.value,
     ...(facts.due ? {invoice_date_due: facts.due.value} : {}), invoice_line_ids: lines.map(line => [0, 0, line])};
+  if (paymentTermId !== null) values.invoice_payment_term_id = paymentTermId;
   steps.push({id: 'record', model: 'account.move', method: 'create', args: [values], kwargs: {}});
   steps.push({id: 'posted', model: 'account.move', method: 'action_post', args: [[ref('record')]], kwargs: {}});
   steps.push({id: 'children', model: 'account.move', method: 'read', args: [[ref('record')], ['invoice_line_ids']], kwargs: {}});
@@ -118,6 +132,8 @@ export function invoiceOperation({bill, assessment, doc, context, pos = false}) 
     partner_id: partner, currency_id: values.currency_id, invoice_date: values.invoice_date, state: 'posted',
     amount_total: numericInput(facts.total.value),
     invoice_line_ids: lines.map((_, i) => ref('children', [0, 'invoice_line_ids', i]))};
+  if (paymentTermId !== null) expected.invoice_payment_term_id = paymentTermId;
+  if (facts.due) expected.invoice_date_due = facts.due.value;
   if (facts.net) expected.amount_untaxed = numericInput(facts.net.value);
   if (facts.tax) expected.amount_tax = numericInput(facts.tax.value);
   verify.push({model: 'account.move', ids: [ref('record')], fields: Object.keys(expected), expected});
@@ -145,6 +161,7 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
       save(cache, bills);
       if (!bills.length) throw new Attention('not_an_invoice_source');
       for (const bill of bills) {
+        let assessment = null;
         try {
           validateStructure(bill, doc);
           // Check native/source identity before deciding create. Old tool receipts
@@ -180,14 +197,28 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
             ...bill.lines.flatMap(line => Object.values(line))].map(f => f?.source?.quote).filter(Boolean);
           const primaryInvoice = {...doc, text: [...new Set(quotes)].join('\n')};
           const start = decisions.history.length;
-          const assessment = await tryJevInvoiceAssessment({...context, facts: bill.facts, lines,
+          assessment = await tryJevInvoiceAssessment({...context,
+            partners: nativeCounterparties(bill, context.partners), facts: bill.facts, lines,
             transaction: {direction: bill.relationship === 'buyer' ? 'purchase' : 'sale', relationshipUnresolved: false},
             primaryInvoice, supportingEvidence: [], invoiceContext: bill.context,
             sourcePart: {pages: bill.pages, text: primaryInvoice.text}, sourcePartIndex: 0,
             taxContext: bill.taxContext, clientRequest: request.clientRequest,
             moveType: bill.relationship === 'buyer' ? 'in_invoice' : 'out_invoice'}, decisions);
           if (!assessment || assessment.companyRelationship.status !== 'supported') throw new Attention('account_tax_treatment_unresolved');
-          const operation = invoiceOperation({bill, assessment, doc, context, pos: request.tool === 'pos'});
+          let paymentTermId = null;
+          if (bill.facts.payment_terms) {
+            if (bill.facts.payment_terms.source?.evidenceKind === 'model_inference')
+              throw new Attention('unsupported_source_payment_terms');
+            const terms = context.paymentTerms ?? [];
+            const reply = await decisions.ask({state: {source: bill.facts.payment_terms, due: bill.facts.due,
+              terms, definitions: context.paymentTermLines ?? [],
+              instructions: 'Select the native payment term matching the printed conditions. Odoo computes all due dates and instalments. Never calculate dates, infer a missing delivery date, or select a term merely to force a printed due date.'},
+              questions: {term: question('Which installed payment term exactly represents these source conditions?',
+                Object.fromEntries(terms.map(t => ['term_' + t.id, t.name])))}}, {node: 'invoice.payment_term.v1'});
+            paymentTermId = terms.find(t => 'term_' + t.id === reply.answers.term.choice)?.id;
+            if (!paymentTermId) throw new Attention('source_payment_term_requires_configuration');
+          }
+          const operation = invoiceOperation({bill, assessment, doc, context, pos: request.tool === 'pos', paymentTermId});
           plans.push(operation);
           await bridge({action: 'checkpoint', plan: {operations: plans}});
           const scores = decisions.history.slice(start);
@@ -206,6 +237,7 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
         } catch (error) {
           items.push({source: doc.sourcePath, reference: bill.facts?.reference?.value,
             state: 'needs_review', reason: error.reason ?? error.message, confidence: error.detail, extraction: bill,
+            ...(assessment ? {assessment} : {}),
             next: 'Inspect this source and its retained extraction; complete supported work through native Odoo APIs.'});
         }
       }

@@ -31,5 +31,13 @@
     "accounting/workflows/pos_operation_inputs.mjs": "5fd220c9a6a64e2edc8ed9bc5dd63ef364b9fcc7845cccfe717d0333b590c985",
     "accounting/workflows/account_selection.mjs": "edfe9cd228d1b514c95d7ff64ce1c85452e9c2017ce8f19b4dc22ebdf9cf7d60",
     "accounting/workflows/pos_exception_executor.mjs": "11ed401d71c255cf3f3396b8021333e60033332f1f040d53b27430a529b29d84"
+  },
+  "adaptations": {
+    "jev_core.mjs": "Provider diagnostics on stderr for the JSONL protocol",
+    "invoice_structure.mjs": "Transcribe printed payment terms; never compute unprinted due dates"
+  },
+  "adapted_sha256": {
+    "jev_core.mjs": "49863357e49f08c402c8e66283f9285e0860eb4158edb54dc4d63adf05adf43d",
+    "invoice_structure.mjs": "17893e160dcb29868c01082e126acabca48ce9c781924b9c09ddc308aa182559"
   }
 }

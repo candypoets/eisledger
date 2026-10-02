@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createDecisions, invoiceOperation, confidence, Attention, validateStructure, run} from './cli.mjs';
+import {createDecisions, invoiceOperation, confidence, Attention, validateStructure, nativeCounterparties, run} from './cli.mjs';
 
 const fact = (value, field) => ({value, source: {quote: value, page: 1, evidenceKind: 'model_structured_extraction', field}});
 const bill = () => ({pages: [1], complete: true, issues: [], posting_status: 'eligible', kind: 'invoice', relationship: 'buyer',
@@ -33,6 +33,23 @@ test('source amount disagreement is retained, never repaired by independent arit
   const op = invoiceOperation({bill: source, assessment, doc, context});
   assert.equal(op.verify[0].expected.amount_total, 118);
   assert.equal(op.steps[0].args[0].invoice_line_ids[0][2].price_unit, 100);
+});
+
+test('unrelated ledger identities do not compete with the printed counterparty', () => {
+  const source = bill(); source.taxContext.issuer = fact('Supplier');
+  source.taxContext.seller_vat = fact('LU12345678');
+  assert.deepEqual(nativeCounterparties(source, [{id: 1, name: 'Tenant'}, {id: 2, name: 'Administrator'}]), []);
+  assert.deepEqual(nativeCounterparties(source, [{id: 3, name: 'Supplier'}, {id: 4, name: 'Alias', vat: 'LU12345678'}]).map(p => p.id), [3, 4]);
+  source.taxContext.issuer.value = 'Tenant';
+  assert.throws(() => nativeCounterparties(source, context.partners), /counterparty_conflicts/);
+});
+
+test('native terms and printed due dates are verified without calculating dates', () => {
+  const source = bill(); source.facts.due = fact('2026-08-31');
+  const op = invoiceOperation({bill: source, assessment, doc, context, paymentTermId: 7});
+  assert.equal(op.steps[0].args[0].invoice_payment_term_id, 7);
+  assert.equal(op.verify[0].expected.invoice_payment_term_id, 7);
+  assert.equal(op.verify[0].expected.invoice_date_due, '2026-08-31');
 });
 
 test('unknown/inferred primary facts, incomplete pages and special tax basis require attention', () => {
