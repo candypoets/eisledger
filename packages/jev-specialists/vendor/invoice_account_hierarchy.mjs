@@ -17,7 +17,10 @@ const parentLabel=(prefix,accounts,labels)=>{
  const label=labels[prefix];
  const descendants=Object.entries(labels).filter(([code])=>code.length===prefix.length+1&&code.startsWith(prefix)&&accounts.some(account=>String(account.code).startsWith(code)));
  const children=descendants.map(([code,name])=>`${code} ${name}`).join('; ');
- return `${prefix} ${label??'PCN group'}${children?` — includes ${children}`:''}`;
+ // Some native PCN groups have no account.group row (e.g. 3010). Expose
+ // actual installed leaf names so a model never has to guess a bare code.
+ const leaves=accounts.slice(0,4).map(a=>`${a.code} ${a.name}`).join('; ');
+ return `${prefix} ${label??'PCN group'}${children?` — includes ${children}`:''}; installed accounts: ${leaves}${accounts.length>4?`; ${accounts.length-4} additional descendants`:''}`;
 };
 const accountLabel=(account,labels)=>{
  const code=String(account.code);

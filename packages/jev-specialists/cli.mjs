@@ -211,6 +211,7 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
             taxContext: bill.taxContext, clientRequest: request.clientRequest, simulationMode: request.simulation_mode === true,
             moveType: bill.relationship === 'buyer' ? 'in_invoice' : 'out_invoice'}, decisions);
           let paymentTermId = null;
+          let paymentTrigger = null;
           const termIssues = [];
           if (bill.facts.payment_terms) {
             try {
@@ -219,14 +220,25 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
             const terms = context.paymentTerms ?? [];
             const reply = await decisions.ask({state: {source: bill.facts.payment_terms, due: bill.facts.due ?? null,
               terms, definitions: context.paymentTermLines ?? [],
-              instructions: 'Select the native payment term matching the printed conditions. Odoo computes all due dates and instalments. Never calculate dates, infer a missing delivery date, or select a term merely to force a printed due date.'},
+              instructions: 'Classify the payment trigger independently of the installed term. A term computed from invoice date cannot represent delivery, acceptance or another event when its date is absent. Odoo computes all due dates and instalments. Never calculate dates, infer a missing delivery date, or select a term merely to force a printed due date.'},
               questions: {term: question('Which installed payment term exactly represents these source conditions?',
-                Object.fromEntries(terms.map(t => ['term_' + t.id, t.name])))}}, {node: 'invoice.payment_term.v1'});
+                Object.fromEntries(terms.map(t => ['term_' + t.id, t.name]))),
+                trigger: question('What source event makes payment due? A missing event date remains a blocker even if an immediate native term exists.', {
+                  invoice_date: 'The printed condition is based on invoice date',
+                  printed_due: 'An explicit original due date establishes when payment is due',
+                  external_event: 'Delivery, acceptance or another event whose date is not printed',
+                })}}, {node: 'invoice.payment_term.v2'});
             paymentTermId = terms.find(t => 'term_' + t.id === reply.answers.term.choice)?.id;
+            const trigger = reply.answers.trigger.choice;
+            paymentTrigger = trigger;
+            if (trigger === 'external_event') throw new Attention('payment_event_date_missing');
+            if (trigger === 'printed_due' && !bill.facts.due) throw new Attention('source_payment_due_date_missing');
+            if (!['invoice_date', 'printed_due'].includes(trigger)) throw new Attention('source_payment_trigger_unresolved');
             if (!paymentTermId) throw new Attention('source_payment_term_requires_configuration');
             } catch (error) {termIssues.push({component: 'payment_terms', reason: error.reason ?? error.message});}
           }
-          assessment.payment_terms = {source: bill.facts.payment_terms ?? null, native_id: paymentTermId, issues: termIssues};
+          assessment.payment_terms = {source: bill.facts.payment_terms ?? null, trigger: paymentTrigger,
+            native_id: paymentTermId, issues: termIssues};
           assessment.issues.push(...termIssues);
           const scores = decisions.history.slice(start);
           assessment.needs_attention = Boolean(request.prior_attention) || assessment.issues.length > 0 || scores.some(s => s.attention);
@@ -296,7 +308,7 @@ async function pos(request, bridge, decisions, interpret) {
       route = await classifyPosRoute({document, contextDocuments: supporting, company: context.company,
         jev: decisions, save: persist});
       const prior = decisions.history.slice(start);
-      const priorAttention = prior.some(s => s.attention);
+      const priorAttention = Boolean(request.prior_attention) || prior.some(s => s.attention);
       if (!route.branch) throw new Attention(route.reason);
       if (route.branch === 'unrelated') throw new Attention('source_belongs_to_other_company');
       if (route.branch === 'supporting') {
@@ -336,7 +348,7 @@ async function pos(request, bridge, decisions, interpret) {
         continue;
       }
       const scores = decisions.history.slice(start);
-      if (scores.some(s => s.attention)) throw new Attention('pos_classification_requires_attention', scores);
+      if (priorAttention || scores.some(s => s.attention)) throw new Attention('pos_classification_requires_attention', scores);
       if (request.prepare_only) {
         items.push({source: document.sourcePath, state: 'prepared', route, classification, input, extraction,
           classification_complete: true, confidence: Math.min(...scores.map(s => s.minimum ?? 0)),
@@ -383,7 +395,7 @@ async function bank(request, bridge, decisions) {
         questions: {journal: question('Select the existing journal only when source account/bank/currency evidence identifies it.',
           Object.fromEntries(permitted.map(j => ['j_' + j.id, JSON.stringify(j)]))),
           ownership: question('Does explicit evidence establish this account is used for the tenant bookkeeping?', {yes: 'Explicit matching evidence establishes that relationship'})}}, {node: 'bank.identity'});
-      if (confidence(reply.answers).attention) throw new Attention('bank_identity_requires_attention', confidence(reply.answers));
+      if (request.prior_attention || confidence(reply.answers).attention) throw new Attention('bank_identity_requires_attention', confidence(reply.answers));
       const journal = permitted.find(j => 'j_' + j.id === reply.answers.journal.choice);
       const currency = context.currencies.find(c => c.name === extracted.currency);
       if (!journal || !currency || rid(journal.currency_id || context.company.currency_id) !== currency.id)
@@ -524,9 +536,8 @@ async function reconcile(request, bridge, decisions) {
 async function documents(request, bridge, decisions, interpret) {
   const context = await nativeContext(bridge), items = [], plans = [];
   for (const original of request.documents) {
-    let routing = null;
+    let routing = null, document = original;
     try {
-      let document = original;
       // The original Gemini Flash Lite handler is the visual root. Extract once
       // before any Jev routing/account/tax decision, including searchable PDFs.
       // Branches consume the retained structure; Sol never supplies an OCR pass.
@@ -541,24 +552,29 @@ async function documents(request, bridge, decisions, interpret) {
       } else if (!String(document.text ?? '').trim()) throw new Attention('document_source_unreadable');
       routing = await routeDocument(document, context.company, decisions);
       const scores = confidence({kind: routing.answer});
-      if (scores.attention) throw new Attention('document_routing_requires_attention', scores);
       if (routing.kind === 'supporting') {
-        items.push({source: document.sourcePath, state: 'retained_supporting', workflow: routing.kind,
+        items.push({source: document.sourcePath, state: scores.attention ? 'needs_review' : 'retained_supporting', workflow: routing.kind,
+          needs_attention: scores.attention, ...(scores.attention ? {reason: 'document_routing_requires_attention'} : {}),
           routing, confidence: scores.minimum, remaining: [], ...(document.visualSource ? {extraction: document.visualSource} : {})});
         continue;
       }
       if (routing.kind === 'unrelated') throw new Attention('source_belongs_to_other_company');
       const routed = {...request, tool: routing.kind, documents: [document],
+        prior_attention: Boolean(request.prior_attention) || scores.attention,
         supportingDocuments: request.documents.filter(d => d.id !== document.id)};
       const result = routing.kind === 'invoice' ? await invoices(routed, bridge, decisions, interpret, context) :
         routing.kind === 'pos' ? await pos(routed, bridge, decisions, interpret) :
         routing.kind === 'bank' ? await bank(routed, bridge, decisions) : null;
       if (!result) throw new Attention('document_workflow_unresolved');
-      items.push(...result.items.map(item => ({...item, workflow: routing.kind, routing})));
+      items.push(...result.items.map(item => ({...item, workflow: routing.kind, routing,
+        confidence: Math.min(item.confidence ?? 1, scores.minimum ?? 0),
+        ...(scores.attention ? {routing_attention: {reason: 'document_routing_requires_attention', ...scores}, needs_attention: true} : {}),
+        ...(!item.extraction && document.visualSource ? {extraction: document.visualSource} : {})})));
       plans.push(...(result.plan?.operations ?? []));
     } catch (error) {
       items.push({source: original.sourcePath, state: 'needs_review', workflow: routing?.kind,
         reason: error.reason ?? error.message, confidence: error.detail,
+        ...(document.visualSource ? {extraction: document.visualSource, structures: document.preparedBills} : {}),
         next: 'Inspect only the identified routing or workflow exception; unaffected originals continue.'});
     }
   }

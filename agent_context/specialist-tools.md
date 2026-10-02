@@ -38,6 +38,11 @@ For invoices/POS, the source's economic role and ordinary/special tax basis gove
 Register summaries and processor settlements are not additional sales.
 
 Read the compact result once. `verified` means source-bound native readbacks
+passed. The compact `classification.lines` lists native account/tax IDs and each
+line's `confidence` and `needs_attention`; `attention` identifies the weak decision.
+Review those components rather than reopening every invoice. Confidence below
+0.80 or selected-answer probability below 0.90 blocks automatic posting. `routing_attention`
+is separate and can block posting even when line decisions are strong. Native checks
 passed. `recorded` with remaining work is not complete settlement. Scores are
 uncalibrated provider confidence; extraction has explicit page/fact/issues checks,
 not a fabricated numeric probability. Retain that distinction in private evidence.

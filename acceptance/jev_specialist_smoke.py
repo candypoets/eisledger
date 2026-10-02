@@ -86,7 +86,9 @@ def run(routes, image, timeout, fault, scope='bmw'):
     clock = preparation_context()
     save(campaign / 'campaign.json', {'source_commit': commit, 'image_tag': image, 'image': image_id,
         'clock': clock, 'routes': routes, 'scope': scope + ' original invoices and company evidence',
-        'hybrid_lost_response_probe': fault, 'efficiency_equivalence': 'requires source-semantic review'})
+        'hybrid_lost_response_probe': fault, 'efficiency_equivalence': 'requires source-semantic review',
+        'efficiency_tokens': 'Sol input, cached input and output only; specialist usage excluded',
+        'efficiency_latency': 'total elapsed time including specialists'})
     key_files = {}
     if 'hybrid' in routes:
         keys = campaign / 'provider-keys'; keys.mkdir(mode=0o700)
@@ -112,7 +114,7 @@ def run(routes, image, timeout, fault, scope='bmw'):
             if stage['status'] != 'execution_completed':
                 break
     save(campaign / 'execution-finished.json', {'finished_at': time.time(),
-        'next': 'Inspect actual Sol tool/recovery trace, source-native outcomes and all-provider usage.'})
+        'next': 'Inspect actual Sol tool/recovery trace, source-native outcomes and Sol-only token efficiency; specialist usage is diagnostic.'})
 
 
 if __name__ == '__main__':

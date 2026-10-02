@@ -146,8 +146,10 @@ bytes and independent empty ledgers. Release onboarding, the seven-PDF document
 email, and later sources sequentially; never expose future inputs or old posting
 choices as ground truth. POS needs its own focused fixture beyond GrandRoute.
 
-Measure elapsed time, Sol and all-provider input/cache/output, tool/navigation
+Measure total elapsed time and Sol input/cached-input/output tokens, tool/navigation
 work, native semantic outcomes, precise exceptions, delivered artifacts and
-incorrect confident acceptances. A successful job, tool-call count, native row
+incorrect confident acceptances. Jev and Gemini token usage is separate diagnostic
+data and is excluded from efficiency totals: these specialists may later run
+locally. Retain their latency in total elapsed time. A successful job, tool-call count, native row
 count or smaller Sol context alone does not establish equivalent completion or
 an efficiency improvement. Failed attempts and unknown usage remain visible.

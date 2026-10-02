@@ -499,7 +499,13 @@ def brief(result, folder, workspace):
         'source', 'workflow', 'reference', 'state', 'record_id', 'bank_id', 'reason', 'confidence', 'classification_complete', 'needs_attention', 'next', 'remaining') if k in row} |
         ({'issues': (row.get('issues') or row.get('assessment', {}).get('issues', []))[:8]}
          if row.get('issues') or row.get('assessment', {}).get('issues') else {}) |
-        ({'attention': row['attention'][:8]} if row.get('attention') else {})
+        ({'attention': row['attention'][:8]} if row.get('attention') else {}) |
+        ({'routing_attention': row['routing_attention']} if row.get('routing_attention') else {}) |
+        ({'classification': {
+            'lines': [{k: line[k] for k in ('line_index', 'decision', 'account_id', 'tax_id', 'tax_disposition', 'reason', 'confidence', 'needs_attention', 'attention') if k in line}
+                      for line in row['assessment'].get('lines', [])[:20]],
+            'line_count': len(row['assessment'].get('lines', [])),
+            'payment_terms': row['assessment'].get('payment_terms')}} if row.get('assessment') else {})
         for row in result.get('items', [])],
         'evidence': str((folder / 'result.json').relative_to(workspace)),
         'native_receipts': str((folder / 'native-receipts.json').relative_to(workspace)) if (folder / 'native-receipts.json').exists() else None,

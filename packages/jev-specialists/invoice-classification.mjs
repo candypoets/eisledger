@@ -15,6 +15,7 @@ export async function classifyInvoice(input, decisions) {
   if (tenantIdentity && input.company.vat && input.company.vat.replace(/\s/g, '') !== tenantIdentity.vat)
     issues.push({component: 'company_relationship', reason: 'tenant_vat_conflict'});
   for (const line of input.lines.filter(l => !l.discount)) {
+    const decisionStart = decisions.history?.length ?? 0;
     const row = {line_index: line.line_index, decision: 'unresolved', account_id: null, tax_id: null,
       tax_disposition: 'unresolved', evidence: [line.description?.source, line.printed_amount?.source].filter(Boolean)};
     try {
@@ -36,6 +37,10 @@ export async function classifyInvoice(input, decisions) {
       row.reason = error.reason ?? error.message;
       issues.push({component: 'line', line_index: line.line_index, reason: row.reason});
     }
+    const scores = decisions.history?.slice(decisionStart) ?? [];
+    row.confidence = scores.length ? Math.min(...scores.map(s => s.minimum ?? 0)) : null;
+    row.needs_attention = row.decision !== 'selected' || scores.some(s => s.attention);
+    row.attention = scores.filter(s => s.attention).map(s => ({node: s.node, decisions: s.decisions}));
     lines.push(row);
   }
   const chargeLines = [...lines];

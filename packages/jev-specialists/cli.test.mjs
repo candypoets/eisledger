@@ -277,7 +277,7 @@ test('printed payment terms with an unprinted due date produce a finite packet a
       if (message.action === 'checkpoint') return {saved: true};
       throw Error('Unexpected write');
     }, {interpret: async () => [source], evaluate: async (packet, options) => {
-      if (options.node === 'invoice.payment_term.v1') {termCalled = true; assert.equal(packet.state.due, null);}
+      if (options.node === 'invoice.payment_term.v2') {termCalled = true; assert.equal(packet.state.due, null);}
       return answered(packet, (name, q) => Object.hasOwn(q.criteria, 'NO_VAT') ? 'NO_VAT' :
         Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS'].includes(k)));
     }});
@@ -319,4 +319,64 @@ test('Gemini is the root for searchable PDFs too; routing and the invoice branch
     assert.equal(result.items[0].classification_complete, true);
     assert.equal(result.items[0].state, 'prepared');
   } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+test('weak generic routing still classifies every invoice component without executing its native plan', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));
+  try {
+    const source = bill(); source.facts.payment_terms = fact('30 days');
+    const nodes = [];
+    const result = await run({tool: 'document', folder, documents: [doc], prepare_only: false}, async message => {
+      if (message.action === 'context') return {...context, taxes: [], paymentTerms: [{id: 7, name: '30 days'}]};
+      if (message.action === 'rpc') return [];
+      if (message.action === 'checkpoint') return {saved: true};
+      throw Error('A weak routing decision must not allow native mutations');
+    }, {interpret: async () => ({documents: [source], source: {text: 'Invoice', complete: true, issues: [], pages: [1]}}),
+      evaluate: async (packet, options) => {
+        nodes.push(options.node);
+        if (options.node === 'document.workflow.v1') return answered(packet, () => 'invoice', .6);
+        return answered(packet, (name, q) => Object.hasOwn(q.criteria, 'NO_VAT') ? 'NO_VAT' :
+          Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS'].includes(k)));
+      }});
+    assert.equal(result.items[0].classification_complete, true);
+    assert.equal(result.items[0].state, 'needs_review');
+    assert.equal(result.items[0].assessment.lines[0].account_id, 601);
+    assert.equal(result.items[0].assessment.payment_terms.native_id, 7);
+    assert.equal(result.items[0].routing_attention.reason, 'document_routing_requires_attention');
+    assert.equal(result.plan.operations.length, 1);
+    assert.ok(nodes.includes('invoice.payment_term.v2'));
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+test('payment at an undated delivery cannot use an invoice-date native term, while line classification completes', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));
+  try {
+    const source = bill(); source.facts.payment_terms = fact('Virement à la livraison');
+    const result = await run({tool: 'invoice', folder, documents: [doc], prepare_only: false}, async message => {
+      if (message.action === 'context') return {...context, taxes: [], paymentTerms: [{id: 1, name: 'Immediate Payment'}]};
+      if (message.action === 'rpc') return [];
+      throw Error('No native write is supported without the payment event date');
+    }, {interpret: async () => [source], evaluate: async packet => answered(packet, (name, q) =>
+      name === 'trigger' ? 'external_event' : Object.hasOwn(q.criteria, 'NO_VAT') ? 'NO_VAT' :
+        Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS'].includes(k)))});
+    assert.equal(result.items[0].classification_complete, true);
+    assert.equal(result.items[0].assessment.lines[0].account_id, 601);
+    assert.equal(result.items[0].assessment.payment_terms.trigger, 'external_event');
+    assert.equal(result.items[0].assessment.payment_terms.issues[0].reason, 'payment_event_date_missing');
+    assert.equal(result.items[0].state, 'needs_review');
+    assert.equal(result.plan.operations.length, 0);
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+test('native PCN groups lacking group labels expose actual installed account names', async () => {
+  const {chooseInvoiceAccount} = await import('./vendor/invoice_account_hierarchy.mjs');
+  const accounts = [{id: 9, code: '301000', name: 'Inventories of merchandise', account_type: 'asset_current'}];
+  let parent = null;
+  const result = await chooseInvoiceAccount({accounts, direction: 'purchase', description: 'Vehicle held for resale',
+    sourcePart: {pages: [1], text: 'Purchased vehicle for resale'}}, {ask: async (packet, options) => {
+    if (options.node.includes('.parent.')) parent = packet.questions.choice.criteria.g_3010;
+    return answered(packet, (name, q) => Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS'].includes(k)));
+  }});
+  assert.equal(result.account_id, 9);
+  assert.ok(parent.includes('301000 Inventories of merchandise'));
 });
