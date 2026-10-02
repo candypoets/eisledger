@@ -92,6 +92,99 @@ def test_one_stage_only_raw_and_prior_state_preserved(tmp_path,monkeypatch):
     with pytest.raises(FileExistsError):stage_job(folder,fixture,mail,1,manifest,{})
 
 
+def test_full_year_absent_history_is_explicit_and_admitted_source_bytes_remain_exact(tmp_path, monkeypatch):
+    from email import policy
+    from email.parser import BytesParser
+    from goal_full_year_fixtures import SOURCE_FORMAT
+    monkeypatch.setattr('goal_parallel_workloads.os.chown', lambda *a: None)
+    folder = tmp_path / 'route'; (folder / 'workspace/inbox').mkdir(parents=True)
+    mail = source_mail(tmp_path)
+    mail.update(text='Original Unicode é\r\nExact source body\n', received_at=None,
+                original_received_at=None, source_message_id=None, original_raw_sha256=None,
+                retained_replay_raw_path=None, retained_replay_raw_sha256=None,
+                retained_source_json_pointer='/stages/0',
+                transport_provenance={'kind':'synthetic_source_stage',
+                    'historical_raw_mime':'absent', 'historical_received_at':'absent',
+                    'accepted_timestamp_authority':'trusted_benchmark_admission_clock'})
+    mail['body_sha256'] = hashlib.sha256(mail['text'].encode('utf-8')).hexdigest()
+    fixture = {'legal_name':'Synthetic company', 'simulation_mode':True, 'source_format':SOURCE_FORMAT}
+    manifest = {'tenant_id':'tnt_01234567890123456789', 'database':'fresh_disposable', 'stages':[]}
+    clock = {'current_date':'2026-10-02', 'as_of':'2026-10-02T12:40:30+02:00'}
+    job, _, _ = stage_job(folder, fixture, mail, 0, manifest, clock)
+    admitted = json.loads((job / 'job.json').read_text())
+    message = admitted['message']
+    assert message['created_at'] == clock['as_of']
+    assert message['body'] == mail['text']
+    assert (folder / 'workspace' / message['body_path']).read_bytes() == mail['text'].encode('utf-8')
+    assert not list((folder / 'workspace/inbox').glob('historical-test-mail-*'))
+    provenance = json.loads((job / 'source-manifest.json').read_text())
+    assert provenance['historical_test_raw_sha256'] is None
+    assert provenance['original_received_at'] is None and provenance['original_raw_sha256'] is None
+    assert provenance['source_message_id'] is None and provenance['source_json_pointer'] == '/stages/0'
+    assert provenance['transport_provenance'] == mail['transport_provenance']
+    raw = (folder / 'workspace' / message['raw_path']).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == message['raw_sha256']
+    accepted = BytesParser(policy=policy.default).parsebytes(raw)
+    assert accepted['Message-ID'] == message['message_id']
+    attachments = list(accepted.iter_attachments())
+    assert len(attachments) == 1
+    assert attachments[0].get_payload(decode=True) == base64.b64decode(mail['attachments'][0]['content_base64'])
+    assert not (folder / 'job-02').exists()  # Later stage/expectations never admitted.
+
+
+@pytest.mark.parametrize('missing', ['label', 'clock', 'format', 'historical_hash'])
+def test_missing_history_requires_truthful_provenance_and_trusted_timestamp(tmp_path, monkeypatch, missing):
+    from goal_full_year_fixtures import SOURCE_FORMAT
+    monkeypatch.setattr('goal_parallel_workloads.os.chown', lambda *a: None)
+    folder = tmp_path / 'route'; (folder / 'workspace/inbox').mkdir(parents=True)
+    mail = source_mail(tmp_path)
+    mail.update(received_at=None, retained_replay_raw_path=None, retained_replay_raw_sha256=None,
+                transport_provenance={'accepted_timestamp_authority':'trusted_benchmark_admission_clock'})
+    fixture = {'legal_name':'Synthetic company', 'simulation_mode':True, 'source_format':SOURCE_FORMAT}
+    clock = {'as_of':'2026-10-02T12:40:30+02:00'}
+    if missing == 'label': mail['transport_provenance'] = {}
+    elif missing == 'clock': clock = {}
+    elif missing == 'format': fixture.pop('source_format')
+    else: mail['retained_replay_raw_path'] = 'missing-history.eml'
+    manifest = {'tenant_id':'tnt_01234567890123456789', 'database':'fresh_disposable', 'stages':[]}
+    with pytest.raises(ValueError, match='Historical transport|Absent historical date'):
+        stage_job(folder, fixture, mail, 0, manifest, clock)
+    assert not (folder / 'job-01/job.json').exists()
+    assert not list((folder / 'workspace/inbox').glob('accepted-mail-*'))
+
+
+@pytest.mark.parametrize('initial', ['', 'local_test'])
+def test_native_test_allocator_uses_readback_without_duplicate_write(initial):
+    from goal_parallel_workloads import native_test_configuration
+    class Native:
+        value = initial
+        calls = []
+        def execute_kw(self, model, method, args, kwargs):
+            self.calls.append((model, method, args, kwargs))
+            assert model == 'ir.config_parameter'
+            assert args[0] == 'l10n_lu_ecdf.allocator_mode'
+            if method == 'get_param': return self.value
+            assert method == 'set_param' and args[1] == 'local_test'
+            self.value = args[1]
+    native = Native()
+    result = native_test_configuration(native)
+    assert result['allocator_mode'] == 'local_test'
+    assert [c[1] for c in native.calls] == (['get_param','get_param'] if initial == 'local_test'
+                                         else ['get_param','set_param','get_param'])
+
+
+def test_native_test_allocator_failed_readback_blocks_model_admission():
+    from goal_parallel_workloads import native_test_configuration
+    calls = []
+    class Native:
+        def execute_kw(self, model, method, args, kwargs):
+            calls.append(method)
+            return ''  # Native setting could not be established; no blind retry.
+    with pytest.raises(ValueError, match='readback failed; no model admission'):
+        native_test_configuration(Native())
+    assert calls == ['get_param','set_param','get_param']
+
+
 def test_metadata_readback_uses_installed_annual_vat_model_and_its_actual_native_fields(monkeypatch):
     import goal_parallel_workloads
     initial = {"moves": [], "lines": [], "annual": [], "vat": [], "versions": []}

@@ -1759,3 +1759,26 @@ preparation plus one composition. **124 focused/adjacent tests** (123 before the
 new command-execution case plus that case) pass; skill metadata and whitespace
 checks pass. Current benchmark workers use their frozen earlier revisions and
 remain untouched. This change has no measured model speed result yet.
+
+Implemented and reviewed original-source full-year admission for all seven
+eight-mail journeys, plus shared disposable harness dispatch and truthful
+missing historical transport/date handling. All **761 unique original files**
+and seven manifest/authoring-lineage hashes were verified read-only; private
+lineage/evaluator data stay outside the operator. Loader reads only the source
+manifest and original files, never source builders/renderers, authoring state
+or private expected answers. New-route technical eCDF allocator uses explicit
+native `local_test` configuration/readback, not external allocator fallback;
+no actual source company facts or accounting configuration is fabricated.
+Full local suite **1,928 tests passed**, with new temporary-source loader/harness
+and concrete-command end-to-end checks. Private full-suite log:
+runtime/goal-full-year-admission-full-tests.log. No full-year model benchmark
+launched yet. See SOL_PARALLEL_WORKLOAD_PLAN.md for admission and next matrix.
+
+Current GrandRoute reference is terminal: **2,713.867s**, canonical input
+14,150,772/cache 13,444,352/uncached 706,420/output 61,432. Candidate is active
+after first-mail intake at 78.611s; no full-route result or speed eligibility yet.
+Native reference now uses the installed EU-service tax/report choice and records
+the internal Peugeot memo/native VAT conflict under professional review; its
+exact treatment semantics are being independently reviewed rather than assuming
+every source-derived calculation is a native input. Reports/artifacts, supported
+completion and actual bank edges still require whole-case review.

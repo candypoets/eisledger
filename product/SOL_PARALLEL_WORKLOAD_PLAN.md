@@ -38,3 +38,36 @@ contract discovery, operations and assembly costs; preserve calculation ownershi
 quality, all supported work and evidence. If native gaps prevent a complete
 comparison, retain their exact operation/source evidence and next executable
 action rather than counting the shorter incomplete run as a speedup.
+
+## Full-year admission milestone — 2026-10-02
+
+All seven original eight-mail packs now have a standalone offline loader and
+source-format dispatch in the goal-owned parallel harness. First next matrix is
+consulting/international/payroll; remaining retail/takeover/construction/lending
+follow. Reuse original frozen bodies and PDF/CSV bytes, manifest/hash inventory
+and repeat/clarification/late-credit ordering. Never regenerate sources or load
+authoring/native ledger or private expected answers into the operator.
+
+These packs do not contain historical raw MIME, Message-IDs or receipt dates.
+Preserve that absence explicitly. Generated accepted MIME has a new tenant-bound
+idempotency Message-ID; the job admission date uses the same trusted benchmark
+clock for both routes. Exact original UTF-8 body bytes and attachment bytes remain
+unchanged and hash verified. Retained three-case HTTP-test transport keeps its
+existing independent historical MIME evidence and original dates.
+
+For these new full-year routes only, read and configure the native isolated-test
+eCDF allocator, then verify `local_test` by native readback before matched initial
+snapshots and model work. Record technical configuration in those snapshots;
+already configured mode causes no duplicate write. Failed readback blocks model
+admission without retry. No shared allocator/network authority, synthetic client
+facts, copied ledger or company/tax/payroll classification is introduced. Ordinary
+company accounting inputs remain source-bound Sol work. Existing three-case
+workers and frozen revisions remain unchanged.
+
+Full regression suite: **1,928 tests passed**. Focused admission/harness tests
+exercise absent-versus-retained transport, Unicode/CRLF body bytes, generated
+MIME attachment identity, stage isolation, hash/manifest drift, source inventory,
+private-answer exclusion, exact native configuration readback and non-retry.
+No full-year accounting model run has been launched at this milestone. Freeze
+the next candidate and review current GrandRoute semantics before measured replay;
+fixture admission and passing unit tests do not establish accounting completion.

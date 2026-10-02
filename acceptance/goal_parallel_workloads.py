@@ -26,10 +26,35 @@ from eisledger.odoo import OdooCredentials
 from eisledger.odoo_receipts import summaries
 from goal_matched_benchmark import ROOT, client_for, freeze, snapshot
 from goal_disposable_odoo import start
-from goal_workload_fixtures import load_workload
+from goal_workload_fixtures import load_workload, SCENARIOS as RETAINED_SCENARIOS
+from goal_full_year_fixtures import load_full_year_workload, SCENARIOS as FULL_YEAR_SCENARIOS, SOURCE_FORMAT
 
 REFERENCE = 'ef15a9c'
 PROVISION_LOCK = threading.Lock()
+SCENARIOS = (*RETAINED_SCENARIOS, *FULL_YEAR_SCENARIOS)
+
+
+def load_source_workload(name):
+    if name in RETAINED_SCENARIOS:
+        return load_workload(name)
+    return load_full_year_workload(name)
+
+
+def native_test_configuration(client):
+    """Configure only the fresh disposable route's internal test identifier allocator.
+
+    No source/company/accounting facts are inferred or provisioned here. Actual
+    configuration is read back before matched initial snapshots and model work.
+    """
+    key = 'l10n_lu_ecdf.allocator_mode'
+    current = client.execute_kw('ir.config_parameter', 'get_param', [key, ''], {})
+    if current != 'local_test':
+        client.execute_kw('ir.config_parameter', 'set_param', [key, 'local_test'], {})
+    actual = client.execute_kw('ir.config_parameter', 'get_param', [key, ''], {})
+    if actual != 'local_test':
+        raise ValueError('Disposable native test allocator configuration readback failed; no model admission')
+    return {'allocator_parameter': key, 'allocator_mode': actual,
+            'authority': 'dedicated disposable native integration configuration'}
 
 
 def save(path, value):
@@ -124,9 +149,16 @@ def initialize_route(campaign, fixture, route, source_root, addon_root, image, e
             time.sleep(1)
     name = fixture['legal_name'] or 'Company name pending verification'
     client.execute_kw('res.company','write',[[company],{'name':name}],{})
+    technical_configuration = None
+    if fixture.get('source_format') == SOURCE_FORMAT:
+        if fixture.get('simulation_mode') is not True:
+            raise ValueError('Full-year source pack requires explicit trusted simulation configuration')
+        technical_configuration = native_test_configuration(client)
     before = metadata_snapshot(client)
     if before['moves'] or before['bank'] or before['vat'] or before['annual']:
         raise ValueError('Fresh independently provisioned empty ledger required')
+    if technical_configuration is not None:
+        before['technical_test_configuration'] = technical_configuration
     save(folder/'before.json',before)
     meta = json.loads((state/'manifest.json').read_text())
     seed = json.loads((state/'seed.json').read_text())
@@ -165,12 +197,23 @@ def stage_job(folder, fixture, mail, index, manifest, clock):
         attachments.append({k:item[k] for k in ['filename','content_type','sha256','size']}|
                            {'stored_path':str(relative)})
     source_body=workspace/'inbox'/('message-%02d.txt'%(index+1))
-    source_body.write_text(mail['text'])
+    source_body.write_bytes(mail['text'].encode('utf-8'))
     # Raw historical test transport is retained separately; never label it source raw.
-    raw = workspace/'inbox'/('historical-test-mail-%02d.eml'%(index+1))
-    shutil.copyfile(mail['retained_replay_raw_path'],raw)
-    if hashlib.sha256(raw.read_bytes()).hexdigest()!=mail['retained_replay_raw_sha256']:
-        raise ValueError('Retained historical transport changed')
+    historical_path, historical_hash = mail.get('retained_replay_raw_path'), mail.get('retained_replay_raw_sha256')
+    if bool(historical_path) != bool(historical_hash):
+        raise ValueError('Historical transport needs both retained path and hash or explicit absence')
+    if historical_path:
+        raw = workspace/'inbox'/('historical-test-mail-%02d.eml'%(index+1))
+        shutil.copyfile(historical_path,raw)
+        if hashlib.sha256(raw.read_bytes()).hexdigest()!=historical_hash:
+            raise ValueError('Retained historical transport changed')
+    received_at = mail.get('received_at')
+    if received_at is None:
+        if (fixture.get('source_format') != SOURCE_FORMAT
+                or mail.get('transport_provenance', {}).get('accepted_timestamp_authority') != 'trusted_benchmark_admission_clock'
+                or not isinstance(clock.get('as_of'), str) or not clock['as_of']):
+            raise ValueError('Absent historical date needs labelled full-year source and trusted admission timestamp')
+        received_at = clock['as_of']
     message_id='<goal-'+manifest['tenant_id']+'-'+str(index)+'@example.invalid>'
     from email.message import EmailMessage
     from email.policy import SMTP
@@ -205,11 +248,15 @@ def stage_job(folder, fixture, mail, index, manifest, clock):
         'body_path':str(source_body.relative_to(workspace)), 'body_sha256':mail['body_sha256'],
         'raw_path':str(accepted_path.relative_to(workspace)),
         'raw_sha256':hashlib.sha256(accepted_path.read_bytes()).hexdigest(),
-        'created_at':mail['received_at'],'attachments':attachments,
+        'created_at':received_at,'attachments':attachments,
         'in_reply_to':manifest['stages'][-1]['message_id'] if manifest['stages'] else None}})
     save(job/'source-manifest.json',{'source_job':mail['source_job'],
         'source_message_id':mail['source_message_id'],'body_sha256':mail['body_sha256'],
-        'transport_message_id':message_id,'historical_test_raw_sha256':mail['retained_replay_raw_sha256'],
+        'transport_message_id':message_id,'historical_test_raw_sha256':historical_hash,
+        'original_received_at':mail.get('original_received_at', mail.get('received_at')),
+        'original_raw_sha256':mail.get('original_raw_sha256'),
+        'source_json_pointer':mail.get('retained_source_json_pointer'),
+        'transport_provenance':mail.get('transport_provenance', {'kind':'retained_http_test_transport'}),
         'attachments':attachments})
     # Opaque worker identity has only tenant-bound Odoo auth. No Docker/PG access.
     for path in [folder,*folder.rglob('*')]:
@@ -351,7 +398,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run',action='store_true',required=True)
     parser.add_argument('--agent-image',required=True)
-    parser.add_argument('--scenarios',nargs='+',choices=['grandroute','cignite','saas'],default=['grandroute','cignite','saas'])
+    parser.add_argument('--scenarios',nargs='+',choices=SCENARIOS,default=list(RETAINED_SCENARIOS))
     parser.add_argument('--workers',type=int,choices=[1,2,3],default=3)
     parser.add_argument('--timeout-seconds',type=int,default=3600)
     parser.add_argument('--reference',default=REFERENCE,help='Explicit local reference commit; default historical solo baseline')
@@ -366,7 +413,7 @@ def main():
     freeze(reference,campaign/'reference-source');freeze(current,campaign/'candidate-source')
     fixtures=[]
     for name in args.scenarios:
-        value=load_workload(name)
+        value=load_source_workload(name)
         for mail in value['mails']:checked_sources(mail)
         value['fixture_sha256']=hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
         save(campaign/'sources'/(name+'.json'),value);fixtures.append(value)
