@@ -1626,3 +1626,39 @@ running. Host available memory rose from about 6.2GB to 8.6GB; absolute cross-
 campaign times therefore carry a resource-condition caveat. The next reference
 and candidate share this condition and identical limits/images/native addons.
 No other worktree/container or production/test deployment was modified.
+
+Final campaign-4 semantic audits are now retained for all three workloads.
+Cignite supports empty-ledger intake, verified four original pages and literal
+facts/identifiers, correct EuroDNS acknowledgment and no duplicate requests.
+Reference source evidence exists despite generic legacy-layout parser errors;
+its unresolved PromoVie invoices' 2026 target archive scope is a real policy
+caveat. Candidate undated archives pass. SaaS unequal bank/Stripe preparation
+remains a completion gap, not a faster equivalent run. GrandRoute actual partial
+readback confirms twelve invoice-bank graphs plus one salary graph, four bank
+movements still open. Gross property purchase is now supported and posted into
+a temporary acquisition account with an actual bank partial; allocation remains
+open. Peugeot source VAT 522.86 versus native 523.08 was posted despite a retained
+question: this is a known treatment/amount conflict, not a binary-float tail.
+
+Read-only actual GrandRoute tenant tax/repartition/tag/report/XML-ID evidence
+in runtime/goal-grandroute-native-tax-context.json independently proves the EU
+Belgian/German service invoices use an outside-Community reporting category.
+The native signed tags lead through tax_tags expressions and guarded report
+ancestry to explicitly named outside-Community boxes. This conclusion does not
+come from a numeric tax ID, rate or remembered abbreviation. It affects Q2 and
+annual VAT; the new bounded candidate_context is intended to expose precisely
+these native meanings without raw navigation. First-period eligibility remains
+unresolved native/source review; no January-versus-March conclusion is inferred
+solely from incorporation or ordinary annual dates. No report version/artifact
+was generated; precise blocked native partials/gaps remain recorded.
+
+Started campaign runtime/goal-workloads-286130d89ee387b5 with reference
+70216b0f597d14d74ac6faa5149880ebf12b573d (medium) and candidate
+b6024ab8c19588a48d613df12752cff168ca53f8 (low), both gpt-6.1-sol. Native addons
+are frozen from the same candidate source; worker image remains identical.
+Original Cignite/SaaS/GrandRoute inputs and required outcomes are unchanged,
+fresh independent native starting states must match, three cases run parallel,
+one active job per tenant and sequential mails/routes. Observer started twenty-one
+seconds after campaign creation, before any worker completed. Trace sources and
+operator inputs remain immutable private evidence. Combined candidate changes
+are explicitly recorded; no causal attribution or quality/speed claim while active.
