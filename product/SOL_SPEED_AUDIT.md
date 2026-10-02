@@ -1018,3 +1018,43 @@ Freeze/run same reference sources/trustedclock/company/config/nativeaddons/empty
 disposable start/pinnedimages/Solmedium/full4+4+6+30/7+218+20 quality gates.
 Best375.621s;3x threshold368.672 remains unachieved. No production/client DBs,
 deployments or other-worktree edits.
+
+## Iteration13 completed audit and frozen replication plan
+
+Frozen a9ec1b6, runtime/goal-speed-3e30b0cb609790ee: completed339.562s(5m40),
+3.257x reference; first fully completed eligible run below368.672s threefold
+threshold. Full automated/native/manual source/owner gates pass4/4/6/30/7/218/20,
+precise fee unposted/Q2/firstFY/nextcomparative, annual developerXSD internal,
+professional review/external history unknown, no authority acts or mutation replay.
+One continuous pass/thread, no pending native calls or command errors. Native
+maxima1,940,916input/1,808,000cached/132,916uncached/7,420output.49shell/20images/
+69execution-image items/9FileChange items/22actualmodeltoolcalls/110RPC. FileChange
+items were previously omitted from reported tool sum: inclusive completed tool
+items here78. Historical column is execution/image tools, not all tool items;
+actual model tool calls already separate. Correct telemetry definition rather than
+claiming savings from missing file changes. Native maxima/accounting/wall unaffected.
+Shell union63.978(sum78.300), outside256.231, firstcommand→final320.209, gap4.501.
+Audit7,877bytes262.557→262.853, fullschema14,728bytes268.028, finaldecisions
+5,984bytes315.215/compose315.377→315.708. Four explicit catalog blockers, per-scope
+fee versus comparative distinctions retained. Reply has six actual line feeds,
+zero literal backslash-n; initial Python repr looked ambiguous, exact byte count
+confirms correct authored paragraphs. Native/readback/source/archive/artifact/
+preview/owner audits retained in campaign; no posthoc accounting/result repair.
+
+Plaintext reply option was not used; correct inline escaping avoided syntax failure.
+Compact scaffold contract returned, but fullschema and broad references still read.
+Do not infer a causal win for either new helper from this one timing. Remaining
+measured opportunities: repeated startup request/manifest/broad instructions;
+printing full source/native apply receipts despite --save; duplicate source facts/
+readback prose; full readiness/schema navigation. Preserve actual source/visual/
+accounting/evidence invariants and unknowns. Avoid extra Sol passes, reduced effort,
+dropped OCR/previews or new classifier. A compact saved-receipt delta could reduce
+context across domains, but exact output/readback recovery selection needs explicit
+contract/test evidence before changing it. Don't implement all speculative changes.
+
+Next execute frozen architecture replication, same byte inputs/trustedclock/company/
+config/start/nativeaddons/pinnedimages/medium and complete output/quality gates.
+This is variance validation, not an optimization claim or a new accountant. Keep
+all slow/failed results; no cherry-picked typical guarantee from fastest sample.
+Then audit replication, decide measured compact-output change or best safe endpoint.
+The3x target is demonstrated once, not yet a general elapsed guarantee.
