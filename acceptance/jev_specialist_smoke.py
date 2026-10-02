@@ -55,6 +55,7 @@ def run(routes, image, timeout, fault):
     campaign = ROOT / 'runtime' / ('jev-invoices-' + secrets.token_hex(6))
     campaign.mkdir(parents=True, mode=0o700)
     original = load_workload('grandroute')
+    original['fixture_sha256'] = hashlib.sha256(json.dumps(original, sort_keys=True).encode()).hexdigest()
     save(campaign / 'original-fixture.json', original)
     fixture = json.loads(json.dumps(original))
     fixture['mails'] = fixture['mails'][:2]

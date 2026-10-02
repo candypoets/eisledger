@@ -128,7 +128,10 @@ class Backend:
         fields = [f for f in fields if f in installed]
         domain = list(domain or [])
         if 'company_id' in installed:
-            domain.append(['company_id', '=', self.company['id']])
+            if model == 'res.partner':
+                domain.extend(['|', ['company_id', '=', False], ['company_id', '=', self.company['id']]])
+            else:
+                domain.append(['company_id', '=', self.company['id']])
         rows = self.rpc(model, 'search_read', [domain], {'fields': fields, 'limit': limit + 1,
                                                        'order': 'id', 'context': {'active_test': False}})
         if len(rows) > limit:
@@ -208,8 +211,9 @@ class Backend:
                 if current != rows:
                     return {'state': 'changed', 'key': operation['key'], 'next': 'Current native readback changed; review before continuing.'}
         self.operations = list({r['key']: r for r in [*self.operations, *(by_key[k] for k in keys)]}.values())
-        save(self.folder / 'pending.json', [])
         save(self.folder / 'native-receipts.json', {'receipts': self.operations})
+        save(self.folder / 'pending.json', [])
+        self.pending = None
         return {'state': 'verified', 'keys': keys, 'mutation_replayed': False}
 
     def pos_mutation(self, value):
