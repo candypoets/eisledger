@@ -42,11 +42,28 @@ def test_eager_prepare_retains_public_facts_templates_and_readonly_receipts(tmp_
     payload=(workspace/evidence['path']).read_bytes()
     assert hashlib.sha256(payload).hexdigest()==evidence['sha256']
     assert json.loads(payload)['sources']==result['sources']
-    assert json.loads(payload)['native_work']==result['native_work']
-    native=result['native_work']
+    native=json.loads(payload)['native_work']
+    assert result['native_work']['evidence']==evidence
+    assert result['native_work']['exact_pointer']=='/native_work'
+    assert len(json.dumps(result['native_work']).encode())<700
     assert native['sources']['manifest']==result['sources']['document_manifest']['evidence']
     assert 'internal/job-bootstrap/bootstrap/native-work/native-records-01.json' in native['commands']['apply_recipes']
     assert not (workspace/'internal/job-bootstrap/bootstrap/native-work').exists()
+
+
+def test_empty_ledger_native_contract_is_exact_local_selection_not_reprepared(tmp_path,monkeypatch,capsys):
+    import sys
+    from eisledger import odoo_cli
+    job,workspace=job_fixture(tmp_path);client=Client()
+    prepared=prepare_operator_inputs(client,job,workspace,'job-bootstrap')
+    selection=prepared['native_work']
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(workspace))
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:pytest.fail('Retained contract selection must not dispatch'))
+    monkeypatch.setattr(sys,'argv',selection['inspect_argv'])
+    odoo_cli.main()
+    native=json.loads(capsys.readouterr().out)['selected']['/native_work']
+    retained=json.loads((workspace/selection['evidence']['path']).read_text())
+    assert native==retained['native_work'] and len(client.calls)==6
 
 
 def test_nonempty_ledger_prepares_same_native_contract_without_extra_dispatch(tmp_path):

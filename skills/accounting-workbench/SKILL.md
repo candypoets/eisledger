@@ -47,6 +47,9 @@ section of [native work](references/native-work.md). Intake fallback is an
 ordinary path selection, not a failed accounting attempt. The prepared projection
 remains useful. Reuse its `native_work` command paths, source/hash selections and
 unfilled recipe contract. Replace every placeholder with established inputs;
+empty-state preparation exposes `native_work.inspect_argv` for a local exact
+contract read only when Sol chooses native work. Ordinary native work receives
+the compact contract directly; no second preparation/classifier is needed.
 inspect actual native candidates before selecting parties/accounts/taxes.
 Exact candidate queries return native facts without repeating source payloads.
 Native work uses idempotent source-bound batches, verified

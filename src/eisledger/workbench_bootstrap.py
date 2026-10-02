@@ -18,6 +18,13 @@ ENTRY_BYTES = 32 * 1024
 def bounded_entry(value, evidence, limit=ENTRY_BYTES):
     """Bound delivery only; retain full public facts behind exact hash pointers."""
     result = deepcopy(value)
+    if result.get('eligible') is True and 'native_work' in result:
+        # Empty native state is not an accounting classification. Keep the
+        # contract available without charging simple intake every model turn.
+        result['native_work'] = {'evidence': evidence, 'exact_pointer': '/native_work',
+            'inspect_argv': ['eisledger-odoo', 'inspect', '--saved', evidence['path'],
+                '--sha256', evidence['sha256'], '--field', '/native_work'],
+            'meaning': 'Local exact contract; inspect if Sol selects supported native work. Empty state does not decide the accounting lane.'}
     result['entry_projection'] = {'evidence': evidence, 'has_more': False,
         'omitted': [], 'meaning': 'Select omitted fields by exact JSON pointer; delivery does not establish review.'}
     def size():

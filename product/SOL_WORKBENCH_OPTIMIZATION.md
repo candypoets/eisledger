@@ -1863,3 +1863,38 @@ and whitespace checks pass. Private full-suite log:
 runtime/goal-native-contract-full-tests.log. Current frozen workers are unchanged;
 there is **no new model timing result** for this iteration yet. Preserve the
 medium/medium next-matrix plan; lower effort did not establish broad equivalence.
+
+Follow-up before the next freeze: avoid attaching the full native-work contract
+to every empty-ledger intake context. Its full immutable contract remains in the
+prepared public projection; delivery gives a <700-byte hash-bound exact local
+`inspect_argv`. Sol reads it only when supported native work is selected. Ordinary
+nonempty native work still receives the contract inline. Empty state remains a
+read-only fact, not an accounting classification or no-work decision. New exact
+selection executes end-to-end without preparation/authentication/RPC. **1,961
+full-suite tests passed** in 73.44s; private log:
+runtime/goal-native-contract-lazy-full-tests.log. No model speed claim yet.
+
+Current original-trio campaign is now terminal, all six routes completed their
+model execution. GrandRoute reference **2713.867s** versus candidate **2455.022s**,
+canonical thread-max input **14,150,772 / 12,684,632**, cached **13,444,352 /
+12,005,888**, uncached **706,420 / 678,744**, output **61,432 / 61,728**. Final
+candidate has **11 posted + 2 draft invoices**, versus 13 posted reference, with
+20 bank imports each. Do not count this as an eligible completed-accounting
+speedup: source treatment, company inputs, report scope and reconciliation
+verification still require final semantic audit. Candidate final stage has 156
+shell calls versus reference53; fewer input tokens/low effort did not establish
+efficient supported completion. Exact canonical measurements remain in the
+campaign measurement-summary.json and private final-report.jsonl.
+
+Independent repeated-source audit:
+runtime/goal-source-review-reuse-audit.json. GrandRoute repeats five original
+pages/1,304,401 rendered bytes; each of consulting/international/payroll repeats
+only one original page. Matching original/view hashes and prior reviewed-pages
+claims do not provide direct audit-selected reviewed-view/image-delivery lineage;
+do not automatically omit visual review. Stronger immediate target already fixed
+above: two candidate native panels repeat the same13,050-byte source registry
+(26,100 bytes total). Native purchase fiscal-map panel has127 rows/15,968 compact
+bytes; only two rows structurally touch its selected returned tax, which alone
+does not prove fiscal applicability. A later bounded operator-selected mapping
+projection must retain exact complete evidence, native signed report ancestry and
+unknowns. No source-specific shortcut or guessed treatment is justified.
