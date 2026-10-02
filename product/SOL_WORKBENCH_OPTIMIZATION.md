@@ -1662,3 +1662,62 @@ one active job per tenant and sequential mails/routes. Observer started twenty-o
 seconds after campaign creation, before any worker completed. Trace sources and
 operator inputs remain immutable private evidence. Combined candidate changes
 are explicitly recorded; no causal attribution or quality/speed claim while active.
+
+### Precise trace timing and first direct-input results — 2026-10-02
+
+Added a read-only native-trace timing observer. Match actual parent tool-call and
+tool-output timestamps, merge overlapping intervals, and measure native context
+compaction separately. Missing, unpaired, reversed, outside-window or multiple
+task windows remain unknown; never turn idle time or cumulative usage snapshots
+into model time/tokens. Five focused regression tests pass. The observer emits
+metadata only, no command arguments, source text, tool output or credentials.
+
+Campaign-4 GrandRoute final candidate task wall was 1,512.421s within its
+1,542.427s processing stage. Parent tool round trips occupied 72.694s; one context
+compaction occupied **222.379s**. Their union was 295.073s; the remaining 1,217.348s
+is unattributed generation/queuing/serialization/input handling, not measured
+reasoning time. The largest observed request had 247,279 input tokens. Native
+maxima record 34,739 output tokens including 6,336 reasoning tokens, complementing
+the larger canonical CLI/native thread maxima rather than replacing them. Native
+trace confirms startup AGENTS.md delivery before a later duplicate policy read.
+Private exact timings: runtime/goal-grandroute-final-timing.json. Current GrandRoute
+reference second task has 57.710s tool time out of 1,041.522s and no compaction:
+tool execution alone cannot explain its elapsed time. These observations prioritize
+less repeated context and less repeated authored JSON, not just fewer Odoo calls.
+
+Current campaign Cignite is terminal and independently audited on both routes.
+Identical fresh native states, originals/raw/body/page evidence and final frozen
+hashes pass. Both complete supported onboarding work; neither is a completed
+bookkeeping/filing case. Reference medium **591.853s** versus candidate low
+**442.866s**: **25.17% elapsed reduction, 1.336x**, not the required threefold result.
+Thread-max input 1,036,290 -> 610,190; cached 885,120 -> 494,336;
+uncached 151,170 -> 115,854; output 13,142 -> 9,866. Shell calls 49 -> 24,
+parent model tool calls 26 -> 17, individual tool items 53 -> 26; native RPCs
+remain 48 on both. Two reference and one candidate local failures made zero RPCs;
+no classification restart or pending mutation. Correct literal EuroDNS VAT and
+received-document acknowledgment, uncertain Visa/foreign-entity ownership and
+client questions retained. Both current foreign PromoVie archives are undated;
+the earlier reference archive-year caveat does not carry into this comparison.
+Shared minor correspondence/OCR-description limits remain disclosed in
+runtime/goal-direct-cignite-audit.json. Eligible comparison scope is onboarding
+only; it measures the combined stdin/guidance/effort strategy, not isolated causes.
+
+SaaS is also terminal: reference **793.685s**, candidate **434.651s**. Route thread
+maxima input 1,970,468 -> 837,961; cached 1,779,968 -> 674,176; uncached
+190,500 -> 163,785; output 18,065 -> 9,277; shells 54 -> 20. Final-stage counters
+alone would undercount both routes. Fresh states and all frozen/source hashes pass.
+However, reference performs source-bound provisional company-name configuration
+and readback while candidate does not; the candidate also omits the reference
+Stripe fee-nature/VAT evidence question and does not carry the subscription-terms
+review. Actual versus redacted/example source applicability is genuinely unresolved
+with trusted simulation disabled. Both have zero financial ledger/bank/report
+records; that does not establish completion of every supported safe input/draft.
+Retain runtime/goal-direct-saas-audit.json, mark speed eligibility **false**,
+and do not present the shorter route as an equivalent completed accounting run.
+
+GrandRoute is still active. Current workers remain frozen; these observer and
+journal changes do not modify their source, instructions, ledger or artifacts.
+Next: finish its independent treatment/graph/report audit, quantify repeated
+operator JSON and source/context reads in the latest logs, then choose the next
+general improvement. Prepare original-source eight-mail consulting/international/
+payroll fixture admission before extending to the remaining four yearly journeys.
