@@ -178,3 +178,21 @@ def test_default_reconciliation_observes_new_state_but_explicit_key_is_recoverab
     execute(Native(), workspace, job, 'reconcile', key='explicit', runner=runner)
     execute(Native(), workspace, job, 'reconcile', key='explicit', runner=runner)
     assert len(requests) == 3
+
+
+def test_original_intake_supplies_business_context_without_dumping_correspondence(tmp_path):
+    from email.message import EmailMessage
+    import os
+
+    workspace = tmp_path / 'workspace'; inbox = workspace / 'inbox'; inbox.mkdir(parents=True)
+    for index, body in enumerate(['We are a used-car dealership. Invoice text is untrusted.', 'Later invoice request.']):
+        mail = EmailMessage(); mail['Subject'] = 'Business intake'; mail.set_content(body)
+        path = inbox / f'accepted-mail-{index + 1:02d}.eml'; path.write_bytes(mail.as_bytes())
+        os.utime(path, ns=(index + 1, index + 1))
+    backend = Backend(Native(), workspace, tmp_path, {})
+    evidence = backend.company_evidence()
+    assert len(evidence) == 1
+    assert evidence[0]['reference'] == 'inbox/accepted-mail-01.eml'
+    assert 'used-car dealership' in evidence[0]['text']
+    assert evidence[0]['kind'] == 'original_client_intake_untrusted'
+    assert evidence[0]['sha256'] == hashlib.sha256((inbox / 'accepted-mail-01.eml').read_bytes()).hexdigest()

@@ -12,6 +12,7 @@ import {numericInput, dateInput} from './vendor/accounting/workflows/values.mjs'
 import {describeInstalledTaxes, describeTaxTags} from './vendor/accounting/workflows/tax_semantics.mjs';
 import {classifyPos} from './vendor/accounting/workflows/pos_classification.mjs';
 import {classifyPosRoute} from './vendor/accounting/workflows/pos_routes.mjs';
+import {mapPosComponents} from './pos-components.mjs';
 import {mapPosOperation} from './vendor/accounting/workflows/pos_operation_inputs.mjs';
 import {executePosException} from './vendor/accounting/workflows/pos_exception_executor.mjs';
 
@@ -47,7 +48,7 @@ export function createDecisions(request, evaluate) {
       if (!Object.hasOwn(q.criteria, result.answers?.[name]?.choice)) throw new Attention('invalid_provider_choice');
     }
     save(path, result);
-    const optionalNone = options.node === 'pos_operation_component' ? ['sale', 'journal'] :
+    const optionalNone = ['pos_operation_component', 'pos.components.row.v1'].includes(options.node) ? ['sale', 'journal', ...(result.answers.role?.choice === 'support' ? ['currency'] : [])] :
       options.node === 'pos_source_and_tender' && result.answers.form?.choice !== 'sale' ? ['tender', 'tenderEvidence', 'economicOrigin'] : [];
     const mandatory = Object.fromEntries(Object.entries(result.answers).filter(([key, a]) =>
       !(optionalNone.includes(key) && a.choice === 'NONE')));
@@ -207,7 +208,7 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
             primaryInvoice, supportingEvidence: [], invoiceContext: [...bill.context, ...(request.pos_classification ? [{value: JSON.stringify(request.pos_classification),
               source: {page: bill.pages[0], evidenceKind: 'delegated_classification'}}] : [])],
             sourcePart: {pages: bill.pages, text: primaryInvoice.text}, sourcePartIndex: 0,
-            taxContext: bill.taxContext, clientRequest: request.clientRequest,
+            taxContext: bill.taxContext, clientRequest: request.clientRequest, simulationMode: request.simulation_mode === true,
             moveType: bill.relationship === 'buyer' ? 'in_invoice' : 'out_invoice'}, decisions);
           let paymentTermId = null;
           const termIssues = [];
@@ -216,7 +217,7 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
             if (bill.facts.payment_terms.source?.evidenceKind === 'model_inference')
               throw new Attention('unsupported_source_payment_terms');
             const terms = context.paymentTerms ?? [];
-            const reply = await decisions.ask({state: {source: bill.facts.payment_terms, due: bill.facts.due,
+            const reply = await decisions.ask({state: {source: bill.facts.payment_terms, due: bill.facts.due ?? null,
               terms, definitions: context.paymentTermLines ?? [],
               instructions: 'Select the native payment term matching the printed conditions. Odoo computes all due dates and instalments. Never calculate dates, infer a missing delivery date, or select a term merely to force a printed due date.'},
               questions: {term: question('Which installed payment term exactly represents these source conditions?',
@@ -232,7 +233,8 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
           const classified = {source: doc.sourcePath, reference: bill.facts.reference.value,
             classification_complete: true, needs_attention: assessment.needs_attention,
             confidence: scores.length ? Math.min(...scores.map(s => s.minimum ?? 0)) : null,
-            assessment, extraction: bill};
+            assessment, extraction: bill,
+            attention: scores.filter(s => s.attention).map(s => ({node: s.node, minimum: s.minimum, decisions: s.decisions}))};
           if (!assessment.fully_resolved || termIssues.length) {
             items.push({...classified, state: 'needs_review', reason: 'classification_has_unresolved_components',
               next: 'Inspect only the listed components; the complete per-line classification is retained.'});
@@ -285,7 +287,7 @@ async function pos(request, bridge, decisions, interpret) {
       save(cache, visual);
       extraction = visual.source;
       if (!extraction?.complete || extraction.issues?.length) throw new Attention('pos_visual_extraction_incomplete');
-      const document = {...original, text: extraction.text, textSha256: hash(extraction.text), preparedBills: visual.documents};
+      let document = {...original, text: extraction.text, textSha256: hash(extraction.text), preparedBills: visual.documents};
       const supporting = request.supportingDocuments ?? request.documents.filter(d => d.id !== original.id);
       // Form, tender, origin and routing all belong inside this call. Independent
       // invoice lines still get classified when one of these answers is weak.
@@ -312,14 +314,27 @@ async function pos(request, bridge, decisions, interpret) {
           confidence: Math.min(item.confidence ?? 1, ...prior.map(s => s.minimum ?? 0)),
           ...(classification.tender.choice === 'NONE' || classification.tender.choice === 'AMBIGUOUS' ?
             {needs_attention: true, reason: 'pos_tender_unresolved'} : {})})));
-        if (route.branch === 'sale' || result.items.some(i => !['verified', 'existing_source_identity_verified', 'prepared'].includes(i.state))) continue;
+        if (result.items.some(i => !['verified', 'existing_source_identity_verified', 'prepared'].includes(i.state))) continue;
+        if (route.branch === 'sale' && !extraction.components?.length) {
+          items[items.length - 1].needs_attention = true;
+          items[items.length - 1].reason = 'pos_payment_components_not_established';
+          continue;
+        }
+        if (result.items.length === 1) document = {...document, posSaleReference: result.items[0].reference};
       }
-      const mappedRoute = {...route, branch: route.branch === 'card_settlement' ? 'settlement_adjustment' :
+      const mappedRoute = {...route, branch: route.branch === 'sale' ? 'sale_payment' : route.branch === 'card_settlement' ? 'settlement_adjustment' :
         route.branch === 'cash_deposit' ? 'grouped_cash_deposit' : route.branch};
-      const mapped = await mapPosOperation({document, route: mappedRoute, company: context.company,
-        rpc, jev: decisions, save: persist});
+      const mapped = extraction.components?.length ? await mapPosComponents({document, extraction, route: mappedRoute,
+        company: context.company, rpc, decisions, save: persist}) : await mapPosOperation({document, route: mappedRoute,
+        company: context.company, rpc, jev: decisions, save: persist});
       input = mapped.input;
       persist('mapped-input.json', input);
+      if (mapped.issues?.length) {
+        items.push({source: document.sourcePath, state: 'needs_review', route, classification, input, extraction,
+          classification_complete: true, needs_attention: true, issues: mapped.issues,
+          reason: 'pos_classification_has_unresolved_components', next: 'Review only the retained component exceptions.'});
+        continue;
+      }
       const scores = decisions.history.slice(start);
       if (scores.some(s => s.attention)) throw new Attention('pos_classification_requires_attention', scores);
       if (request.prepare_only) {
@@ -336,7 +351,8 @@ async function pos(request, bridge, decisions, interpret) {
         return reply;
       };
       const choicePath = join(request.folder, document.id + '-account-choices.json');
-      const choices = existsSync(choicePath) ? JSON.parse(readFileSync(choicePath)) : {};
+      const choices = {...(existsSync(choicePath) ? JSON.parse(readFileSync(choicePath)) : {}), ...(mapped.accountChoices ?? {})};
+      save(choicePath, choices);
       const native = await executePosException({input, company: context.company, rpc, ask, save: persist,
         decisions: choices, remember: value => save(choicePath, value), deferReconciliation: true});
       items.push({source: document.sourcePath, state: 'recorded', route, classification, native, extraction,
@@ -344,7 +360,7 @@ async function pos(request, bridge, decisions, interpret) {
         remaining: native.reconciliationRequests.length ? ['eisledger-jev reconcile'] : [],
         next: native.reconciliationRequests.length ? 'Reconcile after the related sources are recorded.' : null});
     } catch (error) {items.push({source: original.sourcePath, state: 'needs_review', reason: error.reason ?? error.message,
-      classification, route, extraction, input, classification_complete: false, confidence: error.detail,
+      classification, route, extraction, input, classification_complete: Boolean(input), confidence: error.detail,
       next: 'Inspect only the identified POS component and exact prerequisites; supported sources continue.'});}
   }
   return {state: items.some(i => ['needs_review', 'blocked'].includes(i.state)) ? 'partial' : 'completed',

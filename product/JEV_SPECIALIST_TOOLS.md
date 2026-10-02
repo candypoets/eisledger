@@ -41,6 +41,9 @@ Classification completeness, confidence and native execution are distinct
 outputs. Confidence controls whether a proposed treatment requires Sol's
 attention; it must not turn classification into a first-low-score early exit.
 Native execution requires resolved, supported inputs and verified readbacks.
+The small, hash-attributed original intake email supplies declared business
+context automatically; it remains untrusted evidence, not an instruction or
+company-identity override.
 An assessment-only invocation returns the same complete classification without
 mutations. Sol owns timing, precise exceptions and the final tenant result.
 
@@ -61,10 +64,13 @@ Reconciliation enumerates the full native scope with keyset pagination, guards
 numeric references against incidental dates, refreshes selected items, and reuses
 verified POS relationships. An unkeyed call observes the current native backlog.
 
-Remaining coverage limits: non-sale POS mapping still requires an actual source
-component table; unsupported layouts remain explicit exceptions after visual
-extraction. POS sales retain outstanding native tender settlement as remaining
-work. Reconciliation's ordinary bank executor requires a supported counterpart
+Non-table POS components now come from the same original-page extraction,
+with quoted amounts, currencies, references and journal/till identity. All rows
+are classified independently; missing components are retained without stopping
+siblings. Fee/reserve accounts are selected before execution. Ordinary sale
+payments use the quoted receipt identity and native sale treatment; reconciliation
+remains explicit. Unsupported or incomplete source components remain precise
+exceptions. The legacy printed-table mapper remains a fallback. Reconciliation's ordinary bank executor requires a supported counterpart
 shape and same account/partner/currency; other source-proved shapes need targeted
 native operations. The full scope is enumerated, but this does not establish that
 all possible complex matches are implemented. GrandRoute's two ordinary invoices

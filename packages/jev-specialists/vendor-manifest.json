@@ -37,11 +37,13 @@
   "adaptations": {
     "jev_core.mjs": "Provider diagnostics on stderr for the JSONL protocol",
     "invoice_structure.mjs": "Transcribe printed payment terms without computing dates; optional original-page transcription envelope for internal routing/POS extraction",
-    "payment_evidence.mjs": "Keep pure reference and candidate filtering; remove event-registry source adapter"
+    "payment_evidence.mjs": "Keep pure reference and candidate filtering; remove event-registry source adapter",
+    "accounting/workflows/pos_exception_executor.mjs": "Use existing source-backed customer payment execution for ordinary POS tenders; require native full reconciliation for a single full tender"
   },
   "adapted_sha256": {
     "jev_core.mjs": "49863357e49f08c402c8e66283f9285e0860eb4158edb54dc4d63adf05adf43d",
-    "invoice_structure.mjs": "b9394547e0845de3969d8fd9280f6d494bca57d359b470f4c87caba8a5238469",
-    "payment_evidence.mjs": "96784c2b982dc3ff4f972f65a42678586be63f9751603ab35d2b474cb1690c3e"
+    "invoice_structure.mjs": "f4dfaa15352ed4259a48c8716893e2ca7f021c816223bc297d97a877025b714e",
+    "payment_evidence.mjs": "96784c2b982dc3ff4f972f65a42678586be63f9751603ab35d2b474cb1690c3e",
+    "accounting/workflows/pos_exception_executor.mjs": "c104eab99e45ee8fde8e8fb1a2de482df82a63d8a43c1d3e4c52bd4dd008c35c"
   }
 }

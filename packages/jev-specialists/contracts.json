@@ -18,11 +18,11 @@
     "recovery": "Read status KEY after uncertain execution, then resume KEY only when native status proves the exact outcome. Confirmed blocked native keys require precise corrected generic apply inputs; no repair permutations. Complete sources are not replayed."
   },
   "pos": {
-    "summary": "Route POS sources and record supported sales, refunds, split/partial tenders, settlements and cash exceptions; reconciliation runs when Sol requests it.",
+    "summary": "Visually extract and fully classify POS form, tender, economic origin, charges and payment/settlement components; Odoo records supported inputs and reconciliation runs when Sol requests it.",
     "command": "eisledger-jev pos --source inbox/SOURCE.pdf [--source inbox/SUPPORT.pdf] [--prepare-only]",
     "inputs": "Current original sources and established native company/sale/journal configuration. Source components must state amounts and relationships explicitly.",
     "output": "Same compact receipt as invoice, with route, completed stages and remaining reconciliation. Register summaries/supporting guidance do not create duplicate sales.",
-    "limits": "Existing POS source-component table contract and native lifecycle capabilities apply. Unsupported layouts, missing original sales, currency/configuration or composed shapes return the precise exception; do not represent a recorded sale as a complete POS settlement.",
+    "limits": "Quoted structured components support tables and prose. Missing source amounts, references, sale/journal/currency configuration or unsupported native shapes remain exact exceptions. Recorded payment movements remain pending native reconciliation.",
     "recovery": "status/resume reuse retained account choices, original input and native operation receipts; no event publication, drain or per-event inspection."
   },
   "bank": {
@@ -35,8 +35,8 @@
   },
   "reconcile": {
     "summary": "Inspect the current native backlog, execute source-supported matches, and return unresolved items without marking every unmatched movement as a missing invoice.",
-    "command": "eisledger-jev reconcile [--journal-id ACTUAL_ID] [--limit 20] [--key STABLE_KEY] [--prepare-only]",
-    "inputs": "Automatically queries current Odoo open posted items and unreconciled bank movements plus retained source bindings/POS selections. No document cross-product packet authored by Sol.",
+    "command": "eisledger-jev reconcile [--journal-id ACTUAL_ID] [--limit INTERNAL_BATCH_SIZE] [--key RECOVERY_KEY] [--prepare-only]",
+    "inputs": "Enumerates the complete native tenant backlog with keyset pages and retained source bindings/POS selections. --limit never truncates the bank scope. No document cross-product packet authored by Sol.",
     "output": "Compact verified/blocked/review outcomes, native links/residuals retained privately, remaining bank IDs and selected-item work. Odoo state owns completion.",
     "limits": "Automatic ordinary matches require explicit source reference relationships and same partner/account/currency supported bank shape. Retained POS groups support native full/partial/mixed-currency requests. Other allocations/fees/FX require supported source inputs and native operations, never inferred amounts.",
     "recovery": "Repeated current-state inspection, stable selected-group keys and atomic receipts. After new source/import/configuration work use a new assessment key once all previous uncertain outcomes are resolved."

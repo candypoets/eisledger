@@ -213,3 +213,78 @@ test('reconciliation attempts every bank source beyond the public batch size and
     assert.equal(result.state, 'partial');
   } finally {rmSync(folder, {recursive: true, force: true});}
 });
+
+test('POS sale extracts once and classifies tender and economic origin before invoice accounts and taxes', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));
+  try {
+    let extractions = 0;
+    const result = await run({tool: 'pos', folder, documents: [doc], prepare_only: true}, async message => {
+      if (message.action === 'context') return {...context, taxes: []};
+      if (message.action === 'rpc') return [];
+      if (message.action === 'checkpoint') return {saved: true};
+      throw Error('Prepare-only POS must not mutate');
+    }, {interpret: async input => {extractions++; assert.equal(input.mode, 'document'); return {
+      documents: [bill()], source: {text: 'Tenant individual cash sale of services', pages: [1], complete: true, issues: [], components: []}};},
+      evaluate: async (packet, options) => answered(packet, (name, q) => {
+        if (options.node === 'pos_source_and_tender') return {form: 'sale', tender: 'cash', economicOrigin: 'service', tenderEvidence: doc.id}[name];
+        if (options.node === 'pos_branch_route') return name === 'branch' ? 'sale' : doc.id;
+        return Object.hasOwn(q.criteria, 'NO_VAT') ? 'NO_VAT' : Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS'].includes(k));
+      })});
+    assert.equal(extractions, 1);
+    assert.equal(result.items[0].classification_complete, true);
+    assert.equal(result.items[0].state, 'prepared');
+    assert.equal(result.items[0].pos_classification.tender.choice, 'cash');
+    assert.equal(result.items[0].pos_classification.economicOrigin.choice, 'service');
+    assert.equal(result.items[0].assessment.lines[0].account_id, 601);
+    assert.deepEqual(result.items[0].remaining, ['native_tender_settlement']);
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+test('non-table POS components retain a missing row amount while later rows are fully classified', async () => {
+  const {mapPosComponents} = await import('./pos-components.mjs');
+  const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));
+  const quote = value => ({value, quote: value, page: 1});
+  try {
+    const extraction = {pages: [1], text: 'Tenant settlement. One amount is unreadable. Bank proceeds EUR 90.',
+      reference: quote('SET-001'), date: quote('2026-08-01'), date_iso: '2026-08-01', refund_quantity: null,
+      components: [{description: quote('Unreadable collection'), amount: null, currency: quote('EUR'), related: null},
+        {description: quote('Bank proceeds'), amount: quote('90'), currency: quote('EUR'), related: null, journal_identity: quote('Bank Main')}]};
+    const decisions = createDecisions({folder, tool: 'pos'}, async (packet, options) => answered(packet, name => {
+      if (name === 'owner') return 'yes';
+      if (name === 'role') return 'bank_in';
+      return {sale: 'NONE', journal: 'id_7', currency: 'id_2'}[name];
+    }));
+    const result = await mapPosComponents({document: doc, extraction, company: context.company, route: {branch: 'card_settlement'}, decisions,
+      rpc: async model => model === 'account.journal' ? [{id: 7, name: 'Bank Main', default_account_id: [501]}] : [{id: 2, name: 'EUR'}]});
+    assert.equal(result.classification_complete, true);
+    assert.equal(result.input.rows.length, 2);
+    assert.ok(result.input.rows[0].issues.includes('pos_source_amount_missing'));
+    assert.equal(result.input.rows[1].value, 90);
+    assert.equal(result.input.rows[1].account_id, 501);
+    assert.deepEqual(result.input.rows[1].issues, []);
+    assert.equal(result.issues.length, 1);
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+test('printed payment terms with an unprinted due date produce a finite packet and a native term selection', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));
+  try {
+    const source = bill(); source.facts.payment_terms = fact('30 days');
+    let termCalled = false;
+    const result = await run({tool: 'invoice', folder, documents: [doc], prepare_only: true}, async message => {
+      if (message.action === 'context') return {...context, taxes: [], paymentTerms: [{id: 7, name: '30 days'}], paymentTermLines: []};
+      if (message.action === 'rpc') return [];
+      if (message.action === 'checkpoint') return {saved: true};
+      throw Error('Unexpected write');
+    }, {interpret: async () => [source], evaluate: async (packet, options) => {
+      if (options.node === 'invoice.payment_term.v1') {termCalled = true; assert.equal(packet.state.due, null);}
+      return answered(packet, (name, q) => Object.hasOwn(q.criteria, 'NO_VAT') ? 'NO_VAT' :
+        Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS'].includes(k)));
+    }});
+    assert.equal(termCalled, true);
+    assert.equal(result.items[0].assessment.payment_terms.native_id, 7);
+    assert.equal(result.items[0].state, 'prepared');
+    assert.equal(result.plan.operations[0].steps[0].args[0].invoice_payment_term_id, 7);
+    assert.equal(Object.hasOwn(result.plan.operations[0].steps[0].args[0], 'invoice_date_due'), false);
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
