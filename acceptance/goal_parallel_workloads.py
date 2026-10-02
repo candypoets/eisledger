@@ -200,6 +200,7 @@ def stage_job(folder, fixture, mail, index, manifest, clock):
         'simulation_mode':fixture['simulation_mode']},'message':{
         'id':'message_'+str(index),'message_id':message_id,'external_message_id':message_id,
         'subject':mail['subject'],'body':mail['text'],'sender':'workload-'+manifest['tenant_id']+'@example.invalid',
+        'body_path':str(source_body.relative_to(workspace)), 'body_sha256':mail['body_sha256'],
         'raw_path':str(accepted_path.relative_to(workspace)),
         'raw_sha256':hashlib.sha256(accepted_path.read_bytes()).hexdigest(),
         'created_at':mail['received_at'],'attachments':attachments,
@@ -284,11 +285,17 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
         source_audit=audit_candidates[-1][1] if audit_candidates else None,
         partials=native['partials'],receipts=call_summary,file_hashes=hashes,json_files=json_files,
         usage=json.loads((job/'usage.json').read_text()) if (job/'usage.json').exists() else None,
-        stage={'scenario':manifest['scenario'],'route':manifest['route'],'index':stage['index']})
+        stage={'scenario':manifest['scenario'],'route':manifest['route'],'index':stage['index']},
+        message_evidence={'body':{'path':saved_job['message']['body_path'],'sha256':saved_job['message']['body_sha256']},
+                          'raw':{'path':saved_job['message']['raw_path'],'sha256':saved_job['message']['raw_sha256']}},
+        admitted_sources=[a|{'source_path':a['stored_path'],'admitted_stage':prior['index']} for prior in manifest['stages']
+            if prior['index']<stage['index'] for a in json.loads((folder/prior['job_directory']/'job.json').read_text())['message']['attachments']],
+        stage_index=stage['index'])
     save(job/'evidence-audit.json',audit)
     print(json.dumps({'scenario':manifest['scenario'],'route':manifest['route'],'stage':stage['index'],
         'state':stage['status'],'elapsed_seconds':stage['elapsed_seconds'],
-        'invoices':len([m for m in native['moves'] if m['move_type'] in ['out_invoice','in_invoice']]),
+        'posted_invoices':len([m for m in native['moves'] if m['move_type'] in ['out_invoice','in_invoice'] and m['state']=='posted']),
+        'draft_invoices':len([m for m in native['moves'] if m['move_type'] in ['out_invoice','in_invoice'] and m['state']=='draft']),
         'bank_rows':len(native['bank'])}),flush=True)
     return stage
 

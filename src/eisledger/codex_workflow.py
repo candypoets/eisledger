@@ -174,15 +174,16 @@ not submit, pay or perform any external act.
 
 
 SOLO_PROMPT = """Complete this tenant accounting job in this continuous session.
-Use eisledger-odoo inspect for the bounded current work projection; select exact
-sources/fields as needed. Establish source-backed facts and choose accounting
+Use the prepared bounded current work projection; select exact missing
+sources/fields with inspect as needed. Establish source-backed facts and choose accounting
 treatment. Apply source-bound batches with stable keys, read back every mutation,
 and retain source-to-record evidence. Resolve supported dependencies and matching.
 After ledger changes use eisledger-odoo settle to ensure affected VAT and annual
 accounts drafts from native configuration and posted activity. Inspect settlement
 readiness, artifacts and precise blockers; complete remaining supported work and
 settle again only if its inputs changed. Odoo owns every calculation and artifact.
-Use the completing-work and artifact-export references. A missing dedicated model
+Load completion/readiness or artifact-export guidance for a concrete unresolved
+question; reuse the compact helper contract for routine work. A missing dedicated model
 is not proof that native representation is unavailable; check supported operations
 and source-stated inputs. Never calculate missing components independently.
 Keep client, review, configuration and capability exceptions separate. Ask only

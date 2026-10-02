@@ -42,6 +42,9 @@ def test_one_stage_only_raw_and_prior_state_preserved(tmp_path,monkeypatch):
     manifest={'tenant_id':'tnt_01234567890123456789','database':'acct_tnt_01234567890123456789','stages':[]}
     fixture={'legal_name':None,'simulation_mode':False}
     job,_,_=stage_job(folder,fixture,mail,0,manifest,{'current_date':'2026-10-02'})
+    message=json.loads((job/'job.json').read_text())['message']
+    assert (folder/'workspace'/message['body_path']).read_text()==mail['text']
+    assert hashlib.sha256((folder/'workspace'/message['body_path']).read_bytes()).hexdigest()==message['body_sha256']
     saved=json.loads((job/'job.json').read_text())
     assert saved['message']['body']==mail['text']
     assert saved['tenant']['legal_name'] is None and saved['tenant']['simulation_mode'] is False

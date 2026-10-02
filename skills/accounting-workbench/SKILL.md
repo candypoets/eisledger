@@ -9,7 +9,19 @@ One continuous Sol operator establishes facts, selects treatment and directs Odo
 Odoo alone calculates amounts, rates, rounding, payroll and report totals. Follow
 AGENTS.md for tenant authority, evidence and external-action policy.
 
-Start with `eisledger-odoo inspect --prepare`. Reuse its bounded request, trusted
+Start with `eisledger-odoo intake --prepare --output internal/JOB/intake`, where
+JOB is the actual job ID. It returns current request/source/native state and an
+editable compact contract. Sol decides whether any supported ledger work is
+ready. An empty native guard does not classify sources or justify skipping work.
+For intake/clarification with positively verified empty ledger, bank and report
+state, author its explicit audit/result decisions and run `intake BUNDLE
+DECISIONS --output internal/JOB/result.json`. The helper rechecks native/source
+identity and composes durable evidence and the complete reply; no empty settle,
+separate audit/result scaffolding or broad schema read is needed. Existing
+activity/drafts, unknown capability, changed configuration or supported mutations
+use the regular path below. The prepared projection remains useful on that path.
+
+Reuse its bounded request, trusted
 clock, source manifest/text and native company/history/open items/drafts. Select
 exact fields or source lines when something is missing/truncated; follow relevant
 pagination. Inspect every relevant original page, including deferred images.

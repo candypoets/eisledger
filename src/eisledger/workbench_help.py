@@ -5,6 +5,13 @@ from .contracts import AccountingStatus, Preparation
 
 
 TOPICS = {
+    'intake': {
+        'command':'eisledger-odoo intake --prepare --output internal/JOB/intake',
+        'compose':'eisledger-odoo intake internal/JOB/intake/bundle.json internal/JOB/intake/decisions.json --output internal/JOB/result.json',
+        'scope':'Prepared native/source projection and editable explicit judgment contract. Sol chooses every source classification, treatment, remaining question and whether supported work requires leaving the intake lane.',
+        'eligibility':'Only positively verified empty native ledger, bank movements and report drafts, unchanged at composition. A complete projection is not an accounting judgment. Existing activity, missing/unknown capability or changed inputs use regular inspect/apply/settle/source-audit/result-compose; no missing affected drafts may be skipped.',
+        'evidence':'Helper retains full source/native inventory, original hashes and explicit source/page/archive/blocker judgments through existing audit/result helpers. No independent calculations, default passed checks or external readiness. Failed/uncertain receipts keep their ordinary review guards.',
+        'discovery':'Preparation returns the exact compact decisions contract. Use other help/references only for a concrete unresolved question; source facts and native configuration remain authoritative.'},
     'audit': {
         'command':'eisledger-odoo source-audit internal/audit-decisions.json --output internal/source-audit.json',
         'template':'eisledger-odoo source-audit --template --receipts internal/SELECTED_RECEIPTS.json --output internal/audit-template.json; no RPC or archives. Generates source inventory, bounded exact text handles and selected verified source-hash receipt links; makes no disposition, accounting or visual judgments.',

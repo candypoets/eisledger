@@ -337,6 +337,11 @@ def _main() -> None:
     helper = subcommands.add_parser('workbench-help', help='Public bounded helper contracts/schemas; no authentication, RPC or code inspection')
     helper.add_argument('topic', nargs='*', help='One or several explicit public topics; no topics returns discovery')
     helper.add_argument('--topic', dest='topic_option', choices=sorted(TOPICS), help='Equivalent explicit topic selector')
+    intake = subcommands.add_parser('intake', help='Bounded native/source inspection and operator-selected empty-ledger intake composition; no accounting judgments or mutations')
+    intake.add_argument('bundle', type=Path, nargs='?')
+    intake.add_argument('decisions', type=Path, nargs='?')
+    intake.add_argument('--prepare', action='store_true')
+    intake.add_argument('--output', type=Path, required=True, help='New private preparation directory or composed result file')
     settle = subcommands.add_parser('settle', help='Ensure affected native drafts, calculate changed inputs and deliver artifacts')
     settle.add_argument('--field', action='append')
     settle.add_argument('--save', type=Path, help='Retain complete settlement privately; print compact scope receipts')
@@ -468,6 +473,19 @@ def _main() -> None:
                 'receipt_states':[{'key':r['key'],'state':r['state']} for r in result.get('receipts',[])],
                 'native_readbacks':'Retained exactly in saved evidence; source audit accepts this file without conversion'}
         _print_json(result,args.pretty)
+        return
+    if args.command=='intake':
+        from .workbench_intake import prepare, compose
+        job=Path(os.environ.get('EISLEDGER_JOB_DIR','/run/job'))
+        workspace=Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace'))
+        if args.prepare:
+            if args.bundle or args.decisions:parser.error('Intake preparation has no bundle/decisions inputs')
+            result=prepare(_recorded_client(),job,workspace,args.output)
+        else:
+            if not args.bundle or not args.decisions:parser.error('Intake composition requires bundle and explicit operator decisions')
+            result=compose(_recorded_client(),job,workspace,args.bundle,args.decisions,args.output)
+        _print_json(result,args.pretty)
+        if result.get('valid') is False and result.get('fallback')!='ordinary_workbench':raise SystemExit(1)
         return
     if args.command=='source-audit':
         from .workbench_audit import source_audit, audit_template, template_plan

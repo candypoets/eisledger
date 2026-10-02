@@ -1287,3 +1287,39 @@ Sol's classifications, source/page evidence, precise blocker ownership, native
 readiness and failed-call guards. Empty projections are not proof of an empty
 ledger. Existing ledger/drafts require settlement/fingerprint checks and supported
 unaffected work; no automatic shortcut classifier or accounting calculations.
+
+### Compact intake implementation — 2026-10-02
+
+Audited the completed candidate's previous logs before this change. Cignite's
+final blocked email separately loaded 20,311 bytes of helper discovery and the
+14,728-byte full result schema. SaaS's final batch loaded 31,251 bytes of helper
+discovery, the same schema, and repeated source audit/result composition. These
+are measured context bytes, not exact attribution of provider/model latency.
+Native command timelines are unavailable for the non-simulation routes; the
+privacy guard retains full native traces only for trusted simulation cases.
+
+Implemented a generic compact intake CLI/API in the existing tenant boundary.
+One prepare call exposes bounded current sources and exact native emptiness
+proofs, retained prior audit facts/questions and explicit truncation. Sol selects
+whether supported work is ready; existing ledger/bank/report/uncertain operations
+use the ordinary accounting workbench. Empty-state intake composes one explicit
+judgment file through the existing source-audit and result helpers, preserving
+all facts/pages/archives/owners/remaining questions. Revalidates company, current
+source bytes, prior audit/archive hashes and failed-call receipts before handoff.
+No native mutations, calculations, classifications, default passed checks or
+external approval are introduced. Expected ineligibility is ordinary fallback,
+not a failed classification attempt that demands another model pass.
+
+Reconciled runtime and skill instructions: detailed completion/export references
+and full schema are conditional on actual questions. The compact runtime prompt
+and public contracts replace duplicated assembly instructions. Native accounting
+work retains inspect/apply/settle/status and generic native access. Evidence paths
+are private, job-specific and atomically published without overwrite.
+
+Validation: 1,626 repository tests passed; subsequent harness body/source metadata
+wiring was separately checked with the affected focused tests. Skill validation
+passed. No benchmark gain is claimed yet. Next matched Cignite replay uses fresh
+reference/candidate tenants, identical original inputs/configuration/images, and
+synchronous stage evidence freezing before the next mail. Target remains one-third
+of the completed reference elapsed with full supported/evidence equivalence, not
+fewer calls. Preserve this failed broad-workload iteration and its quality caveats.
