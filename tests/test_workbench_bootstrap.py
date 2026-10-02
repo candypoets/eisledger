@@ -1,0 +1,102 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from eisledger.odoo_receipts import CURRENT, summaries
+from eisledger.workbench_bootstrap import prepare_operator_inputs
+
+
+def job_fixture(tmp_path):
+    job=tmp_path/'job';job.mkdir();workspace=tmp_path/'workspace';workspace.mkdir()
+    (job/'job.json').write_text(json.dumps({'id':'job-bootstrap','tenant':{'id':'tnt-test'},
+        'message':{'message_id':'<bootstrap>','text':'Confirm the legal entity before processing unrelated invoices.'}}))
+    (job/'document-extraction.json').write_text('{"attachments":[],"version":1,"limits":{}}')
+    return job,workspace
+
+
+class Client:
+    def __init__(self,fail=False):self.calls=[];self.fail=fail
+    def execute_kw(self,model,method,args,kwargs):
+        self.calls.append((model,method,args,kwargs))
+        if self.fail:raise TimeoutError('Sensitive transport details must not be exposed')
+        if method=='inspect':return {'company':{'id':1,'name':'Native company'},'settlement':{},'has_more':{}}
+        assert method=='search_count'
+        return 0
+
+
+def test_eager_prepare_retains_public_facts_templates_and_readonly_receipts(tmp_path):
+    job,workspace=job_fixture(tmp_path);client=Client()
+    result=prepare_operator_inputs(client,job,workspace,'job-bootstrap')
+    assert result['eligible'] and result['native']['counts']['account.move']==0
+    assert result['sources']['current_request']['text'].startswith('Confirm the legal entity')
+    decisions=json.loads((workspace/result['decisions_template']['path']).read_text())
+    assert decisions['no_supported_mutation'] is None and decisions['result']['status'] is None
+    assert decisions['audit']['checks'] is None  # Nothing automatically classified or passed.
+    assert len(client.calls)==6 and {c[1] for c in client.calls}=={'inspect','search_count'}
+    rows=summaries(job,workspace)
+    assert len(rows)==1 and rows[0]['rpc_succeeded']==6 and not rows[0]['failed_or_uncertain']
+    assert CURRENT.get() is None
+    evidence=result['entry_projection']['evidence']
+    import hashlib
+    payload=(workspace/evidence['path']).read_bytes()
+    assert hashlib.sha256(payload).hexdigest()==evidence['sha256']
+    assert json.loads(payload)['sources']==result['sources']
+
+
+def test_existing_preparation_is_recovery_signal_with_no_rpc_or_overwrite(tmp_path):
+    job,workspace=job_fixture(tmp_path);client=Client()
+    directory=workspace/'internal/job-bootstrap/bootstrap';directory.mkdir(parents=True)
+    evidence=directory/'bundle.json';evidence.write_text('immutable prior preparation')
+    result=prepare_operator_inputs(client,job,workspace,'job-bootstrap')
+    assert result['eligible'] is False and result['fallback']=='ordinary_workbench'
+    assert client.calls==[] and evidence.read_text()=='immutable prior preparation'
+
+
+def test_unknown_native_prepare_keeps_uncertain_receipt_and_cannot_select_empty_lane(tmp_path):
+    job,workspace=job_fixture(tmp_path);client=Client(fail=True)
+    result=prepare_operator_inputs(client,job,workspace,'job-bootstrap')
+    assert not result['eligible'] and result['fallback']=='ordinary_workbench'
+    assert len(client.calls)==1
+    assert summaries(job,workspace)[0]['failed_or_uncertain']
+    assert 'Sensitive transport' not in json.dumps(result)
+    assert CURRENT.get() is None
+
+
+def test_local_bootstrap_failure_preserves_zero_dispatch_receipt(tmp_path,monkeypatch):
+    from eisledger import workbench_bootstrap
+    job,workspace=job_fixture(tmp_path);client=Client()
+    def failed(*args):raise ValueError('Private failure text')
+    monkeypatch.setattr(workbench_bootstrap,'prepare',failed)
+    result=prepare_operator_inputs(client,job,workspace,'job-bootstrap')
+    assert not result['eligible'] and result['error_type']=='ValueError'
+    assert client.calls==[] and summaries(job,workspace)[0]['ledger_rpc_proven_not_called']
+    assert 'Private failure text' not in json.dumps(result)
+    assert CURRENT.get() is None
+
+
+def test_bounded_entry_retains_exact_access_and_original_input():
+    from copy import deepcopy
+    from eisledger.workbench_bootstrap import bounded_entry, ENTRY_BYTES
+    value={'eligible':True,'native':{'counts':{'account.move':0},'company':{'id':1}},
+        'contract':{'selection':'Sol selects treatment'},
+        'prior_work':{'documents':['prior fact '*10000]},
+        'sources':{'source_texts':[{'source_id':i,'text':'current fact '*1500} for i in range(1,21)]}}
+    original=deepcopy(value); evidence={'path':'internal/projection.json','sha256':'a'*64}
+    result=bounded_entry(value,evidence)
+    assert value==original and result['native']==value['native'] and result['contract']==value['contract']
+    assert result['eligible'] is True and result['entry_projection']['has_more']
+    assert result['prior_work']['exact_pointer']=='/prior_work'
+    assert result['sources']['entry_source_selection']['retained_count']==20
+    assert result['sources']['entry_source_selection']['evidence']==evidence
+    assert len(json.dumps(result,ensure_ascii=False,separators=(',',':')).encode())<=ENTRY_BYTES
+
+
+def test_oversized_essential_inputs_require_exact_inspection_without_empty_lane():
+    from eisledger.workbench_bootstrap import bounded_entry, ENTRY_BYTES
+    value={'eligible':True,'native':{'company':{'name':'x'*50000}},'sources':{'source_texts':[]}}
+    evidence={'path':'internal/projection.json','sha256':'b'*64}
+    result=bounded_entry(value,evidence)
+    assert not result['eligible'] and result['fallback']=='ordinary_workbench'
+    assert result['entry_projection']['evidence']==evidence and result['entry_projection']['exact_pointer']==''
+    assert len(json.dumps(result).encode())<ENTRY_BYTES

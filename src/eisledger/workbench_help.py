@@ -84,7 +84,9 @@ TOPICS = {
     'reports': {
         'command':'eisledger-odoo settle --save internal/settlement.json',
         'configure':'Use records recipes on exact returned native report IDs, ids=[ID], actions=[], explicit evidenced values, expected={}; settle again only after changed inputs.',
-        'native_models':{'vat':'lu.vat.declaration','year_end':'lu.annual.accounts','immutable_version':'ecdf.filing.version'},
+        'native_models':{'vat':'lu.vat.declaration','annual_vat':'lu.annual.vat.declaration','year_end':'lu.annual.accounts','immutable_version':'ecdf.filing.version'},
+        'annual_vat_inspection':'Annual VAT has no inspect_preparation method. Select year,filing_regime,source_mode,preparation_state,version_id,field_values_json,ledger_snapshot_json,exceptions_json via records/exact inspect. Settlement ensures one draft per affected calendar year and retains native partial computation/blockers.',
+        'annual_vat_blockers':'Mapping/configuration/capability gaps and missing future periodic snapshots remain internal review or capability work, not invented client document requests. Sol establishes source classifications; native action_prepare owns computation. Generic numeric artifact checks may leave precise inspection gaps for annual text/expense/reconciliation sections.',
         'annual_inputs':['small_entity_confirmed','average_staff','average_staff_confirmed','pcn_account_mapping_json','xml_source_evidence_json'],
         'field_selection':'Use advertised actual native fields; staff input is average_staff. Do not invent xml_ prefixed aliases or previous/current input fields. For genuinely unfamiliar fields request targeted fields metadata before native read/write. inspect_preparation already returns source_mode, account/mapping diagnostics and exact blockers.',
         'source_evidence':'Native JSON text fields need their installed contract: inspect the specific annual knowledge section for source-evidence shape/PCN mapping and exact diagnostics. Do not read all unrelated annual sections or derive staff/eligibility values.',

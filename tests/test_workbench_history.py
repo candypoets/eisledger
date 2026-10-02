@@ -127,6 +127,50 @@ def test_no_operator_plan_or_archive_retention_is_not_visual_proof(tmp_path):
     assert row['operator_selection'] is None and 'not retained' in row['operator_selection_status']
     assert row['documents'][0]['archive_evidence'] is None
     assert row['documents'][0]['visual_review_reused'] is False
+    assert row['prior_missing_information']['status'] == 'unknown'
+    assert row['prior_missing_information']['value'] is None
+
+
+def questions_in_plan(root, value, audit, info):
+    selected = {'result': {'summary': {'missing_information': info}}}
+    value['operator_selection'] = retain(root, value['operator_selection']['path'], json.dumps(selected, ensure_ascii=False))
+    (root / audit['path']).write_text(json.dumps(value))
+
+
+def test_previous_questions_copy_verified_operator_selection_without_answered_state(tmp_path):
+    root, value, audit = history(tmp_path)
+    questions = ['Confirm legal relevance.', 'Provide evidence\nfor the unresolved period.']
+    questions_in_plan(root, value, audit, questions)
+    projected, refs = prior_work(root, '<new>')
+    selected = projected['audits'][0]['prior_missing_information']
+    assert selected['value'] == questions and selected['status'] == 'retained'
+    assert selected['evidence'] == value['operator_selection']
+    assert selected['exact_pointer'] == '/result/summary/missing_information'
+    assert 'no current answered state inferred' in selected['meaning']
+    assert not {'answered', 'open_questions', 'current_missing_information'} & set(selected)
+    assert value['operator_selection'] in refs
+
+
+@pytest.mark.parametrize('info', [None, {'invented': 'question'}, [42]])
+def test_missing_or_untyped_operator_question_field_is_unknown(tmp_path, info):
+    root, value, audit = history(tmp_path)
+    questions_in_plan(root, value, audit, info)
+    questions = prior_work(root, '<new>')[0]['audits'][0]['prior_missing_information']
+    assert questions['status'] == 'unknown' and questions['value'] is None
+
+
+def test_long_question_projection_and_large_plan_have_exact_unknown_fallback(tmp_path):
+    root, value, audit = history(tmp_path)
+    questions_in_plan(root, value, audit, ['Actual unresolved detail ' * 100])
+    projection = prior_work(root, '<new>')[0]
+    questions = projection['audits'][0]['prior_missing_information']
+    assert questions['value'] == {'truncated': True, 'exact_pointer': '/result/summary/missing_information'}
+    assert len(json.dumps(projection, ensure_ascii=False).encode()) <= 8000
+    plan = {'result': {'summary': {'missing_information': ['A retained question']}}, 'large': 'x' * (1024 * 1024)}
+    value['operator_selection'] = retain(root, value['operator_selection']['path'], json.dumps(plan))
+    (root / audit['path']).write_text(json.dumps(value))
+    questions = prior_work(root, '<new>')[0]['audits'][0]['prior_missing_information']
+    assert questions['status'].startswith('unknown') and questions['value'] is None
 
 
 def test_same_message_skipped_and_extraction_success_cannot_infer_prior_review(tmp_path):

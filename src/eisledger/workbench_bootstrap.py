@@ -1,0 +1,85 @@
+"""Prepare public facts/contracts once before a tenant operator starts.
+
+This uses the same tenant-bound workbench API as the CLI. It never classifies,
+mutates accounting state or selects a no-work lane. Sol retains those decisions.
+"""
+from copy import deepcopy
+import json
+from pathlib import Path
+
+from .odoo_receipts import CURRENT, CommandReceipt, RecordedClient
+from .workbench_artifacts import private_path
+from .workbench_intake import _atomic, prepare
+
+
+ENTRY_BYTES = 32 * 1024
+
+
+def bounded_entry(value, evidence, limit=ENTRY_BYTES):
+    """Bound delivery only; retain full public facts behind exact hash pointers."""
+    result = deepcopy(value)
+    result['entry_projection'] = {'evidence': evidence, 'has_more': False,
+        'omitted': [], 'meaning': 'Select omitted fields by exact JSON pointer; delivery does not establish review.'}
+    def size():
+        return len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode())
+    # Prefer current sources over historical context and native record listings.
+    for key in ('prior_work', 'projection'):
+        if size() <= limit:
+            break
+        if key in result:
+            result[key] = {'has_more': True, 'evidence': evidence, 'exact_pointer': '/' + key}
+            result['entry_projection']['omitted'].append('/' + key)
+    sources = result.get('sources', {})
+    rows = sources.get('source_texts', [])
+    original_count = len(rows)
+    while rows and size() > limit:
+        rows.pop()
+    if len(rows) < original_count:
+        sources['has_more'] = True
+        sources['source_texts_has_more'] = True
+        sources['entry_source_selection'] = {'evidence': evidence,
+            'exact_pointer': '/sources/source_texts', 'projected_count': len(rows),
+            'retained_count': original_count, 'meaning': 'Omitted sources still require operator inspection and disposition.'}
+        result['entry_projection']['omitted'].append('/sources/source_texts')
+    result['entry_projection']['has_more'] = bool(result['entry_projection']['omitted'])
+    if size() > limit:
+        result = {'eligible': False, 'fallback': 'ordinary_workbench', 'owner': 'internal',
+            'reason': 'Prepared public inputs exceed entry budget; inspect exact retained fields before selecting work.',
+            'entry_projection': {'evidence': evidence, 'has_more': True, 'exact_pointer': '',
+                'available_fields': list(value), 'meaning': 'Full source/native contracts retained; no accounting classification.'}}
+    return result
+
+
+def prepare_operator_inputs(client, job, workspace, job_id):
+    """Return the ordinary public projection with durable native-call telemetry.
+
+    A pre-existing preparation is a recovery signal, not permission to overwrite
+    its evidence or retry an accounting operation. Failed/unknown native reads
+    remain recorded and require the ordinary receipt disposition.
+    """
+    job, workspace = Path(job), Path(workspace)
+    destination = Path('internal') / job_id / 'bootstrap'
+    directory = private_path(workspace,destination/'bundle.json').parent
+    if directory.exists():
+        return {'eligible':False,'fallback':'ordinary_workbench','owner':'internal',
+                'reason':'Prior preparation exists; inspect retained artifacts and exact native status before new work.',
+                'retained_directory':str(destination)}
+    receipt = CommandReceipt(job)
+    token = CURRENT.set(receipt)
+    receipt.event('runtime_preparation', adapter='existing tenant accounting workbench',
+                  model_classification=False, accounting_mutation=False)
+    try:
+        result = prepare(RecordedClient(client,receipt),job,workspace,destination)
+        evidence = _atomic(workspace, destination / 'public-projection.json', result)
+        receipt.event('succeeded')
+        return {**bounded_entry(result, evidence, ENTRY_BYTES - 512),'runtime_preparation':{'receipt_id':receipt.id,
+                'semantics':'Facts/contract preparation only; Sol selects accounting treatment and the work lane.'}}
+    except Exception as error:
+        receipt.event('failed',error_type=type(error).__name__,
+                      ledger_dispatch='not_called' if receipt.rpc_started==0 else 'recorded')
+        return {'eligible':False,'fallback':'ordinary_workbench','owner':'internal',
+                'reason':'Prepared inputs unavailable; inspect exact receipt/evidence and continue supported ordinary work.',
+                'error_type':type(error).__name__,'receipt_id':receipt.id}
+    finally:
+        CURRENT.reset(token)
+        receipt.output.close()

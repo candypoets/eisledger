@@ -4,6 +4,7 @@ Sol chooses facts/treatment. Native methods own calculations. No credentials,
 external authority, event scheduler, independent accounting engine or sudo.
 """
 import calendar
+import hashlib
 from datetime import date
 import json
 
@@ -14,12 +15,16 @@ from ..services.workbench import canonical, digest, resolve, validate_operations
 
 
 AUTHORITATIVE = {'expert_reviewed', 'authority_platform_validated', 'externally_submitted'}
-REPORTS = {'vat': 'lu.vat.declaration', 'year_end': 'lu.annual.accounts'}
+REPORTS = {'vat': 'lu.vat.declaration', 'year_end': 'lu.annual.accounts',
+           'annual_vat': 'lu.annual.vat.declaration'}
 REPORT_INPUTS = ('period_start', 'period_end', 'previous_period_start', 'previous_period_end',
     'filing_frequency', 'accounting_regime', 'source_mode', 'language', 'agent_matricule',
     'agent_rcs', 'agent_vat', 'small_entity_confirmed', 'average_staff',
     'average_staff_confirmed', 'pcn_account_mapping_json', 'xml_source_evidence_json',
     'earnings_evidence_json', 'closing_move_ids', 'current_snapshot_csv', 'previous_snapshot_csv')
+ANNUAL_VAT_INPUTS = ('year', 'filing_regime', 'form_type', 'source_mode', 'annual_mapping_json',
+    'adjustment_fields_json', 'text_fields_json', 'expense_rows_json', 'source_evidence_json',
+    'periodic_version_ids', 'reconciliation_notes_json', 'choice_fields_json')
 
 
 class AccountingOperation(models.Model):
@@ -210,6 +215,18 @@ class AccountingWorkbench(models.AbstractModel):
         model = self.env[REPORTS[kind]]
         existing = model.search([('company_id', '=', company.id)])
         scopes = {}
+        if kind == 'annual_vat':
+            if not dates:
+                return []
+            regime = company._lu_vat_declaration_regime()
+            if regime not in {'monthly', 'quarterly', 'annual_only'}:
+                raise UserError('native_vat_filing_frequency_not_configured')
+            for year in sorted({day.year for day in dates}):
+                known = existing.filtered(lambda r: r.year == year)
+                if any(r.filing_regime != regime for r in known):
+                    raise UserError('annual_vat_filing_configuration_conflict')
+                scopes[str(year)] = {'year': year, 'filing_regime': regime, 'source_mode': 'ledger'}
+            return list(scopes.values())
         for day in dates:
             if kind == 'year_end':
                 known = {(r.period_start, r.period_end) for r in existing if r.period_start <= day <= r.period_end}
@@ -224,7 +241,7 @@ class AccountingWorkbench(models.AbstractModel):
             else:
                 frequency = company.l10n_lu_vat_filing_regime
                 if frequency == 'annual_only':
-                    raise UserError('annual_vat_requires_annual_report_adapter')
+                    return []  # The native annual adapter owns annual-only preparation.
                 if frequency not in {'monthly', 'quarterly'}:
                     raise UserError('native_vat_filing_frequency_not_configured')
                 step = 1 if frequency == 'monthly' else 3
@@ -246,29 +263,162 @@ class AccountingWorkbench(models.AbstractModel):
     def _fingerprint(self, report):
         company = self.env.company
         # Include prior-year activity: native annual reports own comparatives.
-        start = report.period_start
+        annual_vat = report._name == REPORTS['annual_vat']
+        start = date(report.year, 1, 1) if annual_vat else report.period_start
+        end = date(report.year, 12, 31) if annual_vat else report.period_end
         if report._name == 'lu.annual.accounts':
             start, _ = report._financial_periods()
         moves = self.env['account.move'].search([('company_id', '=', company.id),
-            ('date', '>=', start), ('date', '<=', report.period_end)])
+            ('date', '>=', start), ('date', '<=', end)])
         lines = self.env['account.move.line'].search([('move_id', 'in', moves.ids)])
-        inputs = report.read([f for f in REPORT_INPUTS if f in report._fields], load=False)[0]
+        inputs = report.read([f for f in (ANNUAL_VAT_INPUTS if annual_vat else REPORT_INPUTS)
+                              if f in report._fields], load=False)[0]
+        if annual_vat:
+            # Computed annual fields/snapshots are outputs. Explicit manual fields
+            # remain inputs on an existing manual draft, which we never overwrite.
+            if report.source_mode != 'ledger':
+                inputs.update(report.read(['field_values_json', 'periodic_snapshots_json'], load=False)[0])
+            versions = report.periodic_version_ids
+            if not versions and report.filing_regime != 'annual_only' and 'lu.vat.declaration' in self.env:
+                periodic = self.env['lu.vat.declaration'].search([
+                    ('company_id', '=', company.id), ('period_start', '>=', start), ('period_end', '<=', end)])
+                versions = periodic.filtered(lambda r: r.filing_frequency == report.filing_regime).mapped('filing_version_id')
+            inputs['native_periodic_sources'] = versions.read(
+                ['source_model', 'source_id', 'snapshot_sha256', 'xml_sha256'], load=False)
         for key, value in inputs.items():
             if isinstance(value, bytes):
                 inputs[key] = digest(value.decode('ascii'))
         configuration = {}
-        for name in ('account.account', 'account.tax', 'account.account.tag', 'account.tax.repartition.line',
-                     'account.report', 'account.report.line', 'account.report.expression', 'ir.module.module'):
+        configuration_models = ('account.account', 'account.tax', 'account.account.tag', 'account.tax.repartition.line',
+                                'account.report', 'account.report.line', 'account.report.expression', 'ir.module.module')
+        for name in configuration_models + (('ir.config_parameter',) if annual_vat else ()):
+            if name not in self.env:
+                configuration[name] = {'installed': False}
+                continue
             model = self.env[name]
             domain = [('company_id', '=', company.id)] if 'company_id' in model._fields else []
             if name == 'ir.module.module':
                 domain = [('state', '=', 'installed')]
+            elif name == 'ir.config_parameter':
+                # Integration configuration is an input; allocation counters
+                # change as an output of preparation and must not dirty drafts.
+                domain = [('key', 'in', ['l10n_lu_ecdf.allocator_mode', 'l10n_lu_ecdf.allocator_url',
+                                        'l10n_lu_ecdf.allocator_token'])]
             configuration[name] = model.search_read(domain, ['write_date'], order='id')
         return digest({'moves': moves.read(['state', 'date', 'write_date'], load=False),
             'lines': lines.read(['write_date'], load=False), 'inputs': inputs,
             'company': company.read([f for f, definition in company._fields.items()
                 if definition.store and definition.type not in {'binary', 'one2many', 'many2many'}], load=False),
             'configuration': configuration})
+
+    def _annual_vat_authoritative(self, report):
+        if report.preparation_state in AUTHORITATIVE:
+            return True
+        if not report.version_id:
+            return False
+        try:
+            validation = json.loads(report.version_id.validation_report or '{}')
+        except (ValueError, TypeError) as exc:
+            raise UserError('native_annual_vat_authority_evidence_invalid') from exc
+        if not isinstance(validation, dict):
+            raise UserError('native_annual_vat_authority_evidence_invalid')
+        return (validation.get('state') in AUTHORITATIVE or
+                validation.get('authority_acceptance') is True or
+                validation.get('externally_submitted') is True)
+
+    def _settle_annual_vat(self, company, scope, checkpoints):
+        """Keep native partial computations; preparation owns all annual numbers."""
+        name = REPORTS['annual_vat']
+        model = self.env[name]
+        key = digest({'model': name, 'year': scope['year']})
+        native = model.search([('company_id', '=', company.id), ('year', '=', scope['year'])])
+        try:
+            editable = native.filtered(lambda r: not self._annual_vat_authoritative(r))
+        except UserError as exc:
+            return None, {'owner': 'review', 'reason': str(exc), 'model': name, 'scope': scope,
+                          'record_ids': native.ids}
+        problem = ('authoritative_report_requires_correction_scope' if len(native) != len(editable) else
+                   'duplicate_editable_report_scope' if len(editable) > 1 else
+                   'annual_vat_existing_manual_draft_requires_review' if editable and editable.source_mode != 'ledger' else None)
+        if problem:
+            return None, {'owner': 'review', 'reason': problem, 'model': name, 'scope': scope,
+                          'record_ids': native.ids}
+        report = editable or model.create({**scope, 'company_id': company.id,
+                                           'name': 'Eisledger draft ' + key[:24]})
+        tracker = checkpoints.search([('company_id', '=', company.id), ('key', '=', key)], limit=1)
+        if not tracker:
+            tracker = checkpoints.create({'company_id': company.id, 'key': key,
+                                          'report_model': name, 'report_id': report.id})
+        calendar_scope = {**scope, 'period_start': str(date(report.year, 1, 1)),
+                          'period_end': str(date(report.year, 12, 31))}
+        outcome = {'kind': 'annual_vat', 'model': name, 'record_id': report.id, 'scope': calendar_scope,
+                   'financial_year': {'date_from': calendar_scope['period_start'], 'date_to': calendar_scope['period_end']},
+                   'filing_ready': False, 'readiness': 'preparing', 'blockers': [], 'recomputed': False}
+        fingerprint = self._fingerprint(report)
+        saved = json.loads(tracker.result_json)
+        observed_version = report.version_id.id if report.version_id else None
+        observed_snapshot = hashlib.sha256(report.ledger_snapshot_json.encode()).hexdigest() if report.ledger_snapshot_json else None
+        same_readback = (saved.get('state') == report.preparation_state and
+                         saved.get('version_id') == observed_version and
+                         saved.get('native_computation', {}).get('sha256') == observed_snapshot)
+        if tracker.fingerprint == fingerprint and tracker.report_id == report.id and same_readback:
+            if saved.get('blockers'):
+                return {**saved, 'recomputed': False, 'reused_blocker': True}, None
+            if report.version_id and saved.get('version_id') == report.version_id.id:
+                return {**saved, 'recomputed': False}, None
+        try:
+            outcome['recomputed'] = True
+            # action_prepare already invokes native action_compute for ledger
+            # mode. Its false result retains supported fields and precise gaps.
+            report.action_prepare()
+            issues = json.loads(report.exceptions_json or '[]')
+            outcome['blockers'] = [{'owner': 'capability' if str(issue.get('detail', '')).startswith('Annual TVA year must have a pinned') else 'review',
+                                    'reason': issue.get('kind', 'native_annual_vat_exception'),
+                                    'detail': issue, 'model': name, 'record_id': report.id} for issue in issues]
+            version = report.version_id
+            if version:
+                # PDF failure must not roll back a computed XML/snapshot version.
+                try:
+                    with self.env.cr.savepoint():
+                        report.action_generate_pdf()
+                except (UserError, ValueError, KeyError, TypeError) as exc:
+                    outcome['blockers'].append({'owner': 'capability', 'reason': 'native_annual_vat_pdf_generation_failed',
+                        'detail': str(exc)[:1500], 'model': name, 'record_id': report.id})
+                outcome.update(version_id=version.id,
+                    artifacts=version.read(['xml_sha256', 'snapshot_sha256', 'pdf_sha256'])[0])
+                if not all(outcome['artifacts'].get(f) for f in ('xml_sha256', 'snapshot_sha256', 'pdf_sha256')):
+                    outcome['blockers'].append({'owner': 'capability', 'reason': 'native_annual_vat_artifacts_incomplete',
+                                               'model': name, 'record_id': report.id})
+            elif not outcome['blockers']:
+                outcome['blockers'].append({'owner': 'capability', 'reason': 'native_annual_vat_version_missing_after_prepare',
+                                           'model': name, 'record_id': report.id})
+            observed_fingerprint = self._fingerprint(report)
+            if fingerprint != observed_fingerprint:
+                # Preserve the native outcome, but do not label it a fixed point
+                # or replay automatically when its inputs changed during work.
+                outcome['blockers'].append({'owner': 'review', 'reason': 'settlement_inputs_changed_during_compute',
+                                           'model': name, 'record_id': report.id})
+                outcome['automatic_retry'] = False
+                # Cache the observed blocked state until independently changed
+                # inputs justify new work, rather than replay every settle.
+                fingerprint = observed_fingerprint
+        except (UserError, ValueError, KeyError, TypeError) as exc:
+            outcome['blockers'].append({'owner': 'configuration', 'reason': 'native_annual_vat_preparation_failed',
+                'detail': str(exc)[:1500], 'model': name, 'record_id': report.id})
+        # A native error after preparing a version still leaves immutable
+        # evidence worth delivering. Never replace that observation with a
+        # claimed successful package or discard its native source association.
+        if report.version_id and not outcome.get('version_id'):
+            outcome.update(version_id=report.version_id.id,
+                artifacts=report.version_id.read(['xml_sha256', 'snapshot_sha256', 'pdf_sha256'])[0])
+        outcome['state'] = report.preparation_state
+        if report.ledger_snapshot_json:
+            outcome['native_computation'] = {'field': 'ledger_snapshot_json',
+                                             'sha256': hashlib.sha256(report.ledger_snapshot_json.encode()).hexdigest()}
+        if outcome.get('version_id') and not outcome['blockers']:
+            outcome['readiness'] = 'draft_generated_requires_review'
+        tracker.write({'fingerprint': fingerprint, 'report_id': report.id, 'result_json': canonical(outcome)})
+        return outcome, None
 
     @api.model
     def settle(self):
@@ -281,12 +431,29 @@ class AccountingWorkbench(models.AbstractModel):
             if name not in self.env:
                 blockers.append({'owner': 'capability', 'reason': 'native_report_model_missing', 'model': name})
                 continue
+            if kind == 'annual_vat':
+                model = self.env[name]
+                required = set(ANNUAL_VAT_INPUTS) | {'preparation_state', 'version_id', 'exceptions_json', 'ledger_snapshot_json'}
+                missing = sorted(required - set(model._fields))
+                methods = [method for method in ('action_prepare', 'action_generate_pdf')
+                           if not callable(getattr(model, method, None))]
+                if missing or methods:
+                    blockers.append({'owner': 'capability', 'reason': 'native_annual_vat_schema_incomplete',
+                                     'model': name, 'missing_fields': missing, 'missing_methods': methods})
+                    continue
             try:
                 scopes = self._scopes(company, dates, kind)
             except UserError as exc:
                 blockers.append({'owner': 'configuration' if 'configured' in str(exc) else 'review', 'reason': str(exc), 'model': name})
                 continue
             for scope in scopes:
+                if kind == 'annual_vat':
+                    outcome, blocker = self._settle_annual_vat(company, scope, checkpoints)
+                    if outcome:
+                        results.append(outcome)
+                    if blocker:
+                        blockers.append(blocker)
+                    continue
                 key = digest({'model': name, 'scope': scope})
                 tracker = checkpoints.search([('company_id', '=', company.id), ('key', '=', key)], limit=1)
                 model = self.env[name]

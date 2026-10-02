@@ -9,8 +9,9 @@ One continuous Sol operator establishes facts and treatment and directs Odoo.
 Odoo owns every calculation, rate, rounding, payroll result and report total.
 AGENTS.md supplies tenant authority, evidence and external-action boundaries.
 
-Start with `eisledger-odoo intake --prepare --output internal/JOB/intake`, using
-this job ID. Reuse its current request, trusted clock, source excerpts/hashes,
+Reuse the runtime's prepared workbench projection and inline editable decisions
+when supplied. Otherwise start with `eisledger-odoo intake --prepare --output
+internal/JOB/intake`, using this job ID. Reuse its current request, trusted clock, source excerpts/hashes,
 prior facts/questions, native state, runtime capabilities and exact decision
 contract. Select missing/truncated fields or source lines precisely; retain raw
 mail without printing MIME/base64 unless a real transport discrepancy needs it.

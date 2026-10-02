@@ -1418,6 +1418,64 @@ Preflight Cignite replay now completed **751.796s** candidate versus **927.383s*
 reference; input **1,038,970 / 1,532,293**, cached **869,760 / 1,303,808**,
 uncached **169,210 / 228,485**, output **15,038 / 19,396**. Full independent
 source/quality review is pending, with reference archive/layout caveats preserved.
-Raw elapsed reduction is below the requested 3× target. Next audit must inspect
-remaining whole-bundle/reference reads and mechanical decision assembly before
-further optimization; no completed-quality speed gain is certified here.
+Raw elapsed reduction is below the requested 3× target. The completed independent
+candidate review passed source, ambiguity, ownership and no-ledger semantics;
+reference legacy audit-layout/archive/FY caveats remain. No completed-quality
+comparative speed gain is certified here.
+
+### Iteration 4: prepare inputs before Sol starts; preserve native annual VAT
+
+Audited every campaign-3 stage before implementation. Remaining candidate context
+included three whole prior audits (65,446 bytes), one whole bundle (14,081), four
+prepare responses (53,377), two audit-help responses (12,888), one inspect-help
+response (4,894), and four manifest reads. Four context queries repeated a
+wrapper-verified native context. These are observed byte/call costs, not a causal
+allocation of elapsed seconds. No repeated source image is omitted: existing
+audit evidence still does not establish the bytes actually viewed previously.
+
+The existing tenant-bound workbench now prepares facts/contracts before the solo
+operator starts, records its six native read-only calls, and supplies current
+manifest/page hashes/paths, editable null judgments and prior operator-selected
+questions inline. Sol still chooses relevance, classification, supported work,
+exceptions and correspondence. Reuse the verified company context; query only
+missing/changed/contradictory details. Full public preparation is atomically
+retained with SHA-256. Initial delivery is bounded to 32KiB: every omission has an
+exact retained JSON pointer; an irreducible overflow uses ordinary inspection,
+never an automatic empty-work classification. Failed native reads preserve
+uncertain receipts; pre-existing preparations are retained without overwrite.
+Fallback work remains the ordinary provider-neutral runtime/Odoo boundary.
+
+Automatic settlement additionally ensures the actual native annual VAT model by
+affected posted calendar year and installed monthly/quarterly/annual-only regime.
+It explicitly uses ledger mode, invokes native action_prepare once, retains
+supported partial calculations and exact gaps, fingerprints native periodic
+versions/configuration, and reuses unchanged blocked outcomes. Manual,
+authoritative or duplicate scopes remain guarded. Partial immutable XML/snapshot
+artifacts survive a native PDF gap. This closes an omitted report scope observed
+in GrandRoute; it does not claim all annual capabilities are complete. Native
+annual text/expense/reconciliation sections still have a documented generic
+artifact-inspection gap, and source classifications remain Sol work.
+
+Disposable native validation: runtime/goal-native-7d56d5735d71773c. Four posted
+invoices, four actual source-bound invoice-bank reconciliation graphs, eight
+drafts, 23 artifacts; the two annual VAT drafts retain native partial snapshots
+and mapping exceptions, without invented versions. Unchanged settlement is a
+fixed point including blocked drafts. A changed December 2025 source dirties
+only its quarterly VAT, financial year and calendar-year annual VAT; 2026 annual
+VAT stays unchanged. Simulated lost-response recovery verifies native receipt
+and readback without replay, immutable receipts and atomic bad-readback rollback.
+An initial driver mistake used an unsupported readiness keyword and failed before
+any RPC; after correcting the call contract, native readback proved the fresh
+database had zero moves/bank rows before the successful run. Initial suite failures
+were prompt test wording/boundaries and a minimal job fixture missing its ID;
+corrected without relaxing native accounting checks. This is integration evidence,
+not an accounting-model speed benchmark.
+
+Validation finished: all **1,731 repository tests passed**, focused prepared-input
+and annual tests passed, skill metadata validation and diff whitespace checks
+passed. No production or HTTP-test image/application deployment was performed.
+
+Next experiment: freeze this coherent milestone, replay original Cignite/SaaS/
+GrandRoute sources in independent fresh matched native states, observe thread-max
+input/cache/output counters from startup, and audit supported outcomes before
+interpreting time differences. All prior campaigns remain immutable evidence.

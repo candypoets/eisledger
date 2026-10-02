@@ -38,6 +38,80 @@ def test_unified_source_projection_preserves_ambiguities_and_bounds_large_docume
     assert sum(len(l['text'].encode()) for d in result['source_texts'] for c in d['text_channels'] for l in c['lines'])<=16000
 
 
+def prepared_manifest(tmp_path, pages=2):
+    root = tmp_path / 'document-extraction'
+    root.mkdir()
+    images = []
+    for page in range(pages):
+        image = root / ('page-' + str(page + 1) + '.png')
+        image.write_bytes(b'Actual prepared view ' + str(page).encode())
+        images.append('/run/job/document-extraction/' + image.name)
+    source = {'source_path': 'inbox/original.pdf', 'sha256': 'a' * 64,
+              'filename': 'Original.pdf', 'detected_content_type': 'application/pdf',
+              'declared_content_type': 'application/pdf', 'status': 'processed',
+              'warnings': [], 'page_count': pages, 'page_images': images,
+              'initial_image_paths': images[:1], 'deferred_image_paths': images[1:],
+              'visual_batches': [images[:1], images[1:]]}
+    value = {'version': 2, 'limits': {'max_pdf_pages': 200}, 'attachments': [source]}
+    (tmp_path / 'document-extraction.json').write_text(json.dumps(value))
+    (tmp_path / 'job.json').write_text(json.dumps({'message': {'message_id': '<fresh>', 'body': 'New instructions'}}))
+    return value
+
+
+def test_prepared_manifest_views_bind_actual_bytes_without_inferring_review(tmp_path):
+    import hashlib
+    from eisledger.workbench_inspect import verify_prepared_views
+    manifest = prepared_manifest(tmp_path)
+    prepared = prepare_sources(tmp_path, {'texts': {}})
+    meta = prepared['document_manifest']
+    views = prepared['source_texts'][0]['views']
+    assert meta['version'] == 2 and meta['limits'] == manifest['limits']
+    assert meta['evidence']['sha256'] == hashlib.sha256((tmp_path / 'document-extraction.json').read_bytes()).hexdigest()
+    assert meta['evidence']['path'] == '/run/job/document-extraction.json'
+    assert prepared['source_texts'][0]['filename'] == 'Original.pdf'
+    assert views['initial']['items'][0]['page'] == 1 and views['deferred']['items'][0]['page'] == 2
+    assert views['deferred']['exact_pointer'] == '/attachments/0/deferred_image_paths'
+    assert views['actual_review_inferred'] is False and not views['has_more']
+    assert views['deferred']['items'][0]['sha256'] == hashlib.sha256((tmp_path / 'document-extraction/page-2.png').read_bytes()).hexdigest()
+    verify_prepared_views(tmp_path, prepared)
+    (tmp_path / 'document-extraction/page-2.png').write_bytes(b'Changed view; original source identity alone is insufficient')
+    with pytest.raises(ValueError, match='view bytes changed'):
+        verify_prepared_views(tmp_path, prepared)
+
+
+@pytest.mark.parametrize('defect', ['outside', 'symlink', 'missing', 'unassociated'])
+def test_prepared_view_identity_failure_preserves_precise_unknown(tmp_path, defect):
+    manifest = prepared_manifest(tmp_path)
+    image = tmp_path / 'document-extraction/page-1.png'
+    row = manifest['attachments'][0]
+    if defect == 'outside': row['initial_image_paths'] = row['page_images'] = [str(tmp_path / 'job.json')]
+    elif defect == 'missing': image.unlink()
+    elif defect == 'symlink':
+        image.unlink(); image.symlink_to(tmp_path / 'job.json')
+    else: row['initial_image_paths'] = ['/run/job/document-extraction/not-declared.png']
+    (tmp_path / 'document-extraction.json').write_text(json.dumps(manifest))
+    views = prepare_sources(tmp_path, {'texts': {}})['source_texts'][0]['views']
+    assert views['initial']['has_more'] and views['errors']
+    assert views['initial']['items'] == [] and views['actual_review_inferred'] is False
+
+
+def test_view_projection_is_bounded_and_missing_channels_remain_unknown(tmp_path):
+    prepared_manifest(tmp_path, pages=60)
+    prepared = prepare_sources(tmp_path, {'texts': {}})
+    views = prepared['source_texts'][0]['views']
+    assert sum(len(views[name]['items']) for name in ['initial', 'deferred']) <= 32
+    assert views['has_more'] and prepared['document_manifest']['view_metadata_has_more']
+    manifest = json.loads((tmp_path / 'document-extraction.json').read_text())
+    manifest['attachments'] = manifest['attachments'] * 100
+    (tmp_path / 'document-extraction.json').write_text(json.dumps(manifest))
+    prepared = prepare_sources(tmp_path, {'texts': {}}, limit=100)
+    assert sum(len(json.dumps(s['views'], ensure_ascii=False).encode()) for s in prepared['source_texts']) <= 8192
+    manifest['attachments'][0].pop('deferred_image_paths')
+    (tmp_path / 'document-extraction.json').write_text(json.dumps(manifest))
+    views = prepare_sources(tmp_path, {'texts': {}})['source_texts'][0]['views']
+    assert views['deferred']['count'] is None and views['deferred']['has_more']
+
+
 def test_native_diagnostics_always_use_actual_singleton_ids(tmp_path,monkeypatch,capsys):
     job=tmp_path/'job';job.mkdir();workspace=tmp_path/'workspace';workspace.mkdir()
     monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(workspace))

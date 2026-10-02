@@ -2,6 +2,15 @@
 
 Read the relevant section for supported mutations, reconciliation, report/artifact preparation or full-scope result assembly. Sol supplies all judgments; helpers preserve the existing native boundary and durable evidence.
 
+Settlement also ensures annual VAT drafts by posted calendar year. Annual VAT
+uses `lu.annual.vat.declaration` with `year`, `filing_regime`, `source_mode`,
+`preparation_state`, `version_id`, `field_values_json`, `ledger_snapshot_json`
+and `exceptions_json`. Inspect those exact fields; this model has no
+`inspect_preparation` method. Preserve native partial results and precise internal
+mapping/configuration/capability gaps. Future periodic snapshots are draft
+readiness limits. Native `action_prepare` performs computation; do not recompute
+independently or request client documents for internal capability gaps.
+
 - Apply source-bound batches with stable idempotency keys and `--save` receipts.
   Saved apply output gives exact native IDs and uncompared native outputs; source
   fields already verified by Odoo are not repeated. The full saved file is unchanged.

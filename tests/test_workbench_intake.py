@@ -225,6 +225,48 @@ def test_prepare_does_not_overwrite_previous_job_bundle(tmp_path):
     assert (root / prepared['bundle']['path']).read_bytes() == previous
 
 
+def test_inline_editable_judgments_and_exact_full_manifest_are_hash_bound(tmp_path):
+    native, job, root = setup(tmp_path)
+    prepared = prepare(native, job, root, 'internal/job-A/intake')
+    inline = prepared['editable_decisions']
+    assert not inline['has_more']
+    assert inline['value'] == json.loads((root / inline['evidence']['path']).read_text())
+    assert hashlib.sha256((root / inline['evidence']['path']).read_bytes()).hexdigest() == inline['evidence']['sha256']
+    assert inline['value']['audit']['documents'][0]['disposition'] is None
+    assert inline['value']['audit']['documents'][0]['reviewed_pages'] is None
+    selected = prepared['sources']['document_manifest']['saved_selection']
+    assert selected['evidence'] == prepared['bundle'] and selected['exact_pointer'] == '/source_manifest'
+    assert selected['raw_manifest_sha256'] == hashlib.sha256((job / 'document-extraction.json').read_bytes()).hexdigest()
+
+
+def test_large_inline_template_retains_all_unassessed_documents_on_disk(tmp_path):
+    native, job, root = setup(tmp_path, sources=100)
+    prepared = prepare(native, job, root, 'internal/job-A/intake')
+    inline = prepared['editable_decisions']
+    assert inline['has_more'] and len(json.dumps(inline['value'], ensure_ascii=False).encode()) <= 8192
+    full = json.loads((root / inline['evidence']['path']).read_text())
+    assert len(full['audit']['documents']) == 100
+    assert all(doc['disposition'] is None and doc['reviewed_pages'] is None for doc in full['audit']['documents'])
+    assert inline['exact_pointer'] == '/audit/documents'
+
+
+def test_changed_pinned_current_source_view_is_local_failure_before_rpc(tmp_path):
+    native, job, root = setup(tmp_path)
+    manifest = json.loads((job / 'document-extraction.json').read_text())
+    image = job / 'document-extraction/page-1.png'
+    image.write_bytes(b'Prepared current page view')
+    path = '/run/job/document-extraction/page-1.png'
+    manifest['attachments'][0].update(page_images=[path], initial_image_paths=[path], deferred_image_paths=[], visual_batches=[[path]])
+    (job / 'document-extraction.json').write_text(json.dumps(manifest))
+    prepared = prepare(native, job, root, 'internal/job-A/intake')
+    decisions, _ = judgments(root, prepared)
+    image.write_bytes(b'Changed after preparation')
+    native.calls.clear()
+    with pytest.raises(ValueError, match='view bytes changed'):
+        compose(native, job, root, prepared['bundle'], decisions, 'internal/job-A/result.json')
+    assert native.calls == [] and not (root / 'archive').exists()
+
+
 def test_current_successful_read_only_command_receipt_is_not_a_failed_previous_job(tmp_path):
     from eisledger.odoo_receipts import CURRENT, CommandReceipt, RecordedClient
     native, job, root = setup(tmp_path)

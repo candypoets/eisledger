@@ -21,7 +21,7 @@ from .source_identifiers import load_catalog, select
 from .workbench_audit import (_preview_review, _selected_facts, audit_template,
                               source_audit, template_plan)
 from .workbench_artifacts import private_path, result_check, result_compose, result_scaffold
-from .workbench_inspect import prepare_sources
+from .workbench_inspect import prepare_sources, verify_prepared_views
 from .workbench_help import INTAKE_ARCHIVE_POLICY
 from .workbench_history import prior_work
 
@@ -248,6 +248,12 @@ def prepare(client, job, workspace, destination):
                                        'payroll_client_document_issues': [], 'payroll_review_packages': [],
                                        'odoo_context': {}}, 'cases': []}}
     decisions_ref = _atomic(root, directory / 'decisions.json', editable)
+    inline = deepcopy(editable)
+    while inline['audit']['documents'] and len(json.dumps(inline, ensure_ascii=False).encode()) > 8192:
+        inline['audit']['documents'].pop()
+    editable_projection = {'value': inline, 'has_more': len(inline['audit']['documents']) < len(editable['audit']['documents']),
+                           'evidence': decisions_ref, 'exact_pointer': '/audit/documents',
+                           'meaning': 'Editable unassessed judgments; full hash-bound template retained at evidence path. No defaults establish classification/review.'}
     bundle_ref = _atomic(root, directory / 'bundle.json', {
         'schema_version': 1, 'identity': identity, 'native': proof, 'projection': projection,
         'prior_work': prior_projection, 'prior_evidence': prior_refs,
@@ -256,8 +262,13 @@ def prepare(client, job, workspace, destination):
         'catalog': catalog, 'audit_template': template_ref, 'result_scaffold': scaffold_ref,
         'decisions_template': decisions_ref, 'contract': CONTRACT,
     })
+    response_sources = deepcopy(sources)
+    response_sources['document_manifest']['saved_selection'] = {
+        'evidence': bundle_ref, 'exact_pointer': '/source_manifest',
+        'raw_manifest_sha256': identity['manifest_sha256']}
     return {'eligible': True, 'bundle': bundle_ref, 'decisions_template': decisions_ref,
-            'native': proof, 'sources': sources, 'prior_work': prior_projection, 'contract': CONTRACT,
+            'editable_decisions': editable_projection,
+            'native': proof, 'sources': response_sources, 'prior_work': prior_projection, 'contract': CONTRACT,
             'external_authority': False}
 
 
@@ -340,6 +351,7 @@ def compose(client, job, workspace, bundle, decisions, destination):
     identity, catalog = _identity(job, root)
     if identity != saved['identity']:
         raise ValueError('Job/source/message identity changed; prepare new evidence via ordinary workbench')
+    verify_prepared_views(job, saved.get('sources', {}))
     for reference in saved.get('prior_evidence', []):
         verified_bytes(root, Evidence(**reference))
     selected, selected_path = _load(root, decisions)

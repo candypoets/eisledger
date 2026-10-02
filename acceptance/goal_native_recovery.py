@@ -52,7 +52,7 @@ def run(state):
     assert rpc(MODEL, 'apply', [[change]])['receipts'][0]['state'] == 'verified'
     after = rpc(MODEL, 'settle', [])
     changed = [r for r in after['reports'] if r['recomputed']]
-    assert {(r['kind'], r['scope']['period_start']) for r in changed} == {('vat', '2025-10-01'), ('year_end', '2025-07-01')}
+    assert {(r['kind'], r['scope']['period_start']) for r in changed} == {('vat', '2025-10-01'), ('year_end', '2025-07-01'), ('annual_vat', '2025-01-01')}
     fixed = rpc(MODEL, 'settle', [])
     assert all(not r['recomputed'] for r in fixed['reports'])
     receipt_id = status['operations'][0]['id']

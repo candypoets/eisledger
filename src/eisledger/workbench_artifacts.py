@@ -238,6 +238,7 @@ def result_scaffold(settlement, workspace, destination):
     for report in settlement.get('reports', []):
         scope = report['scope']
         annual = report['kind'] == 'year_end'
+        annual_vat = report['kind'] == 'annual_vat'
         artifacts = []
         for row in report.get('delivered_artifacts', []):
             ref, payload = artifact_bytes(workspace, row)
@@ -249,9 +250,10 @@ def result_scaffold(settlement, workspace, destination):
                 'schema_id': 'ecdf-v2' if xml else None,
                 'odoo_records': [{'model': report['model'], 'id': report['record_id'], 'payload_sha256': None},
                                  {'model': 'ecdf.filing.version', 'id': report['version_id'], 'payload_sha256': report['artifacts']['snapshot_sha256']}]})
-        cases.append({'kind': 'year_end' if annual else 'tva_periodic', 'scope': 'annual_accounts' if annual else 'periodic_vat',
+        cases.append({'kind': 'year_end' if annual else 'tva_annual' if annual_vat else 'tva_periodic',
+            'scope': 'annual_accounts' if annual else 'annual_vat' if annual_vat else 'periodic_vat',
             'date_from': scope['period_start'], 'date_to': scope['period_end'],
-            'period_basis': 'financial_year' if annual else {'monthly': 'calendar_month', 'quarterly': 'calendar_quarter', 'annual': 'calendar_year'}.get(scope.get('filing_frequency'), 'unknown'),
+            'period_basis': 'financial_year' if annual else 'calendar_year' if annual_vat else {'monthly': 'calendar_month', 'quarterly': 'calendar_quarter', 'annual': 'calendar_year'}.get(scope.get('filing_frequency'), 'unknown'),
             'purpose': 'draft', 'correction_reference': None, 'state': 'preparing', 'trigger': 'client_requested',
             'assessment': 'Native draft artifacts retained; accounting completion, blockers and visual review await operator assessment.',
             'blockers': [{'code': b.get('reason', 'native_blocker')[:100], 'message': json.dumps(b)[:2000]} for b in report.get('blockers', [])],

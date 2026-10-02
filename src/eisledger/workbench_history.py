@@ -122,6 +122,27 @@ def prior_work(workspace, message_id, current_sources=(), *, max_files=256,
             if plan is not None:
                 private_path(root, plan['path'])
             plan_ref = verify(plan) if plan is not None else None
+            question_pointer = '/result/summary/missing_information'
+            prior_questions = {'evidence': plan_ref, 'exact_pointer': question_pointer,
+                               'status': 'unknown', 'value': None,
+                               'meaning': 'Earlier operator-selected requests only; no current answered state inferred'}
+            if plan_ref:
+                plan_path = private_path(root, plan_ref['path'])
+                if plan_path.stat().st_size <= 1024 * 1024:
+                    plan_bytes = plan_path.read_bytes()
+                    if hashlib.sha256(plan_bytes).hexdigest() != plan_ref['sha256']:
+                        raise ValueError('Operator plan changed while selecting prior questions')
+                    try:
+                        authored = json.loads(plan_bytes)
+                    except (ValueError, UnicodeError):
+                        authored = None
+                    result = authored.get('result') if isinstance(authored, dict) else None
+                    summary = result.get('summary') if isinstance(result, dict) else None
+                    info = summary.get('missing_information') if isinstance(summary, dict) else None
+                    if isinstance(info, list) and all(isinstance(item, str) for item in info):
+                        prior_questions.update(status='retained', value=bounded(info, 1200, question_pointer))
+                else:
+                    prior_questions['status'] = 'unknown: operator plan exceeds question-selection parse limit'
             source_refs, documents, ids = [], [], set()
             ordered = sorted(enumerate(value['documents']),
                              key=lambda pair: pair[1].get('sha256') not in matches)
@@ -164,6 +185,7 @@ def prior_work(workspace, message_id, current_sources=(), *, max_files=256,
             row = {'evidence': ref, 'source_message_id': value['source_message_id'],
                    'operator_selection': plan_ref,
                    'operator_selection_status': 'verified bytes' if plan_ref else 'not retained; no authored-plan proof',
+                   'prior_missing_information': prior_questions,
                    'documents': documents, 'documents_has_more': len(value['documents']) > max_documents,
                    'exceptions': bounded(value['exceptions'], 1200, '/exceptions'),
                    'scope_assessment': bounded(value['scope_assessment'], 1000, '/scope_assessment'),

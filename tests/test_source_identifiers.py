@@ -260,7 +260,7 @@ def test_runner_feedback_is_wired_to_frozen_sources_and_actual_client(prepared, 
         observations.append(validation_feedback(final))
         return final
     monkeypatch.setattr(codex_workflow, "run_workflow", workflow)
-    job = {"tenant": {"id": "tnt_test", "odoo_database": "acct_tnt_test"}}
+    job = {"id": "job-source-validation", "tenant": {"id": "tnt_test", "odoo_database": "acct_tnt_test"}}
     result = runner._run_codex_job(job, p.job / "job.json", p.workspace, {"company": {}})
     assert observations[0] and not observations[1]
     assert bound == [{"expected_tenant_id": "tnt_test", "expected_database": "acct_tnt_test"}]

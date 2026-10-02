@@ -136,14 +136,23 @@ def run(state, bank_batch=False):
             [check('lu.annual.accounts', [r['id']], ['pcn_account_mapping_json'], {'pcn_account_mapping_json': json.dumps(bank_mapping)})])
     second = rpc(MODEL, 'settle', [])
     (state / 'settlement.json').write_text(json.dumps(second, indent=2))
-    supported = [r for r in second['reports'] if r['scope']['period_end'] <= '2026-10-01']
+    annual_vat = [r for r in second['reports'] if r['kind']=='annual_vat']
+    assert {r['scope']['year'] for r in annual_vat}=={2025,2026}
+    assert all(r['model']=='lu.annual.vat.declaration' for r in annual_vat)
+    for report in annual_vat:
+        native=read(report['model'],[report['record_id']],['source_mode','year','ledger_snapshot_json','exceptions_json'])[0]
+        assert native['source_mode']=='ledger' and native['year']==report['scope']['year']
+        assert native['ledger_snapshot_json']  # Native supported partial computation retained.
+        issues=json.loads(native['exceptions_json'])
+        assert {b['reason'] for b in report['blockers']} >= {i['kind'] for i in issues}
+    supported = [r for r in second['reports'] if r['kind']!='annual_vat' and r['scope']['period_end'] <= '2026-10-01']
     assert all(not r['blockers'] for r in supported), json.dumps(second)
-    future = [r for r in second['reports'] if r['scope']['period_end'] > '2026-10-01']
+    future = [r for r in second['reports'] if r['kind']!='annual_vat' and r['scope']['period_end'] > '2026-10-01']
     assert len(future) == 1 and future[0]['blockers'][0]['owner'] == 'capability'
     assert future[0]['blockers'][0]['reason'] == 'native_future_year_xml_unsupported' 
     delivered = deliver_settlement(client, second, state)
     third = rpc(MODEL, 'settle', [])
-    assert all(not r['recomputed'] for r in third['reports'] if not r['blockers']), json.dumps(third)
+    assert all(not r['recomputed'] for r in third['reports']), json.dumps(third)
     assert [r.get('version_id') for r in second['reports']] == [r.get('version_id') for r in third['reports']]
     assert rpc('account.move', 'search_count', [[('move_type', '!=', 'entry')]]) == 4
     assert rpc('account.bank.statement.line', 'search_count', [[('is_reconciled', '=', True)]]) == 4

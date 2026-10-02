@@ -124,6 +124,8 @@ def deliver_settlement(client, result, workspace):
         if not report.get('version_id'):
             continue
         if not report.get('financial_year'):
+            if report['kind'] == 'annual_vat':
+                raise ValueError('Native annual VAT calendar-year projection missing')
             # Compatibility with the previous native workbench. Read actual
             # report dates/company, then select a native annual scope; never
             # infer a fiscal year in the worker.
@@ -143,7 +145,7 @@ def deliver_settlement(client, result, workspace):
                     raise ValueError('Native financial-year projection missing or ambiguous; inspect installed workbench version')
                 report['financial_year'] = {'date_from': annual[0]['period_start'], 'date_to': annual[0]['period_end']}
         version = report['version_id']
-        category = 'vat_tva' if report['kind'] == 'vat' else 'annual_accounts'
+        category = 'vat_tva' if report['kind'] in {'vat', 'annual_vat'} else 'annual_accounts'
         folder = root / 'reports' / category / fiscal_folder(report) / ('native-v' + str(version))
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         if not folder.resolve().is_relative_to(root):
@@ -151,6 +153,14 @@ def deliver_settlement(client, result, workspace):
         exported = []
         targets = [('xml', report['artifacts']['xml_sha256']), ('pdf', report['artifacts']['pdf_sha256']),
                    ('snapshot_json', report['artifacts']['snapshot_sha256']), ('validation_report', None)]
+        if report['kind'] == 'annual_vat':
+            if report.get('readiness') == 'draft_generated_requires_review' and not all(
+                    expected for kind, expected in targets if kind != 'validation_report'):
+                raise ValueError('Native annual VAT generated version lacks required artifacts')
+            # A blocked native PDF generator can leave a supported immutable
+            # XML/snapshot. Deliver those without manufacturing a PDF/readiness.
+            targets = [(kind, expected) for kind, expected in targets
+                       if expected or kind == 'validation_report']
         if category == 'annual_accounts':
             rows = client.execute_kw('ecdf.filing.version', 'read', [[version], ['annual_statement_pdfs']], {})
             if len(rows) != 1 or rows[0]['id'] != version:
