@@ -49,6 +49,6 @@
     ],
     "states": "failed_before_mutation may retry unchanged inputs; uncertain requires exact native receipt and current readback; verified resumes cached original stages; blocked requires a precise correction; changed/missing receipt stays unresolved.",
     "evidence": "Full immutable original sources, provider attempts, cached decisions, pending native plans, receipts and recovery evidence are private. No correspondence, external filing, payment, Docker or PostgreSQL authority.",
-    "usage": "Provider attempts are logged individually, including failed attempts when usage is known. Compare all-model input/cached/output, elapsed, actual completed work and exceptions. Unknown provider usage is unknown, never zero."
+    "usage": "Compare Sol input/cached-input/output tokens only; Jev and Gemini usage is diagnostic and excluded from efficiency totals. Include specialist latency in total elapsed time and compare equivalent completed work and exact exceptions. Provider attempts remain logged; unknown diagnostic usage is unknown, never zero."
   }
 }
