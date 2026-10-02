@@ -53,8 +53,11 @@ def provider_usage(workspace):
 
 def run(routes, image, timeout, fault, scope='bmw'):
     import docker
-    with docker.from_env() as docker_client:
+    docker_client = docker.from_env()
+    try:
         image_id = docker_client.images.get(image).id
+    finally:
+        docker_client.close()
     campaign = ROOT / 'runtime' / ('jev-invoices-' + secrets.token_hex(6))
     campaign.mkdir(parents=True, mode=0o700)
     original = load_workload('grandroute')
