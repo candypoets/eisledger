@@ -16,6 +16,58 @@ from .workbench_artifacts import private_path, save_private
 from .workbench_receipts import native_receipts
 
 
+def _specialist_review(root, job, source, selection):
+    """Attribute actual delegated image inspection, never personal/expert review."""
+    if os.getenv('EISLEDGER_SPECIALIST_TOOLS') != '1':
+        raise ValueError('Delegated specialist review requires the trusted tool profile')
+    if not isinstance(selection, dict) or set(selection) != {'path', 'sha256'}:
+        raise ValueError('Specialist review needs its exact saved result path/hash')
+    path = private_path(root, selection['path'])
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != selection['sha256']:
+        raise ValueError('Specialist result evidence changed')
+    request = json.loads((path.parent / 'request.json').read_text())
+    selected = [d for d in request['documents'] if d['sourceSha256'] == source['sha256']]
+    if len(selected) != 1 or request['tool'] not in {'invoice', 'pos'}:
+        raise ValueError('Specialist review is not bound to this invoice/POS original')
+    document = selected[0]
+    images = list(dict.fromkeys([*source.get('page_images', []), *source.get('deferred_image_paths', [])]))
+    if source.get('page_count') != len(images) or len(document['extraction']['images']) != len(images):
+        raise ValueError('Specialist review needs exact original page coverage')
+    expected = []
+    for image in images:
+        image_path = Path(image).resolve(strict=True)
+        if not image_path.is_relative_to(job):
+            raise ValueError('Specialist page is outside this private job')
+        expected.append(hashlib.sha256(image_path.read_bytes()).hexdigest())
+    if [i['sha256'] for i in document['extraction']['images']] != expected:
+        raise ValueError('Delegated page hashes differ from trusted original images')
+    result = json.loads(raw)
+    pages, models = set(), set()
+    for item in result.get('items', []):
+        if item.get('source') != document['sourcePath']:
+            continue
+        extraction = item.get('extraction')
+        if not extraction or not extraction.get('complete') or extraction.get('issues') or not extraction.get('structureModel'):
+            continue
+        for page in extraction['pages']:
+            if type(page) is not int or not 1 <= page <= len(expected):
+                raise ValueError('Delegated review cites an unavailable original page')
+            pages.add(page)
+        models.add(extraction['structureModel'])
+    if not pages:
+        raise ValueError('No completed specialist original-page inspection was retained')
+    sent = set()
+    for invocation in (path.parent / 'extraction').glob('attempt-*/input.json'):
+        value = json.loads(invocation.read_text())
+        if value.get('model') in models:
+            sent.update(p['sha256'] for p in value.get('pages', []))
+    if any(expected[page - 1] not in sent for page in pages):
+        raise ValueError('Delegated review lacks an actual image invocation')
+    return {'evidence': selection, 'reviewer': 'delegated model', 'models': sorted(models),
+            'reviewed_pages': sorted(pages), 'personal_operator_review': False, 'expert_review': False}
+
+
 def _archive(root, name, source_path, checksum):
     reference=Evidence(path=name,sha256=checksum)
     path=root/ reference.path
@@ -69,7 +121,7 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
     seen=set();prepared=[];receipt_cache={};catalog_cache={}
     # Validate every source/evidence/selection before archiving any bytes.
     for decision in plan['documents']:
-        if not isinstance(decision,dict) or set(decision)!=required_doc:
+        if not isinstance(decision,dict) or not required_doc <= set(decision) or set(decision)-required_doc-{'specialist_review'}:
             raise ValueError('Document needs source_id,archive_path,disposition,facts,reviewed_pages,unreadable_pages,native_receipts')
         sid=decision['source_id']
         if type(sid) is not int or not 1<=sid<=len(manifest) or sid in seen:
@@ -90,6 +142,9 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
                 raise ValueError('Review coverage uses distinct actual page numbers')
         if set(reviewed)&set(unreadable):
             raise ValueError('A page cannot be claimed reviewed and unreadable')
+        delegated = _specialist_review(root, job, source, decision['specialist_review']) if 'specialist_review' in decision else None
+        if delegated and set(delegated['reviewed_pages']) & set(unreadable):
+            raise ValueError('An unreadable page requires operator investigation, not delegated complete review')
         selected_receipts=decision['native_receipts']
         if not isinstance(selected_receipts,list) or len(selected_receipts)>100:
             raise ValueError('Select bounded exact verified receipt keys, not event history')
@@ -117,7 +172,7 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
                 'native_readback_detail':'Exact selected key in the retained hash-bound receipt file; no repeated event/line payload'})
         decision=deepcopy(decision)
         decision['facts']=_selected_facts(decision['facts'],job,root,source,receipts,receipt_cache,catalog_cache)
-        prepared.append((source,decision,root/source_ref.path,receipts,pages))
+        prepared.append((source,decision,root/source_ref.path,receipts,pages,delegated))
     if seen!=set(range(1,len(manifest)+1)):
         raise ValueError('Every current input needs an explicit disposition; no incomplete audit checkpoint')
     review_limits=deepcopy(plan['review_limits'])
@@ -128,15 +183,16 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
             review_limits['preview_review']=_preview_review(root,review_limits['preview_review'])
     message=json.loads((job/'job.json').read_text()) if (job/'job.json').exists() else {}
     documents=[]
-    for source,decision,source_path,receipts,pages in prepared:
+    for source,decision,source_path,receipts,pages,delegated in prepared:
         archived=_archive(root,decision['archive_path'],source_path,source['sha256'])
         documents.append({'source_id':decision['source_id'],'source_path':source['source_path'],
             'sha256':source['sha256'],'archive_path':archived['path'],'manifest_status':source.get('status'),
             'warnings':deepcopy(source.get('warnings',[])),'page_count':pages,
             'disposition':decision['disposition'],'facts':deepcopy(decision['facts']),
             'reviewed_pages':decision['reviewed_pages'],'unreadable_pages':decision['unreadable_pages'],
-            'unreviewed_pages':[i for i in range(1,pages+1) if i not in decision['reviewed_pages'] and i not in decision['unreadable_pages']] if type(pages) is int else None,
-            'coverage_owner':'operator; explicit actual coverage, not extraction success',
+            'unreviewed_pages':[i for i in range(1,pages+1) if i not in decision['reviewed_pages'] and i not in decision['unreadable_pages'] and (not delegated or i not in delegated['reviewed_pages'])] if type(pages) is int else None,
+            'coverage_owner':'operator and attributed delegated model' if delegated else 'operator; explicit actual coverage, not extraction success',
+            **({'specialist_review': delegated} if delegated else {}),
             'native_receipts':receipts})
     result={'schema_version':1,'source_message_id':message.get('message',{}).get('message_id'),
             'clock':message.get('preparation_context'),'documents':documents,
@@ -208,7 +264,7 @@ def template_plan(decisions, template, job, workspace):
     for patch in decisions['documents']:
         if (not isinstance(patch,dict) or not {'source_id','archive_path','disposition','reviewed_pages','facts'}<=set(patch)
                 or type(patch['source_id']) is not int or patch['source_id'] not in docs or patch['source_id'] in seen
-                or set(patch)-set(docs[patch['source_id']]) or not isinstance(patch['facts'],dict)
+                or set(patch)-set(docs[patch['source_id']])-{'specialist_review'} or not isinstance(patch['facts'],dict)
                 or not isinstance(patch['facts'].get('assessment'),str) or not patch['facts']['assessment'].strip()):
             raise ValueError('Every source needs explicit archive/disposition/actual pages/facts.assessment; template makes no judgments')
         sid=patch['source_id'];seen.add(sid);facts={**docs[sid]['facts'],**deepcopy(patch['facts'])}

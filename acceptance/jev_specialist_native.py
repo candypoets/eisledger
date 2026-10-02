@@ -1,0 +1,87 @@
+"""Explicit disposable integration probe for native invoice atomicity/recovery.
+
+Only accepts a goal-owned fresh test state. Source figures are fixture inputs;
+Odoo calculates the invoice. No paid provider calls or client database access.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+
+from goal_matched_benchmark import client_for
+from eisledger.jev_specialists import Backend, save
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def probe(state):
+    state = state.resolve()
+    if state.parent != (ROOT / 'runtime').resolve() or not state.name.startswith('goal-native-'):
+        raise ValueError('Use only this worktree\'s explicit disposable integration state')
+    meta = json.loads((state / 'manifest.json').read_text())
+    if meta['purpose'] != 'fresh disposable goal tests':
+        raise ValueError('Disposable test state required')
+    workspace = state / 'specialist-native-probe'
+    workspace.mkdir(mode=0o700, exist_ok=True)
+    source = workspace / 'invoice.txt'
+    source.write_text('Synthetic domestic IT service invoice PROBE-0001. Supplier Native Probe Supplier. '
+                      'Date 2026-08-01. EUR. Quantity 1, unit/net 100.00, printed VAT 17.00, total 117.00.\n')
+    sha = hashlib.sha256(source.read_bytes()).hexdigest()
+    folder = workspace / 'internal/jev-specialists/probe'
+    folder.mkdir(parents=True, exist_ok=True)
+    client = client_for(state)
+    backend = Backend(client, workspace, folder, {'simulation_mode': True})
+    context = backend.context()
+    account = next(a for a in context['accounts'] if a['code'] == '613200')
+    tax = next(t for t in context['taxes'] if t['name'] == '17% S' and t['type_tax_use'] == 'purchase' and t['active'])
+    input_file = folder / 'inputs.json'
+    save(input_file, {'context': context, 'account_id': account['id'], 'tax_id': tax['id'], 'sha256': sha})
+    script = """
+import {readFileSync} from 'node:fs';
+import {invoiceOperation} from './packages/jev-specialists/cli.mjs';
+const x=JSON.parse(readFileSync(process.argv[1]));
+const f=value=>({value,source:{quote:value,page:1,evidenceKind:'model_structured_extraction'}});
+const bill={kind:'invoice',relationship:'buyer',facts:{partner:f('Native Probe Supplier'),reference:f('PROBE-0001'),
+date:f('2026-08-01'),currency:f('EUR'),net:f('100.00'),tax:f('17.00'),total:f('117.00')},
+lines:[{description:f('IT service'),quantityInput:1,unitPriceInput:100,basis:'net'}],discounts:[]};
+const doc={sourcePath:'invoice.txt',sourceSha256:x.sha256};
+const assessment={partner:{choice:'NEW'},lines:[{line_index:0,decision:'selected',account_id:x.account_id,tax_id:x.tax_id}]};
+process.stdout.write(JSON.stringify(invoiceOperation({bill,doc,assessment,context:x.context})));
+"""
+    operation = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', script, str(input_file)], cwd=ROOT))
+    os.environ['EISLEDGER_SPECIALIST_TEST_FAULT'] = 'after_commit_once'
+    os.environ['EISLEDGER_MAIL_MODE'] = 'mock'
+    if not (workspace / 'internal/jev-specialists/fault-once.json').exists():
+        try:
+            backend.apply([operation])
+            raise AssertionError('Expected a deliberately lost response after native commit')
+        except TimeoutError:
+            pass
+    recovered = Backend(client, workspace, folder, {}).recover()
+    assert recovered['state'] in {'verified', 'no_uncertain_operations'}, recovered
+    rows = client.execute_kw('account.move', 'search_read', [[['ref', '=', 'PROBE-0001']]],
+                             {'fields': ['state', 'amount_untaxed', 'amount_tax', 'amount_total']})
+    assert len(rows) == 1 and rows[0]['state'] == 'posted' and rows[0]['amount_total'] == 117, rows
+    # A native source-result mismatch must roll back both partner and invoice.
+    bad = json.loads(json.dumps(operation).replace('PROBE-0001', 'PROBE-BAD').replace('Native Probe Supplier', 'Rejected Probe Supplier'))
+    bad['key'] = operation['key'] + ':bad'
+    next(v for v in bad['verify'] if v['model'] == 'account.move')['expected']['amount_total'] = 118
+    blocked = Backend(client, workspace, folder, {}).apply([bad])['receipts'][0]
+    assert blocked['state'] == 'blocked', blocked
+    assert client.execute_kw('account.move', 'search_count', [[['ref', '=', 'PROBE-BAD']]], {}) == 0
+    assert client.execute_kw('res.partner', 'search_count', [[['name', '=', 'Rejected Probe Supplier']]], {}) == 0
+    summary = {'native_context': 'loaded', 'invoice': 'posted_and_source_verified',
+               'lost_response': recovered, 'invoice_count': len(rows),
+               'source_disagreement': 'blocked_with_full_atomic_rollback'}
+    save(workspace / 'summary.json', summary)
+    print(json.dumps(summary))
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--state', required=True, type=Path)
+    probe(parser.parse_args().state)

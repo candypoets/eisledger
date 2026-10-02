@@ -9,7 +9,8 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 ARG CODEX_VERSION=0.159.2
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    EISLEDGER_ASSET_ROOT=/opt/eisledger
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -34,6 +35,8 @@ RUN apt-get update \
 WORKDIR /opt/eisledger
 COPY pyproject.toml ./
 COPY src ./src
+COPY packages/jev-specialists ./packages/jev-specialists
+RUN npm ci --prefix packages/jev-specialists --ignore-scripts
 COPY skills ./skills
 COPY agent_context ./agent_context
 COPY odoo_addons ./odoo_addons

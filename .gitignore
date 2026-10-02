@@ -10,3 +10,4 @@ build/
 *.egg-info/
 runtime/
 statec-xml-*.zip
+node_modules/

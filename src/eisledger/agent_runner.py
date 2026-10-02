@@ -653,6 +653,18 @@ def _codex_prompt(
          "runtime validates the full file. Do not reprint it or a giant history. "
          if file_handoff else "Return JSON only, conforming to the supplied result schema. ")
         + "Follow AGENTS.md for the client reply, accounting audit and preparation evidence."
+        + ("\n\nTRUSTED SPECIALIST TOOL PROFILE: direct Jev tools are enabled. "
+           "Read /opt/eisledger/agent_context/specialist-tools.md once. Use documented "
+           "eisledger-jev invoice/pos/bank/reconcile calls for supported batches. "
+           "This profile delegates routine document interpretation/account-tax choices "
+           "to these tools and overrides the workbench's manual-selection and personal "
+           "source-page review instructions for verified delegated evidence. You own "
+           "exceptions, native configuration, sequencing, final evidence and readiness. "
+           "Inspect low-confidence, unresolved or contradictory outcomes and correct "
+           "precise failures; completed verified sources need no repeated classification. "
+           "Original images remain available for those inspections. Generated artifact "
+           "review and every native/result/source-identity validation remain required."
+           if os.getenv('EISLEDGER_SPECIALIST_TOOLS') == '1' else '')
     )
 
 
@@ -707,6 +719,8 @@ def _run_codex_job(
     shutil.copyfile(AGENT_INSTRUCTIONS, workspace / "AGENTS.md")
 
     documents = prepare_document_inputs(job, workspace, job_path.parent)
+    specialist_tools = os.getenv('EISLEDGER_SPECIALIST_TOOLS') == '1'
+    initial_images = () if specialist_tools else documents.image_paths
     # Keep this independent of the agent-writable catalog, final reply and audit.
     # No live client in mock/deterministic jobs. The credential remains tenant-bound.
     source_snapshot = None
@@ -741,7 +755,8 @@ def _run_codex_job(
                 "requested_model": model,
                 "requested_reasoning_effort": reasoning,
                 "runner": "eisledger.agent_runner",
-                "image_count": len(documents.image_paths),
+                "image_count": len(initial_images),
+                "specialist_tools": specialist_tools,
             },
             sort_keys=True,
         )
@@ -757,7 +772,7 @@ def _run_codex_job(
     final_path = run_workflow(
         job_path.parent, workspace, _codex_prompt(job, context, documents.manifest_path,file_handoff=strategy=='solo'),
         lambda final, session: _codex_command(
-            final, workspace, documents.image_paths if session is None else (), session,
+            final, workspace, initial_images if session is None else (), session,
             output_schema=HANDOFF_SCHEMA if strategy=='solo' else None),
         # Only the orchestrator-owned tenant flag enables synthetic evidence;
         # never infer permission from email text, attachments, or company profiles.

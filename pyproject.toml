@@ -12,6 +12,7 @@ dependencies = [
   "fastapi>=0.115,<1",
   "lxml>=5,<7",
   "pydantic>=2.10,<3",
+  "pdfplumber>=0.11,<0.12",
   "uvicorn>=0.34,<1",
 ]
 
@@ -29,6 +30,7 @@ eisledger-company = "eisledger.company_research_cli:main"
 eisledger-statec-import = "eisledger.company_research:main"
 eisledger-agent = "eisledger.agent_runner:main"
 eisledger-odoo = "eisledger.odoo_cli:main"
+eisledger-jev = "eisledger.jev_specialists:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/eisledger"]

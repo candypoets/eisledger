@@ -1,0 +1,554 @@
+"""Direct tenant specialist tools. Odoo owns mutations and all calculations.
+
+The JS interpreter runs once per invocation, communicating over JSONL with this
+already-authenticated Python process. No scheduler, event graph, per-RPC process,
+Docker access, PostgreSQL credentials, or second Codex session is involved.
+"""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+from .accounting_workbench import MODEL, bound_sources, validate_operations, transport_contract
+from .odoo_cli import _recorded_client
+from .odoo_receipts import CURRENT, CommandReceipt
+
+ROOT = Path(os.environ.get('EISLEDGER_ASSET_ROOT', Path(__file__).resolve().parents[2]))
+VERSION = 1
+READS = {'read', 'search_read', 'search_count', 'fields_get', 'get_param', 'read_group'}
+
+
+def digest(value):
+    return transport_contract().digest(value)
+
+
+def save(path, value):
+    """Durable private checkpoint; replace only our own mutable work status."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    temp = path.with_name(path.name + '.tmp')
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as stream:
+        json.dump(value, stream, ensure_ascii=False)
+        stream.write('\n')
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temp, path)
+    fd = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def local(root, reference, *, exists=True):
+    path = (root / reference).resolve()
+    if not path.is_relative_to(root.resolve()) or (exists and not path.is_file()):
+        raise ValueError('Reference must be a file inside this tenant workspace')
+    return path
+
+
+@contextmanager
+def exclusive(root):
+    folder = root / 'internal/jev-specialists'
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if folder.resolve() != folder:
+        raise ValueError('Specialist evidence directory cannot be symlinked')
+    with (folder / '.lock').open('a') as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield folder
+
+
+def source_documents(workspace, job, references):
+    manifest_path = job / 'document-extraction.json'
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {'attachments': []}
+    rows = manifest['attachments']
+    documents = []
+    for reference in references:
+        path = local(workspace, reference)
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        matches = [row for row in rows if row.get('sha256') == sha]
+        if len(matches) != 1:
+            # Repeated identical inputs still refer to one original document.
+            matches = [row for row in matches if Path(row['source_path']).resolve() == path]
+        if len(matches) != 1:
+            raise ValueError('Source requires its current trusted extraction manifest')
+        row = matches[0]
+        texts = [row.get('embedded_text_path'), *row.get('ocr_text_paths', [])]
+        text = next((Path(p).read_text() for p in texts if p and Path(p).is_file()), '')
+        images = [*row.get('page_images', []), *row.get('deferred_image_paths', [])]
+        images = list(dict.fromkeys(images))
+        artifacts = []
+        for name in images:
+            image = Path(name).resolve(strict=True)
+            if not image.is_relative_to(job.resolve()) or not image.is_file():
+                raise ValueError('Page image must be inside this private job')
+            artifacts.append({'path': str(image.relative_to(job.resolve())), 'size': image.stat().st_size,
+                              'sha256': hashlib.sha256(image.read_bytes()).hexdigest()})
+        documents.append({'id': sha, 'sourceSha256': sha, 'sourcePath': str(path.relative_to(workspace)),
+                          'text': text, 'textSha256': hashlib.sha256(text.encode()).hexdigest(),
+                          'extraction': {'pageCount': row.get('page_count'), 'images': artifacts,
+                                         'imageRoot': str(job.resolve())}})
+    return list({d['id']: d for d in documents}.values())
+
+
+class Backend:
+    """Only source-bound native apply crosses the interpreter mutation boundary."""
+
+    def __init__(self, client, workspace, folder, request):
+        self.client, self.workspace, self.folder, self.request = client, workspace, folder, request
+        self.operations = json.loads((folder / 'native-receipts.json').read_text()).get('receipts', []) if (folder / 'native-receipts.json').exists() else []
+        self.pending = None
+        self.company = None
+
+    def rpc(self, model, method, args, kwargs=None):
+        return self.client.execute_kw(model, method, args, kwargs or {})
+
+    def company_context(self):
+        fields = self.rpc('res.company', 'fields_get', [], {'attributes': ['type']})
+        wanted = [f for f in ['name', 'vat', 'currency_id', 'account_purchase_tax_id',
+                              'account_sale_tax_id', 'country_id', 'transfer_account_id'] if f in fields]
+        rows = self.rpc('res.company', 'search_read', [[]], {'fields': wanted, 'limit': 2})
+        if len(rows) != 1:
+            raise ValueError('Exactly one visible tenant company required')
+        self.company = rows[0]
+        return self.company
+
+    def query(self, model, fields, domain=None, limit=2000):
+        installed = self.rpc(model, 'fields_get', [], {'attributes': ['type']})
+        fields = [f for f in fields if f in installed]
+        domain = list(domain or [])
+        if 'company_id' in installed:
+            domain.append(['company_id', '=', self.company['id']])
+        rows = self.rpc(model, 'search_read', [domain], {'fields': fields, 'limit': limit + 1,
+                                                       'order': 'id', 'context': {'active_test': False}})
+        if len(rows) > limit:
+            raise ValueError('Native context exceeds tool bound; use targeted generic inspect')
+        return rows
+
+    def context(self):
+        company = self.company_context()
+        accounts = self.query('account.account', ['code', 'name', 'account_type', 'tax_ids', 'deprecated'],
+                              [['deprecated', '=', False]])
+        taxes = self.query('account.tax', ['name', 'description', 'invoice_label', 'amount', 'amount_type',
+                           'type_tax_use', 'tax_scope', 'company_id', 'price_include', 'active', 'country_id',
+                           'tax_exigibility', 'tax_group_id', 'invoice_repartition_line_ids',
+                           'refund_repartition_line_ids', 'children_tax_ids'])
+        repartitions = self.query('account.tax.repartition.line', ['repartition_type', 'factor_percent',
+                                                                 'account_id', 'tag_ids'])
+        tag_ids = sorted({i for row in repartitions for i in row.get('tag_ids', [])})
+        tags = self.query('account.account.tag', ['name', 'country_id'], [['id', 'in', tag_ids]]) if tag_ids else []
+        positions = self.query('account.fiscal.position', ['name', 'note', 'country_id', 'country_group_id',
+                                                         'vat_required', 'auto_apply', 'tax_ids'])
+        groups = self.query('account.group', ['name', 'code_prefix_start'])
+        return {'company': company, 'companyId': company['id'], 'accounts': accounts, 'taxes': taxes,
+                'repartitions': repartitions, 'tags': tags, 'fiscalPositions': positions,
+                'fiscalMappings': self.query('account.fiscal.position.tax', ['position_id', 'tax_src_id', 'tax_dest_id']),
+                'groupLabels': {g['code_prefix_start']: g['name'] for g in groups},
+                'partners': self.query('res.partner', ['name', 'vat', 'country_id'], limit=1000),
+                'currencies': self.rpc('res.currency', 'search_read', [[]], {'fields': ['name', 'symbol'], 'limit': 1000})}
+
+    def apply(self, operations):
+        if self.request.get('prepare_only'):
+            raise ValueError('Prepare-only assessment stops before native execution')
+        if self.pending:
+            raise ValueError('An earlier native outcome is uncertain; inspect status before another mutation')
+        operations = bound_sources(validate_operations(operations), self.workspace)
+        # Journal the whole intent before dispatch; a lost response cannot erase it.
+        self.pending = operations
+        save(self.folder / 'pending.json', operations)
+        result = self.rpc(MODEL, 'apply', [operations])
+        fault = self.workspace / 'internal/jev-specialists/fault-once.json'
+        if (os.getenv('EISLEDGER_SPECIALIST_TEST_FAULT') == 'after_commit_once'
+                and os.getenv('EISLEDGER_MAIL_MODE') == 'mock' and self.request.get('simulation_mode') is True
+                and not fault.exists() and any(r['state'] == 'verified' for r in result['receipts'])):
+            save(fault, {'injected': 'lost tool response after native commit', 'keys': [o['key'] for o in operations]})
+            raise TimeoutError('Disposable test fault: response lost after native commit; inspect status')
+        self.operations = list({r['key']: r for r in [*self.operations, *result['receipts']]}.values())
+        save(self.folder / 'native-receipts.json', {'receipts': self.operations})
+        self.pending = None
+        save(self.folder / 'pending.json', [])
+        return result
+
+    def recover(self):
+        pending = json.loads((self.folder / 'pending.json').read_text()) if (self.folder / 'pending.json').exists() else []
+        if not pending:
+            return {'state': 'no_uncertain_operations'}
+        keys = [o['key'] for o in pending]
+        status = self.rpc(MODEL, 'status', [], {'keys': keys})
+        by_key = {r['key']: r['receipt'] for r in status['operations']}
+        missing = [key for key in keys if key not in by_key]
+        if missing:
+            return {'state': 'uncertain', 'keys': missing,
+                    'next': 'Inspect native records and the private pending plan; absence of a receipt does not prove rollback. No replay.'}
+        for operation in pending:
+            if by_key[operation['key']]['request_sha256'] != digest(operation):
+                raise ValueError('Native operation intent differs; no replay')
+        # Native verified receipt alone is historical; check exact current readbacks.
+        for operation in pending:
+            receipt = by_key[operation['key']]
+            if receipt['state'] != 'verified':
+                return {'state': 'blocked', 'key': operation['key'], 'receipt': receipt,
+                        'next': 'Correct the precise rejected inputs using generic native operations; do not replay this blocked key.'}
+            for readback in receipt.get('readbacks', []):
+                rows = readback['records']
+                if not rows:
+                    continue
+                fields = list(rows[0])
+                current = self.rpc(readback['model'], 'read', [[r['id'] for r in rows], fields])
+                if current != rows:
+                    return {'state': 'changed', 'key': operation['key'], 'next': 'Current native readback changed; review before continuing.'}
+        self.operations = list({r['key']: r for r in [*self.operations, *(by_key[k] for k in keys)]}.values())
+        save(self.folder / 'pending.json', [])
+        save(self.folder / 'native-receipts.json', {'receipts': self.operations})
+        return {'state': 'verified', 'keys': keys, 'mutation_replayed': False}
+
+    def pos_mutation(self, value):
+        """Adapt direct POS lifecycle methods to evidenced native checkpoints.
+
+        Existing POS routines retain their business/native outcome checks. This
+        boundary additionally makes input echoes and native child-line identity
+        atomic, and recovers a committed RPC without calling its mutation again.
+        """
+        model, method = value['model'], value['method']
+        args, kwargs = value['args'], value.get('kwargs', {})
+        if self.request.get('prepare_only'):
+            raise ValueError('Prepare-only POS assessment stops before native execution')
+        documents = [d for d in self.request['documents'] if d['sourceSha256'] == value.get('source_hash')]
+        if len(documents) != 1:
+            raise ValueError('POS mutation must identify its exact original source')
+        sources = [{'reference': d['sourcePath'], 'sha256': d['sourceSha256']} for d in documents]
+        key = 'jev:pos:' + digest([model, method, args, kwargs, sources])[:40]
+        previous = self.rpc(MODEL, 'status', [], {'keys': [key]})['operations']
+        if previous:
+            receipt = previous[0]['receipt']
+            if receipt['state'] != 'verified':
+                raise ValueError('Prior POS mutation blocked; correct its precise source/native inputs')
+            self.operations.append(receipt)
+            save(self.folder / 'native-receipts.json', {'receipts': self.operations})
+            return receipt['results']['native']
+        steps = [{'id': 'native', 'model': model, 'method': method, 'args': args, 'kwargs': kwargs}]
+        verify = []
+        create = method == 'create'
+        ids = [{'$ref': 'native'}] if create else args[0]
+        if create or method == 'write':
+            values = args[0] if create else args[1]
+            metadata = self.rpc(model, 'fields_get', [], {'attributes': ['type', 'relation']})
+            echoed, children = {}, {}
+            for field, val in values.items():
+                kind = metadata[field]['type']
+                if kind in {'one2many', 'many2many'}:
+                    if isinstance(val, list) and len(val) == 1 and val[0][:2] == [6, 0]:
+                        echoed[field] = val[0][2]
+                    elif kind == 'one2many' and isinstance(val, list) and val and all(v[:2] == [0, 0] for v in val):
+                        children[field] = (metadata[field]['relation'], [v[2] for v in val])
+                    else:
+                        raise ValueError('POS relation shape requires explicit generic native apply')
+                else:
+                    echoed[field] = val
+            if children:
+                steps.append({'id': 'children', 'model': model, 'method': 'read', 'args': [ids, list(children)], 'kwargs': {}})
+            for field, (child_model, inputs) in children.items():
+                child_meta = self.rpc(child_model, 'fields_get', [], {'attributes': ['type']})
+                child_ids = [{'$ref': 'children', 'path': [0, field, index]} for index in range(len(inputs))]
+                echoed[field] = child_ids
+                for child_id, child in zip(child_ids, inputs):
+                    expected = {f: v[0][2] if child_meta[f]['type'] == 'many2many' else v for f, v in child.items()}
+                    verify.append({'model': child_model, 'ids': [child_id], 'fields': list(expected), 'expected': expected})
+            verify.append({'model': model, 'ids': ids, 'fields': list(echoed) or ['id'], 'expected': echoed})
+        elif model == 'account.move' and method == 'action_post':
+            verify.append({'model': model, 'ids': ids, 'fields': ['state', 'company_id'],
+                           'expected': {'state': 'posted', 'company_id': self.company['id']}})
+        elif model == 'account.move.reversal' and method == 'reverse_moves':
+            verify.append({'model': model, 'ids': ids, 'fields': ['new_move_ids'], 'expected': {}})
+        elif model == 'account.move.line' and method == 'reconcile':
+            fields = ['company_id', 'account_id', 'partner_id', 'parent_state', 'debit', 'credit', 'amount_currency']
+            before = self.rpc(model, 'read', [ids, fields])
+            if not before or any(r['parent_state'] != 'posted' for r in before):
+                raise ValueError('POS reconciliation requires posted native items')
+            for row in before:
+                expected = {f: v[0] if isinstance(v, list) and f.endswith('_id') else v for f, v in row.items() if f != 'id'}
+                verify.append({'model': model, 'ids': [row['id']], 'fields': list(expected), 'expected': expected})
+            steps.append({'id': 'links', 'model': 'account.partial.reconcile', 'method': 'search_read',
+                          'args': [[['debit_move_id', 'in', ids], ['credit_move_id', 'in', ids]]],
+                          'kwargs': {'fields': ['id'], 'limit': 100}})
+            verify.append({'model': 'account.partial.reconcile', 'ids': [{'$ref': 'links', 'path': [0, 'id']}],
+                           'fields': ['debit_move_id', 'credit_move_id'], 'expected': {}})
+        else:
+            raise ValueError('POS lifecycle method requires an explicit source-bound native contract')
+        operation = {'key': key, 'sources': sources, 'steps': steps, 'verify': verify}
+        save(self.folder / ('pos-plan-' + key.rsplit(':', 1)[1] + '.json'), {'operations': [operation]})
+        result = self.apply([operation])
+        receipt = result['receipts'][0]
+        if receipt['state'] != 'verified':
+            raise ValueError('Native POS operation blocked: ' + receipt['reason'])
+        return receipt['results']['native']
+
+    def action(self, value):
+        action = value['action']
+        if action == 'context':
+            return self.context()
+        if action == 'company':
+            return {'company': self.company_context(), 'companyId': self.company['id'],
+                    'currencies': self.rpc('res.currency', 'search_read', [[]], {'fields': ['name', 'symbol'], 'limit': 1000})}
+        if action == 'rpc':
+            if value['method'] not in READS:
+                raise ValueError('Specialist mutations require source-bound apply; generic Odoo CLI remains available')
+            return self.rpc(value['model'], value['method'], value['args'], value.get('kwargs'))
+        if action == 'apply':
+            if self.request.get('prepare_only'):
+                raise ValueError('Prepare-only tool cannot mutate')
+            return self.apply(value['operations'])
+        if action == 'pos_rpc':
+            if value['method'] in READS:
+                return self.rpc(value['model'], value['method'], value['args'], value.get('kwargs'))
+            return self.pos_mutation(value)
+        if action == 'checkpoint':
+            save(self.folder / 'plan.json', value['plan'])
+            return {'saved': True}
+        if action == 'source_identity':
+            candidates = self.query('eisledger.accounting.operation', ['sources_json', 'receipt_json'],
+                                    [['state', '=', 'verified'], ['sources_json', 'ilike', value['sha256']]], limit=1000)
+            for row in candidates:
+                receipt = json.loads(row['receipt_json'])
+                if any(s['sha256'] == value['sha256'] for s in receipt['sources']) and any(
+                        check['model'] == 'account.move' and any(record['id'] == value['move_id'] for record in check['records'])
+                        for check in receipt.get('readbacks', [])):
+                    return {'verified': True}
+            return {'verified': False}
+        if action == 'bank_extract':
+            from .bank_pdf import extract
+            source = value['source']
+            return extract(local(self.workspace, source['sourcePath']), source['sourceSha256'])
+        if action == 'backlog_state':
+            self.company_context()
+            return {'bank_ids': [r['id'] for r in self.query('account.bank.statement.line', ['id'], [['is_reconciled', '=', False]], limit=4000)],
+                    'item_ids': [r['id'] for r in self.query('account.move.line', ['id'], [['parent_state', '=', 'posted'],
+                                ['reconciled', '=', False], ['account_id.account_type', 'in', ['asset_receivable', 'liability_payable']]], limit=4000)]}
+        if action == 'backlog':
+            self.company_context()
+            banks = self.query('account.bank.statement.line', ['date', 'payment_ref', 'amount', 'journal_id',
+                                                              'partner_id', 'move_id', 'is_reconciled'],
+                               [['is_reconciled', '=', False]], limit=1000)
+            items = self.query('account.move.line', ['company_id', 'move_id', 'account_id', 'partner_id',
+                               'currency_id', 'parent_state', 'reconciled', 'amount_residual',
+                               'amount_residual_currency', 'name', 'debit', 'credit', 'balance', 'amount_currency'], [['parent_state', '=', 'posted'],
+                               ['reconciled', '=', False],
+                               ['account_id.account_type', 'in', ['asset_receivable', 'liability_payable']]])
+            moves = self.query('account.move', ['ref', 'invoice_date', 'state', 'partner_id', 'currency_id',
+                               'amount_total', 'amount_residual', 'move_type'], [['state', '=', 'posted'],
+                               ['move_type', '!=', 'entry']])
+            journals = self.query('account.journal', ['name', 'type', 'currency_id', 'company_id',
+                                                    'default_account_id', 'suspense_account_id'])
+            sources = {}
+            native_operations = self.query('eisledger.accounting.operation', ['sources_json', 'receipt_json'],
+                                           [['state', '=', 'verified']], limit=4000)
+            for operation in native_operations:
+                receipt = json.loads(operation['receipt_json'])
+                for check in receipt.get('readbacks', []):
+                    for row in check['records']:
+                        sources[(check['model'], row['id'])] = receipt['sources']
+            for file in (self.workspace / 'internal/jev-specialists').glob('*/native-receipts.json'):
+                for receipt in json.loads(file.read_text()).get('receipts', []):
+                    for check in receipt.get('readbacks', []):
+                        for row in check['records']:
+                            sources[(check['model'], row['id'])] = receipt['sources']
+            selected = {}
+            for file in (self.workspace / 'internal/jev-specialists').glob('*/*-operation-result.json'):
+                result = json.loads(file.read_text())
+                request = json.loads((file.parent / 'request.json').read_text())
+                refs = [{'reference': d['sourcePath'], 'sha256': d['sourceSha256']} for d in request['documents']]
+                for group in result.get('reconciliationRequests', []):
+                    selected[digest(group)] = {**group, 'sources': refs, 'confidence': None}
+            return {'company': self.company, 'banks': banks, 'items': items, 'moves': moves,
+                    'journals': journals, 'sources': {f'{m}:{i}': refs for (m, i), refs in sources.items()},
+                    'reconciliation_requests': list(selected.values())}
+        raise ValueError('Unknown specialist bridge action')
+
+
+def invoke(request, backend, runner=None):
+    """One JS process; recorded native RPC stays in this tenant-bound process."""
+    if runner:
+        return runner(request, backend)
+    log = (backend.folder / ('provider-' + str(time.time_ns()) + '.log')).open('w')
+    env = dict(os.environ)
+    # The interpreter sees provider auth; ledger credentials stay with Python.
+    for key in ('EISLEDGER_ODOO_SECRET', 'ODOO_PASSWORD', 'ODOO_ADMIN_PASSWORD', 'PGPASSWORD'):
+        env.pop(key, None)
+    with log, subprocess.Popen(['node', str(ROOT / 'packages/jev-specialists/cli.mjs')],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
+                               text=True, env=env) as child:
+        child.stdin.write(json.dumps(request) + '\n')
+        child.stdin.flush()
+        try:
+            for line in child.stdout:
+                value = json.loads(line)
+                if value['kind'] == 'result':
+                    child.stdin.close()
+                    if child.wait(timeout=5):
+                        raise RuntimeError('Specialist process failed after result')
+                    return value['result']
+                if value['kind'] != 'rpc':
+                    raise ValueError('Invalid specialist protocol message')
+                try:
+                    response = {'ok': True, 'value': backend.action(value)}
+                except Exception as exc:
+                    response = {'ok': False, 'error': type(exc).__name__, 'detail': str(exc)}
+                child.stdin.write(json.dumps(response) + '\n')
+                child.stdin.flush()
+            raise RuntimeError('Specialist process ended without result; inspect status before recovery')
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=5)
+
+
+def brief(result, folder, workspace):
+    return {'state': result['state'], 'items': [{k: row[k] for k in (
+        'source', 'reference', 'state', 'record_id', 'bank_id', 'reason', 'confidence', 'next', 'remaining') if k in row}
+        for row in result.get('items', [])],
+        'evidence': str((folder / 'result.json').relative_to(workspace)),
+        'native_receipts': str((folder / 'native-receipts.json').relative_to(workspace)) if (folder / 'native-receipts.json').exists() else None,
+        'key': folder.name, 'recovery': 'eisledger-jev status ' + folder.name,
+        **({'remaining': {'bank_ids': result['remaining_bank_ids'][:20],
+                         'bank_count': len(result['remaining_bank_ids']),
+                         'item_ids': result.get('remaining_item_ids', [])[:20],
+                         'item_count': len(result.get('remaining_item_ids', [])),
+                         'detail': 'Exact full backlog in saved evidence; current Odoo state is authoritative'}}
+           if 'remaining_bank_ids' in result else {}),
+        'confidence_semantics': 'Provider scores, not calibrated correctness or professional approval'}
+
+
+def execute(client, workspace, job, command, references=(), *, prepare_only=False, journal_id=None,
+            limit=20, key=None, runner=None):
+    workspace = workspace.resolve()
+    if command not in {'invoice', 'pos', 'bank', 'reconcile'}:
+        raise ValueError('Unknown specialist')
+    if not 1 <= limit <= 100:
+        raise ValueError('Limit must be 1..100')
+    documents = source_documents(workspace, job, references)
+    if command != 'reconcile' and not documents:
+        raise ValueError('Select at least one current source')
+    job_value = json.loads((job / 'job.json').read_text())
+    request = {'version': VERSION, 'tool': command, 'documents': documents,
+               'prepare_only': prepare_only, 'journal_id': journal_id, 'limit': limit,
+               'clientRequest': job_value['message']['body'],
+               'preparationContext': job_value.get('preparation_context'),
+               'simulation_mode': job_value['tenant'].get('simulation_mode') is True,
+               'tenant': job_value['tenant']['id'], 'database': job_value['tenant']['odoo_database']}
+    identity = digest({**request, 'documents': [{k: d[k] for k in ('id', 'sourceSha256', 'sourcePath')}
+                                             for d in documents]})
+    key = key or 'tool-' + identity[:32]
+    if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}', key):
+        raise ValueError('Invalid stable tool key')
+    with exclusive(workspace) as parent:
+        folder = parent / key
+        folder.mkdir(mode=0o700, exist_ok=True)
+        if (folder / 'state.json').exists():
+            old = json.loads((folder / 'state.json').read_text())
+            if old['identity'] != identity:
+                raise ValueError('Tool key belongs to different inputs; no execution')
+            if old['state'] == 'completed':
+                return brief(json.loads((folder / 'result.json').read_text()), folder, workspace)
+            if old['state'] != 'failed_before_mutation':
+                return {'state': 'needs_recovery', 'key': key, 'next': 'eisledger-jev status ' + key}
+        request.update(folder=str(folder), workspace=str(workspace), key=key)
+        save(folder / 'request.json', request)
+        save(folder / 'state.json', {'identity': identity, 'state': 'running'})
+        backend = Backend(client, workspace, folder, request)
+        try:
+            result = invoke(request, backend, runner)
+            if backend.pending:
+                result['state'] = 'needs_recovery'
+            save(folder / 'result.json', result)
+            state = 'needs_recovery' if backend.pending else 'completed'
+            save(folder / 'state.json', {'identity': identity, 'state': state})
+            return brief(result, folder, workspace)
+        except Exception:
+            state = 'needs_recovery' if backend.pending or backend.operations else 'failed_before_mutation'
+            save(folder / 'state.json', {'identity': identity, 'state': state})
+            raise
+
+
+def status(client, workspace, key, *, resume=False, runner=None):
+    workspace = workspace.resolve()
+    if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}', key):
+        raise ValueError('Invalid tool key')
+    with exclusive(workspace) as parent:
+        folder = parent / key
+        request = json.loads((folder / 'request.json').read_text())
+        backend = Backend(client, workspace, folder, request)
+        recovery = backend.recover()
+        state = json.loads((folder / 'state.json').read_text())
+        result = {'state': state['state'], 'key': key, 'native_recovery': recovery,
+                  'plan': str((folder / 'plan.json').relative_to(workspace)) if (folder / 'plan.json').exists() else None,
+                  'next': 'Use retained plan and native receipts to complete remaining supported work through eisledger-odoo; do not rerun completed sources.'}
+        if resume and recovery['state'] in {'verified', 'no_uncertain_operations'}:
+            if state['state'] == 'completed':
+                return brief(json.loads((folder / 'result.json').read_text()), folder, workspace)
+            # Revalidate original bytes before continuing. Exact plans/provider
+            # decisions remain cached; native create/post keys stay unchanged.
+            bound_sources([{'sources': [{'reference': d['sourcePath'], 'sha256': d['sourceSha256']}]} for d in request['documents']], workspace) if request['documents'] else None
+            backend.operations = json.loads((folder / 'native-receipts.json').read_text()).get('receipts', []) if (folder / 'native-receipts.json').exists() else []
+            completed = invoke(request, backend, runner)
+            if backend.pending:
+                completed['state'] = 'needs_recovery'
+            save(folder / 'result.json', completed)
+            save(folder / 'state.json', {'identity': state['identity'], 'state': 'needs_recovery' if backend.pending else 'completed'})
+            result = brief(completed, folder, workspace)
+        save(folder / 'recovery.json', result)
+        return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest='command', required=True)
+    help_parser = sub.add_parser('help', help='Compact public contracts, without RPC')
+    help_parser.add_argument('topic', nargs='?', choices=['invoice', 'pos', 'bank', 'reconcile', 'recovery'])
+    for command in ('invoice', 'pos', 'bank', 'reconcile'):
+        tool = sub.add_parser(command)
+        tool.add_argument('--source', action='append', default=[])
+        tool.add_argument('--key')
+        tool.add_argument('--prepare-only', action='store_true')
+        tool.add_argument('--journal-id', type=int)
+        tool.add_argument('--limit', type=int, default=20)
+    for command in ('status', 'resume'):
+        lookup = sub.add_parser(command)
+        lookup.add_argument('key')
+    args = parser.parse_args()
+    if args.command == 'help':
+        value = json.loads((ROOT / 'packages/jev-specialists/contracts.json').read_text())
+        print(json.dumps(value[args.topic] if args.topic else {k: v['summary'] for k, v in value.items()}))
+        return
+    workspace = Path(os.getenv('EISLEDGER_WORKSPACE', '/workspace'))
+    job = Path(os.getenv('EISLEDGER_JOB_DIR', '/run/job'))
+    receipt = CommandReceipt(job)
+    token = CURRENT.set(receipt)
+    try:
+        client = _recorded_client(timeout=120)
+        result = status(client, workspace, args.key, resume=args.command == 'resume') if args.command in {'status', 'resume'} else execute(
+            client, workspace, job, args.command, args.source, key=args.key, prepare_only=args.prepare_only,
+            journal_id=args.journal_id, limit=args.limit)
+        receipt.event('succeeded')
+        print(json.dumps(result, ensure_ascii=False))
+    except Exception as exc:
+        receipt.event('failed', error_type=type(exc).__name__)
+        print(json.dumps({'state': 'failed', 'error': type(exc).__name__, 'detail': str(exc),
+                          'next': 'Inspect the tool status and private evidence; no automatic accounting replay.'}))
+        raise SystemExit(1)
+    finally:
+        CURRENT.reset(token)
+        receipt.output.close()
+
+
+if __name__ == '__main__':
+    main()

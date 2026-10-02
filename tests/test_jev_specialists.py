@@ -1,0 +1,143 @@
+"""Offline source isolation, atomic dispatch and uncertain-outcome recovery."""
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from eisledger.jev_specialists import Backend, digest, execute, source_documents, save, status
+
+
+def fixture(tmp_path):
+    workspace = tmp_path / 'workspace'; workspace.mkdir()
+    job = tmp_path / 'job'; job.mkdir()
+    source = workspace / 'inbox/source.pdf'; source.parent.mkdir(); source.write_bytes(b'original evidence')
+    sha = hashlib.sha256(source.read_bytes()).hexdigest()
+    text = job / 'text.txt'; text.write_text('Exact original facts')
+    image = job / 'page.jpg'; image.write_bytes(b'image')
+    save(job / 'document-extraction.json', {'attachments': [{'sha256': sha, 'source_path': str(source),
+         'embedded_text_path': str(text), 'page_images': [str(image)], 'page_count': 1}]})
+    save(job / 'job.json', {'tenant': {'id': 'tnt_test', 'odoo_database': 'acct_tnt_test'},
+                          'message': {'body': 'Book supported work'}})
+    return workspace, job, source, sha
+
+
+def plan(source, sha):
+    return {'key': 'test:create', 'sources': [{'reference': 'inbox/source.pdf', 'sha256': sha}],
+            'steps': [{'id': 'record', 'model': 'res.partner', 'method': 'create',
+                       'args': [{'name': 'Source party'}], 'kwargs': {}}],
+            'verify': [{'model': 'res.partner', 'ids': [{'$ref': 'record'}], 'fields': ['name'],
+                        'expected': {'name': 'Source party'}}]}
+
+
+class Native:
+    def __init__(self, *, lose_response=False, changed=False):
+        self.creates = 0
+        self.receipt = None
+        self.lose_response = lose_response
+        self.changed = changed
+
+    def execute_kw(self, model, method, args, kwargs):
+        if method == 'apply':
+            operation = args[0][0]
+            self.creates += 1
+            self.receipt = {'key': operation['key'], 'state': 'verified', 'sources': operation['sources'],
+                            'request_sha256': digest(operation), 'results': {'record': 17},
+                            'readbacks': [{'model': 'res.partner', 'records': [{'id': 17, 'name': 'Source party'}]}]}
+            if self.lose_response:
+                self.lose_response = False
+                raise TimeoutError('Lost response after commit')
+            return {'receipts': [self.receipt]}
+        if method == 'status':
+            return {'operations': [{'key': self.receipt['key'], 'state': 'verified', 'receipt': self.receipt,
+                                    'request_sha256': self.receipt['request_sha256']}] if self.receipt else []}
+        if method == 'read':
+            return [{'id': 17, 'name': 'Changed' if self.changed else 'Source party'}]
+        raise AssertionError((model, method))
+
+
+def test_source_paths_hashes_and_page_evidence_are_bound(tmp_path):
+    workspace, job, source, sha = fixture(tmp_path)
+    result = source_documents(workspace, job, ['inbox/source.pdf'])
+    assert result[0]['sourceSha256'] == sha
+    assert result[0]['extraction']['images'][0]['sha256'] == hashlib.sha256(b'image').hexdigest()
+    with pytest.raises(ValueError):
+        source_documents(workspace, job, ['../../outside.pdf'])
+    source.write_bytes(b'changed source')
+    with pytest.raises(ValueError, match='manifest'):
+        source_documents(workspace, job, ['inbox/source.pdf'])
+
+
+def test_completed_tool_is_idempotent_and_changed_key_input_is_rejected(tmp_path):
+    workspace, job, source, sha = fixture(tmp_path)
+    count = []
+    def runner(request, backend):
+        count.append(True)
+        backend.apply([plan(source, sha)])
+        return {'state': 'completed', 'items': [{'state': 'verified', 'record_id': 17}]}
+    client = Native()
+    one = execute(client, workspace, job, 'invoice', ['inbox/source.pdf'], key='stable', runner=runner)
+    two = execute(client, workspace, job, 'invoice', ['inbox/source.pdf'], key='stable', runner=runner)
+    assert one == two and len(count) == 1 and client.creates == 1
+    with pytest.raises(ValueError, match='different inputs'):
+        execute(client, workspace, job, 'invoice', ['inbox/source.pdf'], key='stable', prepare_only=True, runner=runner)
+
+
+def test_lost_commit_response_recovers_by_native_readback_without_replaying(tmp_path):
+    workspace, job, source, sha = fixture(tmp_path)
+    client = Native(lose_response=True)
+    def runner(request, backend):
+        backend.apply([plan(source, sha)])
+        return {'state': 'completed', 'items': []}
+    with pytest.raises(TimeoutError):
+        execute(client, workspace, job, 'invoice', ['inbox/source.pdf'], key='stable', runner=runner)
+    blocked = execute(client, workspace, job, 'invoice', ['inbox/source.pdf'], key='stable', runner=runner)
+    assert blocked['state'] == 'needs_recovery'
+    recovered = status(client, workspace, 'stable')
+    assert recovered['native_recovery']['state'] == 'verified'
+    assert recovered['native_recovery']['mutation_replayed'] is False
+    assert client.creates == 1
+
+
+def test_missing_receipt_is_uncertain_and_changed_readback_is_not_completion(tmp_path):
+    workspace, job, source, sha = fixture(tmp_path)
+    folder = workspace / 'internal/jev-specialists/stable'; folder.mkdir(parents=True)
+    save(folder / 'pending.json', [plan(source, sha)])
+    backend = Backend(Native(), workspace, folder, {})
+    assert backend.recover()['state'] == 'uncertain'
+    client = Native(changed=True); client.execute_kw('', 'apply', [[plan(source, sha)]], {})
+    backend = Backend(client, workspace, folder, {})
+    assert backend.recover()['state'] == 'changed'
+    assert client.creates == 1
+
+
+def test_uncertain_operation_prevents_other_mutations_until_recovery(tmp_path):
+    workspace, job, source, sha = fixture(tmp_path)
+    folder = workspace / 'internal/jev-specialists/stable'; folder.mkdir(parents=True)
+    client = Native(lose_response=True)
+    backend = Backend(client, workspace, folder, {})
+    with pytest.raises(TimeoutError):
+        backend.apply([plan(source, sha)])
+    with pytest.raises(ValueError, match='uncertain'):
+        backend.apply([plan(source, sha)])
+    assert client.creates == 1
+
+
+def test_corrupt_source_refuses_before_native_rpc(tmp_path):
+    workspace, job, source, sha = fixture(tmp_path)
+    folder = workspace / 'internal/jev-specialists/stable'; folder.mkdir(parents=True)
+    source.write_bytes(b'changed')
+    client = Native()
+    with pytest.raises(ValueError, match='SHA-256'):
+        Backend(client, workspace, folder, {}).apply([plan(source, sha)])
+    assert client.creates == 0
+
+
+def test_prepare_only_refuses_pos_mutations(tmp_path):
+    workspace, job, source, sha = fixture(tmp_path)
+    folder = workspace / 'internal/jev-specialists/stable'; folder.mkdir(parents=True)
+    client = Native()
+    with pytest.raises(ValueError, match='Prepare-only'):
+        Backend(client, workspace, folder, {'prepare_only': True}).pos_mutation({
+            'model': 'res.partner', 'method': 'create', 'args': [{'name': 'Source party'}]})
+    assert client.creates == 0

@@ -225,12 +225,25 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
         str(folder/'odoo.json'):{'bind':'/run/secrets/odoo.json','mode':'ro'}}
     for directory in ['src','skills','agent_context','odoo_addons']:
         volumes[str(source_root/directory)]={'bind':'/opt/eisledger/'+directory,'mode':'ro'}
+    if (source_root/'packages/jev-specialists').is_dir():
+        # Preserve the image's locked dependencies when mounting a source snapshot.
+        for member in ['cli.mjs', 'contracts.json', 'vendor']:
+            source = source_root/'packages/jev-specialists'/member
+            volumes[str(source)]={'bind':'/opt/eisledger/packages/jev-specialists/'+member,'mode':'ro'}
     env={'PYTHONPATH':'/opt/eisledger/src','CODEX_HOME':'/run/codex','EISLEDGER_WORKSPACE':'/workspace',
         'EISLEDGER_AGENT_ENGINE':'codex','EISLEDGER_ACCOUNTING_STRATEGY':'solo',
         'EISLEDGER_ACCEPTANCE_CODEX_MODEL':'gpt-6.1-sol','EISLEDGER_ACCEPTANCE_CODEX_REASONING_EFFORT':'medium',
         'EISLEDGER_AGENT_TIMEOUT_SECONDS':str(timeout),'EISLEDGER_BENCHMARK_RETAIN_TRACE':'1',
         'EISLEDGER_ODOO_SECRET':'/run/secrets/odoo.json','EISLEDGER_TENANT_ID':manifest['tenant_id'],
         'EISLEDGER_ODOO_DATABASE':manifest['database'],'EISLEDGER_SIMULATION_MODE':'1','EISLEDGER_MAIL_MODE':'mock'}
+    if manifest.get('specialist_tools'):
+        env['EISLEDGER_SPECIALIST_TOOLS']='1'
+        for kind, path in manifest['provider_key_files'].items():
+            destination='/run/secrets/'+kind+'.key'
+            volumes[path]={'bind':destination,'mode':'ro'}
+            env[{'typesafe':'EISLEDGER_TYPESAFE_KEY_FILE','openrouter':'EISLEDGER_OPENROUTER_KEY_FILE'}[kind]]=destination
+        if manifest.get('fault_recovery_probe'):
+            env['EISLEDGER_SPECIALIST_TEST_FAULT']='after_commit_once'
     docker_client=docker.from_env()
     container=docker_client.containers.create(manifest['agent_image'],['/run/job/job.json'],
         name=meta['prefix']+'-'+job.name+'-agent',network=meta['network'],volumes=volumes,environment=env,

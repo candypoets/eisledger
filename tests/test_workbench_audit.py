@@ -45,6 +45,38 @@ def test_audit_preserves_source_native_hashes_exact_originals_and_actual_coverag
     assert (workspace/'internal/audit-v1.json').read_text()==json.dumps(data,indent=2,ensure_ascii=False)+'\n'
 
 
+def test_delegated_page_review_is_hash_bound_and_distinct_from_sol_views(tmp_path, monkeypatch):
+    job, workspace, plan, _ = prepared(tmp_path)
+    manifest = json.loads((job/'document-extraction.json').read_text())
+    row = manifest['attachments'][0]
+    image = job/'page.jpg'; image.write_bytes(b'original page image')
+    row.update(page_count=1, page_images=[str(image)], status='processed')
+    (job/'document-extraction.json').write_text(json.dumps(manifest))
+    folder=workspace/'internal/jev-specialists/test';folder.mkdir(parents=True)
+    image_sha=hashlib.sha256(image.read_bytes()).hexdigest()
+    result={'items':[{'source':'inbox/source.pdf','extraction':{'complete':True,'issues':[],
+        'pages':[1],'structureModel':'test-visual-model'}}]}
+    path=folder/'result.json';path.write_text(json.dumps(result))
+    (folder/'request.json').write_text(json.dumps({'tool':'invoice','documents':[{'sourceSha256':row['sha256'],
+        'sourcePath':'inbox/source.pdf','extraction':{'images':[{'sha256':image_sha}]}}]}))
+    invocation=folder/'extraction/attempt-test';invocation.mkdir(parents=True)
+    (invocation/'input.json').write_text(json.dumps({'model':'test-visual-model','pages':[{'sha256':image_sha}]}))
+    selection={'path':str(path.relative_to(workspace)), 'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
+    plan['documents'][0].update(reviewed_pages=[],unreadable_pages=[],specialist_review=selection)
+    with pytest.raises(ValueError,match='trusted tool profile'):
+        source_audit(plan,job,workspace,'internal/no-profile.json')
+    monkeypatch.setenv('EISLEDGER_SPECIALIST_TOOLS','1')
+    saved=source_audit(plan,job,workspace,'internal/delegated.json')
+    document=json.loads((workspace/saved['audit']['path']).read_text())['documents'][0]
+    assert document['reviewed_pages']==[] and document['unreviewed_pages']==[]
+    assert document['specialist_review']['reviewed_pages']==[1]
+    assert document['specialist_review']['personal_operator_review'] is False
+    assert document['specialist_review']['expert_review'] is False
+    image.write_bytes(b'changed page')
+    with pytest.raises(ValueError,match='page hashes differ'):
+        source_audit(plan,job,workspace,'internal/changed-image.json')
+
+
 @pytest.mark.parametrize('failure',['blocked_receipt','wrong_source','missing_doc','invalid_page','overlap'])
 def test_failed_source_or_receipt_preflight_archives_nothing_and_does_no_rpc(tmp_path,failure):
     job,workspace,plan,receipt=prepared(tmp_path)
