@@ -51,6 +51,28 @@ def provider_usage(workspace):
         'known_output_tokens': sum(r.get('output_tokens') or 0 for r in records)}
 
 
+def sol_comparison(campaign):
+    """Sol-only token metrics; native outcomes are evidence, not equivalence."""
+    rows = []
+    for path in sorted(campaign.glob('grandroute/*/manifest.json')):
+        manifest = json.loads(path.read_text())
+        for stage in manifest['stages']:
+            directory = path.parent / stage['job_directory']
+            profile = directory / 'trace-profile.json'
+            after = directory / 'after.json'
+            usage = json.loads(profile.read_text()).get('usage', {}) if profile.exists() else {}
+            native = json.loads(after.read_text()) if after.exists() else {}
+            rows.append({'route': manifest['route'], 'stage': stage['index'],
+                         'status': stage['status'], 'elapsed_seconds': stage.get('elapsed_seconds'),
+                         'sol_tokens': usage.get('known_usage'), 'usage_complete': usage.get('usage_complete', False),
+                         'invoices': [{k: m.get(k) for k in ('ref', 'state', 'amount_untaxed', 'amount_tax', 'amount_total')}
+                                      for m in native.get('moves', []) if m.get('move_type') in
+                                      {'in_invoice', 'out_invoice', 'in_refund', 'out_refund'}]})
+    return {'token_scope': 'Sol only; Jev and Gemini excluded',
+            'latency_scope': 'Total stage elapsed time including specialists', 'stages': rows,
+            'equivalence': 'Compare source evidence, account/tax treatments and precise exceptions before judging efficiency; counts alone are insufficient.'}
+
+
 def run(routes, image, timeout, fault, scope='bmw'):
     import docker
     docker_client = docker.from_env()
@@ -113,6 +135,7 @@ def run(routes, image, timeout, fault, scope='bmw'):
             freeze_stage_evidence(folder, stage)
             if stage['status'] != 'execution_completed':
                 break
+    save(campaign / 'sol-comparison.json', sol_comparison(campaign))
     save(campaign / 'execution-finished.json', {'finished_at': time.time(),
         'next': 'Inspect actual Sol tool/recovery trace, source-native outcomes and Sol-only token efficiency; specialist usage is diagnostic.'})
 
