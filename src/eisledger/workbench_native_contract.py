@@ -51,6 +51,7 @@ def native_work_contract(workspace, destination, *, source_manifest):
         'query': 'native-query-01.json', 'candidates': 'native-candidates-01.json',
         'records': 'native-records-01.json', 'receipts': 'native-receipts-01.json',
         'settlement': 'native-settlement-01.json', 'status': 'native-status-01.json',
+        'inspection': 'native-inspection-01',
     }.items()}
     records = TOPICS['records']['request']
     contract = {
@@ -60,34 +61,37 @@ def native_work_contract(workspace, destination, *, source_manifest):
             'apply_recipes': ['eisledger-odoo', 'apply', paths['records'], '--recipes', '--save', paths['receipts']],
             'settle': ['eisledger-odoo', 'settle', '--save', paths['settlement']],
             'status': ['eisledger-odoo', 'status', '--save', paths['status']],
+            'artifact_check': ['eisledger-odoo', 'artifact-check', paths['settlement'], '--output', paths['inspection']],
         },
-        'input_retention': 'Use JSON files or stdin - with --input-save at the new input path. Never overwrite. Uncertain execution needs exact status --key KEY and native readback; never change keys or retry blindly.',
+        'input_retention': 'JSON file or stdin - with --input-save at a new path; never overwrite. Uncertain execution: status --key KEY plus native readback; no changed-key/blind retry.',
         'candidate_query': {
             'envelope': {'candidate_context': {'direction': 'SELECT_purchase_OR_sale'}, 'limit': 10},
-            'selectors': 'purchase/sale required; matching move_type optional. Omit unused partner_name/account_name or partner_ids/account_ids/tax_ids. Nonblank names<=160, actual positive IDs<=20/selector, limit1..20. Explicit tax_ids: mapping_selection={scope:selected_taxes}; positions needs position_ids, all_company is broad.',
-            'meaning': 'Read-only native history/labels/signed tax/report ancestry, no identity/relevance/treatment inferred. Unknown/truncated metadata requires exact native queries.',
+            'selectors': 'purchase/sale; matching move_type optional. Omit unused names/IDs. Nonblank partner_name/account_name<=160; positive partner_ids/account_ids/tax_ids<=20/selector; limit1..20. tax_ids: mapping_selection={scope:selected_taxes}; positions needs position_ids; all_company is broad.',
+            'meaning': 'History/signed tax/report ancestry never decides identity/relevance/treatment. Unknown/truncated: query exactly.',
         },
         'sources': {
             'manifest': dict(source_manifest), 'pointer': '/attachments',
-            'selection': 'Actual manifest source_path/sha256 -> sources[].reference/sha256. Inspect omitted rows; select exact text handles. Current request stays fresh.',
+            'selection': 'Actual source_path/sha256 -> sources[].reference/sha256. Inspect omissions/exact text; current request stays fresh.',
         },
         'recipe_template': {'records': [{
-            'key': 'SELECT_STABLE_SOURCE_BOUND_OPERATION_KEY',
-            'sources': [{'reference': 'SELECT_ACTUAL_MANIFEST_SOURCE_PATH', 'sha256': 'SELECT_ACTUAL_MANIFEST_SHA256'}],
-            'model': 'SELECT ACTUAL NATIVE MODEL', 'ids': 'SELECT_NULL_OR_ACTUAL_POSITIVE_IDS',
-            'values': 'SELECT_EXPLICIT_NATIVE_INPUT_OBJECT',
-            'actions': 'SELECT_PUBLIC_ACTION_ARRAY', 'expected': 'SELECT_EXPLICIT_EXPECTATION_OBJECT',
+            'key': 'CHOOSE_STABLE_KEY',
+            'sources': [{'reference': 'CHOOSE_SOURCE_PATH', 'sha256': 'CHOOSE_SHA256'}],
+            'model': 'CHOOSE_MODEL', 'ids': 'CHOOSE_NULL_OR_IDS',
+            'values': 'CHOOSE_INPUTS',
+            'actions': 'CHOOSE_ACTIONS', 'expected': 'CHOOSE_EXPECTED',
         }]},
-        'records': {key: records[key] for key in ('records', 'ids', 'actions', 'children')},
-        'judgments': 'Replace every placeholder. Sol selects every input, account/tax, source comparison and action. Numeric inputs/expectations are source-stated literals; Odoo owns all calculations. No default passed checks/classification. Unsupported recipe contexts/custom signatures/related shapes use ordinary apply; preserve real native gaps and unaffected work.',
+        'records': {key: records[key] for key in ('ids', 'actions', 'children')},
+        'judgments': 'Replace placeholders. Sol chooses inputs/treatment/comparisons/actions; numbers are source literals, Odoo calculates. No default passes/classification. Unsupported recipe shapes: ordinary apply; retain gaps/continue work.',
         'help': {
             'record_inputs_children': ['eisledger-odoo', 'workbench-help', 'records', '--field', '/request'],
             'bank': ['eisledger-odoo', 'workbench-help', 'bank', 'reconcile', '--field', '/topics/bank/request', '--field', '/topics/reconcile/request_schema'],
-            'source_audit': ['eisledger-odoo', 'workbench-help', 'audit', '--field', '/request', '--field', '/fact_selections'],
+            'source_audit': ['eisledger-odoo', 'workbench-help', 'audit', '--field', '/request', '--field', '/fact_selections', '--field', '/preview_review'],
             'result': ['eisledger-odoo', 'workbench-help', 'result', '--field', '/decisions_contract'],
             'generic_apply': ['eisledger-odoo', 'workbench-help', 'apply', '--field', '/request_schema'],
+            'coverage': ['eisledger-odoo', 'workbench-help', 'reports', '--field', '/coverage_apply'],
         },
-        'settlement': 'After ledger changes ensure affected native scopes/drafts/artifacts; unchanged ledger reuses fingerprints. Retain source audit, native receipts, artifacts, actual review and precise owner blockers; no external authority implied.',
+        'settlement': 'Native boundaries own source-bound coverage. After changes settle ensures drafts/artifacts; unchanged fingerprints reuse versions. Retain all evidence/owner blockers; no external authority.',
+        'review': 'Use saved settlement in artifact-check; view previews/flags. audit review_limits.preview_review pins inspection.json/findings/actual coverage. Mechanical checks are not visual/expert review.',
     }
     payload = json.dumps(contract, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
     if len(payload) > MAX_CONTRACT_BYTES:

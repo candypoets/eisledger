@@ -77,6 +77,9 @@ ordinary full topic help remains available. No classifier or automatic treatment
   flagged pages; investigate discrepancies and record actual coverage. Mechanical
   checks do not prove visual/expert review or submission acceptance. Keep all
   required artifacts/snapshots/validation records, zeros and review limitations.
+  Prepared native-work metadata supplies exact artifact-check argv. Preserve its
+  full `inspection.json`; `workbench-help audit --field /preview_review` gives
+  the actual review acknowledgment shape and requires explicit viewed coverage.
 - Build `source-audit --template --receipts SELECTED_FILES --output TEMPLATE`.
   Supply explicit source decisions via `source-audit DECISIONS --template-file
   TEMPLATE --output AUDIT`; exact contract is in audit help. Template retains

@@ -2224,3 +2224,37 @@ uncached1,291,242/output104,785 thread-max tokens. Independent final semantic
 review is underway. International has7 completed reference stages5,221.820s;
 payroll6 stages4,944.623s; both reference routes and consulting candidate still
 run. Partial route sums are not whole-case timing or equivalent-work wins.
+
+Iteration audit: consulting candidate onboarding job01 completed954.244s versus
+reference565.303s;4,071,350 input/cache3,935,872/output19,576. This stage regressed,
+not a saving. Retained native wall942.665s/tool93.184s/no compaction; residual849.481s
+unattributed, not labeled reasoning.49 model tool calls and17 failed CLI command
+items include guessed help/CLI fields and four custom artifact-inspection shape
+repairs (missing reports, wrong pages shape, missing native version metadata).
+The native helper already has artifact-check plus source-audit.preview_review;
+operator instead recreated part of that workflow and retried guessed schemas.
+No throughput/classification waiver is justified. Next narrow guidance fix: reuse
+existing artifact-check exact argv and explicit preview-review field contract in
+the <=4KiB native-work metadata, plus exact source-bound coverage help. Compact
+redundant prose while preserving bounds/source/idempotence/unknown/review/accounting
+ownership invariants; no new API/model/RPC or automatic pass/retry. Tests must check
+actual argv and public-pointer resolution/budget/no-overwrite/path guards. This
+will apply only in a later matched candidate, not modify current frozen campaign.
+Full command-byte/failure audit is retained in runtime/goal-completed-reference-efficiency-audit.json:
+consulting8 stages2,125,844 returned bytes/22 failed exit items; international7
+2,378,697/15; payroll7 2,294,448/26. Zero-RPC versus RPC-started failures stay distinct,
+and neither counts nor residual time establish incomplete/incorrect work as faster.
+
+Implemented metadata-only artifact/coverage directions in existing native-work
+contract: exact artifact-check argv consumes the saved delivered settlement;
+source-audit help selects real /preview_review alongside request/fact selections;
+report help selects real /coverage_apply. Explicit visual coverage/findings and
+mechanical-versus-visual limits remain. No dispatch/file writes/default passes,
+new API/model/RPC, classifier or retry. First expanded draft exceeded4KiB and
+8 tests caught the budget failure; rejected it and shortened redundant prose/
+non-dispatchable placeholders, preserving recipe ID/action/child invariants.
+Realistic job-private path now3,940 compact bytes/4,071 default-format bytes.
+24 native-contract tests pass, including every exact public field pointer and
+new inspection-path no-overwrite guard; combined public-help regressions and
+skill validation pass. No new model result or savings claim yet. Current running
+campaign is immutable and keeps its earlier contract.
