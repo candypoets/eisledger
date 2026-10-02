@@ -23,6 +23,8 @@ def _specialist_review(root, job, source, selection):
     if not isinstance(selection, dict) or set(selection) != {'path', 'sha256'}:
         raise ValueError('Specialist review needs its exact saved result path/hash')
     path = private_path(root, selection['path'])
+    if not path.is_file() or path.stat().st_size > 25 * 1024 * 1024:
+        raise ValueError('Missing/oversized specialist result evidence')
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != selection['sha256']:
         raise ValueError('Specialist result evidence changed')
@@ -279,6 +281,18 @@ def template_plan(decisions, template, job, workspace):
 
 def _selected_facts(value,job,root,source,receipts,cache,catalog_cache):
     """Copy explicitly selected existing facts, never establish their treatment."""
+    if isinstance(value,dict) and set(value)=={'$specialist_facts'}:
+        selection=value['$specialist_facts']
+        delegated=_specialist_review(root,job,source,selection)
+        path=private_path(root,selection['path'])
+        request=json.loads((path.parent/'request.json').read_text())
+        document=next(d for d in request['documents'] if d['sourceSha256']==source['sha256'])
+        result=json.loads(path.read_text())
+        items=[{k:deepcopy(item[k]) for k in ('reference','state','record_id','confidence','needs_attention','reason','extraction','assessment','routing','routing_attention') if k in item}
+               for item in result.get('items',[]) if item.get('source')==document['sourcePath']]
+        return {'source_evidence':{'path':source['source_path'],'sha256':source['sha256']},
+                'specialist_review':delegated,'items':items,
+                'interpretation':'Retained delegated extraction/classification; verified native receipt checks are reused, not personally repeated'}
     if isinstance(value,dict) and '$source_excerpt' in value:
         spec=value['$source_excerpt']
         if (set(value)!={'$source_excerpt'} or not isinstance(spec,dict) or set(spec)!={'text','first','count'}

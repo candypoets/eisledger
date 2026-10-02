@@ -60,6 +60,16 @@ accepts this receipt file directly. Record delegated page review with
 `specialist_review` evidence; `reviewed_pages` still means pages you actually viewed.
 Never claim personal, expert or authority review on the basis of model output.
 
+For a verified source, accept the helper's source-bound native receipts as its
+completed line/tax/total verification. Do not compare every Odoo line to the
+original yourself or repeat those reads. In the audit document, keep
+`reviewed_pages: []`, cite `specialist_review: {"path": "RESULT_PATH", "sha256": "RESULT_SHA"}`,
+and select facts with `{"delegated": {"$specialist_facts": {"path": "RESULT_PATH", "sha256": "RESULT_SHA"}}}`.
+The audit helper copies that source's retained extraction and classifications,
+validating source/page hashes and actual Gemini invocation. Select its verified
+receipt keys through the existing audit template. Sol supplies disposition,
+archive path and exact exceptions, without transcribing the invoice again.
+
 Run reconciliation after the relevant supported sources are recorded, and again
 when new inputs change the native backlog. A blocked source does not delay
 unrelated matches. Odoo's unreconciled bank lines/open posted items own remaining

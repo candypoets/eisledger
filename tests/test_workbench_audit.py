@@ -62,7 +62,8 @@ def test_delegated_page_review_is_hash_bound_and_distinct_from_sol_views(tmp_pat
     invocation=folder/'extraction/attempt-test';invocation.mkdir(parents=True)
     (invocation/'input.json').write_text(json.dumps({'model':'test-visual-model','pages':[{'sha256':image_sha}]}))
     selection={'path':str(path.relative_to(workspace)), 'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
-    plan['documents'][0].update(reviewed_pages=[],unreadable_pages=[],specialist_review=selection)
+    plan['documents'][0].update(reviewed_pages=[],unreadable_pages=[],specialist_review=selection,
+                               facts={'delegated':{'$specialist_facts':selection}})
     with pytest.raises(ValueError,match='trusted tool profile'):
         source_audit(plan,job,workspace,'internal/no-profile.json')
     monkeypatch.setenv('EISLEDGER_SPECIALIST_TOOLS','1')
@@ -72,6 +73,9 @@ def test_delegated_page_review_is_hash_bound_and_distinct_from_sol_views(tmp_pat
     assert document['specialist_review']['reviewed_pages']==[1]
     assert document['specialist_review']['personal_operator_review'] is False
     assert document['specialist_review']['expert_review'] is False
+    assert document['facts']['delegated']['items'][0]['extraction']==result['items'][0]['extraction']
+    assert document['facts']['delegated']['source_evidence']['sha256']==row['sha256']
+    assert document['facts']['delegated']['specialist_review']['personal_operator_review'] is False
     image.write_bytes(b'changed page')
     with pytest.raises(ValueError,match='page hashes differ'):
         source_audit(plan,job,workspace,'internal/changed-image.json')

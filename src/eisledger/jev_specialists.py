@@ -508,6 +508,8 @@ def brief(result, folder, workspace):
             'payment_terms': row['assessment'].get('payment_terms')}} if row.get('assessment') else {})
         for row in result.get('items', [])],
         'evidence': str((folder / 'result.json').relative_to(workspace)),
+        'specialist_review': {'path': str((folder / 'result.json').relative_to(workspace)),
+                             'sha256': hashlib.sha256((folder / 'result.json').read_bytes()).hexdigest()},
         'native_receipts': str((folder / 'native-receipts.json').relative_to(workspace)) if (folder / 'native-receipts.json').exists() else None,
         'key': folder.name, 'recovery': 'eisledger-jev status ' + folder.name,
         **({'remaining': {'bank_ids': result['remaining_bank_ids'][:20],

@@ -685,8 +685,12 @@ def _codex_prompt(
            "exceptions, native configuration, sequencing, final evidence and readiness. "
            "Inspect low-confidence, unresolved or contradictory outcomes and correct "
            "precise failures; completed verified sources need no repeated classification. "
-           "Original images remain available for those inspections. Generated artifact "
-           "review and every native/result/source-identity validation remain required."
+           "Accept source-bound verified specialist native receipts as the completed "
+           "line/tax/total checks; do not repeat their Odoo reads or compare each line "
+           "to an original page yourself. Use delegated evidence selectors in the "
+           "source audit without retranscribing the invoice. Original images remain "
+           "available for flagged exceptions. Generated artifact review and final "
+           "result/source-identity validation remain required."
            if os.getenv('EISLEDGER_SPECIALIST_TOOLS') == '1' else '')
     )
 
