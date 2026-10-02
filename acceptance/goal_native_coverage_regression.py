@@ -157,7 +157,7 @@ def run(state, frequency):
         'native_mapping_selector_and_fallback': True,
         'operator_visual_review': 'not_performed', 'external_authority': False,
         'model_speedup_claim': None}
-    save_private(state, 'native-coverage-regression.json', report)
+    save_private(state, 'internal/native-coverage-regression.json', report)
     print(json.dumps(report))
 
 

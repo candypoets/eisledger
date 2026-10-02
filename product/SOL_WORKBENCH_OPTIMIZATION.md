@@ -2175,3 +2175,52 @@ savings. Keep stored checkpoint fingerprints separate from current freshness;
 native settle owns reuse. Audit-only prior plans genuinely lack result-question
 fields; preserve unknown and select the exact prior result rather than weakening
 history verification. No context-plan implementation yet.
+
+Continuation: the quarterly fresh-native coverage checks passed four periodic
+versions/16 artifacts, one retained year-end and annual-VAT draft each, source
+bindings, exact recovery/readbacks, mapping fallback and fixed-point settlement.
+The final local report save failed on an invalid private path after all native
+assertions; the path is corrected to internal/native-coverage-regression.json.
+Recovered the summary from original receipts, source/native association readbacks,
+all16 artifact hashes, repeated mechanical checks and one unchanged settlement;
+no apply replay. An initial recovery import failed before any RPC and was corrected.
+Original failure evidence remains runtime/goal-native-coverage-validation-failed-save.json.
+Monthly validation continues once, using the same immutable addon snapshot;
+quarterly services are stopped only after ownership verification, state preserved.
+This probe has zero invoices, missing trading/staff/size inputs, no visual review
+or model elapsed claim. Existing parallel campaign remains frozen and unmodified.
+
+Implementation plan for the next context milestone: extend existing prepared
+intake/history and runtime prompt using the audited prior-preparation plan.
+Retain a byte-identical immutable job-private input mirror and its SHA256; expose
+actual trusted tenant/header metadata plus a bounded prior identity/field index
+through existing inspect --saved exact selectors. Keep missing fields unknown,
+prior states/checks/artifacts historical, stored native checkpoint fingerprints
+separate from current-ledger freshness, and questions grounded in verified prior
+results. Preserve precise native blockers and artifact pointers; no additional
+native/model discovery calls, new selector/service, automatic passing checks or
+review waiver. Bound prior delivery before current-source context, report omission
+counts and exact row/field paths, and validate hash/symlink/tenant/path/budget guards
+in temporary offline focused/end-to-end tests. Do not change running campaign
+sources; measure the next matched run rather than extrapolating byte reductions.
+
+Fresh native quarterly and monthly coverage validation both passed against
+immutable addon snapshot2c5480f, indexed in runtime/goal-native-coverage-validation.json.
+Quarterly:4 periodic versions/16 artifacts; monthly:12/48; each also retains one
+blocked year-end and annual-VAT draft. Verified source-bound native associations,
+initial committed-operation response-loss recovery, unchanged version/artifact
+reuse, zero independent accounting calculations and actual native selected-tax
+mapping/fallback readbacks. Both exact goal-owned validation Odoo/Pg services are
+stopped with all databases/volumes/receipts/files retained. No live benchmark,
+production or HTTP-test services changed. Quarterly summary-only path failure
+and recovery remain explicit; monthly passed without recovery. This verifies
+native mechanics on empty books, not visual review, complete filing or model
+performance. No speed claim. Native validation was concurrent with model tests;
+retain this activity when interpreting broad elapsed measurements.
+
+Current parallel accounting campaign observation: consulting reference all8
+source emails finished in4,688.518s, input29,133,034/cache27,841,792/
+uncached1,291,242/output104,785 thread-max tokens. Independent final semantic
+review is underway. International has7 completed reference stages5,221.820s;
+payroll6 stages4,944.623s; both reference routes and consulting candidate still
+run. Partial route sums are not whole-case timing or equivalent-work wins.
