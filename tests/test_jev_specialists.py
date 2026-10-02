@@ -196,3 +196,33 @@ def test_original_intake_supplies_business_context_without_dumping_correspondenc
     assert 'used-car dealership' in evidence[0]['text']
     assert evidence[0]['kind'] == 'original_client_intake_untrusted'
     assert evidence[0]['sha256'] == hashlib.sha256((inbox / 'accepted-mail-01.eml').read_bytes()).hexdigest()
+
+
+def test_native_reversal_relationship_supplies_code_only_reconciliation_groups(tmp_path):
+    original_sources = [{'reference': 'original.pdf', 'sha256': 'a' * 64}]
+    credit_sources = [{'reference': 'credit.pdf', 'sha256': 'b' * 64}]
+
+    class Reversals(Backend):
+        def company_context(self):
+            self.company = {'id': 9}
+            return self.company
+
+        def query_all(self, model, fields, domain=None, **kwargs):
+            if model == 'account.move':
+                return [{'id': 1, 'reversed_entry_id': False}, {'id': 2, 'reversed_entry_id': [1, 'Original']}]
+            if model == 'account.move.line':
+                return [{'id': i + 10, 'move_id': [i], 'account_id': [5], 'partner_id': [7], 'currency_id': [1]}
+                        for i in (1, 2)]
+            if model == 'eisledger.accounting.operation':
+                return [{'receipt_json': json.dumps({'sources': sources, 'readbacks': [
+                    {'model': 'account.move', 'records': [{'id': move}]}]})}
+                        for move, sources in [(1, original_sources), (2, credit_sources)]]
+            return []
+
+    result = Reversals(Native(), tmp_path, tmp_path, {}).action({'action': 'backlog'})
+    group = result['reconciliation_requests'][0]
+    assert group['ids'] == [11, 12]
+    assert group['selection'] == 'native_explicit_reversal_relationship'
+    assert group['sources_complete'] is True
+    assert group['sources'] == original_sources + credit_sources
+    assert group['options'] == {'partial': True}

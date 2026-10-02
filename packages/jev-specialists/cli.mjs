@@ -418,6 +418,7 @@ async function reconcile(request, bridge, decisions) {
   // there is no need to classify an unchanged relationship a second time.
   for (const selected of backlog.reconciliation_requests ?? []) {
     try {
+      if (selected.sources_complete === false || !selected.sources?.length) throw new Attention('native_reconciliation_source_binding_missing');
       const rows = await bridge({action: 'rpc', model: 'account.move.line', method: 'read', args: [selected.ids,
         ['company_id', 'account_id', 'partner_id', 'currency_id', 'parent_state', 'reconciled', 'amount_residual',
           'amount_residual_currency', 'full_reconcile_id', 'matched_debit_ids', 'matched_credit_ids']], kwargs: {}});
@@ -439,7 +440,7 @@ async function reconcile(request, bridge, decisions) {
           {model: 'account.partial.reconcile', ids: [ref('links', [0, 'id'])], fields: ['debit_move_id', 'credit_move_id'], expected: {}}]};
       const native = request.prepare_only ? null : await bridge({action: 'apply', operations: [operation]});
       items.push({state: native ? native.receipts[0].state : 'prepared', item_ids: selected.ids, receipt: native?.receipts[0],
-        reason: native?.receipts[0].reason, confidence: selected.confidence, selection: 'retained_verified_pos_source_relationship'});
+        reason: native?.receipts[0].reason, confidence: selected.confidence, selection: selected.selection ?? 'retained_verified_pos_source_relationship'});
     } catch (error) {items.push({state: 'needs_review', item_ids: selected.ids, reason: error.reason ?? error.message});}
   }
   const banks = backlog.banks.filter(b => !request.journal_id || rid(b.journal_id) === request.journal_id);

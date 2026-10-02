@@ -427,6 +427,30 @@ class Backend:
                 refs = [{'reference': d['sourcePath'], 'sha256': d['sourceSha256']} for d in request['documents']]
                 for group in result.get('reconciliationRequests', []):
                     selected[digest(group)] = {**group, 'sources': refs, 'confidence': None}
+            # Odoo explicitly links a native credit/reversal to its original.
+            # This relationship needs no model assessment or amount matching.
+            def record_id(value):
+                return value[0] if isinstance(value, list) and value else value
+            for move in moves:
+                original_id = record_id(move.get('reversed_entry_id'))
+                if not original_id:
+                    continue
+                original_items = [row for row in items if record_id(row['move_id']) == original_id]
+                credit_items = [row for row in items if record_id(row['move_id']) == move['id']]
+                keys = {(record_id(row['account_id']), record_id(row['partner_id']) or False,
+                         record_id(row['currency_id'])) for row in credit_items}
+                for account, partner, currency in keys:
+                    group = [row for row in original_items + credit_items if
+                             (record_id(row['account_id']), record_id(row['partner_id']) or False,
+                              record_id(row['currency_id'])) == (account, partner, currency)]
+                    if not any(row in original_items for row in group) or not any(row in credit_items for row in group):
+                        continue
+                    refs = sources.get(('account.move', original_id), []) + sources.get(('account.move', move['id']), [])
+                    ids = sorted(row['id'] for row in group)
+                    selected[digest(ids)] = {'ids': ids, 'options': {'partial': True}, 'sources': refs,
+                                            'confidence': None, 'selection': 'native_explicit_reversal_relationship',
+                                            'sources_complete': bool(sources.get(('account.move', original_id)) and
+                                                                     sources.get(('account.move', move['id'])))}
             return {'company': self.company, 'banks': banks, 'items': items, 'moves': moves,
                     'journals': journals, 'sources': {f'{m}:{i}': refs for (m, i), refs in sources.items()},
                     'reconciliation_requests': list(selected.values())}
