@@ -2039,3 +2039,27 @@ tasks consulting558.349s, international666.731s, payroll782.824s contain tool ti
 elapsed and thread-max usage; they do not replace canonical token observations.
 Next audit targets manual whole-year report-period scaffolding/export and repeated
 policy/help/projection delivery, preserving required artifacts and source review.
+
+### Zero-RPC source-selector diagnostic plan
+
+Prior GrandRoute final logs measured three local selector-shape tracebacks totaling
+10,910 returned bytes. Target only malformed source selector syntax: give it a
+ValueError subtype and let CLI return bounded grammar/help diagnostics when no
+RPC has started. Preserve the failed local command receipt and input, exit2,
+and no automatic correction/retry. Missing/ambiguous source facts, changed
+attachments, out-of-range references, native failures and uncertain dispatched
+operations must retain their existing semantics. Test the real apply path with
+client initialization forbidden, each selector shape, retained failed receipt,
+and a dispatched/uncertain counterexample before committing. This reduces error
+context for diverse tasks; it does not claim accounting completion or model savings.
+
+Implemented typed selector-syntax diagnostics with the zero-dispatch guard. Six
+malformed shapes return compact JSON/help paths and exit2; exact failed local
+receipts and input bytes remain retained. Missing/ambiguous/out-of-range evidence
+still raises its original source error. A simulated dispatched/uncertain case
+keeps its original exception and rpc_uncertain receipt, without a local-repair
+claim. Initial test fixture incorrectly used an array instead of the existing
+apply operations envelope; corrected the fixture, not the public contract.
+Focused source/CLI tests:110 passed. Full offline suite:2,011 passed in75.27s,
+runtime/goal-selector-diagnostic-full-tests.log. No benchmark candidate changed
+and no model elapsed/token savings claimed from these tests.

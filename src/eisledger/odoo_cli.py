@@ -19,7 +19,7 @@ from .odoo_batch import load_plan, run_batch, validate_plan
 from .odoo_discovery import bank_context, reconciliation_check
 from .odoo_evidence import application_step, read_json_file
 from .odoo_receipts import CURRENT, CommandReceipt, RecordedClient, summaries, review
-from .source_identifiers import describe, has_sources, load_catalog, resolve_sources
+from .source_identifiers import SourceSelectorSyntaxError, describe, has_sources, load_catalog, resolve_sources
 
 
 CLI_EXAMPLES = {
@@ -257,6 +257,12 @@ def _print_json(value, pretty=False):
 def _run_with_diagnostics():
     try:
         _main()
+    except SourceSelectorSyntaxError as error:
+        receipt = CURRENT.get()
+        if receipt is not None and receipt.rpc_started:
+            raise
+        _print_source_selector_error(error)
+        raise SystemExit(2) from None
     except OdooProvisioningError as error:
         # Only a known schema error is rewritten. No raw error/arguments/secrets
         # are echoed, and the failed RPC receipt remains failed, without retry.
@@ -268,6 +274,15 @@ def _run_with_diagnostics():
                           **_field_error_details(model, field),
                           'retried': False}), file=sys.stderr)
         raise SystemExit(2) from None
+
+
+def _print_source_selector_error(error):
+    print(json.dumps({'error': 'invalid_source_selector', 'reason': str(error),
+        'ledger_dispatch': 'not_called', 'retried': False,
+        'help_argv': ['eisledger-odoo', 'workbench-help', 'inspect',
+                      '--field', '/field_copy', '--field', '/full_line_copy', '--field', '/column_copy'],
+        'hint': 'Select exact retained source text; keep ambiguous or missing facts unresolved.'},
+        ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
 
 
 def main() -> None:

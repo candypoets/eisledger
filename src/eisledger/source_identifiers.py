@@ -28,6 +28,10 @@ COMPANY_IDENTIFIERS = {
 }
 
 
+class SourceSelectorSyntaxError(ValueError):
+    """Malformed selector grammar, distinct from absent/ambiguous source facts."""
+
+
 def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -96,7 +100,7 @@ def select(snapshot: dict, spec: dict | str) -> str:
     if isinstance(spec, str):
         match = re.fullmatch(r"([^:]+):L([1-9][0-9]*):T([1-9][0-9]*)", spec)
         if not match:
-            raise ValueError("Invalid source token handle; copy a source-text reference")
+            raise SourceSelectorSyntaxError("Invalid source token handle; copy a source-text reference")
         try:
             line = snapshot["texts"][match[1]]["lines"][int(match[2]) - 1]
             token = list(TOKEN.finditer(line))[int(match[3]) - 1]
@@ -106,7 +110,7 @@ def select(snapshot: dict, spec: dict | str) -> str:
     if isinstance(spec,dict) and set(spec)=={'text','line','separator','column'}:
         if (not isinstance(spec['text'],str) or type(spec['line']) is not int or type(spec['column']) is not int
                 or not 1<=spec['column']<=128 or not isinstance(spec['separator'],str) or not 1<=len(spec['separator'])<=32):
-            raise ValueError('Exact column selection needs text,line,literal separator,one-based column')
+            raise SourceSelectorSyntaxError('Exact column selection needs text,line,literal separator,one-based column')
         try:
             lines=snapshot['texts'][spec['text']]['lines']
             if not 1<=spec['line']<=len(lines):raise ValueError('Source line outside retained text')
@@ -117,7 +121,7 @@ def select(snapshot: dict, spec: dict | str) -> str:
         except (KeyError,TypeError):raise ValueError('Unknown source text reference') from None
     if isinstance(spec,dict) and set(spec)=={'text','line'}:
         if not isinstance(spec['text'],str) or type(spec['line']) is not int:
-            raise ValueError('Exact full-line selection needs text and one-based line')
+            raise SourceSelectorSyntaxError('Exact full-line selection needs text and one-based line')
         try:
             lines=snapshot['texts'][spec['text']]['lines']
             if not 1<=spec['line']<=len(lines):raise ValueError('Source line outside retained text')
@@ -128,7 +132,7 @@ def select(snapshot: dict, spec: dict | str) -> str:
                 or not isinstance(spec['text'],str) or type(spec['line']) is not int
                 or not isinstance(spec['after'],str) or not spec['after']
                 or 'before' in spec and (not isinstance(spec['before'],str) or not spec['before'])):
-            raise ValueError('Source delimiter selection needs text,line,after and optional before literal')
+            raise SourceSelectorSyntaxError('Source delimiter selection needs text,line,after and optional before literal')
         try:
             lines=snapshot['texts'][spec['text']]['lines']
             if not 1<=spec['line']<=len(lines):
@@ -149,7 +153,7 @@ def select(snapshot: dict, spec: dict | str) -> str:
     if (not isinstance(spec, dict) or set(spec) != {"text", "line", "start", "end"}
             or not isinstance(spec["text"], str)
             or any(type(spec[k]) is not int for k in ("line", "start", "end"))):
-        raise ValueError("$source requires text, one-based line and zero-based start/end offsets")
+        raise SourceSelectorSyntaxError("$source requires text, one-based line and zero-based start/end offsets")
     try:
         lines = snapshot["texts"][spec["text"]]["lines"]
         if not 1 <= spec["line"] <= len(lines):
@@ -169,7 +173,7 @@ def resolve_sources(value, snapshot: dict):
     if isinstance(value, dict):
         if "$source" in value:
             if set(value) != {"$source"}:
-                raise ValueError("A $source reference cannot contain other keys")
+                raise SourceSelectorSyntaxError("A $source reference cannot contain other keys")
             return select(snapshot, value["$source"])
         return {k: resolve_sources(v, snapshot) for k, v in value.items()}
     if isinstance(value, list):
