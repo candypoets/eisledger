@@ -47,3 +47,18 @@ def test_route_keeps_missing_native_counts_unknown_and_no_speed_claim(tmp_path,m
     assert value['observed_native_tool_lower_bounds']['model_tool_calls']==1
     assert value['speedup_claim'] is None and not value['equivalent_work_verified']
     assert value['thread_max_tokens']['input_tokens']==250
+
+
+def test_annual_vat_counts_native_records_and_capability_gaps_stay_unknown(tmp_path,monkeypatch):
+    folder,s=stage(tmp_path,monkeypatch)
+    after=folder/'job-01/after.json'
+    after.write_text(json.dumps({'vat':[],'annual':[{'id':7}],
+                                'annual_vat':[{'id':11,'preparation_state':'needs_review'}]}))
+    value=report.stage_summary(folder,s)
+    assert value['draft_counts']=={'vat':0,'annual':1,'annual_vat':1}
+    assert value['registered_artifacts']==0 and value['native_version_count']==0
+    gap={'capability':'model_not_installed','model':'lu.annual.vat.declaration'}
+    after.write_text(json.dumps({'vat':[],'annual':[],'annual_vat':gap}))
+    value=report.stage_summary(folder,s)
+    assert value['draft_counts']['annual_vat'] is None
+    assert value['draft_count_limits']['annual_vat']==gap

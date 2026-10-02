@@ -44,7 +44,10 @@ def stage_summary(folder,stage):
             'CLI completed-item counters retained; native image/model-call counters unknown, never zero.',
         'native_rpc_calls':sum(c['rpc_started'] for c in calls),
         'ledger':ledger,'reconciliation':reconciliations,
-        'draft_counts':{k:len(after.get(k,[])) for k in ['vat','annual']},
+        'draft_counts':{k:len(after[k]) if isinstance(after.get(k),list) else None
+                        for k in ['vat','annual_vat','annual']},
+        'draft_count_limits':{k:after.get(k) for k in ['vat','annual_vat','annual']
+                             if not isinstance(after.get(k),list)},
         'registered_artifacts':sum(len(c.get('artifacts',[])) for c in result.get('filing_preparations',[])),
         'native_version_count':len(after.get('versions',[])),
         'exceptions_by_owner':audit.get('exceptions_by_owner',{}),

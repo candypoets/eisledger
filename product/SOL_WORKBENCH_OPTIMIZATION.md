@@ -1479,3 +1479,11 @@ Next experiment: freeze this coherent milestone, replay original Cignite/SaaS/
 GrandRoute sources in independent fresh matched native states, observe thread-max
 input/cache/output counters from startup, and audit supported outcomes before
 interpreting time differences. All prior campaigns remain immutable evidence.
+
+Started campaign `runtime/goal-workloads-3a51ac89b20e9418`: candidate `03d97be`,
+reference `ef15a9c`, same worker image/model/medium effort, all three cases parallel
+with one active job per isolated tenant; reference then candidate within a case.
+Native addons are frozen from the same candidate source for both routes. Observer
+started before any stage completed. The read-only measurement report now counts
+actual annual VAT drafts separately; an unavailable model/snapshot is unknown,
+never zero. No speed or correctness eligibility is inferred while work is active.
