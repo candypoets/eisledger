@@ -1898,3 +1898,31 @@ bytes; only two rows structurally touch its selected returned tax, which alone
 does not prove fiscal applicability. A later bounded operator-selected mapping
 projection must retain exact complete evidence, native signed report ancestry and
 unknowns. No source-specific shortcut or guessed treatment is justified.
+
+Whole current GrandRoute reference semantic audit is now retained in
+runtime/goal-direct-grandroute-reference-final-audit.json:271 frozen file hashes,
+20 unique originals and55 source/native receipt references verified (aggregate
+bank-envelope copies canonically deduplicated). Thirteen posted source invoices
+have actual invoice-bank partial edges; three loan movements remain open. The
+private purchase’s absent external invoice reference is legitimate source absence;
+the source-backed future December ACD journal remains unposted. Preserve two
+verification gaps: CCSS employee/employer source-specific bank relationships cross
+despite native aggregate zero residuals, and final Q1 scope loses the prior
+source-backed first-expected-Q2/not_applicable assessment. Final post-ledger
+periodic calculation trace is not retained, so freshness is unknown rather than
+asserted stale. Annual mixed605/tag458/PCN inputs remain genuine internal gaps.
+Do not certify whole-case quality or artifact completion from these counts.
+
+Both current controller49997 and observer89960 terminated with exit0. Candidate
+whole-case semantic audit is underway from the now frozen final stage; no live
+worker or uncertain mutation is being replayed. Root next executable accounting
+action after this audit: `acceptance/goal_parallel_workloads.py --run --scenarios
+consulting international payroll --workers 3 --reference 70216b0
+--reference-effort medium --candidate-effort medium --agent-image
+sha256:2c10144dce078c2e398d5bc0a6a2d453f41467ae67564bb74e6b3aa33cbb33ee` using
+the committed goal candidate f1fddbd (later journal-only commits are equivalent).
+Launch the read-only observer immediately, before any first stage completes.
+Check host capacity first; only verified terminal goal-owned disposable services
+may be stopped reversibly, with all state/artifacts preserved. No production or
+other-worktree service changes. Persistent objective remains active; broad3x
+completed-accounting improvement has not been achieved.
