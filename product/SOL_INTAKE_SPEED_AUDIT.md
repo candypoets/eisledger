@@ -296,3 +296,145 @@ answers accessible by exact evidence selection. The target remains a completed,
 quality-preserving threefold reduction across varied workloads; this frozen
 approach did not achieve it. Private per-stage/full-route judgments are under the
 campaign's `private-stage-audits/`, with no private client documents in this report.
+
+## Next general source-history milestone
+
+Read-only GrandRoute trace inspection confirms **25 attachment occurrences and
+20 unique original hashes** in each matched route. Five one-page originals recur
+in the third email: **17,191 original bytes**, **1,322,624 regenerated extraction
+artifact bytes** (including **1,304,401 image bytes**) and **18,213 embedded/OCR
+text bytes**. All five source-page image hashes also match across stages. They
+account for five of that stage's eighteen initial image inputs. Current source
+preparation projects **17,728 JSON bytes**, containing **7,814 text bytes**, for
+these repeated sources; one receives no lines after the shared text budget is
+exhausted. These are measured opportunity sizes, not established latency/token
+savings or proof that an operator actually reviewed a delivered image.
+
+The candidate heavy stage also emitted **62,733 bytes** from initial preparation
+inspection, followed by **65,293 bytes** from rereading its manifest, job, context
+and help. Its five repeated originals have explicit prior operator page coverage
+in the retained audit. That audit binds original/archive bytes and operator
+decisions, but does not bind the actually viewed attachment-page image hashes.
+Source-image omission therefore remains deferred.
+
+The reusable JEV pieces are trusted manifest/source/artifact SHA-256 validation
+and durable page retention in `packages/tenant-workflows/document_manifest.mjs`,
+whole-packet/company-context binding for pure source selections in
+`jev_context_reuse.mjs`, and exact JSON Pointer inspection in
+`src/eisledger/workflow_cli.py`. The corresponding manifest, context-reuse,
+document-projection and hybrid field-reader tests preserve unknowns, changed
+evidence, history and native decisions. JEV's limitations newsletter records
+repeated evidence retrieval and explicitly warns that smaller packets or fewer
+calls do not establish savings; its recorded 7.52M hybrid versus 5.70M historical
+Sol input remains unmatched starting-state evidence, not a speed result.
+
+`workbench_history.prior_work` now provides shared bounded prior observations for
+intake and ordinary inspection. It verifies audit, original, archive and retained
+operator-plan bytes, prioritizes hash-matched current occurrences, and exposes
+small facts, historical reviewed/unreadable/unreviewed page arrays, and exact
+hash-bound field pointers. Limits cover scanned JSON, retained evidence bytes,
+audits, documents and output size; unreadable or truncated history remains
+explicit. Current email instructions stay fresh and current decisions remain
+unassessed. It neither copies accounting treatment/readiness nor reuses visual
+review or omits images. The same-message audit-update boundary remains binding.
+
+Focused regression tests verify stale original/archive/operator-plan bytes,
+changed audit bytes during inspection, symlinks, exact field escaping, partial
+and unknown coverage, projection/evidence limits, and changed instructions with
+the same original source. Composition revalidates projected evidence references.
+This milestone reduces discovery and repeated fact retrieval opportunities; its
+actual performance effect must be measured on a completed matched replay.
+
+## Completed preflight iteration: four-stage clarification
+
+The next frozen Cignite replay, `runtime/goal-workloads-ae16aaa7188e94fc`, used
+the same four source emails, original bytes and initial native state for both
+routes. The candidate completed in **751.796 seconds**, with stage times
+**162.269 / 204.487 / 178.831 / 206.209 seconds**, against reference
+**927.383 seconds** (**200.071 / 255.312 / 221.863 / 250.137**). These are observed
+processing times; the threefold target remains unmet. Each stage used one Sol
+thread and one validated accounting attempt, with no candidate continuation,
+failed compose or receipt-review recovery. No JEV or separate classifier/model
+run was invoked; reused JEV invariants operate through the existing workbench.
+
+| Observed metric | Reference | Candidate |
+| --- | ---: | ---: |
+| Sol input, maxima per thread | 1,532,293 | 1,038,970 |
+| Cached input | 1,303,808 | 869,760 |
+| Uncached input | 228,485 | 169,210 |
+| Output | 19,396 | 15,038 |
+| Shell commands | 64 | 59 |
+| Native RPCs started | 46 | 54 |
+| Successful native RPCs | 45 | 54 |
+| Failed native receipts | 1, corrected/reviewed | 0 |
+| Native model-tool calls | Final count unknown | 26 |
+| Explicit image views | Final count unknown | 4 |
+
+Native model-tool calls count model-authored tool invocations, not model inference
+requests. The exact model API invocation count is unknown. Reference observer
+snapshots lack complete final native tool/image counters; they are never zero.
+Candidate complete native metadata records 63 completed command/image tool items;
+CLI traces record 59 command items. Token totals use maxima within each of four
+distinct threads and are complete. The larger native RPC count reflects the
+prepare/compose empty-state checks, rather than less completed accounting work.
+
+Independent read-only source review confirms all four complete pages, exact
+printed identifiers and primary facts, and explicit unknown dates/amounts where
+absent. Literal identifier selectors were expanded; no raw `$source` or
+`$source_excerpt` handles remain in the typed source audits. Every current
+original, archive, operator-plan, audit, raw email and decoded body hash verifies,
+as do retained previous job evidence references. All candidate archives use
+`needs_review/undated`, preserving unresolved relevance and fiscal scope. Native
+company configuration is unchanged, and native account moves, bank lines,
+periodic/annual reports, versions and reconciliation edges remain empty. The
+source evidence supports no unaffected posting, reconciliation, configuration
+change or filing scope. The unavailable company-research capability remains an
+internal exception; no client configuration question substitutes for it.
+
+The final candidate reply acknowledges the previously received training invoice,
+retires the received email-renewal invoice request, and retains precise relevance,
+remaining receipt, card ownership, bookkeeping-period and company/tax questions.
+No unrelated company was substituted. Zero postings here are justified by this
+case's genuine evidence blockers; they cannot stand in for a completed heavy
+invoice/bank/report benchmark.
+
+Strict comparative eligibility remains **false**. The reference's ad hoc audit
+uses `reviewed_sources` instead of the generic observer's recognized typed
+`documents` layout: frozen evidence independently retains hashes, facts and page
+coverage, so generic unknown flags do not establish missing sources. Its excluded
+branding logo remains unarchived, and its training invoice remains in a 2026
+folder without confirmed relevance/native fiscal scope. These actual artifact
+caveats are separate from the parser limitation, with no implicit waiver or
+retroactive change to frozen results. Private final candidate judgments are in
+`private-stage-audits/candidate-final-stage-*.json` and
+`candidate-final-route-review.json`.
+
+The next bottleneck is measured repeated context, rather than another predicted
+call-count saving: the candidate emitted **65,446 bytes** from three commands
+reading whole prior audits, **14,081 bytes** from one whole bundle read,
+**53,377 bytes** from four prepare responses, **12,888 bytes** from two general
+audit-help reads, and **4,894 bytes** from one general inspection-help read. These
+are emitted UTF-8 bytes, not token counts or independent latency attribution.
+Four further full manifest reads emitted **5,668 bytes**. The prepared response
+omits initial/deferred visual-page paths and manifest version/hash, despite the
+prompt requiring manifest review before opening images; those reads are partly
+required by the current interface. Prepared company fields omit database,
+visible-company count and jurisdiction context, checked through four additional
+context RPCs. Prior rows expose assessments/field names but omit actual facts,
+page coverage and exact question/status fields, explaining some necessary history
+retrieval. Some help and whole-bundle reads still repeat the already supplied
+compact contract.
+
+The next generic implementation should supply the existing adapter's bounded
+prepared projection before Sol's first discovery turn: current request,
+hash-bound source/visual manifest pointers, current native company/isolation
+observations, immutable decision-template paths, relevant verified prior facts
+and exact prior question/result references. Sol must still select the workflow
+and assess current relevance/treatment. Unknown/truncated projection rows require
+exact inspection, and failed/uncertain native receipts retain recovery guards.
+Preparing context is not automatic classification or no-mutation selection.
+Compose must continue validating local decisions before RPCs and revalidating
+native/evidence state before archiving. The already implemented shared history
+projection is an enabling piece; neither it nor eager preparation has yet
+demonstrated a completed end-to-end performance gain. No worker or frozen source
+was modified during this audit.

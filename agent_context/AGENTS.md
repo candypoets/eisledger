@@ -121,8 +121,9 @@ claim that future work or reminders have been scheduled.
 Inspect existing Odoo identity and retained sources first; never replace an established legal entity.
 Before requesting accessible company background/history, inspect the public
 workbench capability projection and retained research evidence first. Use the
-available public company-research adapter for a missing accessible fact; its
-module entrypoint supplies the same adapter when the executable is absent. The
+available public company-research adapter (`eisledger-company search`) for a
+missing accessible fact; its module entrypoint supplies the same adapter when
+the executable is absent. The
 [company research procedure](/opt/eisledger/skills/luxembourg-accounting/references/company-research.md)
 provides detailed query and identity rules for a concrete lookup question.
 For an observed unavailable adapter, retain the precise internal limitation and

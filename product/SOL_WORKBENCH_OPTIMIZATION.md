@@ -1362,3 +1362,62 @@ milestone and replay matched Cignite from fresh independent disposable native
 tenants, then audit every stage before deciding on further speed work.
 The target remains a completed reference-relative 3× reduction; no such gain
 has been established for the broader workloads.
+
+### Broader-case final audit and reusable batch/history milestone — 2026-10-02
+
+All three first matched routes finished. GrandRoute reference/candidate elapsed
+**3,018.145 / 2,970.367s**, complete final thread maxima **14,131,762 /
+12,264,754 input**, **13,498,624 / 11,538,048 cached**, **633,138 / 726,706
+uncached**, **66,486 / 55,901 output**. Earlier trace-only reference totals were
+stale; final report merges maxima for the same three thread IDs, not snapshots.
+Candidate has 11 active posted invoices and 11 native invoice-bank graph edges;
+15 reconciliation flags include four capital/payroll classifications and must
+not be reported as 15 invoice matches. Incorrect EU/EC tags, vehicle-source
+discrepancy treatment, missing annual VAT scope and supported omissions leave
+both routes ineligible for a completed-quality speed comparison. Source/native
+evidence and distinct internal/client/review owners are retained in the acceptance
+report and private reviews.
+
+The final candidate returned 317,963 bytes across 36 workbench commands versus
+reference 69,795 across 19, including an initial62,733-byte projection and a late
+77,646-byte full source reload. Nine separate matching commands and repeated full
+receipt/schema loads are measured generic overhead; 11 atomic rollbacks expose
+contract/native comparison problems. Those observations support batching already
+chosen work and inspecting retained exact fields, not removing native verification
+or using fixture-specific account/tax choices. JEV's EC fixture label is inconsistent
+with actual native tags; it is explicitly rejected as a reusable classification.
+
+Added `match-bank {matches:[...]}` within the existing CLI/native boundary. All
+local selections/hashes validate before any RPC, each relationship uses unchanged
+JEV structural guards and native atomic readbacks, and each completed outcome gets
+a hash-bound checkpoint before the next dispatch. Later uncertain transport stops
+immediately, with prior evidence retained and no retry. Unsupported shapes remain
+internal helper gaps. Saved aggregate receipts support the ordinary source audit
+without conversion; compact output omits full readbacks.
+
+Extracted shared prior evidence into `workbench_history.prior_work`, used by intake
+and ordinary prepared inspect. Bounded observations verify original, archive,
+audit and authored-plan bytes and return exact facts/page-coverage pointers.
+Current message/relevance/treatment remain fresh Sol judgments. Five GrandRoute
+source pages recur, but prior audits lack hashes of actual viewed source images:
+**no source image is omitted or automatically marked reviewed**. Unknown legacy
+audits, truncation and verification failures stay explicit.
+
+Validation: **1,681 repository tests passed**. Native batch regression on a newly
+initialized goal-owned disposable ledger verified **4 posted invoices, 4 actual
+invoice-bank reconciliation graphs, 6 drafts, 23 artifacts**, unchanged settlement
+fingerprints/versions, source-bound recovery without replay, and atomic rollback
+on a deliberately wrong readback. A first initialization attempt hit a server-ready
+connection reset at the first read-only query. Before continuing, native readback
+proved **0 moves, 0 bank rows and 0 accounting operations**; the same untouched
+disposable state was then tested successfully. Exact logs/receipts remain in
+`runtime/goal-native-b0927107b327f2f9`. This is transport/lifecycle validation,
+not a Sol elapsed/token benchmark. No production/test application deployment.
+
+Preflight Cignite replay now completed **751.796s** candidate versus **927.383s**
+reference; input **1,038,970 / 1,532,293**, cached **869,760 / 1,303,808**,
+uncached **169,210 / 228,485**, output **15,038 / 19,396**. Full independent
+source/quality review is pending, with reference archive/layout caveats preserved.
+Raw elapsed reduction is below the requested 3× target. Next audit must inspect
+remaining whole-bundle/reference reads and mechanical decision assembly before
+further optimization; no completed-quality speed gain is certified here.

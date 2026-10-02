@@ -71,6 +71,7 @@ TOPICS = {
         'recovery':'Use the same stable operation key and native status/readback; do not rebuild a changed request or blindly retry an uncertain call.'},
     'bank': {
         'command':'eisledger-odoo match-bank internal/selected-bank.json --save internal/match-receipts.json',
+        'batch':'The same command accepts {matches:[SELECTED_RELATIONSHIP,...]} for 1..100 pre-decided matches with distinct keys/bank/counterpart IDs. --save is required. All local selections/hashes validate before RPC; unchanged JEV guards and native atomic readbacks run per source. Compact outcomes plus exact per-match checkpoints survive a later uncertain call; it stops immediately, no retry. Partial/split/currency uncertainty is never solved by batch classification.',
         'save':'Exact source-bound native receipts/readbacks retained immediately; compact response includes key/state. Audit and result references accept saved file directly; no extra status call/conversion. Existing destination refuses before RPC.',
         'request':{'key':'Stable source-bound match key','sources':'Exact retained bank and selected invoice evidence references/hashes',
             'bank_id':'Actual native bank statement line ID','counterpart_id':'Its selected actual native suspense item ID',

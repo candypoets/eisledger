@@ -87,13 +87,8 @@ def reconcile_items(client, selection, workspace):
             'mutation_requested':not already,'intent_sha256':intent}
 
 
-def match_bank(client, selection, workspace):
-    """Execute an explicitly selected bank relationship, without amount math.
-
-    JEV's ledger-item guards plus the existing proven native suspense-line
-    reclassification batch. Unsupported shapes remain helper gaps; generic
-    native APIs remain available. Every mutation is verified atomically in Odoo.
-    """
+def validate_bank_selection(selection):
+    """Pure shape validation shared by single and batched selected relationships."""
     required = {'key','sources','bank_id','counterpart_id','item_ids','account_id','partner_id','require_full'}
     if not isinstance(selection,dict) or set(selection)!=required:
         raise ValueError('Bank selection needs key,sources,bank_id,counterpart_id,item_ids,account_id,partner_id,require_full')
@@ -107,6 +102,52 @@ def match_bank(client, selection, workspace):
         raise ValueError('Select distinct actual items and explicit require_full')
     if not isinstance(selection['key'],str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,160}',selection['key']):
         raise ValueError('Stable source-bound key required')
+
+
+def match_banks(client, selection, workspace, checkpoint=None):
+    """Execute Sol's pre-decided matches with unchanged per-source JEV guards.
+
+    All local selections and source bytes are checked before the first RPC. Each
+    native operation retains its own atomic receipt and recovery key. Dispatch
+    is sequential; an unexpected/uncertain RPC stops immediately, never retries.
+    A caller checkpoint persists each completed outcome before the next match.
+    """
+    if not isinstance(selection, dict) or set(selection) != {'matches'}:
+        raise ValueError('Bank batch needs matches only')
+    matches = selection['matches']
+    if not isinstance(matches, list) or not 1 <= len(matches) <= 100:
+        raise ValueError('Select 1..100 explicit source-bound bank relationships')
+    for match in matches:
+        validate_bank_selection(match)
+    for field in ('key', 'bank_id', 'counterpart_id'):
+        if len({match[field] for match in matches}) != len(matches):
+            raise ValueError('Each bank batch needs distinct keys, bank IDs and counterpart IDs')
+    bound_sources(matches, workspace)
+    items, receipts, checkpoints = [], [], []
+    for index, match in enumerate(matches, 1):
+        outcome = match_bank(client, match, workspace)
+        item = {'key': match['key'], 'bank_id': match['bank_id'], 'outcome': outcome}
+        if checkpoint is not None:
+            checkpoints.append(checkpoint(index, item))
+        items.append(item)
+        # Keep exact receipt envelopes. Saved recovered status receipts are
+        # normalized by the same source-audit reader as single-match results.
+        from .workbench_receipts import native_receipts
+        if outcome.get('receipts') or outcome.get('receipt'):
+            receipts.extend(native_receipts(outcome))
+    return {'items': items, 'receipts': receipts, 'checkpoints': checkpoints,
+            'selection_count': len(matches), 'dispatch': 'sequential atomic native matches; no retry'}
+
+
+def match_bank(client, selection, workspace):
+    """Execute an explicitly selected bank relationship, without amount math.
+
+    JEV's ledger-item guards plus the existing proven native suspense-line
+    reclassification batch. Unsupported shapes remain helper gaps; generic
+    native APIs remain available. Every mutation is verified atomically in Odoo.
+    """
+    validate_bank_selection(selection)
+    ids = selection['item_ids']
     bound_sources([{'sources':selection['sources']}],workspace)
     intent=transport_contract().digest(selection)
     previous=client.execute_kw(MODEL,'status',[],{'keys':[selection['key']]})['operations']

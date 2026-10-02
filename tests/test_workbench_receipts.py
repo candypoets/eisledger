@@ -114,3 +114,48 @@ def test_apply_save_preserves_full_evidence_before_compact_output(tmp_path,monke
     assert result['saved']['sha256']==hashlib.sha256((workspace/'internal/native.json').read_bytes()).hexdigest()
     with pytest.raises(FileExistsError):odoo_cli.main()
     assert len(received)==1
+
+
+def test_bank_batch_cli_freezes_full_outcomes_and_prints_only_compact_receipts(tmp_path,monkeypatch,capsys):
+    import hashlib
+    from copy import deepcopy
+    from eisledger import jev_helpers
+    workspace=tmp_path/'workspace';workspace.mkdir();job=tmp_path/'job';job.mkdir()
+    source=workspace/'source.pdf';source.write_bytes(b'Exact selected invoice and bank evidence')
+    first={'key':'source:first','sources':[{'reference':'source.pdf','sha256':hashlib.sha256(source.read_bytes()).hexdigest()}],
+           'bank_id':1,'counterpart_id':10,'item_ids':[7],'account_id':23,'partner_id':14,'require_full':True}
+    second=deepcopy(first);second.update(key='source:second',bank_id=2,counterpart_id=20,item_ids=[8])
+    plan=tmp_path/'matches.json';plan.write_text(json.dumps({'matches':[first,second]}))
+    monkeypatch.setenv('EISLEDGER_WORKSPACE',str(workspace));monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job))
+    calls=[]
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:object())
+    def execute(client,selected,root):
+        calls.append(selected['key']);value=receipt();value.update(key=selected['key'],sources=selected['sources'])
+        value['readbacks'][0]['records'][0]['full_native_detail']='x'*12000
+        return {'status':'fully_reconciled_native','receipts':[value]}
+    monkeypatch.setattr(jev_helpers,'match_bank',execute)
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','match-bank',str(plan),'--save','internal/matches.json'])
+    odoo_cli.main();response=json.loads(capsys.readouterr().out)
+    saved=json.loads((workspace/'internal/matches.json').read_text())
+    assert calls==['source:first','source:second']
+    assert len(response['receipt_states'])==2 and len(saved['receipts'])==2
+    assert 'full_native_detail' not in json.dumps(response)
+    assert saved['items'][0]['outcome']['receipts'][0]['readbacks'][0]['records'][0]['full_native_detail']=='x'*12000
+    for ref in response['checkpoints']:
+        assert hashlib.sha256((workspace/ref['path']).read_bytes()).hexdigest()==ref['sha256']
+    assert native_receipts(saved)==saved['receipts']
+    with pytest.raises(FileExistsError):odoo_cli.main()
+    assert calls==['source:first','source:second']
+
+
+def test_bank_batch_existing_checkpoint_or_missing_save_dispatches_nothing(tmp_path,monkeypatch):
+    workspace=tmp_path/'workspace';workspace.mkdir();job=tmp_path/'job';job.mkdir()
+    (workspace/'internal').mkdir();(workspace/'internal/matches-match-001.json').write_text('retained previous outcome')
+    plan=tmp_path/'matches.json';plan.write_text(json.dumps({'matches':[{}]}));calls=[]
+    monkeypatch.setenv('EISLEDGER_WORKSPACE',str(workspace));monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job))
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:calls.append('client'))
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','match-bank',str(plan),'--save','internal/matches.json'])
+    with pytest.raises(FileExistsError):odoo_cli.main()
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','match-bank',str(plan)])
+    with pytest.raises(SystemExit):odoo_cli.main()
+    assert calls==[]

@@ -457,14 +457,33 @@ def _main() -> None:
         _print_json({'topics':{t:help_contract(t) for t in topics}} if len(topics)>1 else help_contract(topics[0] if topics else None), args.pretty)
         return
     if args.command in {'reconcile-items','match-bank'}:
-        from .jev_helpers import reconcile_items, match_bank
+        from .jev_helpers import reconcile_items, match_bank, match_banks
+        selection = read_json_file(args.selection, dict)
+        is_bank_batch = args.command == 'match-bank' and 'matches' in selection
+        if is_bank_batch and not args.save:
+            parser.error('Batched bank matching requires --save for durable per-match checkpoints')
         if args.save:
             from .workbench_artifacts import private_path
             target=private_path(Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')),args.save)
             if target.exists():raise FileExistsError('Receipt destination exists; inspect its exact prior outcome before execution')
-        execute = reconcile_items if args.command=='reconcile-items' else match_bank
-        result = execute(_recorded_client(), read_json_file(args.selection, dict),
-                                 Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')))
+        workspace = Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace'))
+        if is_bank_batch:
+            from .workbench_artifacts import save_private
+            # Reserve/check every checkpoint path before any native operation.
+            # A later uncertain RPC leaves earlier hash-bound outcomes intact.
+            if not isinstance(selection['matches'],list) or not 1 <= len(selection['matches']) <= 100:
+                parser.error('Bank batch requires 1..100 explicit matches')
+            checkpoints = [target.with_name(target.stem + f'-match-{i:03d}.json')
+                           for i in range(1,len(selection['matches'])+1)]
+            for path in checkpoints:
+                if private_path(workspace,path).exists():
+                    raise FileExistsError('Match checkpoint exists; inspect prior outcomes before execution')
+            def checkpoint(index,item):
+                return save_private(workspace,checkpoints[index-1],item)
+            result = match_banks(_recorded_client(),selection,workspace,checkpoint)
+        else:
+            execute = reconcile_items if args.command=='reconcile-items' else match_bank
+            result = execute(_recorded_client(),selection,workspace)
         if args.save:
             from .workbench_artifacts import save_private
             workspace=Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace'))
@@ -472,6 +491,11 @@ def _main() -> None:
             result={k:v for k,v in result.items() if k not in {'receipts','receipt','readbacks'}}|{'saved':ref,
                 'receipt_states':[{'key':r['key'],'state':r['state']} for r in result.get('receipts',[])],
                 'native_readbacks':'Retained exactly in saved evidence; source audit accepts this file without conversion'}
+            if is_bank_batch:
+                result['items'] = [{'key':item['key'],'bank_id':item['bank_id'],
+                    **{k:v for k,v in item['outcome'].items() if k in
+                       {'status','owner','reason','mutation_performed','native_capability','generic_native_api_available'}}}
+                    for item in result['items']]
         _print_json(result,args.pretty)
         return
     if args.command=='intake':
@@ -628,6 +652,10 @@ def _main() -> None:
                     if args.prepare:
                         from .workbench_inspect import prepare_sources, account_field_contract
                         result.update(prepare_sources(job,snapshot if (job/'source-text.json').exists() else {'texts':{}},args.limit,args.after))
+                        from .workbench_history import prior_work
+                        message = read_json_file(job/'job.json',dict).get('message',{})
+                        result['prior_work'], result['prior_evidence'] = prior_work(
+                            workspace,message.get('message_id'),result['sources']['documents'])
                     if (args.prepare and not args.field) or any(p=='/native_account_field_contract' or p.startswith('/native_account_field_contract/') or (p=='' and args.prepare) for p in (args.field or [])):
                         from .workbench_inspect import account_field_contract
                         result['native_account_field_contract']=account_field_contract(client)

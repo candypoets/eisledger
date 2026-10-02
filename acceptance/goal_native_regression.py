@@ -9,7 +9,7 @@ from eisledger.accounting_workbench import deliver_settlement
 MODEL = 'eisledger.accounting.workbench'
 
 
-def run(state):
+def run(state, bank_batch=False):
     state = state.resolve()
     if not state.is_relative_to(Path(__file__).resolve().parents[1] / 'runtime'):
         raise ValueError('Requires state inside goal runtime')
@@ -35,7 +35,8 @@ def run(state):
         'Invoices 2025-12-10 sale net100 tax17 total117; 2026-02-10 purchase net200 tax34 total234; '
         '2026-04-10 sale net300 tax51 total351; 2026-07-10 sale net400 tax68 total468.\n'
         'Bank movements match each exact invoice reference. An unrelated source is ambiguous; do not post it.\n')
-    sources = [{'reference': str(source), 'sha256': hashlib.sha256(source.read_bytes()).hexdigest()}]
+    sources = [{'reference': str(source.relative_to(state) if bank_batch else source),
+                'sha256': hashlib.sha256(source.read_bytes()).hexdigest()}]
     def apply(key, steps, verify):
         op = dict(key=key, sources=sources, steps=steps, verify=verify)
         result = rpc(MODEL, 'apply', [[op]])['receipts'][0]
@@ -56,6 +57,7 @@ def run(state):
     journals = search('account.journal', [], ['type', 'suspense_account_id', 'default_account_id'])
     bank = next(r for r in journals if r['type'] == 'bank')
     moves = []
+    selected_matches = []
     for i, (day, kind, price, total) in enumerate([
         ('2025-12-10', 'sale', 100, 117), ('2026-02-10', 'purchase', 200, 234),
         ('2026-04-10', 'sale', 300, 351), ('2026-07-10', 'sale', 400, 468)]):
@@ -87,12 +89,36 @@ def run(state):
             continue
         counterpart = search('account.move.line', [('move_id', '=', bank_move), ('account_id', '=', bank['suspense_account_id'][0])], ['account_id'])
         assert len(counterpart) == 1
+        if bank_batch:
+            selected_matches.append({'key':'regression:match:' + ref,'sources':sources,
+                'bank_id':bank_id,'counterpart_id':counterpart[0]['id'],'item_ids':[item['id']],
+                'account_id':item['account_id'][0],'partner_id':partner,'require_full':True})
+            moves.append(move)
+            continue
         apply('regression:match:' + ref, [
             step('account', 'account.move.line', 'write', [[counterpart[0]['id']], {'account_id': item['account_id'][0], 'partner_id': partner}]),
             step('match', 'account.move.line', 'reconcile', [[item['id'], counterpart[0]['id']]])],
             [check('account.move', [move], ['payment_state', 'amount_residual'], {'payment_state': 'paid', 'amount_residual': 0}),
              check('account.bank.statement.line', [bank_id], ['is_reconciled'], {'is_reconciled': True})])
         moves.append(move)
+    if bank_batch and selected_matches:
+        from eisledger.jev_helpers import match_banks
+        from eisledger.workbench_artifacts import save_private
+        batch = match_banks(client, {'matches':selected_matches}, state,
+            lambda index,item:save_private(state,f'internal/bank-match-{index}.json',item))
+        save_private(state,'internal/bank-match-receipts.json',batch)
+        assert len(batch['receipts']) == 4 and all(r['state']=='verified' for r in batch['receipts'])
+        for match in selected_matches:
+            assert read('account.bank.statement.line',[match['bank_id']],['is_reconciled'])[0]['is_reconciled']
+            assert read('account.move.line',match['item_ids'],['amount_residual'])[0]['amount_residual']==0
+            links = search('account.partial.reconcile',
+                ['|','&',('debit_move_id','=',match['counterpart_id']),('credit_move_id','in',match['item_ids']),
+                 '&',('credit_move_id','=',match['counterpart_id']),('debit_move_id','in',match['item_ids'])],
+                ['debit_move_id','credit_move_id','amount'])
+            assert len(links)==1
+        # A recovery reads the same receipts/current native outcomes, no replay.
+        recovered = match_banks(client,{'matches':selected_matches},state)
+        assert all(item['outcome']['status']=='existing_full_reconciliation' for item in recovered['items'])
     first = rpc(MODEL, 'settle', [])
     # Company/employee/source confirmations are facts, not calculation prerequisites.
     annual = search('lu.annual.accounts', [], ['period_start', 'period_end'])
@@ -129,7 +155,7 @@ def run(state):
     assert failed['outcome'] == 'rolled_back'
     assert not search('res.partner', [('name', '=', 'Must roll back')], ['name'])
     assert rpc(MODEL, 'apply', [[bad]])['receipts'][0]['reused']
-    report = {'status': 'passed', 'posted_invoices': len(moves), 'reconciliations': 4,
+    report = {'status': 'passed', 'bank_batch':bank_batch,'posted_invoices': len(moves), 'reconciliations': 4,
         'reports': len(third['reports']), 'fixed_point_verified': True,
         'artifact_count': sum(len(r.get('delivered_artifacts', [])) for r in delivered['reports']),
         'settlement': delivered, 'initial_blockers': first, 'failed_readback': failed}
@@ -140,4 +166,6 @@ def run(state):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('state', type=Path)
-    run(parser.parse_args().state)
+    parser.add_argument('--bank-batch',action='store_true')
+    args=parser.parse_args()
+    run(args.state,bank_batch=args.bank_batch)

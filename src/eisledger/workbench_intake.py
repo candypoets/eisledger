@@ -23,6 +23,7 @@ from .workbench_audit import (_preview_review, _selected_facts, audit_template,
 from .workbench_artifacts import private_path, result_check, result_compose, result_scaffold
 from .workbench_inspect import prepare_sources
 from .workbench_help import INTAKE_ARCHIVE_POLICY
+from .workbench_history import prior_work
 
 MODELS = ('account.move', 'account.bank.statement.line', 'lu.vat.declaration',
           'lu.annual.accounts', 'lu.annual.vat.declaration')
@@ -208,85 +209,6 @@ def _fallback(proof, issues=(), projection=None):
             'external_authority': False}
 
 
-def _prior_work(workspace, message_id):
-    """Bounded local audit index; absent/unreadable history never means no history."""
-    root = Path(workspace).resolve()
-    internal = root / 'internal'
-    if internal.is_symlink():
-        return {'audits': [], 'has_more': True, 'unreadable': [
-            {'path': 'internal', 'reason': 'Symlink history forbidden; prior audit coverage unknown'}]}, []
-    if not internal.exists():
-        return {'audits': [], 'has_more': False, 'unreadable': [], 'search': 'internal JSON audit shapes'}, []
-    def modified(path):
-        try:
-            return path.stat().st_mtime_ns
-        except OSError:
-            return 0  # The later read retains a precise unknown-history marker.
-    paths = sorted(internal.rglob('*.json'), key=modified, reverse=True)
-    rows, refs, unreadable = [], [], []
-    budget, scanned_bytes = 8000, 0
-    has_more = len(paths) > 256
-    def bounded(value, size, pointer):
-        if len(json.dumps(value, ensure_ascii=False).encode()) <= size:
-            return deepcopy(value)
-        return {'truncated': True, 'exact_pointer': pointer}
-    for path in paths[:256]:
-        if len(rows) >= 5 or scanned_bytes >= 8 * 1024 * 1024:
-            has_more = True
-            break
-        name = str(path.relative_to(root))
-        try:
-            path = private_path(root, path)
-            if path.stat().st_size > 4 * 1024 * 1024:
-                unreadable.append({'path': name, 'reason': 'Private JSON exceeds audit-index limit; inspect exact evidence if relevant'})
-                continue
-            raw = path.read_bytes()
-            scanned_bytes += len(raw)
-            value = json.loads(raw)
-        except (OSError, ValueError, TypeError):
-            unreadable.append({'path': name, 'reason': 'Private JSON unreadable; history coverage unknown'})
-            continue
-        required = {'source_message_id', 'documents', 'checks', 'exceptions', 'scope_assessment', 'review_limits'}
-        if not isinstance(value, dict) or not required <= set(value) or value.get('accounting_calculations') != 'Odoo only':
-            continue
-        if value['source_message_id'] == message_id:
-            continue
-        try:
-            if not isinstance(value['documents'], list):
-                raise ValueError('Invalid prior source inventory')
-            documents, source_refs = [], []
-            for index, doc in enumerate(value['documents']):
-                if not isinstance(doc.get('facts'), dict):
-                    raise ValueError('Invalid prior facts')
-                source_ref = {'path': doc['archive_path'], 'sha256': doc['sha256']}
-                verified_bytes(root, Evidence(**source_ref))
-                source_refs.append(source_ref)
-                if index < 6:
-                    documents.append({**{key: deepcopy(doc[key]) for key in (
-                        'source_id', 'source_path', 'sha256', 'archive_path', 'disposition')},
-                        'assessment': bounded(doc['facts'].get('assessment'), 800, '/documents/' + str(index) + '/facts/assessment'),
-                        'fact_fields': list(doc['facts'])[:20]})
-            ref = {'path': name, 'sha256': hashlib.sha256(raw).hexdigest()}
-            row = {'evidence': ref, 'source_message_id': value['source_message_id'], 'documents': documents,
-                   'documents_has_more': len(value['documents']) > 6,
-                   'exceptions': bounded(value['exceptions'], 1200, '/exceptions'),
-                   'scope_assessment': bounded(value['scope_assessment'], 1000, '/scope_assessment')}
-        except (OSError, ValueError, KeyError, TypeError):
-            unreadable.append({'path': name, 'reason': 'Prior audit/source archive verification failed; retain exact exception'})
-            continue
-        size = len(json.dumps(row, ensure_ascii=False).encode())
-        if size > budget:
-            has_more = True
-            break
-        budget -= size
-        rows.append(row)
-        refs.append(ref)
-        refs.extend(source_refs)
-    return {'audits': rows, 'has_more': has_more, 'unreadable': unreadable[:10],
-            'unreadable_has_more': len(unreadable) > 10,
-            'search': 'Recent validated internal JSON audit shapes, at most 256 files/8 MiB; exact fields remain inspectable'}, refs
-
-
 def prepare(client, job, workspace, destination):
     """Prepare a new job-private directory, returning a bounded editable contract."""
     job, root = Path(job).resolve(), Path(workspace).resolve()
@@ -294,12 +216,12 @@ def prepare(client, job, workspace, destination):
     proof, projection = _native(client)
     issues = _receipt_feedback(job, root)
     sources = prepare_sources(job, catalog or {'texts': {}})
-    prior_work, prior_refs = _prior_work(root, identity['message_id'])
+    prior_projection, prior_refs = prior_work(root, identity['message_id'], sources['source_texts'])
     if catalog is None and json.loads((job / 'document-extraction.json').read_text())['attachments']:
         proof['eligible'] = False
         proof['blockers'].append({'owner': 'internal', 'reason': 'Source catalog unavailable; exact source-channel inspection required'})
     if not proof['eligible'] or issues:
-        return {**_fallback(proof, issues, projection), 'sources': sources, 'prior_work': prior_work}
+        return {**_fallback(proof, issues, projection), 'sources': sources, 'prior_work': prior_projection}
     directory = private_path(root, Path(destination) / 'bundle.json').parent
     # A fresh directory guarantees per-job outputs cannot overwrite previous jobs.
     directory.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -328,14 +250,14 @@ def prepare(client, job, workspace, destination):
     decisions_ref = _atomic(root, directory / 'decisions.json', editable)
     bundle_ref = _atomic(root, directory / 'bundle.json', {
         'schema_version': 1, 'identity': identity, 'native': proof, 'projection': projection,
-        'prior_work': prior_work, 'prior_evidence': prior_refs,
+        'prior_work': prior_projection, 'prior_evidence': prior_refs,
         'sources': sources, 'source_manifest': json.loads((job / 'document-extraction.json').read_text()),
         'request_message': json.loads((job / 'job.json').read_text())['message'],
         'catalog': catalog, 'audit_template': template_ref, 'result_scaffold': scaffold_ref,
         'decisions_template': decisions_ref, 'contract': CONTRACT,
     })
     return {'eligible': True, 'bundle': bundle_ref, 'decisions_template': decisions_ref,
-            'native': proof, 'sources': sources, 'prior_work': prior_work, 'contract': CONTRACT,
+            'native': proof, 'sources': sources, 'prior_work': prior_projection, 'contract': CONTRACT,
             'external_authority': False}
 
 

@@ -16,6 +16,10 @@ Read the relevant section for supported mutations, reconciliation, report/artifa
   never an empty ledger or accounting capability gap. Choose actual names explicitly.
   For a proven selected bank relationship use `match-bank`; verify actual native
   reconciliation links/residuals. Historical ranks are candidates, not decisions.
+  For multiple already-decided relationships, bank help provides the same command's
+  `matches` batch envelope and mandatory saved per-match checkpoints. This reduces
+  model round trips while retaining each source's existing native guards/receipt.
+  A later uncertain call stops dispatch; inspect exact keys/readbacks before resuming.
   Preserve ambiguous inputs unposted with a precise blocker; continue unaffected
   work. Failed classification needs no second classifier or trial permutations.
 - Run `settle --save internal/settlement.json` after ledger changes. Odoo ensures
@@ -67,4 +71,3 @@ change keys or replay blindly. `status --deliver` recovers existing exports with
 recalculation. A missing receipt while execution may continue is not failure.
 `workbench-help call-review` documents explicit failed/uncertain receipt disposition.
 Zero-RPC syntax failures need no ledger review; actual native failures remain.
-

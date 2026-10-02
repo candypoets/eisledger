@@ -107,3 +107,67 @@ def test_partial_bank_execution_requires_native_links_and_unchanged_original_amo
     assert 'amount_residual' not in op['verify'][0]['expected']  # Partial outcome, no invented zero.
     unchanged=[check for check in op['verify'] if check['ids']==[10]][0]['expected']
     assert unchanged['balance']==c.counterpart['balance'] and unchanged['amount_currency']==c.counterpart['amount_currency']
+
+
+@pytest.mark.parametrize('fault',['shape','source','duplicate_key','duplicate_bank','duplicate_counterpart'])
+def test_bank_batch_checks_every_local_selection_before_first_rpc(tmp_path,fault):
+    from copy import deepcopy
+    from eisledger.jev_helpers import match_banks
+    first=bank_selection(tmp_path);second=deepcopy(first)
+    second.update(key='source:second',bank_id=2,counterpart_id=20,item_ids=[8])
+    if fault=='shape':second['require_full']='false'
+    if fault=='source':second['sources'][0]['sha256']='0'*64
+    if fault=='duplicate_key':second['key']=first['key']
+    if fault=='duplicate_bank':second['bank_id']=first['bank_id']
+    if fault=='duplicate_counterpart':second['counterpart_id']=first['counterpart_id']
+    client=BankClient()
+    with pytest.raises(ValueError):match_banks(client,{'matches':[first,second]},tmp_path)
+    assert client.calls==[]
+
+
+def test_bank_batch_preserves_supported_outcomes_and_never_retries_known_blockers(tmp_path,monkeypatch):
+    from copy import deepcopy
+    from eisledger import jev_helpers
+    first=bank_selection(tmp_path);second=deepcopy(first)
+    second.update(key='source:second',bank_id=2,counterpart_id=20,item_ids=[8])
+    calls=[]
+    def execute(client,selected,workspace):
+        calls.append(selected['key'])
+        if selected['key']==first['key']:
+            return {'owner':'internal','reason':'bank_helper_selected_relationship_or_currency_mismatch',
+                    'native_capability':'not_assessed','mutation_performed':False}
+        return {'status':'fully_reconciled_native','receipts':[{'key':selected['key'],'state':'verified',
+                'request_sha256':'a'*64,'sources':selected['sources'],'readbacks':[{'model':'account.move.line','records':[{'id':8,'amount_residual':0}]}]}]}
+    monkeypatch.setattr(jev_helpers,'match_bank',execute)
+    result=jev_helpers.match_banks(object(),{'matches':[first,second]},tmp_path)
+    assert calls==[first['key'],second['key']]
+    assert result['items'][0]['outcome']['owner']=='internal'
+    assert result['receipts'][0]['readbacks'][0]['records'][0]['amount_residual']==0
+    assert result['items'][1]['outcome']['status']=='fully_reconciled_native'
+
+
+def test_bank_batch_stops_uncertain_dispatch_and_keeps_prior_checkpoint(tmp_path,monkeypatch):
+    from copy import deepcopy
+    import json
+    from eisledger import jev_helpers
+    from eisledger.workbench_artifacts import save_private
+    first=bank_selection(tmp_path);second=deepcopy(first);third=deepcopy(first)
+    second.update(key='source:second',bank_id=2,counterpart_id=20,item_ids=[8])
+    third.update(key='source:third',bank_id=3,counterpart_id=30,item_ids=[9])
+    calls=[]
+    native={'status':'fully_reconciled_native','receipts':[{'key':first['key'],'state':'verified',
+            'request_sha256':'a'*64,'sources':first['sources'],'readbacks':[{'model':'account.partial.reconcile','records':[{'id':42}]}]}]}
+    def execute(client,selected,workspace):
+        calls.append(selected['key'])
+        if selected['key']==second['key']:raise TimeoutError('Uncertain native transport')
+        return native
+    monkeypatch.setattr(jev_helpers,'match_bank',execute)
+    checkpoints=[]
+    def checkpoint(index,item):
+        ref=save_private(tmp_path,f'internal/match-{index}.json',item);checkpoints.append(ref);return ref
+    with pytest.raises(TimeoutError):jev_helpers.match_banks(object(),{'matches':[first,second,third]},tmp_path,checkpoint)
+    assert calls==[first['key'],second['key']] and len(checkpoints)==1
+    saved=tmp_path/checkpoints[0]['path']
+    assert hashlib.sha256(saved.read_bytes()).hexdigest()==checkpoints[0]['sha256']
+    assert json.loads(saved.read_text())['outcome']==native
+    assert not (tmp_path/'internal/match-2.json').exists()

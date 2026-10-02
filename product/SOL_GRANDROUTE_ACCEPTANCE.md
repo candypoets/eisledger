@@ -142,8 +142,10 @@ an explicit corrected readback, not a capability-gap conclusion.
 ## Completed reference route audit
 
 The reference completed its three emails in 3,018.145 seconds (50m18s); stages
-took 175.106, 918.439 and 1,924.600 seconds. Per-thread maxima give 14,003,034
-input tokens: 13,498,624 cached and 504,410 uncached; output was 65,163 tokens.
+took 175.106, 918.439 and 1,924.600 seconds. Final merged per-thread maxima give
+14,131,762 input tokens: 13,498,624 cached and 633,138 uncached; output was
+66,486 tokens. This supersedes the earlier route usage snapshot: the retained
+native observer contains higher final input/output maxima for the same thread.
 Retained Codex events record 250 shell calls and two file-change calls. These
 are observations of this route, not an eligible completed-work speed baseline.
 
@@ -255,5 +257,116 @@ Private evidence and judgments are retained in
 `runtime/grandroute-source-audit/reference-terminal-review.json` and
 `reference-terminal-supplement.json`. Original campaign snapshots and results
 remain unchanged. Source treatments, supported-work completion, final report
-content and matched equivalence remain unresolved. The candidate is still
-running at this audit point; no speedup or full quality equivalence is claimed.
+content and matched equivalence remain unresolved. The completed comparison
+below supersedes the earlier running status; no speedup or quality equivalence
+is claimed.
+
+## Completed candidate comparison
+
+Both routes consumed identical source inputs and matched initial configuration.
+Candidate completed in 2,970.367 seconds (49m30s): stages 195.311, 807.721 and
+1,967.335 seconds. Its final stage is slower than reference's 1,924.600 seconds.
+
+| Final measurement | Reference | Candidate |
+| --- | ---: | ---: |
+| Elapsed seconds, three emails | 3,018.145 | 2,970.367 |
+| Sol input tokens, including cache | 14,131,762 | 12,264,754 |
+| Cached input | 13,498,624 | 11,538,048 |
+| Uncached input | 633,138 | 726,706 |
+| Output | 66,486 | 55,901 |
+| Shell / file-change items | 250 / 2 | 188 / 52 |
+| All tool items | 255 | 242 |
+| Native Odoo RPC dispatches | 190 | 274 |
+| Native model tool calls | Unknown; observed lower bound 94 | 100 |
+
+These merge CLI/native per-field maxima by each of the same three thread IDs,
+then sum distinct threads. Cumulative snapshots are not summed. Earlier route
+usage/trace files were below final maxima. Shell items, model calls and native
+RPCs measure different work. Uncached input and dispatches increased despite
+fewer shell items. This is **not an eligible completed-work speed comparison**.
+
+All eleven candidate invoices are posted and paid. Ten have printed references;
+the private acquisition correctly leaves its unprinted contract reference blank,
+with a verified source receipt linking its native record to the contract. There
+are eleven actual invoice/bank connections and fifteen native partials: eleven
+invoice edges plus four historical wage/social/withholding edges. Fifteen bank
+reconciled flags include invoices, capital and three payroll movements. Twenty
+original bank rows remain; five are unresolved: loan drawdown, property, notary
+and two mixed installments. Odoo's bank-account aggregate EUR 32,410.76 matches
+the source closing balance, without an offline total. Candidate corrected private
+purchase and VW-sale due dates to printed signature/delivery dates.
+
+Extra postings and matches do not establish correct completion:
+
+- Belgian advertising and German software still use native extra-community
+  tax `17% EC S`, with tags `751`/`752`, despite EU-service source facts. Native
+  amounts EUR 76.50 and EUR 30.60 agree; jurisdiction/report classification
+  does not. Reference corrected the same initial error to intra-EU service tax.
+- Candidate posted/reconciled Peugeot at native EUR 523.08, retaining printed
+  EUR 522.86 as professional review but asking no source-correction question.
+  Reference keeps a draft and asks for clarification. Candidate does not alter
+  prices to manufacture agreement, but source-discrepancy preservation and
+  posting readiness remain unresolved semantic gates; another match does not
+  certify equivalent correctness.
+- Fresh read-only observation confirms the actual annual-VAT model is installed
+  with **zero candidate records**. The source requires an annual recap; the final
+  result also omits its readiness case. The original misspelled lookup cannot
+  establish an unsupported capability.
+- Annual accounts use 1 January–31 December, versus reference's incorporation
+  date of 2 March–31 December. Initial-year source scope and native boundaries
+  require explicit reconciliation before treating these periods as equivalent.
+- Authority letters/printed amounts are preserved in native projections, but
+  candidate omits reference's provisional VAT and September/December advance
+  journals. These different dispositions require treatment review. Missing
+  final assessment or payment proof does not alone demonstrate that all
+  supported obligation/draft work is unavailable.
+
+Both routes leave loan drawdown and aggregate property/payment work on suspense.
+Real allocation gaps must remain separate from supported aggregate records.
+Native statutory payroll fails/needs input on both, without payslip/package;
+candidate historical liability graphs and future journal-linkage requirement
+are retained. Candidate has three periodic VAT drafts and one annual-accounts
+draft, no native versions or generated artifacts. Final preparation states are
+blocked/preparing and no external action is claimed.
+
+All twenty original/archive hash pairs, three body/raw pairs, source-receipt
+references and immutable per-stage result evidence verify; no frozen bytes are
+lost. Private supplementary native observations preserve original snapshots.
+
+### General efficiency findings from frozen logs
+
+Candidate's final email uses one continuous pass; extra broad passes do not
+explain its 32m47s. Thirty-six commands classified as workbench operations return
+317,963 bytes, versus reference's 69,795 bytes across nineteen commands. Command
+categories are heuristic; bytes are exact. Large outputs include prepared
+projection 62,733 bytes, grouped manifest/job/help 65,293, and a late reload of
+all prepared source text 77,646. Corrections need exact source-term/field
+selection with retained hashes instead of reopening entire inventories.
+
+The operator issues nine separate bank-match shell commands, repeatedly prints
+accumulated receipts, rereads the full schema and emits 118 result record rows
+despite durable receipt detail. Batch already-decided source-bound matches;
+retain full readback privately and return bounded IDs/status/deltas. Derive
+mechanical result metadata from selected receipts while Sol keeps all judgments.
+
+Eleven distinct atomic attempts are blocked/rolled back: field/identifier,
+enum, cardinality and amount-verification errors, including the real Peugeot
+discrepancy. The call trail separately contains five local zero-RPC failures,
+one corrected native read and one failed native tax calculation assessed not
+applicable. No generic receipt is pending. Successful RPC transport is not a
+successful blocked operation; preserve both trails and do not replay a batch.
+
+Next improvements should prevalidate structure, exact field/enum selections and
+singleton cardinality. Monetary equality/precision must use Odoo's native
+currency comparison boundary without suppressing real source disagreement.
+Return exact failed operations and verified unaffected deltas so a targeted
+repair retains original facts/classifications. Ranked taxes need native meaning
+and report tags: equal rates do not distinguish EU from extra-community.
+Settlement must retain every affected source-required scope and native fiscal
+boundary/fingerprint, including annual VAT, without broad repeated navigation.
+
+Private evidence is in `runtime/grandroute-source-audit/`: candidate terminal
+review/supplement, native tax-tag and bank readbacks, and
+`final-matched-token-maxima-review.json`. Source correctness, supported work,
+required scopes and artifact delivery remain unresolved. This campaign does
+not demonstrate a safely completed 3× workload improvement.
