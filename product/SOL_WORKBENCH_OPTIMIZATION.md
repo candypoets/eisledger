@@ -1190,3 +1190,62 @@ Freeze and run same matched reference/source/clock/company/config/nativeaddons/
 emptydisposable/pinnedimages/Solmedium/full4+4+6+30/7+218+20 gates. No production/
 deployment/realclient/other-worktree changes. Best339.562s, frozenreplica397.549s;
 report variance, never count incomplete quality as faster.
+
+## Iteration14 completed audit and validated endpoint
+
+Frozen3cead8b, runtime/goal-speed-84b04bad6bf8eee4: completed362.234s(6m02),
+3.053x completed1106.017s reference, below368.672s target. Full automated/native/
+manual source/owner/completeness gates pass4posted invoices/4native reconciliations/
+6scopes/30native artifacts/7original pages/218mechanical pages/20actual previews.
+Source primary facts retained in bounded original excerpts, exact archive/source/
+request hashes and complete native readbacks; every Source/native value checked.
+Fee unposted/client facts exact, Q2/firstFY/nextcomparative partial, annualdeveloper
+XSD internal, professional review/external history unknown. No external acts,
+mutation replay or pending native reviews; single continuous Sol pass.
+Maxima2,241,993input/2,111,232cached/130,761uncached/7,240output.23shell/20images/
+0FileChanges/43inclusive completed toolitems/26actualmodeltoolcalls/114RPC.
+Shell union69.799(sum70.899), outside275.461, firstcommand→final345.260, gap4.527.
+Source-bound compact receipt_summaries actually used, no full_evidence_fallback.
+Uncompared native outputs/actual IDs preserved, full files retained exactly and
+source audit/native-reference expansion use those files. One metadata command
+mixed namedfields and --match, argparse2: Use named fields or --match, not both.
+Previous singleton diagnostics in same shell succeeded; separate CLI receipt
+proves parserfailure0RPC, no blind accounting retry or spurious ledger review.
+Source audit/operator decisions complete; final correspondence has real paragraphs,
+precise invoice/service/VAT/amount questions and actual simulation/draft limits.
+Output7,240 is best so far, but totalinput2.242M exceeds best13's1.941M: fewer
+shell/tool items do not prove lower model context. Do not claim a causal elapsed
+win for projection from one sample; byte/provenance invariants and end-to-end
+quality are demonstrated.
+
+Best complete accounting treatment sample remains13:339.562s(5m40),3.257x,
+1,940,916input/132,916uncached/7,420output. Frozenreplica397.549s(6m38) retained.
+Current compact architecture14 completes362.234s and meets3x; no claim of
+universal/typical speed guarantee from this small representative case. Across
+13/replica/14 range339.562–397.549s. All previous slower/failed approaches stay
+recorded; timedout baseline and pre-work CLI failures are excluded from savings.
+Latest code has complete high-level inspect/apply/settle/status, public CLI/skill,
+exact source/private field selection, native candidates/metadata, proven JEV bank
+mechanics, source-bound idempotency/readback/recovery, native fiscal/VAT fixed-point
+settlement, complete artifact/coverage evidence and one Sol+atmosttargetedrepair.
+No JEV event graph/scheduler/second classifier/accounting engine, no calculation
+outside Odoo, no reduced supported work/artifacts/auditability.
+
+Practical endpoint: architecture/invariants implemented and required matched
+completed case demonstrates>3x with all gates. Further broad restrictions on
+context/schema/knowledge reads or reduced reasoning/visual/source evidence have
+no safe measured general-quality case. Existing progressive contracts are available;
+operator still elects some broad rereads. Remaining model composition/deliberation
+and variability are explicit, not disguised as native call latency. Do not keep
+adding speculative DSL/prompts or brute-force fastest samples. Larger workload
+variance/novel accounting coverage require a separate matched matrix before
+claiming broader speed guarantees.
+
+Metadata-only regeneration: acceptance/goal_benchmark_report.py writes
+product/SOL_BENCHMARK_RESULTS.json from retained nativeMAX/CLI/verification/
+manual receipts, including every completed matched iteration and frozenreplica,
+corrected tool/file/model/RPC definitions and exact evidence paths. No financial
+calculation/network/auth/source mutation. Final architecture ordinary regression
+suite1,524passed; end-to-end native/source/artifact gate passed on current code.
+All changes committed on worktree/goal with2b44ab1 ancestor. No deployment,
+production/client database access/mutation, other-worktree edits or external acts.
