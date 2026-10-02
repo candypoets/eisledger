@@ -5,13 +5,13 @@ external authority, event scheduler, independent accounting engine or sudo.
 """
 import calendar
 import hashlib
-from datetime import date
+from datetime import date, timedelta
 import json
 
 from odoo import api, fields, models
 from odoo.api import call_kw
 from odoo.exceptions import UserError, ValidationError
-from ..services.workbench import canonical, compare_readback, digest, resolve, validate_operations
+from ..services.workbench import canonical, compare_readback, digest, resolve, validate_operations, validate_report_coverage
 
 
 AUTHORITATIVE = {'expert_reviewed', 'authority_platform_validated', 'externally_submitted'}
@@ -56,6 +56,7 @@ class AccountingDraft(models.Model):
     report_id = fields.Integer(required=True)
     fingerprint = fields.Char()
     result_json = fields.Text(default='{}')
+    coverage_binding_json = fields.Text(default='{}', help='Explicit source-bound coverage intent, separate from computed settlement outcomes')
     _sql_constraints = [('company_key', 'unique(company_id,key)', 'Draft scope already exists')]
 
 
@@ -639,6 +640,211 @@ class AccountingWorkbench(models.AbstractModel):
             scopes[digest(values)] = values
         return list(scopes.values())
 
+    def _coverage_scopes(self, company, coverage, sources):
+        start, end = validate_report_coverage(coverage, sources)
+        kind = coverage['kind']
+        if REPORTS[kind] not in self.env:
+            raise UserError('native_report_model_missing')
+        if kind == 'annual_vat':
+            if start != date(start.year, 1, 1) or end != date(start.year, 12, 31):
+                raise UserError('annual_vat_coverage_requires_exact_calendar_year')
+            return self._scopes(company, [start], kind)
+        if kind == 'year_end':
+            # Native established exceptional periods take precedence. Probe
+            # intersecting boundaries as well as endpoints so interior overlap
+            # is detected without revisiting every calendar day.
+            existing = self.env[REPORTS[kind]].search([('company_id', '=', company.id),
+                ('period_start', '<=', end), ('period_end', '>=', start)])
+            dates = sorted({start, end, *(day for row in existing for day in
+                (row.period_start, row.period_end) if start <= day <= end)})
+        else:
+            # A monthly probe is sufficient for either supported native VAT
+            # calendar. _scopes owns frequency/configuration and deduplication.
+            dates, cursor = [start], date(start.year, start.month, 1)
+            while (cursor.year, cursor.month) < (end.year, end.month):
+                cursor = date(cursor.year + 1, 1, 1) if cursor.month == 12 else date(cursor.year, cursor.month + 1, 1)
+                if cursor <= end:
+                    dates.append(cursor)
+        scopes = sorted(self._scopes(company, dates, kind), key=lambda scope: scope['period_start'])
+        if not scopes:
+            raise UserError('periodic_vat_coverage_unavailable_for_annual_only_configuration')
+        if (scopes[0]['period_start'] != str(start) or scopes[-1]['period_end'] != str(end) or
+                (kind == 'year_end' and len(scopes) != 1)):
+            raise UserError('report_coverage_not_aligned_with_native_boundaries')
+        cursor = start
+        for index, scope in enumerate(scopes):
+            scope_start, scope_end = date.fromisoformat(scope['period_start']), date.fromisoformat(scope['period_end'])
+            if scope_start != cursor or scope_end < scope_start:
+                raise UserError('report_coverage_native_scopes_overlap_or_leave_gaps')
+            if index + 1 < len(scopes):
+                cursor = scope_end + timedelta(days=1)
+        return scopes
+
+    def _coverage_key(self, kind, scope):
+        return digest({'model': REPORTS[kind], 'year': scope['year']}) if kind == 'annual_vat' else digest({'model': REPORTS[kind], 'scope': scope})
+
+    def _coverage_target(self, company, kind, scope, checkpoints):
+        """Read-only preflight, shared by registration and bound-scope settlement."""
+        name = REPORTS[kind]
+        model = self.env[name]
+        domain = [('company_id', '=', company.id)]
+        if kind == 'annual_vat':
+            domain.append(('year', '=', scope['year']))
+        else:
+            domain.extend([('period_start', '=', scope['period_start']), ('period_end', '=', scope['period_end'])])
+        native = model.search(domain)
+        editable = native.filtered(lambda r: not self._annual_vat_authoritative(r) if kind == 'annual_vat' else r.state not in AUTHORITATIVE)
+        if (kind == 'annual_vat' and len(native) != len(editable)) or (native and not editable):
+            raise UserError('authoritative_report_requires_correction_scope')
+        if len(editable) > 1:
+            raise UserError('duplicate_editable_report_scope')
+        if editable:
+            if kind == 'annual_vat' and editable.source_mode != 'ledger':
+                raise UserError('annual_vat_existing_manual_draft_requires_review')
+            for field, wanted in scope.items():
+                if json.loads(canonical(getattr(editable, field))) != wanted:
+                    raise UserError('report_coverage_native_configuration_conflict')
+        key = self._coverage_key(kind, scope)
+        trackers = checkpoints.search([('company_id', '=', company.id), ('key', '=', key)])
+        if len(trackers) > 1:
+            raise UserError('report_coverage_duplicate_checkpoint')
+        if trackers and (trackers.report_model != name or not editable or trackers.report_id != editable.id):
+            raise UserError('report_coverage_checkpoint_native_identity_mismatch')
+        return model, editable, trackers, key
+
+    def _coverage_binding(self, tracker, kind, scope):
+        try:
+            binding = json.loads((getattr(tracker, 'coverage_binding_json', None) if tracker else None) or '{}')
+        except (TypeError, ValueError) as exc:
+            raise UserError('report_coverage_binding_invalid') from exc
+        if isinstance(binding, dict) and not binding:
+            return {'schema_version': 1, 'kind': kind, 'scope': scope, 'requests': []}
+        if (not isinstance(binding, dict) or set(binding) != {'schema_version', 'kind', 'scope', 'requests'} or
+                type(binding['schema_version']) is not int or binding['schema_version'] != 1 or
+                binding['kind'] != kind or not isinstance(binding['scope'], dict) or binding['scope'] != scope or
+                not isinstance(binding['requests'], list) or not 1 <= len(binding['requests']) <= 100):
+            raise UserError('report_coverage_binding_invalid')
+        seen = set()
+        for request in binding['requests']:
+            if not isinstance(request, dict) or set(request) != {'coverage', 'sources', 'request_sha256'}:
+                raise UserError('report_coverage_binding_invalid')
+            validate_report_coverage(request['coverage'], request['sources'])
+            identity = digest({'coverage': request['coverage'], 'sources': request['sources']})
+            if request['request_sha256'] != identity or identity in seen or request['coverage']['kind'] != kind:
+                raise UserError('report_coverage_binding_invalid')
+            seen.add(identity)
+        return binding
+
+    @api.model
+    def ensure_report_coverage(self, coverage, sources):
+        """Register explicitly evidenced scope; never compute or claim readiness."""
+        company = self._lock()
+        scopes = self._coverage_scopes(company, coverage, sources)
+        kind, name = coverage['kind'], REPORTS[coverage['kind']]
+        checkpoints = self.env['eisledger.accounting.draft']
+        normalized_sources = sorted(sources, key=lambda source: source['reference'])
+        request = {'coverage': coverage, 'sources': normalized_sources}
+        request['request_sha256'] = digest(request)
+        targets, scope_cache = [], {request['request_sha256']: scopes}
+        # Validate every native scope, checkpoint and binding before any create.
+        for scope in scopes:
+            model, report, tracker, key = self._coverage_target(company, kind, scope, checkpoints)
+            binding = self._coverage_binding(tracker, kind, scope)
+            for previous in binding['requests']:
+                previous_key = previous['request_sha256']
+                if previous_key not in scope_cache:
+                    scope_cache[previous_key] = self._coverage_scopes(company, previous['coverage'], previous['sources'])
+                if scope not in scope_cache[previous_key]:
+                    raise UserError('report_coverage_bound_scope_configuration_changed')
+            if request['request_sha256'] not in {item['request_sha256'] for item in binding['requests']}:
+                if len(binding['requests']) >= 100:
+                    raise UserError('report_coverage_binding_request_limit')
+                binding = {**binding, 'requests': [*binding['requests'], request]}
+            targets.append((scope, model, report, tracker, key, binding))
+        result = {'company_id': company.id, 'kind': kind, 'model': name, 'record_ids': [],
+                  'checkpoint_ids': [], 'coverage_binding_jsons': [], 'checkpoint_readbacks': [],
+                  'scopes': scopes, 'request_sha256': request['request_sha256'],
+                  'computed': False, 'readiness': 'not_assessed'}
+        for scope, model, report, tracker, key, binding in targets:
+            report = report or model.create({**scope, 'company_id': company.id, 'name': 'Eisledger draft ' + key[:24]})
+            for field, wanted in scope.items():
+                if json.loads(canonical(getattr(report, field))) != wanted:
+                    raise UserError('report_coverage_created_native_readback_mismatch')
+            if report.company_id != company:
+                raise UserError('report_coverage_created_native_company_mismatch')
+            if not tracker:
+                tracker = checkpoints.create({'company_id': company.id, 'key': key, 'report_model': name,
+                    'report_id': report.id, 'coverage_binding_json': canonical(binding)})
+            elif tracker.coverage_binding_json != canonical(binding):
+                tracker.write({'coverage_binding_json': canonical(binding)})
+            wanted_checkpoint = {'id': tracker.id, 'company_id': company.id, 'key': key,
+                'report_model': name, 'report_id': report.id, 'coverage_binding_json': canonical(binding)}
+            observed_checkpoint = tracker.read(list(wanted_checkpoint), load=False)
+            if observed_checkpoint != [wanted_checkpoint]:
+                raise UserError('report_coverage_checkpoint_readback_mismatch')
+            result['checkpoint_readbacks'].append(observed_checkpoint[0])
+            # Native record association is explicit and can be selected by $ref.
+            result['record_ids'].append(report.id)
+            result['checkpoint_ids'].append(tracker.id)
+            result['coverage_binding_jsons'].append(canonical(binding))
+        return result
+
+    def _coverage_scope_overlaps(self, kind, scope, blocked):
+        if not isinstance(blocked, dict):
+            return False
+        try:
+            if kind == 'annual_vat':
+                return scope['year'] == blocked['year']
+            return (date.fromisoformat(scope['period_start']) <= date.fromisoformat(blocked['period_end']) and
+                    date.fromisoformat(blocked['period_start']) <= date.fromisoformat(scope['period_end']))
+        except (KeyError, TypeError, ValueError):
+            return False
+
+    def _bound_coverage_scopes(self, company, kind, checkpoints):
+        """Revalidate only explicitly registered scope, excluding invalid bindings."""
+        scopes, blockers, excluded, scope_cache = {}, [], set(), {}
+        bound = checkpoints.search([('company_id', '=', company.id), ('report_model', '=', REPORTS[kind])])
+        for tracker in bound:
+            raw = getattr(tracker, 'coverage_binding_json', None)
+            if not raw or raw == '{}':
+                continue
+            stored_scope = None
+            try:
+                decoded = json.loads(raw)
+                stored_scope = decoded.get('scope') if isinstance(decoded, dict) else None
+                binding = self._coverage_binding(tracker, kind, stored_scope)
+                native_scopes = []
+                for request in binding['requests']:
+                    identity = request['request_sha256']
+                    if identity not in scope_cache:
+                        try:
+                            scope_cache[identity] = self._coverage_scopes(company, request['coverage'], request['sources'])
+                        except (UserError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                            scope_cache[identity] = exc
+                    current = scope_cache[identity]
+                    if isinstance(current, Exception):
+                        raise current
+                    if stored_scope not in current:
+                        raise UserError('report_coverage_bound_scope_configuration_changed')
+                    native_scopes.extend(current)
+                if stored_scope not in native_scopes:
+                    raise UserError('report_coverage_bound_scope_configuration_changed')
+                _, report, observed, key = self._coverage_target(company, kind, stored_scope, checkpoints)
+                if not report or not observed or observed.id != tracker.id:
+                    raise UserError('report_coverage_checkpoint_native_identity_mismatch')
+                scopes[key] = stored_scope
+            except (UserError, ValueError, TypeError, KeyError, AttributeError) as exc:
+                excluded.add(tracker.key)
+                if isinstance(stored_scope, dict):
+                    try:
+                        excluded.add(self._coverage_key(kind, stored_scope))
+                    except (KeyError, TypeError, ValueError):
+                        pass
+                blockers.append({'owner': 'configuration' if any(word in str(exc) for word in ('configured', 'configuration')) else 'review',
+                    'reason': str(exc)[:1500], 'model': REPORTS[kind], 'checkpoint_id': tracker.id,
+                    'record_id': tracker.report_id, 'scope': stored_scope})
+        return list(scopes.values()), blockers, excluded
+
     def _fingerprint(self, report):
         company = self.env.company
         # Include prior-year activity: native annual reports own comparatives.
@@ -825,6 +1031,17 @@ class AccountingWorkbench(models.AbstractModel):
             except UserError as exc:
                 blockers.append({'owner': 'configuration' if 'configured' in str(exc) else 'review', 'reason': str(exc), 'model': name})
                 continue
+            # Explicit source-bound coverage survives later messages even when
+            # no posted movement falls in a requested period. Untracked drafts
+            # remain outside settlement; registration is not completeness proof.
+            bound = checkpoints.search([('company_id', '=', company.id), ('report_model', '=', name)])
+            if any(getattr(row, 'coverage_binding_json', None) not in (None, False, '', '{}') for row in bound):
+                selected, coverage_blockers, excluded = self._bound_coverage_scopes(company, kind, checkpoints)
+                blockers.extend(coverage_blockers)
+                scopes = list({self._coverage_key(kind, scope): scope for scope in [*scopes, *selected]
+                               if self._coverage_key(kind, scope) not in excluded and not any(
+                                   self._coverage_scope_overlaps(kind, scope, blocker.get('scope'))
+                                   for blocker in coverage_blockers)}.values())
             for scope in scopes:
                 if kind == 'annual_vat':
                     outcome, blocker = self._settle_annual_vat(company, scope, checkpoints)

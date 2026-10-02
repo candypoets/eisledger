@@ -145,6 +145,39 @@ def resolve(value, results):
     return value
 
 
+def validate_report_coverage(coverage, sources):
+    """Validate literal scope intent only; native company configuration splits it."""
+    if not isinstance(coverage, dict) or set(coverage) != {'kind', 'period_start', 'period_end'}:
+        raise ValueError('Report coverage needs exactly kind, period_start and period_end')
+    if not isinstance(coverage['kind'], str) or coverage['kind'] not in {'vat', 'year_end', 'annual_vat'}:
+        raise ValueError('Report coverage kind must be vat, year_end or annual_vat')
+    parsed = []
+    for field in ('period_start', 'period_end'):
+        value = coverage[field]
+        if not isinstance(value, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
+            raise ValueError('Report coverage requires exact ISO dates')
+        try:
+            parsed.append(date.fromisoformat(value))
+        except ValueError as exc:
+            raise ValueError('Report coverage requires valid ISO dates') from exc
+    start, end = parsed
+    if not 1 <= (end - start).days + 1 <= 367:
+        raise ValueError('Report coverage requires an ordered inclusive interval of at most 367 days')
+    if not isinstance(sources, list) or not 1 <= len(sources) <= 100:
+        raise ValueError('Report coverage requires 1 to 100 retained sources')
+    seen = set()
+    for source in sources:
+        if (not isinstance(source, dict) or set(source) != {'reference', 'sha256'} or
+                not isinstance(source['reference'], str) or not source['reference'].strip() or
+                not re.fullmatch(r'[^\x00-\x1f\x7f]{1,1024}', source['reference']) or
+                not isinstance(source['sha256'], str) or not re.fullmatch(r'[a-f0-9]{64}', source['sha256'])):
+            raise ValueError('Report coverage requires bounded source references and SHA-256 hashes')
+        if source['reference'] in seen:
+            raise ValueError('Report coverage requires distinct source references')
+        seen.add(source['reference'])
+    return start, end
+
+
 def validate_operations(operations):
     if not isinstance(operations, list) or not 1 <= len(operations) <= 100:
         raise ValueError('Supply 1 to 100 source-bound operations')
@@ -188,6 +221,12 @@ def validate_operations(operations):
             if not isinstance(step['args'], list) or not isinstance(step['kwargs'], dict):
                 raise ValueError('Invalid RPC inputs')
             references([step['args'], step['kwargs']])
+            if step['model'] == 'eisledger.accounting.workbench' and step['method'] == 'ensure_report_coverage':
+                if len(step['args']) != 2 or step['kwargs']:
+                    raise ValueError('Report coverage uses literal coverage and enclosing sources as two positional arguments')
+                validate_report_coverage(*step['args'])
+                if step['args'][1] != op['sources']:
+                    raise ValueError('Report coverage sources must exactly match enclosing operation sources')
             prior.add(step['id'])
         if not isinstance(op['verify'], list) or not 1 <= len(op['verify']) <= 100:
             raise ValueError('Native readback required for every operation')

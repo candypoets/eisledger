@@ -2086,3 +2086,92 @@ Q1/Q2 native compaction is126.955s/93.273s; their native tool time61.912s/58.320
 with772.417s/568.998s unattributed. Other completed current stages have no compaction.
 These phase observations do not establish model reasoning duration, faster
 execution, source review or supported-work completeness. No worker restarted.
+
+### Explicit native coverage: implementation plan before changes
+
+Reviewed independent runtime/goal-native-report-scope-efficiency-plan.json and
+JEV automatic_report_scope/report_scope implementations and tests. Q1 frozen
+audits confirm previously exported untracked future-period files remain on disk,
+but disappear from current filing_preparations. Explicit requested coverage must
+survive across jobs and reach unified settlement/delivery/scaffold without another
+classifier, report scheduler, service or broad correspondence snapshot.
+
+Implement `eisledger.accounting.workbench.ensure_report_coverage(coverage,sources)`
+through existing generic source-bound apply, one report kind per operation.
+Sol selects exact evidenced overall start/end/kind; sources are the same retained
+references/hashes as the enclosing operation. Native validates bounded aligned
+coverage, native filing frequency/accounting regime and established/regular native
+financial boundaries; it plans all targets before creating any. Create/reuse one
+editable draft per economic scope, preserve manual inputs, reject duplicates,
+authoritative-only targets or configuration/readback conflicts. No calculation or
+immutable artifact generation in ensure itself. Return exact native IDs/scopes
+for ordinary apply verification; current native readback binds every mutation.
+
+Persist source/coverage bindings separately from overwritten result_json on the
+existing draft checkpoint. Native settle unions only explicit checkpoint-bound
+coverage with posted activity scopes, revalidating native identities/configuration;
+untracked historical drafts/comparatives remain outside automatic requests.
+Keep fixed-point calculation/version semantics and missing staff/trading/filing
+review gates. No nil inference, no automatic first-filing applicability decision,
+no new worker calendar arithmetic or calculation. Existing immutable delivery and
+scaffold must retain every required artifact. Test quarterly/monthly/leap/noncalendar/
+exceptional/annual-only coverage, empty books without request, overlap/source
+dedup, config conflicts, authoritative/duplicate targets, source provenance,
+changed readback, rollback/recovery and unchanged settle versions/artifacts.
+Validate on a fresh goal-owned disposable native tenant before a later matched
+replay; existing frozen/live campaign remains unchanged. Mechanical/artifact review
+caching is a separate later milestone requiring proven prior hash/page lineage.
+
+Native coverage implementation now passes167 focused/regression tests and the
+full2,061-test offline suite (81.09s), runtime/goal-native-coverage-full-tests.log.
+Literal coverage/source validation runs in the existing shared apply validator
+before authentication/RPC; other generic operations remain available. Separate
+checkpoint coverage bindings survive blocked/reused/ordinary/annual settlement
+writes. Native monthly/end/exceptional-boundary probes and per-invocation request
+memoization avoid daily rescans; configuration drift suppresses replacement
+activity scopes overlapping an invalid binding while unaffected scopes continue.
+Checkpoint source/identity associations are read back after create/write.
+
+Prepared acceptance/goal_native_coverage_regression.py for fresh dedicated native
+validation: calendar-aligned quarterly/monthly explicit coverage on otherwise
+empty books, no versions during ensure, initial committed-operation lost-response
+recovery, exact native/source/checkpoint readbacks, required periodic artifact
+delivery/mechanical inspection and fixed-point hashes/versions/bindings. Staffing/
+size/trading completeness remain missing/unassessed; this zero-invoice transport
+probe is not a representative accounting benchmark or a model speed win. It also
+checks selected native mapping domain/fallback behavior against actual Odoo.
+Launch at most one extra validation tenant at a time from an immutable copied
+addon source snapshot; preserve every state/receipt and record competing test
+activity. No existing benchmark addon/container changes or deployment. Native
+integration results are still pending; public help/skill validation and57 targeted
+help/contract/selector/report regressions passed.
+
+Q1 independent private audit runtime/goal-full-year-reference-q1-audit.json now
+verifies223/365/237 hashes for consulting/international/payroll and318 for
+consultingQ2, with93/165/84/52 source-receipt links and no failures. Actual Q1
+invoice-bank graphs11/20/11 correspond to10/19/10 paid invoices; split instalments
+remain separate native relationships.50/95/50/50 native Monetary comparisons
+passed. Payroll six registrations/zero payslips remain partial supported work;
+employer factor/MDE and Marc calendar/contract gaps are precise, while not every
+additional identifier/question was proven to block calculation. ConsultingQ2
+completes ten unaffected invoices/thirteen bank rows, including a two-invoice
+grouped payment, retaining missing B-05 invoice suspense. Three bank recipes
+rolled back on missing child journal; explicit corrected source-bound requests
+succeeded, with original failures retained. Future artifacts remain physically
+retained in consulting/international but unregistered in current results;
+payroll also lacks native snapshot exports for versions2–6. No whole-case speed
+eligibility yet. None of these gaps is reclassified as client input by the helper.
+
+Next context plan runtime/goal-prior-preparation-projection-plan.json demonstrates
+an omitted compact prior filing scope/artifact/check index and trusted tenant/
+header metadata. International raw97,220-byte job print includes59,459bytes of
+previous_preparations, not attachment base64. Existing exact saved inspection can
+read an immutable private input mirror:931bytes for selected tenant/body/artifact,
+with wrong hashes and oversized whole-history selection rejected. Use that
+existing selector rather than another API/classifier. A full factual preparation
+index is4.35KB/9.22KB/7.04KB versus23.54KB/59.46KB/25.46KB histories; bound inline
+identity rows and exact omitted-row pointers. These offline bytes are not elapsed
+savings. Keep stored checkpoint fingerprints separate from current freshness;
+native settle owns reuse. Audit-only prior plans genuinely lack result-question
+fields; preserve unknown and select the exact prior result rather than weakening
+history verification. No context-plan implementation yet.

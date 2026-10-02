@@ -56,6 +56,15 @@ ordinary full topic help remains available. No classifier or automatic treatment
   A later uncertain call stops dispatch; inspect exact keys/readbacks before resuming.
   Preserve ambiguous inputs unposted with a precise blocker; continue unaffected
   work. Failed classification needs no second classifier or trial permutations.
+- When sources establish an overall reporting interval, use ordinary source-bound
+  apply with native `ensure_report_coverage(coverage,sources)`, one kind per operation.
+  Select exact evidenced start/end; native fiscal/filing configuration owns periods.
+  `workbench-help reports --field /coverage_apply` gives the complete VAT template;
+  `/coverage_limits` and `/coverage_readback` cover other kinds and precise limits.
+  Native ensures editable drafts and persistent source bindings without calculations
+  or versions. Settlement then retains every bound scope/artifact across jobs.
+  Keep trading completeness, first-filing applicability and readiness as explicit
+  source judgments; ensuring an empty draft never establishes a nil return.
 - Run `settle --save internal/settlement.json` after ledger changes. Odoo ensures
   affected VAT/native fiscal-year drafts, reuses unchanged fingerprints/versions
   and generates all calculations/artifacts. Resolve supported native configuration
