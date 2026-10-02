@@ -2063,3 +2063,26 @@ apply operations envelope; corrected the fixture, not the public contract.
 Focused source/CLI tests:110 passed. Full offline suite:2,011 passed in75.27s,
 runtime/goal-selector-diagnostic-full-tests.log. No benchmark candidate changed
 and no model elapsed/token savings claimed from these tests.
+
+### Retained native timing in every benchmark report: plan
+
+Actual native traces are already retained for both benchmark routes; do not add
+another observer or restart completed workers. Add per-trace hash-bound profiles
+to the read-only stage report using the existing tested native timing parser.
+Missing, malformed, incomplete or multiple-task traces remain explicit unknowns.
+Keep canonical CLI/rollout thread maxima and measured accounting elapsed unchanged;
+do not sum overlapping phase intervals or label residual time as reasoning.
+This makes the next log audit reproducible for every completed scenario/stage.
+Test complete/missing/malformed/multiple trace paths and unchanged canonical usage
+and semantic eligibility before committing.
+
+Implemented per-trace native phase profiles in goal_workload_report, with exact
+SHA-256, missing/invalid/incomplete flags, bounded trace inventory, separate
+overlapping profiles and no raw trace-content diagnostics. Canonical processing
+elapsed and thread-max tokens are unchanged.30 focused report/timing/harness/
+observer regressions passed. Rebuilt current campaign measurement-summary.json
+read-only: all10 completed stages have complete retained profiles. International
+Q1/Q2 native compaction is126.955s/93.273s; their native tool time61.912s/58.320s,
+with772.417s/568.998s unattributed. Other completed current stages have no compaction.
+These phase observations do not establish model reasoning duration, faster
+execution, source review or supported-work completeness. No worker restarted.

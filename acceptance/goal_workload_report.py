@@ -13,6 +13,34 @@ from goal_matched_benchmark import ROOT
 from goal_parallel_workloads import save
 
 
+def native_phase_profiles(job):
+    from goal_trace_timing import profile
+    traces = sorted((job / 'benchmark-native-traces').glob('*.jsonl'))
+    observations = []
+    for trace in traces[:100]:
+        observation = {'path': str(trace.relative_to(job))}
+        try:
+            if trace.is_symlink() or not trace.is_file():
+                raise ValueError('Native trace is not a regular retained file')
+            with trace.open('rb') as source:
+                before = hashlib.file_digest(source, 'sha256').hexdigest()
+            value = profile(trace)
+            with trace.open('rb') as source:
+                after = hashlib.file_digest(source, 'sha256').hexdigest()
+            if before != after:
+                raise ValueError('Native trace changed during profiling')
+            observation.update(sha256=before, profile=value)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+            observation.update(profile={'complete': False, 'task_wall_seconds': None,
+                'unattributed_seconds': None, 'errors': [{'reason': 'retained_native_trace_unavailable_or_invalid',
+                                                        'error_type': type(error).__name__}]})
+        observations.append(observation)
+    return {'available': bool(traces), 'trace_count': len(traces),
+        'has_more': len(traces) > 100, 'profiles': observations,
+        'complete': bool(traces) and len(traces) <= 100 and all(row['profile']['complete'] for row in observations),
+        'limits': 'Per-trace actual tool/compaction intervals only; no overlapping traces summed. Canonical usage and accounting elapsed are unchanged; residual time is unattributed and source review is not inferred.'}
+
+
 def stage_summary(folder,stage):
     job=folder/stage['job_directory'];events=job/'codex-events.jsonl'
     native=job/'codex-rollout-usage.json'
@@ -39,6 +67,7 @@ def stage_summary(folder,stage):
         'native_tool_metadata_available':bool(counter and counter.get('usage_observed')),
         'native_tool_metadata_complete':counters_complete,
         'native_model_tool_calls':usage.get('model_tool_calls'),
+        'native_phase_timing': native_phase_profiles(job),
         'tool_measurement_limit':'Complete retained native counters' if counters_complete else
             'CLI items retained; observer native counters are lower bounds.' if counter else
             'CLI completed-item counters retained; native image/model-call counters unknown, never zero.',
