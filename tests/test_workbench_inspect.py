@@ -7,6 +7,47 @@ from eisledger import odoo_cli
 from eisledger.workbench_inspect import account_field_contract, prepare_sources
 
 
+def test_native_candidate_query_never_reads_or_attaches_prepared_sources(tmp_path,monkeypatch,capsys):
+    from types import SimpleNamespace
+    from eisledger import accounting_workbench
+    job=tmp_path/'job';job.mkdir()
+    (job/'source-text.json').write_text('Existing source catalog need not be reread')
+    query={'candidate_context':{'direction':'purchase','tax_ids':[23]},'limit':3}
+    (tmp_path/'query.json').write_text(json.dumps(query))
+    monkeypatch.setenv('EISLEDGER_WORKSPACE',str(tmp_path))
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job))
+    def forbidden(*args,**kwargs):pytest.fail('Exact native selection must not load source payloads')
+    monkeypatch.setattr(odoo_cli,'_source_catalog',forbidden)
+    monkeypatch.setattr(accounting_workbench,'document_manifest',forbidden)
+    calls=[]
+    native={'candidate_context':{'taxes':[{'id':23,'native_ancestry':['intra-community']}],
+        'ambiguous':True,'has_more':False}}
+    def execute(model,method,args,kwargs):
+        calls.append((model,method,args,kwargs));return dict(native)
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:SimpleNamespace(execute_kw=execute))
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--query-file',str(tmp_path/'query.json'),
+        '--save','internal/candidates.json'])
+    odoo_cli.main()
+    result=json.loads(capsys.readouterr().out)
+    assert calls==[(accounting_workbench.MODEL,'inspect',[{**query,'after':0}],{})]
+    assert set(result)=={'candidate_context','saved'} and result['candidate_context']==native['candidate_context']
+    assert json.loads((tmp_path/'internal/candidates.json').read_text())==native
+
+
+def test_ordinary_default_inspection_keeps_current_document_projection(tmp_path,monkeypatch,capsys):
+    from types import SimpleNamespace
+    job=tmp_path/'job';job.mkdir()
+    (job/'document-extraction.json').write_text(json.dumps({'attachments':[
+        {'source_path':'inbox/original.pdf','sha256':'a'*64,'status':'partial','page_count':1}]}))
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job))
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:SimpleNamespace(execute_kw=lambda *a:{'company':{'id':1}}))
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect'])
+    odoo_cli.main()
+    result=json.loads(capsys.readouterr().out)
+    assert result['company']=={'id':1}
+    assert result['sources']['documents'][0]['source_path']=='inbox/original.pdf'
+
+
 def test_actual_field_contract_keeps_absence_and_bounds_custom_fields_without_aliases():
     from types import SimpleNamespace
     calls=[]

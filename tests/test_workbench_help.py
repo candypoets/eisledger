@@ -1,5 +1,6 @@
 import json
 import sys
+import pytest
 from eisledger import odoo_cli
 from eisledger.workbench_help import help_contract, TOPICS
 from eisledger.accounting_workbench import transport_contract
@@ -32,6 +33,43 @@ def test_explicit_topic_option_matches_positional_without_rpc(monkeypatch,capsys
     odoo_cli.main();assert json.loads(capsys.readouterr().out)==help_contract('audit')
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','workbench-help','inspect','records','bank','audit'])
     odoo_cli.main();assert json.loads(capsys.readouterr().out)=={'topics':{t:help_contract(t) for t in ['inspect','records','bank','audit']}}
+
+
+@pytest.mark.parametrize('topics,pointers', [
+    (['records'], ['/request/children', '/request/ids']),
+    (['audit'], ['/fact_selections/source']),
+    (['bank', 'reconcile'], ['/topics/bank/request', '/topics/reconcile/request_schema']),
+])
+def test_exact_public_help_fields_preserve_actual_contract_without_auth(monkeypatch,capsys,topics,pointers):
+    from eisledger.accounting_workbench import select_fields
+    def forbidden(*args,**kwargs):pytest.fail('Public help must not authenticate or dispatch')
+    monkeypatch.setattr(odoo_cli,'_client',forbidden)
+    monkeypatch.setattr(odoo_cli,'_recorded_client',forbidden)
+    argv=['eisledger-odoo','workbench-help',*topics]
+    for pointer in pointers:argv.extend(['--field',pointer])
+    monkeypatch.setattr(sys,'argv',argv)
+    odoo_cli.main()
+    full=help_contract(topics[0]) if len(topics)==1 else {'topics':{t:help_contract(t) for t in topics}}
+    assert json.loads(capsys.readouterr().out)==select_fields(full,pointers)
+
+
+def test_missing_public_help_field_returns_bounded_actual_paths_no_payload(monkeypatch,capsys):
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:pytest.fail('No RPC'))
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','workbench-help','records','--field','/request/fictional'])
+    with pytest.raises(ValueError) as error:odoo_cli.main()
+    diagnostic=json.loads(str(error.value).split('; diagnostics=')[1])
+    assert diagnostic['parent_pointer']=='/request'
+    assert '/request/children' in diagnostic['available_child_pointers']
+    assert len(str(error.value).encode())<=1024 and capsys.readouterr().out==''
+
+
+def test_oversized_exact_help_projection_is_explicit_not_truncated(monkeypatch,capsys):
+    from eisledger import workbench_help
+    monkeypatch.setattr(workbench_help,'help_contract',lambda topic:{'large':'sensitive'*2000})
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:pytest.fail('No RPC'))
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','workbench-help','records','--field','/large'])
+    with pytest.raises(ValueError,match='exceed 8KiB'):odoo_cli.main()
+    assert capsys.readouterr().out==''
 
 
 def test_cli_recipe_preflight_then_native_apply_and_private_receipt(monkeypatch,tmp_path,capsys):

@@ -337,6 +337,7 @@ def _main() -> None:
     helper = subcommands.add_parser('workbench-help', help='Public bounded helper contracts/schemas; no authentication, RPC or code inspection')
     helper.add_argument('topic', nargs='*', help='One or several explicit public topics; no topics returns discovery')
     helper.add_argument('--topic', dest='topic_option', choices=sorted(TOPICS), help='Equivalent explicit topic selector')
+    helper.add_argument('--field', action='append', help='Exact JSON Pointer selection within the selected public contract; no RPC')
     intake = subcommands.add_parser('intake', help='Bounded native/source inspection and operator-selected empty-ledger intake composition; no accounting judgments or mutations')
     intake.add_argument('bundle', type=Path, nargs='?')
     intake.add_argument('decisions', type=Path, nargs='?')
@@ -460,7 +461,12 @@ def _main() -> None:
         topics=args.topic or ([args.topic_option] if args.topic_option else [])
         if len(topics)!=len(set(topics)) or any(t not in TOPICS for t in topics):
             parser.error('Select distinct known public topics; workbench-help lists them')
-        _print_json({'topics':{t:help_contract(t) for t in topics}} if len(topics)>1 else help_contract(topics[0] if topics else None), args.pretty)
+        from .accounting_workbench import select_fields
+        contract = {'topics':{t:help_contract(t) for t in topics}} if len(topics)>1 else help_contract(topics[0] if topics else None)
+        selected = select_fields(contract, args.field)
+        if args.field and len(json.dumps(selected, ensure_ascii=False, separators=(',', ':')).encode()) > 8192:
+            raise ValueError('Selected public fields exceed 8KiB; select narrower actual JSON pointers or one full topic')
+        _print_json(selected, args.pretty)
         return
     if args.command in {'reconcile-items','match-bank'}:
         from .jev_helpers import reconcile_items, match_bank, match_banks
@@ -645,7 +651,7 @@ def _main() -> None:
                 result = client.execute_kw(MODEL, 'apply', [operations], {})
             elif args.command == 'inspect':
                 result = client.execute_kw(MODEL, 'inspect', [query], {})
-                if not query.get('model'):
+                if not query.get('model') and 'candidate_context' not in query:
                     result['sources'] = document_manifest(job, args.limit, args.after)
                     if (job / 'source-text.json').exists():
                         snapshot = _source_catalog()

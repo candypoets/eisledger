@@ -20,7 +20,11 @@ signed tags and installed report ancestry together, reducing repeated catalog re
 Name matches, history, rates and tax IDs never establish identity or treatment.
 Use returned exact native queries for missing/truncated metadata; preserve internal
 capability unknowns and source ambiguities separately. Read more only for a concrete
-gap; ordinary inspect remains available. No classifier or automatic treatment runs.
+gap; ordinary inspect remains available. Exact candidate queries omit unrelated
+source payloads; reuse the prepared current-source projection. When supplied,
+`native_work` gives actual job-private commands and safe unfilled recipe inputs.
+Use exact `workbench-help TOPIC --field /request/FIELD` for missing contract details;
+ordinary full topic help remains available. No classifier or automatic treatment runs.
 
 - Apply source-bound batches with stable idempotency keys and `--save` receipts.
   Saved apply output gives exact native IDs and uncompared native outputs; source

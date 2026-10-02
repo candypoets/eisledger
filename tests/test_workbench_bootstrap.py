@@ -42,6 +42,68 @@ def test_eager_prepare_retains_public_facts_templates_and_readonly_receipts(tmp_
     payload=(workspace/evidence['path']).read_bytes()
     assert hashlib.sha256(payload).hexdigest()==evidence['sha256']
     assert json.loads(payload)['sources']==result['sources']
+    assert json.loads(payload)['native_work']==result['native_work']
+    native=result['native_work']
+    assert native['sources']['manifest']==result['sources']['document_manifest']['evidence']
+    assert 'internal/job-bootstrap/bootstrap/native-work/native-records-01.json' in native['commands']['apply_recipes']
+    assert not (workspace/'internal/job-bootstrap/bootstrap/native-work').exists()
+
+
+def test_nonempty_ledger_prepares_same_native_contract_without_extra_dispatch(tmp_path):
+    job,workspace=job_fixture(tmp_path)
+    class ExistingClient(Client):
+        def execute_kw(self,model,method,args,kwargs):
+            value=super().execute_kw(model,method,args,kwargs)
+            return 7 if method=='search_count' and model=='account.move' else value
+    client=ExistingClient()
+    result=prepare_operator_inputs(client,job,workspace,'job-bootstrap')
+    assert not result['eligible'] and result['fallback']=='ordinary_workbench'
+    assert result['native_work']['sources']['manifest']==result['sources']['document_manifest']['evidence']
+    assert len(client.calls)==6 and {c[1] for c in client.calls}=={'inspect','search_count'}
+    evidence=result['entry_projection']['evidence']
+    retained=json.loads((workspace/evidence['path']).read_text())
+    assert retained['native_work']==result['native_work']
+
+
+def test_prepared_native_recipe_command_retains_source_and_readback_end_to_end(tmp_path,monkeypatch,capsys):
+    from copy import deepcopy
+    import hashlib
+    import sys
+    from eisledger import odoo_cli
+    job,workspace=job_fixture(tmp_path)
+    (workspace/'inbox').mkdir()
+    source=workspace/'inbox/identity.txt';source.write_text('Printed legal name: Explicit Source Party')
+    source_ref={'source_path':'inbox/identity.txt','sha256':hashlib.sha256(source.read_bytes()).hexdigest(),
+        'status':'processed','page_count':None}
+    (job/'document-extraction.json').write_text(json.dumps({'attachments':[source_ref]}))
+    client=Client()
+    prepared=prepare_operator_inputs(client,job,workspace,'job-bootstrap')
+    assert prepared['fallback']=='ordinary_workbench'  # No extracted catalog: no inferred no-work lane.
+    contract=prepared['native_work'];plan=deepcopy(contract['recipe_template'])
+    recipe=plan['records'][0]
+    recipe.update(key='identity-source:party-v1',sources=[{'reference':source_ref['source_path'],'sha256':source_ref['sha256']}],
+        model='res.partner',ids=None,values={'name':'Explicit Source Party'},actions=[],expected={})
+    argv=contract['commands']['apply_recipes']
+    input_path=workspace/argv[2];input_path.parent.mkdir(parents=True);input_path.write_text(json.dumps(plan))
+    calls=[]
+    class Native:
+        def execute_kw(self,model,method,args,kwargs):
+            calls.append((model,method,args,kwargs))
+            assert method=='apply' and args[0][0]['sources']==recipe['sources']
+            assert args[0][0]['verify'][0]['expected']=={'name':'Explicit Source Party'}
+            return {'receipts':[{'key':recipe['key'],'state':'verified',
+                'sources':recipe['sources'],'readback':[{'model':'res.partner','id':19,'name':'Explicit Source Party'}]}]}
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:Native())
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(workspace))
+    monkeypatch.chdir(workspace);monkeypatch.setattr(sys,'argv',argv)
+    odoo_cli.main();result=json.loads(capsys.readouterr().out)
+    payload=(workspace/result['saved']['path']).read_bytes()
+    assert hashlib.sha256(payload).hexdigest()==result['saved']['sha256']
+    receipt=json.loads(payload)['receipts'][0]
+    assert receipt['sources']==recipe['sources'] and receipt['readback'][0]['name']=='Explicit Source Party'
+    assert len(calls)==1
+    with pytest.raises(FileExistsError):odoo_cli.main()
+    assert len(calls)==1 and (workspace/result['saved']['path']).read_bytes()==payload
 
 
 def test_existing_preparation_is_recovery_signal_with_no_rpc_or_overwrite(tmp_path):

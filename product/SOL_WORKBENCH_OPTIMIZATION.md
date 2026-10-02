@@ -1815,3 +1815,51 @@ Start the read-only observer before any stage completes. Do not add another mode
 campaign while GrandRoute is active, so new background work does not confound this
 existing matched comparison. Source/ledger/artifact/owner gates still precede any
 completed performance claim; unsupported capabilities remain precise internal gaps.
+
+### Native contract and exact inspection iteration (2026-10-02)
+
+Before changing the next candidate, audited the current completed GrandRoute
+first/second stages against their frozen reference evidence: 182 hashes verified,
+same two BMW postings/reconciliation graphs and twenty bank imports, but company
+inputs, exception ownership and report preparation differ. No completed speed
+eligibility. Second-stage candidate 916.181s versus reference 1056.611s; candidate
+101 shell commands and 297,573 returned text bytes versus 114/326,798. Parent tool
+wall unions are approximately 56/57 seconds; neither stage compacted. The residual
+is unallocated model/network/runtime time, not a measured reasoning duration.
+Exact retained audit: runtime/goal-direct-grandroute-candidate-early-audit.json.
+
+Plan: explicit native candidate queries must return native candidates without
+silently reattaching already prepared source manifests/excerpts. Add exact local
+JSON-pointer selection to public helper contracts, and provide a <=4KiB prepared
+native-work contract with actual job-private command paths, safe unfilled recipe
+shape and source/hash pointers. Apply to ordinary/native work as well as eligible
+intake preparation. No extra native call, classifier, accounting defaults or
+calculation; source evidence, exact full help and generic native fallback remain
+available. Verify source isolation, zero-RPC help, unchanged readback/receipt
+paths and fallback/recovery with temporary tests before freezing the next matrix.
+Current frozen benchmark workers remain unchanged. Reject a new literal judgment
+catalog: seven intake plans have no repeated whole literals >=40 bytes and only
+663 bytes of repeated reply/question fragments; another envelope would add cost.
+
+Implemented this iteration: explicit `candidate_context` inspection no longer
+reads/appends source manifests/catalog excerpts. Ordinary current-work inspection
+still includes them. Public help has repeatable exact `--field` selection, bounded
+missing-child diagnostics and an explicit 8KiB selected-output limit; full single
+topic help is unchanged. Both empty-ledger and ordinary/native preparation now
+retain/deliver a <=4KiB `native_work` contract using actual immutable job-private
+paths, current manifest hash, non-dispatchable unfilled recipe placeholders and
+exact public input-schema pointers. No accounting judgment, extra RPC, prefetched
+catalog or privilege was added. Skill guidance prefers these selections and
+already saved receipt fields. The command contract also covers generic payroll
+and report inputs; unsupported recipe signatures keep the ordinary native path.
+
+Validation: **1,959 full-suite tests passed**, followed by the new concrete native
+recipe command end-to-end test in the **59-test focused run**. Current collection
+is **1,960 tests in 106 files**. New checks cover ordinary fallback without extra
+native dispatch, source isolation for candidate queries, exact zero-RPC public
+help, native recipe compilation/readbacks, actual prepared command execution,
+source/hash retention and no overwrite/replay of existing receipts. Skill metadata
+and whitespace checks pass. Private full-suite log:
+runtime/goal-native-contract-full-tests.log. Current frozen workers are unchanged;
+there is **no new model timing result** for this iteration yet. Preserve the
+medium/medium next-matrix plan; lower effort did not establish broad equivalence.

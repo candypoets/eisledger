@@ -70,6 +70,9 @@ def prepare_operator_inputs(client, job, workspace, job_id):
                   model_classification=False, accounting_mutation=False)
     try:
         result = prepare(RecordedClient(client,receipt),job,workspace,destination)
+        from .workbench_native_contract import native_work_contract
+        result['native_work'] = native_work_contract(workspace, destination / 'native-work',
+            source_manifest=result['sources']['document_manifest']['evidence'])
         evidence = _atomic(workspace, destination / 'public-projection.json', result)
         receipt.event('succeeded')
         return {**bounded_entry(result, evidence, ENTRY_BYTES - 512),'runtime_preparation':{'receipt_id':receipt.id,

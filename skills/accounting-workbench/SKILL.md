@@ -45,12 +45,21 @@ Existing work/drafts, unknown native capability, changed evidence/configuration
 or supported mutations use `inspect`, `apply`, `settle`, `status` and the relevant
 section of [native work](references/native-work.md). Intake fallback is an
 ordinary path selection, not a failed accounting attempt. The prepared projection
-remains useful. Native work uses idempotent source-bound batches, verified
+remains useful. Reuse its `native_work` command paths, source/hash selections and
+unfilled recipe contract. Replace every placeholder with established inputs;
+inspect actual native candidates before selecting parties/accounts/taxes.
+Exact candidate queries return native facts without repeating source payloads.
+Native work uses idempotent source-bound batches, verified
 readbacks and reconciliation links; settlement ensures affected native scopes
 and reuses unchanged fingerprints/versions. Do not infer a no-op from no new mail.
 
 `eisledger-odoo workbench-help TOPIC` exposes exact public inputs, outputs and
 failure semantics without RPC or code reads. Reuse returned/read contracts;
+add `--field /request` (or another actual returned pointer) for only the missing
+contract field. Multiple topics use `/topics/TOPIC/FIELD`. Missing pointers return
+bounded actual child paths. Select exact saved receipt fields rather than dumping
+receipt indexes or broad native catalogs; request token handles only for selected
+identifier lines.
 select `inspect`, `records`, `apply`, `bank`/`reconcile`, `reports`, `settle`,
 `status`, `artifacts`, `audit`, `result` or `call-review` for the actual operation.
 Native `knowledge` and exact `fields` supply unfamiliar treatment/configuration;
