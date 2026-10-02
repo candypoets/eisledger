@@ -9,8 +9,8 @@ accountant, publish events, drain a graph, or inspect implementation code.
 Pass original files directly to the tool before reading their pages or extracting
 accounting facts yourself. Paths and attachment metadata are enough to make the
 call. The default `document` method identifies the type and runs the complete
-applicable workflow internally. Gemini handles visual extraction; Jev handles
-classification. Read its compact outcome first. Use your own visual capability
+applicable workflow internally. Gemini Flash Lite reads the original pages at
+the root, once; its retained extraction feeds Jev routing and classification. Read its compact outcome first. Use your own visual capability
 only for an identified low-confidence, conflicting or unsupported exception.
 Company setup and native configuration remain your work when needed.
 

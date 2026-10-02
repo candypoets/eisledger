@@ -55,8 +55,10 @@ guards/readbacks). Their registry/event adapters and Luna fallback are excluded
 from the new public workflow. The existing top-level handler is invoice-driven;
 the new method needs a backlog driver around these reusable mechanisms.
 
-Implemented: the `document` entry point routes original files internally; scan
-or uncertain routing uses delegated visual extraction. Invoices retain all
+Implemented: Gemini Flash Lite reads original PDF/image pages at the root of
+`document`, before Jev routing. The retained structured extraction feeds both
+routing and the selected workflow; no duplicate Gemini read is needed. Plain
+text sources use their supplied text. Invoices retain all
 independent account/tax and payment-condition classifications despite weak or
 unresolved decisions. POS now visually extracts the source and runs the original
 form/tender/economic-origin classifier before account/tax and branch execution.

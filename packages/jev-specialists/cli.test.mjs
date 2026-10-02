@@ -288,3 +288,35 @@ test('printed payment terms with an unprinted due date produce a finite packet a
     assert.equal(Object.hasOwn(result.plan.operations[0].steps[0].args[0], 'invoice_date_due'), false);
   } finally {rmSync(folder, {recursive: true, force: true});}
 });
+
+test('Gemini is the root for searchable PDFs too; routing and the invoice branch reuse one extraction', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));
+  try {
+    const order = [];
+    const result = await run({tool: 'document', folder, documents: [{...doc, text: 'Misleading embedded text: supporting document'}], prepare_only: true},
+      async message => {
+        if (message.action === 'context') return {...context, taxes: []};
+        if (message.action === 'rpc') return [];
+        if (message.action === 'checkpoint') return {saved: true};
+        throw Error('Prepare-only must not mutate');
+      }, {
+        interpret: async input => {order.push('gemini'); assert.equal(input.mode, 'document'); return {
+          documents: [bill()], source: {text: 'Original visually extracted invoice INV-0001', complete: true, issues: [], pages: [1]}};},
+        evaluate: async (packet, options) => {
+          order.push(options.node);
+          if (options.node === 'document.workflow.v1') {
+            assert.equal(packet.state.primaryDocument.text, 'Original visually extracted invoice INV-0001');
+            return answered(packet, () => 'invoice');
+          }
+          return answered(packet, (name, q) => Object.hasOwn(q.criteria, 'NO_VAT') ? 'NO_VAT' :
+            Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS'].includes(k)));
+        },
+      });
+    assert.equal(order[0], 'gemini');
+    assert.equal(order[1], 'document.workflow.v1');
+    assert.equal(order.filter(x => x === 'gemini').length, 1);
+    assert.equal(result.items[0].workflow, 'invoice');
+    assert.equal(result.items[0].classification_complete, true);
+    assert.equal(result.items[0].state, 'prepared');
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});

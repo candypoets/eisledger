@@ -527,11 +527,10 @@ async function documents(request, bridge, decisions, interpret) {
     let routing = null;
     try {
       let document = original;
-      routing = await routeDocument(document, context.company, decisions);
-      let scores = confidence({kind: routing.answer});
-      // Scans or uncertain routing are read inside the specialist. Sol need not
-      // inspect a page or manufacture an extraction before making this call.
-      if (scores.attention || !String(document.text ?? '').trim()) {
+      // The original Gemini Flash Lite handler is the visual root. Extract once
+      // before any Jev routing/account/tax decision, including searchable PDFs.
+      // Branches consume the retained structure; Sol never supplies an OCR pass.
+      if (document.extraction?.images?.length) {
         const cache = join(request.folder, 'visual-source-' + document.id + '.json');
         const visual = existsSync(cache) ? JSON.parse(readFileSync(cache)) : await interpret({document,
           company: context.company, request: request.clientRequest, mode: 'document'});
@@ -539,9 +538,9 @@ async function documents(request, bridge, decisions, interpret) {
         if (!visual.source?.complete || visual.source.issues?.length) throw new Attention('document_visual_extraction_incomplete');
         document = {...document, text: visual.source.text, textSha256: hash(visual.source.text),
           preparedBills: visual.documents, visualSource: visual.source};
-        routing = await routeDocument(document, context.company, decisions);
-        scores = confidence({kind: routing.answer});
-      }
+      } else if (!String(document.text ?? '').trim()) throw new Attention('document_source_unreadable');
+      routing = await routeDocument(document, context.company, decisions);
+      const scores = confidence({kind: routing.answer});
       if (scores.attention) throw new Attention('document_routing_requires_attention', scores);
       if (routing.kind === 'supporting') {
         items.push({source: document.sourcePath, state: 'retained_supporting', workflow: routing.kind,
