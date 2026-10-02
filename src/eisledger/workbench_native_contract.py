@@ -11,14 +11,13 @@ from pathlib import Path
 import re
 
 from .workbench_artifacts import private_path
-from .workbench_help import TOPICS
 
 
 MAX_CONTRACT_BYTES = 4096
 
 
 def native_work_contract(workspace, destination, *, source_manifest):
-    """Return exact argv and a deliberately non-dispatchable recipe skeleton.
+    """Return exact argv and progressive public command directions.
 
     ``destination`` is a validated job-private internal directory. Every offered
     command-file path must still be unused; the existing CLI performs atomic
@@ -52,18 +51,19 @@ def native_work_contract(workspace, destination, *, source_manifest):
         'records': 'native-records-01.json', 'receipts': 'native-receipts-01.json',
         'settlement': 'native-settlement-01.json', 'status': 'native-status-01.json',
         'inspection': 'native-inspection-01',
+        'work': 'native-work-01',
     }.items()}
-    records = TOPICS['records']['request']
     contract = {
         'schema_version': 1,
         'commands': {
+            'work': ['eisledger-odoo', 'work', '-', '--output', paths['work']],
             'candidate_context': ['eisledger-odoo', 'inspect', '--query-file', paths['query'], '--save', paths['candidates']],
             'apply_recipes': ['eisledger-odoo', 'apply', paths['records'], '--recipes', '--save', paths['receipts']],
             'settle': ['eisledger-odoo', 'settle', '--save', paths['settlement']],
             'status': ['eisledger-odoo', 'status', '--save', paths['status']],
             'artifact_check': ['eisledger-odoo', 'artifact-check', paths['settlement'], '--output', paths['inspection']],
         },
-        'input_retention': 'JSON file or stdin - with --input-save at a new path; never overwrite. Uncertain execution: status --key KEY plus native readback; no changed-key/blind retry.',
+        'input_retention': 'Prefer work with quoted text heredoc: invoice/line, record/child or match; helper owns JSON/source hashes/native readbacks. Never write Python plan builders. Uncertain: status --key KEY/native readback; no blind retry.',
         'candidate_query': {
             'envelope': {'candidate_context': {'direction': 'SELECT_purchase_OR_sale'}, 'limit': 10},
             'selectors': 'purchase/sale; matching move_type optional. Omit unused names/IDs. Nonblank partner_name/account_name<=160; positive partner_ids/account_ids/tax_ids<=20/selector; limit1..20. tax_ids: mapping_selection={scope:selected_taxes}; positions needs position_ids; all_company is broad.',
@@ -73,16 +73,9 @@ def native_work_contract(workspace, destination, *, source_manifest):
             'manifest': dict(source_manifest), 'pointer': '/attachments',
             'selection': 'Actual source_path/sha256 -> sources[].reference/sha256. Inspect omissions/exact text; current request stays fresh.',
         },
-        'recipe_template': {'records': [{
-            'key': 'CHOOSE_STABLE_KEY',
-            'sources': [{'reference': 'CHOOSE_SOURCE_PATH', 'sha256': 'CHOOSE_SHA256'}],
-            'model': 'CHOOSE_MODEL', 'ids': 'CHOOSE_NULL_OR_IDS',
-            'values': 'CHOOSE_INPUTS',
-            'actions': 'CHOOSE_ACTIONS', 'expected': 'CHOOSE_EXPECTED',
-        }]},
-        'records': {key: records[key] for key in ('ids', 'actions', 'children')},
-        'judgments': 'Replace placeholders. Sol chooses inputs/treatment/comparisons/actions; numbers are source literals, Odoo calculates. No default passes/classification. Unsupported recipe shapes: ordinary apply; retain gaps/continue work.',
+        'judgments': 'Sol chooses actual inputs/treatment/comparisons/actions; numbers are source literals, Odoo calculates. Inspect identity before create; exact child/readback invariants remain. No default passes/classification. Custom signatures: ordinary apply; retain gaps/continue work.',
         'help': {
+            'work': ['eisledger-odoo', 'workbench-help', 'work', '--field', '/request'],
             'record_inputs_children': ['eisledger-odoo', 'workbench-help', 'records', '--field', '/request'],
             'bank': ['eisledger-odoo', 'workbench-help', 'bank', 'reconcile', '--field', '/topics/bank/request', '--field', '/topics/reconcile/request_schema'],
             'source_audit': ['eisledger-odoo', 'workbench-help', 'audit', '--field', '/request', '--field', '/fact_selections', '--field', '/preview_review'],

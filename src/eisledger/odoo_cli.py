@@ -255,8 +255,15 @@ def _print_json(value, pretty=False):
 
 
 def _run_with_diagnostics():
+    from .workbench_commands import WorkCommandError
     try:
         _main()
+    except WorkCommandError as error:
+        print(json.dumps({'error': 'invalid_work_command', 'reason': str(error)[:768],
+            'ledger_dispatch': 'not_called', 'retried': False,
+            'help_argv': ['eisledger-odoo', 'workbench-help', 'work']},
+            ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
+        raise SystemExit(2) from None
     except SourceSelectorSyntaxError as error:
         receipt = CURRENT.get()
         if receipt is not None and receipt.rpc_started:
@@ -348,6 +355,9 @@ def _main() -> None:
     apply.add_argument('plan', type=Path)
     apply.add_argument('--save', type=Path)
     apply.add_argument('--recipes', action='store_true', help='Compile explicit generic native record recipes into the same atomic source-bound batches; no classification or calculation')
+    work = subcommands.add_parser('work', help='Concise invoice/record/child or bank-match commands; helper owns source bindings, JSON and native readback envelopes')
+    work.add_argument('commands', type=Path, help='Line-command file or - for a quoted text heredoc; no JSON or Python writer')
+    work.add_argument('--output', type=Path, required=True, help='New private run directory retaining exact text, generated native request and receipts')
     from .workbench_help import TOPICS
     helper = subcommands.add_parser('workbench-help', help='Public bounded helper contracts/schemas; no authentication, RPC or code inspection')
     helper.add_argument('topic', nargs='*', help='One or several explicit public topics; no topics returns discovery')
@@ -469,6 +479,22 @@ def _main() -> None:
     args = parser.parse_args()
     route_stdin(args, parser, Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')),
                 getattr(sys.stdin, 'buffer', sys.stdin))
+    if args.command == 'work':
+        from .workbench_commands import MAX_INPUT_BYTES, run_commands
+        if str(args.commands) == '-':
+            stream = getattr(sys.stdin, 'buffer', sys.stdin)
+            payload = stream.read(MAX_INPUT_BYTES + 1)
+            if isinstance(payload, str):
+                payload = payload.encode('utf-8')
+        else:
+            with args.commands.open('rb') as stream:
+                payload = stream.read(MAX_INPUT_BYTES + 1)
+        result = run_commands(payload,
+            Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job')),
+            Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), args.output,
+            _recorded_client, _copy_sources)
+        _print_json(result, args.pretty)
+        return
     if args.command == 'workbench-help':
         from .workbench_help import help_contract
         if args.topic and args.topic_option:

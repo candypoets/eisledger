@@ -32,7 +32,8 @@ def test_bounded_exact_argv_and_manifest_selection_do_not_write_or_query(tmp_pat
     assert value['sources']['manifest']['sha256'] == 'a' * 64
     assert value['sources']['pointer'] == '/attachments'
     assert 'source_path' in value['sources']['selection'] and 'sha256' in value['sources']['selection']
-    assert value['records'] == {key: TOPICS['records']['request'][key] for key in value['records']}
+    assert value['commands']['work'] == ['eisledger-odoo', 'work', '-', '--output', 'internal/job_a/native-work/native-work-01']
+    assert 'recipe_template' not in value
     for argv in value['help'].values():
         assert argv[:2] == ['eisledger-odoo', 'workbench-help']
         split = argv.index('--field')
@@ -49,9 +50,7 @@ def test_bounded_exact_argv_and_manifest_selection_do_not_write_or_query(tmp_pat
 
 def test_unedited_template_cannot_compile_or_guess_record_ids(tmp_path):
     value = contract(tmp_path)
-    with pytest.raises(ValueError):
-        compile_records(value['recipe_template'])
-    assert not isinstance(value['recipe_template']['records'][0]['ids'], (list, type(None)))
+    assert 'recipe_template' not in value
     assert value['candidate_query']['envelope']['candidate_context']['direction'] not in {'purchase', 'sale'}
 
 
@@ -74,7 +73,8 @@ def test_exact_help_selections_fit_realistic_bootstrap_job_path(tmp_path):
     ('lu.annual.accounts', [23], {'average_staff_confirmed': True}, []),
 ])
 def test_explicit_substitutions_use_unchanged_existing_compiler(tmp_path, model, ids, values, actions):
-    plan = deepcopy(contract(tmp_path)['recipe_template'])
+    plan = {'records': [{'key': 'CHOOSE', 'sources': [], 'model': 'CHOOSE', 'ids': 'CHOOSE',
+                         'values': {}, 'actions': [], 'expected': {}}]}
     recipe = plan['records'][0]
     recipe.update(key='actual-source:input-v1', sources=[{'reference': 'inbox/source.pdf', 'sha256': 'b' * 64}],
         model=model, ids=ids, values=values, actions=actions, expected={})
@@ -89,7 +89,8 @@ def test_explicit_substitutions_use_unchanged_existing_compiler(tmp_path, model,
 
 
 def test_selected_source_lines_keep_existing_atomic_child_cardinality_and_readbacks(tmp_path):
-    plan = deepcopy(contract(tmp_path)['recipe_template'])
+    plan = {'records': [{'key': 'CHOOSE', 'sources': [], 'model': 'CHOOSE', 'ids': 'CHOOSE',
+                         'values': {}, 'actions': [], 'expected': {}}]}
     recipe = plan['records'][0]
     source_line = {'name': 'Original printed line', 'quantity': 2, 'price_unit': 15,
                    'account_id': 23, 'tax_ids': [[6, 0, [5]]]}
@@ -115,6 +116,7 @@ def test_selected_source_lines_keep_existing_atomic_child_cardinality_and_readba
     'native-query-01.json', 'native-candidates-01.json', 'native-records-01.json',
     'native-receipts-01.json', 'native-settlement-01.json', 'native-status-01.json',
     'native-inspection-01',
+    'native-work-01',
 ])
 def test_existing_command_file_is_recovery_not_overwrite_or_retry(tmp_path, filename):
     directory = tmp_path / 'internal/job_a/native-work'

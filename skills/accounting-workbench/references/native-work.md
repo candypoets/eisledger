@@ -41,8 +41,10 @@ ordinary full topic help remains available. No classifier or automatic treatment
   fields already verified by Odoo are not repeated. The full saved file is unchanged.
   For another exact value use `inspect --saved FILE --field POINTER`; optionally
   bind `--sha256` to its saved reference. This is local inspection, no new RPC.
-  Prefer `apply FILE --recipes` for selected create/write/post inputs and every
-  source invoice line. Recipes generate transport/readbacks, not classifications.
+  Prefer `work - --output internal/JOB/work-01` with concise text commands; helper
+  generates JSON/transport/source hashes/readbacks, not classifications. Public
+  `workbench-help work --field /request` documents invoice/line and generic
+  record/child inputs, plus JEV bank-match batches. No Python or JSON writer.
   Verify identity before create. Use exact source selectors, not guessed offsets
   or identifiers; inspect help covers literal text and table-column selectors.
   Native field metadata is authoritative; never guess localization aliases.

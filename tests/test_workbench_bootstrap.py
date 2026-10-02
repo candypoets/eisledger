@@ -82,9 +82,9 @@ def test_nonempty_ledger_prepares_same_native_contract_without_extra_dispatch(tm
     assert retained['native_work']==result['native_work']
 
 
-def test_prepared_native_recipe_command_retains_source_and_readback_end_to_end(tmp_path,monkeypatch,capsys):
-    from copy import deepcopy
+def test_prepared_native_text_command_retains_source_and_readback_end_to_end(tmp_path,monkeypatch,capsys):
     import hashlib
+    import io
     import sys
     from eisledger import odoo_cli
     job,workspace=job_fixture(tmp_path)
@@ -96,20 +96,20 @@ def test_prepared_native_recipe_command_retains_source_and_readback_end_to_end(t
     client=Client()
     prepared=prepare_operator_inputs(client,job,workspace,'job-bootstrap')
     assert prepared['fallback']=='ordinary_workbench'  # No extracted catalog: no inferred no-work lane.
-    contract=prepared['native_work'];plan=deepcopy(contract['recipe_template'])
-    recipe=plan['records'][0]
-    recipe.update(key='identity-source:party-v1',sources=[{'reference':source_ref['source_path'],'sha256':source_ref['sha256']}],
-        model='res.partner',ids=None,values={'name':'Explicit Source Party'},actions=[],expected={})
-    argv=contract['commands']['apply_recipes']
-    input_path=workspace/argv[2];input_path.parent.mkdir(parents=True);input_path.write_text(json.dumps(plan))
+    contract=prepared['native_work']
+    sources=[{'reference':source_ref['source_path'],'sha256':source_ref['sha256']}]
+    key='identity-source:party-v1'
+    argv=contract['commands']['work']
+    text=f"record {key} --source 1 --model res.partner --create --text name 'Explicit Source Party'\n"
+    monkeypatch.setattr(sys,'stdin',io.StringIO(text))
     calls=[]
     class Native:
         def execute_kw(self,model,method,args,kwargs):
             calls.append((model,method,args,kwargs))
-            assert method=='apply' and args[0][0]['sources']==recipe['sources']
+            assert method=='apply' and args[0][0]['sources']==sources
             assert args[0][0]['verify'][0]['expected']=={'name':'Explicit Source Party'}
-            return {'receipts':[{'key':recipe['key'],'state':'verified',
-                'sources':recipe['sources'],'readback':[{'model':'res.partner','id':19,'name':'Explicit Source Party'}]}]}
+            return {'receipts':[{'key':key,'state':'verified',
+                'sources':sources,'readback':[{'model':'res.partner','id':19,'name':'Explicit Source Party'}]}]}
     monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:Native())
     monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(workspace))
     monkeypatch.chdir(workspace);monkeypatch.setattr(sys,'argv',argv)
@@ -117,7 +117,7 @@ def test_prepared_native_recipe_command_retains_source_and_readback_end_to_end(t
     payload=(workspace/result['saved']['path']).read_bytes()
     assert hashlib.sha256(payload).hexdigest()==result['saved']['sha256']
     receipt=json.loads(payload)['receipts'][0]
-    assert receipt['sources']==recipe['sources'] and receipt['readback'][0]['name']=='Explicit Source Party'
+    assert receipt['sources']==sources and receipt['readback'][0]['name']=='Explicit Source Party'
     assert len(calls)==1
     with pytest.raises(FileExistsError):odoo_cli.main()
     assert len(calls)==1 and (workspace/result['saved']['path']).read_bytes()==payload

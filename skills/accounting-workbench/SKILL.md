@@ -50,7 +50,7 @@ or supported mutations use `inspect`, `apply`, `settle`, `status` and the releva
 section of [native work](references/native-work.md). Intake fallback is an
 ordinary path selection, not a failed accounting attempt. The prepared projection
 remains useful. Reuse its `native_work` command paths, source/hash selections and
-unfilled recipe contract. Replace every placeholder with established inputs;
+public text-command contract. Supply established selections and source literals;
 empty-state preparation exposes `native_work.inspect_argv` for a local exact
 contract read only when Sol chooses native work. Ordinary native work receives
 the compact contract directly; no second preparation/classifier is needed.
@@ -73,12 +73,18 @@ Native `knowledge` and exact `fields` supply unfamiliar treatment/configuration;
 full native APIs remain available. An unavailable transport stays an internal
 limitation, never proof of absent company or a new client accounting question.
 
-Send authored JSON directly in a quoted heredoc using `-` and
-`--input-save internal/JOB/INPUT-01.json`; `workbench-help input` lists routing.
-The same CLI retains exact validated bytes before ordinary dispatch. Avoid Python
-plan writers, whole-plan echoes/reloads and whole-template reads; use `--save`
-for compact native receipts and inspect only exact missing fields. Every Sol
-judgment still needs its actual source evidence; uncertain mutations never retry.
+For native mutations prefer `eisledger-odoo work - --output internal/JOB/work-01`
+with a quoted text heredoc. `workbench-help work --field /request` gives concise
+invoice/line, generic record/child and bank-match syntax. Supply actual source IDs,
+native selections and source literals; the helper builds JSON, source hashes and
+native readback envelopes and retains exact text/native receipts privately. No
+Python writer or routine JSON assembly. One record batch or bank batch per call;
+read returned native invoice IDs before selecting bank items. Unknown treatment
+remains a blocker; no classification retry or trial mutations. Local syntax
+rejections dispatch nothing and need no new accounting pass. Exact saved receipts
+serve source audit directly. Specialized legacy JSON commands remain available
+for custom signatures/audit/result: quoted heredoc `- --input-save` retains bytes.
+Inspect exact missing fields; uncertain mutations require status/native readback.
 
 Retain job-specific immutable audit/result files and the full consolidated reply.
 Account for every input and supported unaffected work. Distinguish client facts,

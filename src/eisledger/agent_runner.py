@@ -681,7 +681,9 @@ def _codex_prompt(
         + (start_work +
          "Sol decides whether supported ledger work is ready; helper eligibility is only "
          "a native empty-state guard, never classification or permission to skip work. "
-         "For supported accounting use the workbench skill's records/apply/bank/settle "
+         "For native records/invoices/bank matches prefer concise work text commands; "
+         "the helper owns JSON/source bindings/native readback envelopes. Do not write "
+         "Python plan builders. For supported accounting use the workbench skill's work/apply/settle "
          "path and generic native APIs for gaps. For positively verified empty-state "
          "intake, author the explicit decisions and compose through intake; no separate "
          "empty settlement or audit/result formatting script is needed. Complete all "

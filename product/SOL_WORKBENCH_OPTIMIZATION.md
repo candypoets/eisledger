@@ -2320,3 +2320,96 @@ of source-bound coverage/selected mappings/compact history/native artifact path
 on identical fresh source/state/configuration/artifact requirements. Do not reuse
 prior timing as a strictly matched reference if native/application source changes.
 Later retail/takeover/construction/lending source packs remain in the breadth plan.
+
+GrandRoute-only steering and next implementation plan (2026-10-02): user stopped
+all other scenarios. Controllers/workers and twelve exact goal-owned services are
+stopped, state preserved; runtime/goal-non-grandroute-stop.json records ownership
+and retained evidence. No incomplete stopped candidate is a speed win. The latest
+request is actionable: Sol must stop writing Python/JSON request assemblies.
+Reference final-stage item20 already batches ten invoices in a 3,531-byte Python
+writer; item28 is 5,624 bytes; item51/59 assemble 17,245/11,523-byte audit/reply
+scripts. Its 584,928 returned bytes and 177.096s compaction show repeated context,
+but do not assign the 1,223.149s unattributed remainder to reasoning or JSON alone.
+
+Before architectural edits: add a bounded line-command input to the existing CLI,
+not a new accounting service. Invoice/line shorthands and generic native
+record/child inputs factor source hashes, relation commands, lifecycle/readback
+envelopes through compile_records. Bank commands reuse existing JEV match_banks
+guards/checkpoints. Sol selects actual fields/treatment/actions/source literals;
+the helper chooses no accounts/taxes/amounts and calculates nothing. Source IDs
+resolve the current manifest mechanically; prior sources require explicit path
+and hash. Exact-copy flags reuse existing source selectors. Each invocation is
+one record batch or bank batch; invoice receipts must exist before selecting
+bank item IDs. No mixed hidden scheduler, classifier, or automatic fallback.
+
+Retain exact input, generated native request, all native receipts and per-match
+checkpoints under a new private directory. Validate the entire batch/sources
+before any RPC; syntax failures are compact local diagnostics with no retries.
+Uncertain calls stop, retain phase/keys, and require native status/readback.
+Public bounded help and the supplied skill/contract lead with concise commands;
+operators should not inspect implementation or author routine JSON envelopes.
+Regression tests must cover equivalent native operations, multiline/readback
+identity, source/hash/no-overwrite guards, failed-input zero-RPC and uncertain
+dispatch checkpoints. Replay the actual ten-invoice GrandRoute assembly offline
+to measure command bytes without claiming model wall-time savings. Then run only
+a fresh matched GrandRoute reference/candidate at medium/medium, identical sources,
+starting native state/configuration and shared native addon/image, retaining thread
+maxima and supported-work/artifact/exception eligibility before any speed claim.
+
+Implemented the first non-JSON native-work surface: `work FILE_OR_- --output
+internal/JOB/NEW_RUN`, line commands invoice/line, generic record/child and match.
+Current source ordinals bind actual manifest paths/hashes; prior evidence uses
+explicit path/hash; exact copy-line/span reuse source selectors. Helpers retain
+text, selected recipe, fully resolved ordinary native request, full receipts and
+per-match checkpoints. New directory creation is exclusive. Whole batch validation
+precedes client construction/RPC. Local failures get bounded diagnostics, remain
+internal request errors, and cause no model fallback/classification pass. A later
+uncertain bank call stops with prior checkpoint intact. Explicit no-ref preserves
+missing source identifiers; no tax/date/partner/account/amount is invented.
+Generic records support payroll inputs/actions, report setup, bank imports and
+journal child lines without an artificial native allowlist. Literal representation
+guards reject silently changed numbers; no sums/rates/rounding occur in the helper.
+Oversized inputs reject before RPC and identify the bounded retained prefix as
+incomplete, rather than claiming complete input retention.
+
+Public work help, skill, compact native contract and runtime/operator prompt now
+prefer text commands; removed the inline JSON recipe skeleton. Existing custom
+signatures/audit/result JSON remain available: this milestone does not claim every
+workflow is yet free of authored JSON. The realistic native metadata contract is
+3,676 bytes, within4KiB; it remains metadata-only with no extra RPC or second pass.
+
+Actual retained GrandRoute initial batch transcription preserves all11 records
+(ten invoices plus employee), sources, selected fields/actions/expected values,
+each child check and native steps; only additional native output fields differ.
+Text3,865 bytes versus recipe JSON10,382. The reference shared Python writer was
+3,531 bytes: removing JSON/programming does NOT by itself prove fewer authored
+bytes or a3x elapsed saving. Retained private equivalence report/command text:
+runtime/goal-grandroute-commands-equivalence.{json,work}. This batch includes the
+original native-rejected requests, preserved unchanged; no new posting or quality
+win is inferred. Remaining large audit/reply assemblies and broad context remain
+targets for the next log-driven iteration, not hidden completion reductions.
+
+Validation:83 first focused tests passed; changing the prepared contract exposed
+one legacy bootstrap test still accessing the removed recipe_template in a
+concurrent full run (2,114 other passes). Replaced that end-to-end test with actual
+prepared text command dispatch/evidence/no-overwrite. Full suite2,115 passed87.10s;
+reviewed literal/diagnostic/runtime guidance suite2,118 passed77.12s, one existing
+TestClient library deprecation. Final overflow-retention guard plus related CLI/
+bootstrap/help/metadata regressions72 passed; skill validation and diff checks pass.
+Logs retained under runtime/goal-work-*. Native fresh-state regression first hit
+ConnectionResetError at authentication before accounting mutation: state2534b801
+was stopped/preserved. Added bounded authentication-transport readiness handling
+only; no accounting request retry. Fresh state7d835cbd passed existing four-invoice/
+four-bank source/monetary rollback guards, then text invoice posting/bank import/
+JEV full matching with native partial link/readbacks/source receipts. Settlement
+has8drafts/23artifacts and unchanged repeat is a fixed point. Actual readiness/
+annual capability gaps retained. Exact goal-owned Odoo/Postgres stopped; evidence
+in runtime/goal-native-commands-regression-retry.log and native state internal/
+commands-regression.json. No model speed measurement or production deployment.
+
+Next action: freeze this milestone and run GrandRoute ONLY, reference70216b0 and
+candidate milestone, medium/medium, same pinned agent image/current native addons,
+fresh matched Odoo state/source pack/configuration. Audit every stage for command
+use, context/failed-call/compaction costs and supported work; final counts alone
+cannot establish source/treatment/reconciliation/artifact equivalence. A3x target
+is an acceptance objective, not yet an achieved measurement.

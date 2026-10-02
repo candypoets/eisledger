@@ -6,8 +6,9 @@ Compare native results to printed source amounts; never derive missing amounts.
 Generic tenant-bound native RPC remains available for every accounting domain.
 Do not introduce another classifier, semantic prepass or accounting engine.
 
-Read `/run/job/job.json` and the extraction manifest once. Use the trusted
-preparation clock and earlier evidence/correspondence. Inspect every relevant
+Reuse the supplied prepared request/source/native projection and trusted clock;
+select exact missing original fields rather than rereading entire job payloads.
+Use earlier evidence/correspondence. Inspect every relevant
 original input page, including deferred images. Record actual visual coverage,
 source-stated identifiers/dates/parties/currency/net/tax/gross/ambiguities and
 source path/page/hash in one private source-to-record audit. Processed extraction
@@ -41,23 +42,19 @@ Reuse discovered contracts. Never expose credentials.
 
 ## Apply and verify
 
-Write one plan with `operations` and use `eisledger-odoo apply FILE`. Each operation
-is a source-bound transaction with an immutable key, explicit native steps and
-readback checks. The CLI preflights the envelope before dispatch and verifies all
-source hashes. One failed source does not block other supported source operations.
+Use `eisledger-odoo work - --output internal/JOB/work-01` with a quoted text
+heredoc. Read bounded `workbench-help work --field /request` once when needed.
+Invoice/line commands, generic native record/child fields and JEV bank matches
+replace Python/JSON plan builders. Select actual source IDs/native inputs;
+the helper retains source hashes, generated JSON and exact native readback
+envelopes. One invocation batches records or matches; inspect invoice receipts
+before selecting bank items. All syntax/schema/source validation precedes RPC.
+One blocked source does not prevent other supported operations; no classifier,
+automatic fallback, accounting defaults or retry is introduced.
 
-```
-{"operations":[{"key":"SOURCE:record-v1",
- "sources":[{"reference":"inbox/source.pdf","sha256":"ACTUAL_HASH"}],
- "steps":[{"id":"record","model":"NATIVE_MODEL","method":"PUBLIC_METHOD",
-   "args":[],"kwargs":{}}],
- "verify":[{"model":"NATIVE_MODEL","ids":[{"$ref":"record"}],
-   "fields":["ACTUAL_FIELD"],"expected":{"ACTUAL_FIELD":"SOURCE_OR_SELECTED_NATIVE_FACT"}}]}]}
-```
-
-Steps require `id,model,method,args,kwargs`. Readbacks require `model,ids,fields,
-expected`; `$ref` references only earlier steps, with optional `path` array.
-`$source` copies exact text handles from source inspection. Check stable source
+Generic `apply` remains available for supported custom signatures; select its
+exact public contract for that concrete gap. `--copy-line`/`--copy-span` on work
+copy exact text handles through existing source selectors. Check stable source
 identifiers before creation. Read back every intended business record, related
 lines, native amounts, tax/account inputs and state; successful dispatch alone
 does not prove completion. Preserve posted history through native corrections.

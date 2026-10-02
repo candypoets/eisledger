@@ -14,6 +14,24 @@ INTAKE_ARCHIVE_POLICY = {
     'detail':'skills/luxembourg-accounting/references/evidence-archive.md contains document-boundary, authority, allocation and detailed naming rules; load the relevant section for those cases.'}
 
 TOPICS = {
+    'work': {
+        'command': "eisledger-odoo work - --output internal/JOB/work-01 <<'WORK'\nCOMMAND_LINES\nWORK",
+        'request': {
+            'invoice': 'invoice KEY --source ID --type in_invoice|out_invoice|in_refund|out_refund --partner ID --currency ID --invoice-date YYYY-MM-DD --date YYYY-MM-DD --ref TEXT|--copy-line ref TEXT_ID LINE|--copy-span ref TEXT_ID LINE START END|--no-ref --post|--draft [--journal ID] [--total SOURCE_GROSS] [--tax-total SOURCE_TAX] [--untaxed SOURCE_NET]',
+            'line': 'line --name TEXT --qty SOURCE_QUANTITY --price SOURCE_UNIT_PRICE --account ID --tax ID,ID|--no-tax; follows its invoice; each source line retained and read back separately',
+            'record': 'record KEY --source ID --model MODEL --create|--ids ID,ID [FIELD_FLAGS] [--action PUBLIC_NATIVE_METHOD]; any actual native model, no artificial allowlist',
+            'child': 'child --field RELATION_FIELD --model MODEL [FIELD_FLAGS]; follows its explicit create record; exact child/cardinality readback',
+            'match': 'match KEY --source ID --source ID --bank ID --counterpart ID --items ID,ID --account ID --partner ID --full|--partial; existing JEV structural/relationship/native reconciliation guards',
+            'field_flags': '--text FIELD TEXT, --number FIELD SOURCE_LITERAL, --id FIELD ID, --boolean FIELD true|false, --many FIELD ID,ID|none, --copy-line FIELD TEXT_ID LINE, --copy-span FIELD TEXT_ID LINE START END, --read FIELD; repeat flags for distinct fields',
+            'comparisons': '--expect-text|--expect-number|--expect-id|--expect-boolean FIELD VALUE; selected explicit final/native source comparisons, no calculated expectations',
+            'sources': 'Repeat --source with actual current manifest ordinals; helper retains path/hash. Prior source: --evidence RETAINED_PATH SHA256. Inspect identity/treatment before selecting create.',
+            'syntax': 'One command per line, shell-style quoting, parsed never executed; quoted heredoc prevents shell expansion. No JSON/Python writer. One records/invoices batch or one bank batch per invocation. Bank IDs must already be inspected, never inferred.',
+        },
+        'example': "invoice phone-v1 --source 7 --type in_invoice --partner 16 --currency 126 --invoice-date 2026-05-31 --date 2026-05-31 --ref 'SOURCE_REF' --post --total 117 --tax-total 17\nline --name 'SOURCE_DESCRIPTION' --qty 1 --price 100 --account 411 --tax 51",
+        'retention': 'New private output directory retains commands.txt, plan.json, resolved request.json, receipts.json and per-match checkpoints; output is compact with exact saved references. Source audit consumes receipts.json directly.',
+        'failure': 'Whole batch syntax/schema/source validation before first RPC. Local rejection is not failed classification; no automatic fallback or model pass. Native failures/blocked outcomes retained; uncertain call stops, no retry. Inspect saved failure/receipts and status --key KEY plus native readback before any resumption. Revised source inputs need an explicit reviewed revision, not blind changed-key retries.',
+        'ownership': 'Sol chooses every input/treatment/action/comparison from evidence. Helper supplies envelopes/source hashes/readback checks only. Odoo owns all calculations. Missing/ambiguous treatment remains review/client/internal blocker with unaffected supported work continuing.',
+    },
     'input': {
         'command':"eisledger-odoo apply - --input-save internal/JOB/plan-01.json --save internal/JOB/receipts-01.json <<'JSON'\nAUTHORED_JSON_OBJECT\nJSON",
         'routing':'Use - for inspect --query-file, apply plan, intake decisions, source-audit plan, result-compose decisions, match-bank/reconcile-items selection. --input-save is required only with -; other inputs keep their ordinary paths.',
