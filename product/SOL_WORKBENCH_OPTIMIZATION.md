@@ -2258,3 +2258,65 @@ Realistic job-private path now3,940 compact bytes/4,071 default-format bytes.
 new inspection-path no-overwrite guard; combined public-help regressions and
 skill validation pass. No new model result or savings claim yet. Current running
 campaign is immutable and keeps its earlier contract.
+
+Prepared-context implementation and review: preserve an immutable byte-identical
+admitted input with validated assigned tenant/job, actual trusted routing/header/
+clock facts, <=4KiB prior identity table and <=12KiB rich saved index. Existing
+inspect --saved --sha256 resolves every exact original/index field. Absent columns
+remain distinct from supplied null; historical states/checks/artifact declarations
+never establish current readiness or fresh-ledger fingerprints. Retain the already
+issued native observation with exact draft pointers/blockers/artifacts and its
+checkpoint freshness limits; zero additional native/model calls. Ordinary CLI
+source preparation semantics remain unchanged. Missing/oversized/malformed input
+context stays an internal unknown; unaffected source/native work continues.
+
+Initial integrated full suite2,089 passed in91.33s (one pre-existing TestClient
+library deprecation warning). Review caught a real history-coverage regression:
+multiple near4MiB job-input.json copies consume prior_work's existing8MiB JSON
+scan budget and displace an older valid source audit. Rejected that storage shape.
+Changed only the mirror role filename to internal/JOB/bootstrap/job-input.admitted,
+keeping exact JSON content/hash and extension-neutral saved selection. Counterfactual
+regression proves .json copies lose that audit while .admitted preserves verified
+history.79 context/history/bootstrap/inspect tests passed3.31s; final full suite
+rerun underway. Actual frozen internationalQ1 now14/14 canonical identities inline
+3,338bytes, rich saved index10,641bytes, original/mirror97,220bytes. No inferred model
+elapsed saving; no running campaign modifications. Public skill/help describe
+actual supplied pointers and trust/freshness limits; skill validation passed.
+
+Completed reference case audits: consulting all8 stages4,688.518s,29,133,034input/
+27,841,792cached/1,291,242uncached/104,785output; international6,055.834s,
+40,008,521/37,498,752/2,509,769/130,713; payroll6,560.096s,
+37,741,591/36,094,336/1,647,255/132,754. Thread maxima, not cumulative snapshots.
+Independent consulting audit verifies91original occurrences/90unique hashes,
+46paid ordinary invoices plus one correctly unpaid source credit,60bankrows/
+49actualpartials, all47source net/tax/gross literal comparisons, all frozen/source/
+receipt/artifact associations. Current requested periodic exports and annual24
+exports retained; native depreciation/insurance-deferral and annualVAT insurance
+allocation gaps remain, no full-close claim. Candidate2024 opening entry is supported
+by explicit source beginning2024 balances/no other activity, and produces equivalent
+current/comparative balances to reference2025 opening plus source comparativeCSV;
+extra2024 drafts are incidental, not established VAT obligations/completed2025work.
+
+Independent international audit verifies138source occurrences/137unique,81native
+posted invoice/credit records,93banks/82actualpartials,243source-to-native literal
+values,18registeredscopes/16currentversions/67artifacts and allhashes/links. Native
+USD revaluation/detailedannualVAT annex gaps remain internal; exact rejected
+syntheticGermanVAT value is retained in native note. No currentclientquestions.
+Three native compactions392.65s; toolintervals432.997s; residual5,040.14s unattributed.
+Final annualVAT record107,834bytes and minifiedXML/snapshot109,150bytes expose a
+remaining exact-field inspection bottleneck. Partial visual coverage and native
+flags stay explicit. Supported partial outcomes may be matched eligible if a
+candidate completes equivalent supported work/evidence/artifacts/gaps; these are
+not complete external filings. Private final audits retained under runtime/.
+Payroll final semantic audit and allcandidate routes still run; no broad speed win.
+
+Final prepared-context suite passed2,090 tests in96.75s; same existing TestClient
+library deprecation only, runtime/goal-prepared-context-final-full-tests.log.
+This includes the near-limit history preservation guard plus compact native-work
+artifact/coverage guidance. No broadened/repeated testing is needed without a
+new change/failure/concern. Commit this as the bounded input/context milestone;
+next executable work is finish retained candidate audits and plan matched replay
+of source-bound coverage/selected mappings/compact history/native artifact path
+on identical fresh source/state/configuration/artifact requirements. Do not reuse
+prior timing as a strictly matched reference if native/application source changes.
+Later retail/takeover/construction/lending source packs remain in the breadth plan.

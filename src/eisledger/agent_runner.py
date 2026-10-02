@@ -668,10 +668,13 @@ def _codex_prompt(
         'the workbench skill and public helper contracts it identifies. Load detailed references only '
         'for an unresolved task-specific question; reuse guidance already read. ')
     return (
-        "Process the Eisledger accounting job stored at /run/job/job.json.\n\n"
+        (f"Process the assigned Eisledger accounting work for tenant {job['tenant']['id']} and case {job['id']} using the prepared current facts below.\n"
+         "The raw admitted input at /run/job/job.json remains evidence. Use the supplied private input hash/pointers only for precise missing or truncated fields; do not start with a whole-job read.\n\n"
+         if prepared_work is not None else "Process the Eisledger accounting job stored at /run/job/job.json.\n\n")
         + policy_intro +
-        "The preserved job contains the client request and trusted "
-        "preparation_context; do not substitute email dates for that clock.\n\n"
+        ("Prepared current_request and trusted preparation_context supply the request and clock; "
+         "do not substitute email dates for that clock. Prior preparations/checks/artifacts are historical observations, not current readiness or fresh ledger fingerprints.\n\n"
+         if prepared_work is not None else "The preserved job contains the client request and trusted preparation_context; do not substitute email dates for that clock.\n\n")
         + document_context
         + f"The wrapper verified this Odoo context before starting: {json.dumps(context)}\n"
         f"The assigned tenant is {job['tenant']['id']} and case is {job['id']}.\n\n"
@@ -810,7 +813,8 @@ def _run_codex_job(
                 json.dumps(guidance, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     if strategy == 'solo' and source_client is not None:
         from .workbench_bootstrap import prepare_operator_inputs
-        prepared_work = prepare_operator_inputs(source_client,job_path.parent,workspace,job['id'])
+        prepared_work = prepare_operator_inputs(source_client,job_path.parent,workspace,job['id'],
+                                                tenant_id=job['tenant']['id'])
     final_path = run_workflow(
         job_path.parent, workspace, _codex_prompt(job, context, documents.manifest_path,
             file_handoff=strategy=='solo',prepared_work=prepared_work,guidance=guidance),

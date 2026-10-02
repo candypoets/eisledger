@@ -59,7 +59,7 @@ def _hash(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def _atomic(workspace, destination, value=None, writer=None):
+def _atomic(workspace, destination, value=None, writer=None, *, compact=False):
     """Publish complete private bytes exclusively; never truncate earlier evidence."""
     path = private_path(workspace, destination)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -70,7 +70,8 @@ def _atomic(workspace, destination, value=None, writer=None):
         if writer is not None:
             writer(str(temporary))
         else:
-            payload = (json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode()
+            payload = (json.dumps(value, ensure_ascii=False,
+                **({'separators': (',', ':')} if compact else {'indent': 2})) + '\n').encode()
             fd = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             with os.fdopen(fd, 'wb') as stream:
                 stream.write(payload)
@@ -202,7 +203,8 @@ def _projection_brief(projection):
     drafts = settlement.get('drafts', [])
     brief['settlement']['drafts'] = [{key: deepcopy(row[key]) for key in (
         'id', 'model', 'record_id', 'fingerprint', 'scope', 'financial_year',
-        'version_id', 'state', 'readiness', 'recomputed') if key in row} for row in drafts[:5]]
+        'version_id', 'state', 'readiness', 'recomputed', 'blockers', 'artifacts') if key in row} for row in drafts[:5]]
+    brief['settlement']['fingerprint_semantics'] = 'Stored native settlement checkpoint only; native settle owns comparison against current ledger/configuration. Readiness and artifact fields are retained observations, not a current completeness/review judgment.'
     brief['settlement']['draft_projection_has_more'] = len(drafts) > 5 or bool(settlement.get('drafts_has_more'))
     return brief
 
@@ -214,11 +216,13 @@ def _fallback(proof, issues=(), projection=None):
             'external_authority': False}
 
 
-def prepare(client, job, workspace, destination):
+def prepare(client, job, workspace, destination, *, observation_callback=None):
     """Prepare a new job-private directory, returning a bounded editable contract."""
     job, root = Path(job).resolve(), Path(workspace).resolve()
     identity, catalog = _identity(job, root)
     proof, projection = _native(client)
+    if observation_callback is not None:
+        observation_callback(deepcopy(projection))
     issues = _receipt_feedback(job, root)
     sources = prepare_sources(job, catalog or {'texts': {}})
     prior_projection, prior_refs = prior_work(root, identity['message_id'], sources['source_texts'])

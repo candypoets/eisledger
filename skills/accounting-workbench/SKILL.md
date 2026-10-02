@@ -15,6 +15,10 @@ internal/JOB/intake`, using this job ID. Reuse its current request, trusted cloc
 prior facts/questions, native state, runtime capabilities and exact decision
 contract. Select missing/truncated fields or source lines precisely; retain raw
 mail without printing MIME/base64 unless a real transport discrepancy needs it.
+When `assigned_work` is supplied, reuse its trusted metadata and compact prior
+identity table; its pinned input/index references support existing exact saved
+inspection. Prior states/checks/artifacts are historical observations. Native
+observation fingerprints are stored checkpoints; settlement compares fresh inputs.
 Inspect every relevant original page; text extraction is not visual review.
 Preserve identifiers, conflicting facts and actual unreadable/unreviewed coverage.
 

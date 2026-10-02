@@ -145,7 +145,7 @@ def test_unknown_native_prepare_keeps_uncertain_receipt_and_cannot_select_empty_
 def test_local_bootstrap_failure_preserves_zero_dispatch_receipt(tmp_path,monkeypatch):
     from eisledger import workbench_bootstrap
     job,workspace=job_fixture(tmp_path);client=Client()
-    def failed(*args):raise ValueError('Private failure text')
+    def failed(*args,**kwargs):raise ValueError('Private failure text')
     monkeypatch.setattr(workbench_bootstrap,'prepare',failed)
     result=prepare_operator_inputs(client,job,workspace,'job-bootstrap')
     assert not result['eligible'] and result['error_type']=='ValueError'

@@ -10,6 +10,7 @@ from pathlib import Path
 from .odoo_receipts import CURRENT, CommandReceipt, RecordedClient
 from .workbench_artifacts import private_path
 from .workbench_intake import _atomic, prepare
+from .workbench_job_context import admitted_input, prepare_job_context
 
 
 ENTRY_BYTES = 32 * 1024
@@ -30,6 +31,13 @@ def bounded_entry(value, evidence, limit=ENTRY_BYTES):
     def size():
         return len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode())
     # Prefer current sources over historical context and native record listings.
+    assigned = result.get('assigned_work', {})
+    if size() > limit and isinstance(assigned.get('prior_preparations'), dict):
+        prior = assigned['prior_preparations']
+        assigned['prior_preparations'] = {key: deepcopy(prior[key]) for key in
+            ('evidence', 'input_evidence', 'count', 'exact_pointer', 'freshness', 'meaning') if key in prior}
+        assigned['prior_preparations']['has_more'] = True
+        result['entry_projection']['omitted'].append('/assigned_work/prior_preparations')
     for key in ('prior_work', 'projection'):
         if size() <= limit:
             break
@@ -57,7 +65,7 @@ def bounded_entry(value, evidence, limit=ENTRY_BYTES):
     return result
 
 
-def prepare_operator_inputs(client, job, workspace, job_id):
+def prepare_operator_inputs(client, job, workspace, job_id, *, tenant_id=None):
     """Return the ordinary public projection with durable native-call telemetry.
 
     A pre-existing preparation is a recovery signal, not permission to overwrite
@@ -76,7 +84,17 @@ def prepare_operator_inputs(client, job, workspace, job_id):
     receipt.event('runtime_preparation', adapter='existing tenant accounting workbench',
                   model_classification=False, accounting_mutation=False)
     try:
-        result = prepare(RecordedClient(client,receipt),job,workspace,destination)
+        admitted = admitted_input(job, job_id, tenant_id)
+        observations = []
+        result = prepare(RecordedClient(client,receipt),job,workspace,destination,
+                         observation_callback=observations.append)
+        result['assigned_work'] = prepare_job_context(job, workspace, job_id, admitted, _atomic)
+        observation = observations[0] if observations else {}
+        observed_ref = _atomic(workspace, destination / 'native-observation.json', observation)
+        result['native_observation'] = {'evidence': observed_ref, 'exact_pointer': '',
+            'meaning': 'Retained actual inspection response; fields absent after an unavailable read remain unknown. Draft fingerprint is a stored settlement checkpoint, not freshly compared current ledger input. No current completeness, review or readiness inferred.'}
+        for index, row in enumerate(result.get('projection', {}).get('settlement', {}).get('drafts', [])):
+            row['observation'] = {'evidence': observed_ref, 'exact_pointer': '/settlement/drafts/' + str(index)}
         from .workbench_native_contract import native_work_contract
         result['native_work'] = native_work_contract(workspace, destination / 'native-work',
             source_manifest=result['sources']['document_manifest']['evidence'])
