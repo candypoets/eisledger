@@ -10,7 +10,7 @@ import pytest
 
 ACCEPTANCE=Path(__file__).resolve().parents[1]/'acceptance'
 sys.path.insert(0,str(ACCEPTANCE))
-from goal_parallel_workloads import checked_sources, stage_job
+from goal_parallel_workloads import checked_sources, stage_job, metadata_snapshot, route_run
 
 
 def source_mail(tmp_path):
@@ -60,3 +60,86 @@ def test_one_stage_only_raw_and_prior_state_preserved(tmp_path,monkeypatch):
     assert source.read_bytes()==original
     assert len(list((folder/'workspace/inbox/sources').rglob('invoice.pdf')))==1
     with pytest.raises(FileExistsError):stage_job(folder,fixture,mail,1,manifest,{})
+
+
+def test_metadata_readback_uses_installed_annual_vat_model_and_its_actual_native_fields(monkeypatch):
+    import goal_parallel_workloads
+    initial = {"moves": [], "lines": [], "annual": [], "vat": [], "versions": []}
+    monkeypatch.setattr(goal_parallel_workloads, "snapshot", lambda client: initial)
+
+    class NativeMetadata:
+        def __init__(self):
+            self.calls = []
+
+        def execute_kw(self, model, method, args, kwargs):
+            self.calls.append((model, method, args, kwargs))
+            if model == "ir.model":
+                return int(args[0][0][2] == "lu.annual.vat.declaration")
+            if method == "fields_get":
+                if model == "lu.annual.vat.declaration":
+                    return {field: {"type": "native"} for field in (
+                        "year", "preparation_state", "version_id", "filing_regime", "exceptions_json")}
+                return {}
+            if model == "lu.annual.vat.declaration" and method == "search_read":
+                assert set(kwargs["fields"]) == {
+                    "year", "preparation_state", "version_id", "filing_regime", "exceptions_json"}
+                return [{"id": 3, "year": 2026, "preparation_state": "needs_review", "version_id": False,
+                         "filing_regime": "quarterly", "exceptions_json": '["annual mappings unknown"]'}]
+            if method == "search_read":
+                return []
+            raise AssertionError("Unexpected native metadata method")
+
+    client = NativeMetadata()
+    native = metadata_snapshot(client)
+    assert native["annual_vat"] == [{"id": 3, "year": 2026, "preparation_state": "needs_review", "version_id": False,
+                                     "filing_regime": "quarterly", "exceptions_json": '["annual mappings unknown"]'}]
+    assert all(model != "lu.vat.annual.declaration" for model, *_ in client.calls)
+    assert native["staff"] == {"capability": "model_not_installed", "model": "hr.employee"}
+
+
+@pytest.mark.parametrize("failed_first_stage", [False, True])
+def test_route_freezes_original_stage_bytes_before_next_intake_can_overwrite_them(tmp_path, monkeypatch, failed_first_stage):
+    import goal_parallel_workloads
+    folder = tmp_path / "route"; folder.mkdir()
+    current = folder / "workspace/internal"; current.mkdir(parents=True)
+    original = b'{"assessment":"original completed-stage evidence"}'
+    updated = b'{"assessment":"later admitted mail changes assessment"}'
+    shared = current / "audit.json"
+    initial = {"moves": [], "bank": [], "vat": [], "annual": []}
+    (folder / "before.json").write_text(json.dumps(initial))
+    manifest = {"scenario": "test", "stages": []}
+    admitted = []
+    monkeypatch.setattr(goal_parallel_workloads, "initialize_route", lambda *args: (folder, {}, manifest))
+
+    def admit(folder, fixture, mail, index, manifest, clock):
+        admitted.append(index)
+        if index == 1:
+            frozen = folder / "job-01/frozen-evidence/internal/audit.json"
+            assert frozen.read_bytes() == original
+            shared.write_bytes(updated)
+            assert frozen.read_bytes() == original
+        job = folder / ("job-%02d" % (index + 1)); job.mkdir()
+        return job, "job-id-" + str(index), "message-id-" + str(index)
+
+    def complete(folder, meta, manifest, job, job_id, message_id, timeout):
+        if len(manifest["stages"]) == 0:
+            shared.write_bytes(original)
+        observed = {"internal/audit.json": hashlib.sha256(shared.read_bytes()).hexdigest()}
+        (job / "evidence-hashes.json").write_text(json.dumps(observed))
+        stage = {"job_directory": job.name, "status": "failed_incomplete" if failed_first_stage else "execution_completed",
+                 "elapsed_seconds": 1}
+        manifest["stages"].append(stage)
+        return stage
+
+    monkeypatch.setattr(goal_parallel_workloads, "stage_job", admit)
+    monkeypatch.setattr(goal_parallel_workloads, "execute_stage", complete)
+    result = route_run(tmp_path, {"scenario": "test", "mails": [{}, {}]}, "candidate",
+                       tmp_path, tmp_path, "unused-image", {}, 60, {})
+    assert (folder / "job-01/frozen-evidence/internal/audit.json").read_bytes() == original
+    index = json.loads((folder / "job-01/frozen-evidence/index.json").read_text())
+    assert not index["missing_or_changed"] and index["worker_inputs_changed"] is False
+    if failed_first_stage:
+        assert admitted == [0] and result["status"] == "failed_incomplete"
+    else:
+        assert admitted == [0, 1] and result["status"] == "execution_completed"
+        assert (folder / "job-02/frozen-evidence/internal/audit.json").read_bytes() == updated

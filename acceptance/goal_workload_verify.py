@@ -134,26 +134,52 @@ def reconciliation_projection(native, partials):
 def report_projection(native, result, file_hashes, json_files):
     versions = {v["id"]: v for v in native.get("versions", [])}
     cases = result.get("filing_preparations", [])
-    rows, errors, forms = [], [], {}
+    rows, errors, forms, unresolved = [], [], {}, []
     for kind, model in (("vat", "lu.vat.declaration"), ("annual", "lu.annual.accounts")):
         for report in native.get(kind, []):
             scope = f"{kind}:{report.get('period_start')}:{report.get('period_end')}"
-            version = versions.get(_id(report.get("filing_version_id")))
+            version_id = _id(report.get("filing_version_id"))
+            version = versions.get(version_id)
+            kind_name = "tva_periodic" if kind == "vat" else "year_end"
             matches = [case for case in cases if case.get("kind") == ("tva_periodic" if kind == "vat" else "year_end")
                        and case.get("date_from") == report.get("period_start")
                        and case.get("date_to") == report.get("period_end")
                        and case.get("state") != "not_applicable"]
+            uncomputed = (report.get("state") == "draft" and not version_id and not any(
+                report.get(field) for field in ("computed_at", "xml_generated_at", "pdf_generated_at",
+                    "current_snapshot_sha256", "previous_snapshot_sha256", "xml_sha256", "pdf_sha256",
+                    "pcn_pdf_sha256", "balance_pdf_sha256", "pnl_pdf_sha256")))
+
+            def blocked(candidate):
+                blockers = candidate.get("blockers", [])
+                return (candidate.get("state") in {"needs_input", "preparing"} and bool(blockers)
+                        and all(isinstance(b, dict) and isinstance(b.get("code"), str) and bool(b["code"].strip())
+                                and isinstance(b.get("message"), str) and bool(b["message"].strip()) for b in blockers))
+
+            unscoped = [candidate for candidate in cases if candidate.get("kind") == kind_name
+                        and candidate.get("date_from") is None and candidate.get("date_to") is None
+                        and blocked(candidate)]
             case = matches[0] if len(matches) == 1 else {}
+            registration = "exact" if len(matches) == 1 else "missing_or_ambiguous"
+            if uncomputed and not matches and len(unscoped) == 1:
+                case = unscoped[0]
+                registration = "unscoped_blocked_observation"
+            if uncomputed and registration != "exact":
+                unresolved.append("semantic:native_scope_registration:" + scope)
+            blocked_uncomputed = uncomputed and blocked(case)
             artifacts = case.get("artifacts", [])
             verified = [a for a in artifacts if _evidence_verified(a, file_hashes)]
             checks = []
-            if len(matches) != 1:
+            if len(matches) != 1 and registration != "unscoped_blocked_observation":
                 errors.append(scope + ": final report registration missing or ambiguous")
             for artifact in artifacts:
                 if not _evidence_verified(artifact, file_hashes):
                     errors.append(scope + ": artifact file/hash mismatch: " + str(artifact.get("path")))
             if not version:
-                errors.append(scope + ": native filing version absent")
+                if not blocked_uncomputed:
+                    errors.append(scope + ": native filing version absent")
+                    if uncomputed:
+                        errors.append(scope + ": uncomputed draft lacks evidenced preparation blockers")
             else:
                 if version.get("source_model") != model or _id(version.get("source_id")) != report["id"]:
                     errors.append(scope + ": native filing version source mismatch")
@@ -204,65 +230,134 @@ def report_projection(native, result, file_hashes, json_files):
             if report.get("state") in {"submitted", "expert_reviewed", "authority_validated"}:
                 errors.append(scope + ": unexpected externally authoritative state")
             rows.append({"scope": scope, "report_id": report["id"], "native_state": report.get("state"),
-                         "version_id": _id(report.get("filing_version_id")),
+                         "version_id": version_id,
                          "fingerprint": report.get("ledger_fingerprint"),
                          "native_artifact_checks": checks, "registered_artifact_count": len(artifacts),
+                         "generation_status": "blocked_uncomputed" if blocked_uncomputed else (
+                             "native_version_present" if version else "generation_evidence_missing"),
+                         "native_artifacts_required": not blocked_uncomputed,
+                         "registration_status": registration,
+                         "case_dates": {"date_from": case.get("date_from"), "date_to": case.get("date_to")},
+                         "native_configuration": {field: deepcopy(report[field]) for field in (
+                             "average_staff", "average_staff_confirmed", "small_entity_confirmed",
+                             "pcn_account_mapping_json", "xml_source_evidence_json") if field in report},
                          "case_state": case.get("state"), "case_blockers": deepcopy(case.get("blockers", []))})
-    return {"drafts": rows, "observed_draft_count": len(rows), "native_forms": forms, "errors": errors}
+    return {"drafts": rows, "observed_draft_count": len(rows), "native_forms": forms,
+            "errors": errors, "unresolved_gates": unresolved}
 
 
-def source_projection(sources, source_audit, file_hashes):
+def _source_metadata(sources):
     if isinstance(sources, dict):
         sources = sources.get("files", sources.get("attachments", sources.get("sources", [])))
-    documents = (source_audit or {}).get("documents", [])
-    rows, errors = [], []
+    rows = []
     for source in sources:
         path = source.get("source_path", source.get("path"))
         if not path and source.get("filename"):
             path = "inbox/" + source["filename"]
-        sha = source.get("sha256")
+        rows.append(deepcopy(source) | {"source_path": path})
+    return rows
+
+
+def _source_row(doc, path, sha, file_hashes, errors):
+    original_verified = bool(sha) and file_hashes.get(path) == sha
+    archive_verified = bool(sha) and file_hashes.get(doc.get("archive_path")) == sha
+    native_links = doc.get("native_receipts", [])
+    links = [{"key": link.get("key"), "readback_records": deepcopy(link.get("readback_records", [])),
+              "source_bound": any(s.get("sha256") == sha and s.get("reference") == path
+                                  for s in link.get("sources", [])),
+              "receipt_file_verified": _evidence_verified(link.get("evidence"), file_hashes)}
+             for link in native_links]
+    if not doc.get("disposition"):
+        errors.append(str(path) + ": source disposition absent or ambiguous")
+    if not original_verified or not archive_verified:
+        errors.append(str(path) + ": original/archive hash evidence absent or changed")
+    if any(not link["source_bound"] or not link["receipt_file_verified"] for link in links):
+        errors.append(str(path) + ": native receipt provenance not verified")
+    return {"source_path": path, "sha256": sha, "disposition": doc.get("disposition"),
+            "original_verified": original_verified, "archive_verified": archive_verified,
+            "facts": deepcopy(doc.get("facts", {})), "native_links": links,
+            "reviewed_pages": deepcopy(doc.get("reviewed_pages")),
+            "unreadable_pages": deepcopy(doc.get("unreadable_pages")),
+            "unreviewed_pages": deepcopy(doc.get("unreviewed_pages"))}
+
+
+def source_projection(sources, source_audit, file_hashes, *, admitted_sources=(), stage_index=None):
+    """Separate current intake from evidenced already-admitted source history.
+
+    The coordinator supplies admitted metadata, never a future-mail inventory.
+    Optional admitted_stage/stage and stage_index enforce the temporal boundary;
+    an explicit admitted:false entry is always rejected.
+    """
+    sources = _source_metadata(sources)
+    admitted = _source_metadata(admitted_sources)
+    documents = (source_audit or {}).get("documents", [])
+    rows, prior, unknown, errors = [], [], [], []
+    current_keys = {(s["source_path"], s.get("sha256")) for s in sources}
+    for source in sources:
+        path, sha = source["source_path"], source.get("sha256")
         matches = [d for d in documents if d.get("source_path") == path and d.get("sha256") == sha]
         doc = matches[0] if len(matches) == 1 else {}
-        original_verified = bool(sha) and file_hashes.get(path) == sha
-        archive_verified = bool(sha) and file_hashes.get(doc.get("archive_path")) == sha
-        native_links = doc.get("native_receipts", [])
-        links = [{"key": link.get("key"), "readback_records": deepcopy(link.get("readback_records", [])),
-                  "source_bound": any(s.get("sha256") == sha and s.get("reference") == path
-                                      for s in link.get("sources", [])),
-                  "receipt_file_verified": _evidence_verified(link.get("evidence"), file_hashes)}
-                 for link in native_links]
-        if len(matches) != 1 or not doc.get("disposition"):
-            errors.append(str(path) + ": source disposition absent or ambiguous")
-        if not original_verified or not archive_verified:
-            errors.append(str(path) + ": original/archive hash evidence absent or changed")
-        if any(not link["source_bound"] or not link["receipt_file_verified"] for link in links):
-            errors.append(str(path) + ": native receipt provenance not verified")
-        rows.append({"source_path": path, "sha256": sha, "disposition": doc.get("disposition"),
-                     "original_verified": original_verified, "archive_verified": archive_verified,
-                     "facts": deepcopy(doc.get("facts", {})), "native_links": links,
-                     "reviewed_pages": deepcopy(doc.get("reviewed_pages")),
-                     "unreadable_pages": deepcopy(doc.get("unreadable_pages")),
-                     "unreviewed_pages": deepcopy(doc.get("unreviewed_pages"))})
-    return {"documents": rows, "observed_source_count": len(rows), "errors": errors,
-            "audited_sources_not_in_manifest": [d.get("source_path") for d in documents if not any(
-                r["source_path"] == d.get("source_path") and r["sha256"] == d.get("sha256") for r in rows)]}
+        rows.append(_source_row(doc, path, sha, file_hashes, errors))
+    for doc in documents:
+        path, sha = doc.get("source_path"), doc.get("sha256")
+        if (path, sha) in current_keys:
+            continue
+        matches = [s for s in admitted if s["source_path"] == path and s.get("sha256") == sha]
+        reason = "not in current or explicitly admitted source inventory"
+        eligible = False
+        if matches:
+            valid = []
+            for match in matches:
+                source_stage = match.get("admitted_stage", match.get("stage"))
+                if match.get("admitted", True) is not True:
+                    reason = "source explicitly not admitted"
+                elif stage_index is not None and source_stage is not None and (
+                        type(source_stage) is not int or source_stage > stage_index):
+                    reason = "source stage is future or invalid"
+                else:
+                    valid.append(match)
+            eligible = bool(valid) and bool(sha) and file_hashes.get(path) == sha
+            if valid and not eligible:
+                reason = "admitted original hash evidence absent or changed"
+        if eligible:
+            row = _source_row(doc, path, sha, file_hashes, errors)
+            # Keep every retained prior decision, not an inferred merged/latest treatment.
+            row["audit_record"] = deepcopy(doc)
+            prior.append(row)
+        else:
+            unknown.append({"source_path": path, "sha256": sha, "reason": reason,
+                            "audit_record": deepcopy(doc)})
+    return {"documents": rows, "prior_documents": prior, "observed_source_count": len(rows),
+            "observed_prior_source_count": len({(d["source_path"], d["sha256"]) for d in prior}),
+            "errors": errors, "unknown_or_unverified_audit_sources": unknown,
+            "audited_sources_not_in_manifest": [d["source_path"] for d in unknown]}
 
 
 def audit_stage(native, *, result=None, sources=(), source_audit=None, partials=None,
                 receipts=(), file_hashes=None, json_files=None, usage=None, required_gates=SEMANTIC_GATES,
-                reviewed_gates=None, stage=None):
+                reviewed_gates=None, stage=None, message_evidence=None, admitted_sources=(), stage_index=None):
     """Pure audit; file_hashes maps tenant-relative paths to observed SHA256s.
 
     reviewed_gates maps gate names to {passed: bool, evidence: [{path,sha256}],
     assessment: str}. Names alone or changed evidence cannot close a gate.
+    message_evidence={body:{path,sha256},raw:{path,sha256}} requires both observed
+    hashes for attachment-free intake plus an explicit message_intake review.
+    admitted_sources supplies already-admitted original metadata; stage_index
+    rejects optional future admitted_stage/stage values. It is not a license to
+    expose future fixture evidence to the worker.
     """
     result, file_hashes = result or {}, file_hashes or {}
     errors, unresolved = [], []
     ledger = ledger_projection(native)
     reconciliation = reconciliation_projection(native, partials)
     reports = report_projection(native, result, file_hashes, json_files or {})
-    source = source_projection(sources, source_audit, file_hashes)
+    source = source_projection(sources, source_audit, file_hashes,
+                               admitted_sources=admitted_sources, stage_index=stage_index)
+    message = {"evidence": deepcopy(message_evidence), "body_verified": _evidence_verified(
+                   (message_evidence or {}).get("body"), file_hashes),
+               "raw_verified": _evidence_verified((message_evidence or {}).get("raw"), file_hashes)}
     errors.extend(reports["errors"]); errors.extend(source["errors"])
+    unresolved.extend(reports["unresolved_gates"])
     if not ledger["reversal_readback_available"]:
         unresolved.append("native_reversal_readback")
     if ledger["duplicate_active_source_refs"]:
@@ -274,10 +369,12 @@ def audit_stage(native, *, result=None, sources=(), source_audit=None, partials=
     if not result:
         errors.append("Final result unavailable")
     if not source["documents"]:
-        unresolved.append("source_inventory_and_disposition")
+        if not message["body_verified"] or not message["raw_verified"]:
+            unresolved.append("message_body_and_raw_evidence")
     if source["audited_sources_not_in_manifest"]:
         unresolved.append("source_audit_inventory_mismatch")
-    if any(d["unreviewed_pages"] is None or d["unreviewed_pages"] or d["unreadable_pages"] for d in source["documents"]):
+    if any(d["unreviewed_pages"] is None or d["unreviewed_pages"] or d["unreadable_pages"]
+           for d in source["documents"] + source["prior_documents"]):
         unresolved.append("source_review_coverage")
     exception_rows = deepcopy((source_audit or {}).get("exceptions", []))
     exceptions = {}
@@ -308,7 +405,8 @@ def audit_stage(native, *, result=None, sources=(), source_audit=None, partials=
         unresolved.append("complete_thread_maximum_usage")
     reviewed = reviewed_gates or {}
     semantic = []
-    for name in dict.fromkeys(required_gates):
+    gates = list(required_gates) + (["message_intake"] if not source["documents"] else [])
+    for name in dict.fromkeys(gates):
         item = reviewed.get(name) or {}
         evidence = item.get("evidence", [])
         passed = item.get("passed") is True and bool(item.get("assessment")) and bool(evidence)
@@ -318,6 +416,7 @@ def audit_stage(native, *, result=None, sources=(), source_audit=None, partials=
             unresolved.append("semantic:" + name)
     return {"schema_version": 1, "stage": stage, "ledger": ledger,
             "reconciliation": reconciliation, "reports": reports, "sources": source,
+            "message_intake": message,
             "exceptions_by_owner": exceptions, "preparation_blockers": [
                 {"kind": c.get("kind"), "date_from": c.get("date_from"), "date_to": c.get("date_to"),
                  "blockers": deepcopy(c.get("blockers", []))} for c in result.get("filing_preparations", [])
@@ -336,18 +435,19 @@ def audit_stage(native, *, result=None, sources=(), source_audit=None, partials=
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
-    for name in ("result", "sources", "source-audit", "partials", "receipts", "file-hashes", "json-files", "usage", "reviewed-gates"):
+    for name in ("result", "sources", "source-audit", "partials", "receipts", "file-hashes", "json-files", "usage", "reviewed-gates", "message-evidence", "admitted-sources"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--events", type=Path, action="append", default=[])
     parser.add_argument("--stage")
+    parser.add_argument("--stage-index", type=int)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     values = {name: json.loads(getattr(args, name).read_text()) for name in (
-        "result", "sources", "source_audit", "partials", "receipts", "file_hashes", "json_files", "usage", "reviewed_gates")
+        "result", "sources", "source_audit", "partials", "receipts", "file_hashes", "json_files", "usage", "reviewed_gates", "message_evidence", "admitted_sources")
         if getattr(args, name) is not None}
     if args.events:
         values["usage"] = summarize(args.events)
-    output = audit_stage(json.loads(args.snapshot.read_text()), stage=args.stage, **values)
+    output = audit_stage(json.loads(args.snapshot.read_text()), stage=args.stage, stage_index=args.stage_index, **values)
     rendered = json.dumps(output, indent=2, ensure_ascii=False) + "\n"
     if args.output:
         args.output.write_text(rendered)

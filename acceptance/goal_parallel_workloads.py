@@ -90,7 +90,9 @@ def metadata_snapshot(client):
         ('staff','hr.employee',['name','company_id']),
         ('contracts','hr.contract',['employee_id','date_start','date_end','state','wage']),
         ('payroll','eisledger.lu.payroll.case',['name','employee_id','date_from','date_to','state']),
-        ('annual_vat','lu.vat.annual.declaration',['period_start','period_end','state','filing_version_id']),
+        ('annual_vat','lu.annual.vat.declaration',['name','year','filing_regime','form_type','source_mode',
+            'preparation_state','version_id','ledger_snapshot_json','exceptions_json',
+            'source_evidence_json','periodic_version_ids','reconciliation_notes_json']),
     ]:
         exists = client.execute_kw('ir.model','search_count',[[['model','=',model]]],{})
         if not exists:
@@ -302,6 +304,12 @@ def route_run(campaign,fixture,route,source_root,addon_root,image,clock,timeout,
     for index,mail in enumerate(fixture['mails']):
         job,job_id,message_id=stage_job(folder,fixture,mail,index,manifest,clock)
         stage=execute_stage(folder,meta,manifest,job,job_id,message_id,timeout)
+        # Freeze the observed bytes synchronously before any subsequent email
+        # can overwrite a shared workspace path. The helper reads no Odoo state
+        # and copies only hashes already observed at completion. A local import
+        # avoids an import-time cycle with the separate telemetry observer.
+        from goal_workload_observer import freeze_stage_evidence
+        freeze_stage_evidence(folder,stage)
         if stage['status']!='execution_completed':
             break  # Preserve uncertain writes; no automatic replay or next email.
     events=[folder/s['job_directory']/'codex-events.jsonl' for s in manifest['stages']]

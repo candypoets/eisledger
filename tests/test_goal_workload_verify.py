@@ -260,3 +260,216 @@ def test_cli_reads_only_saved_inputs_and_emits_same_pure_audit(tmp_path, monkeyp
     output = json.loads(target.read_text())
     assert output == audit_stage(native, result=kwargs["result"])
     assert not output["equivalent"]
+
+
+def body_only_stage():
+    native = {"moves": [], "lines": [], "bank": [], "vat": [], "annual": [], "versions": []}
+    message = {"body": {"path": "inbox/message.txt", "sha256": "a" * 64},
+               "raw": {"path": "inbox/accepted.eml", "sha256": "b" * 64}}
+    kwargs = {"result": {"status": "needs_client_input"}, "sources": [], "partials": [],
+              "file_hashes": {"inbox/message.txt": "a" * 64, "inbox/accepted.eml": "b" * 64},
+              "message_evidence": message, "required_gates": [],
+              "usage": {"threads": {"one": {"input_tokens": 100, "cached_input_tokens": 80,
+                                            "output_tokens": 10}}, "usage_complete": True}}
+    return native, kwargs
+
+
+def test_no_attachments_is_legitimate_hash_bound_message_intake_not_missing_documents():
+    native, kwargs = body_only_stage()
+    output = audit_stage(native, **kwargs)
+    assert "source_inventory_and_disposition" not in output["unresolved_gates"]
+    assert "message_body_and_raw_evidence" not in output["unresolved_gates"]
+    assert output["sources"]["observed_source_count"] == 0
+    assert output["message_intake"]["body_verified"] and output["message_intake"]["raw_verified"]
+    # Even an explicitly empty required_gates cannot bypass actual body assessment.
+    assert output["unresolved_gates"] == ["semantic:message_intake"]
+    kwargs["reviewed_gates"] = {"message_intake": {"passed": True,
+        "assessment": "Reviewed admitted body: onboarding facts only; no unsupported transactions invented",
+        "evidence": list(kwargs["message_evidence"].values())}}
+    reviewed = audit_stage(native, **kwargs)
+    assert reviewed["mechanical_evidence_complete"] and reviewed["semantic_review_complete"]
+    assert not reviewed["equivalent"]
+
+
+@pytest.mark.parametrize("fault", ["absent", "body_missing", "raw_missing", "raw_changed"])
+def test_attachment_free_intake_requires_both_retained_body_and_raw_hashes(fault):
+    native, kwargs = body_only_stage()
+    if fault == "absent":
+        kwargs["message_evidence"] = None
+    elif fault == "body_missing":
+        kwargs["file_hashes"].pop("inbox/message.txt")
+    elif fault == "raw_missing":
+        kwargs["file_hashes"].pop("inbox/accepted.eml")
+    else:
+        kwargs["file_hashes"]["inbox/accepted.eml"] = "0" * 64
+    output = audit_stage(native, **kwargs)
+    assert "message_body_and_raw_evidence" in output["unresolved_gates"]
+    assert not output["mechanical_evidence_complete"]
+
+
+def test_prior_admitted_audit_sources_preserve_facts_history_without_false_current_intake_mismatch():
+    native, kwargs = example()
+    original_doc = deepcopy(kwargs["source_audit"]["documents"][0])
+    kwargs["admitted_sources"] = kwargs["sources"]
+    kwargs["sources"] = []
+    output = audit_stage(native, stage_index=2, **kwargs)
+    assert output["sources"]["documents"] == []
+    assert output["sources"]["observed_prior_source_count"] == 1
+    prior = output["sources"]["prior_documents"][0]
+    assert prior["audit_record"] == original_doc
+    assert prior["facts"] == original_doc["facts"] and prior["native_links"][0]["receipt_file_verified"]
+    assert not output["sources"]["audited_sources_not_in_manifest"]
+    assert "source_audit_inventory_mismatch" not in output["unresolved_gates"]
+    # A body-only followup still requires its own body/raw intake evidence.
+    assert "message_body_and_raw_evidence" in output["unresolved_gates"]
+
+
+@pytest.mark.parametrize("fault", ["unknown", "wrong_hash", "original_changed", "not_admitted", "future_stage"])
+def test_unknown_unverified_or_future_prior_audit_documents_still_block(fault):
+    native, kwargs = example()
+    admitted = [{"source_path": "inbox/source.pdf", "sha256": "d" * 64, "admitted_stage": 1}]
+    if fault == "unknown":
+        admitted = []
+    elif fault == "wrong_hash":
+        admitted[0]["sha256"] = "0" * 64
+    elif fault == "original_changed":
+        kwargs["file_hashes"]["inbox/source.pdf"] = "0" * 64
+    elif fault == "not_admitted":
+        admitted[0]["admitted"] = False
+    elif fault == "future_stage":
+        admitted[0]["admitted_stage"] = 3
+    kwargs["sources"] = []
+    output = audit_stage(native, admitted_sources=admitted, stage_index=2, **kwargs)
+    assert output["sources"]["prior_documents"] == []
+    assert output["sources"]["unknown_or_unverified_audit_sources"][0]["source_path"] == "inbox/source.pdf"
+    assert "source_audit_inventory_mismatch" in output["unresolved_gates"]
+
+
+def test_multiple_prior_decisions_retain_history_and_cannot_hide_changed_archive_or_unknown_coverage():
+    native, kwargs = example()
+    previous = kwargs["source_audit"]["documents"][0]
+    later = deepcopy(previous) | {"facts": {"reference": "SOURCE-001", "correction_review": "new source explains corrected treatment"}}
+    kwargs["source_audit"]["documents"].append(later)
+    kwargs["admitted_sources"] = kwargs["sources"]
+    kwargs["sources"] = []
+    output = audit_stage(native, **kwargs)
+    assert output["sources"]["observed_prior_source_count"] == 1
+    assert len(output["sources"]["prior_documents"]) == 2
+    assert output["sources"]["prior_documents"][1]["facts"]["correction_review"]
+    later["unreviewed_pages"] = None
+    kwargs["file_hashes"]["archive/source.pdf"] = "0" * 64
+    output = audit_stage(native, **kwargs)
+    assert "source_review_coverage" in output["unresolved_gates"]
+    assert any("original/archive hash" in error for error in output["errors"])
+
+
+def test_verified_prior_metadata_does_not_admit_same_filename_with_different_source_hash():
+    native, kwargs = example()
+    kwargs["sources"] = []
+    kwargs["admitted_sources"] = [{"filename": "source.pdf", "sha256": "0" * 64}]
+    output = audit_stage(native, **kwargs)
+    assert output["sources"]["prior_documents"] == []
+    assert "source_audit_inventory_mismatch" in output["unresolved_gates"]
+
+
+def test_current_prior_and_unknown_future_sources_are_partitioned_without_losing_evidence():
+    native, kwargs = example()
+    current = deepcopy(kwargs["source_audit"]["documents"][0])
+    current.update(source_path="inbox/current.pdf", sha256="1" * 64, archive_path="archive/current.pdf",
+                   facts={"current_evidence": "new source admitted only at this stage"}, native_receipts=[])
+    future = deepcopy(current) | {"source_path": "inbox/future.pdf", "sha256": "2" * 64,
+                                  "facts": {"future_evidence": "must remain unadmitted"}}
+    kwargs["source_audit"]["documents"].extend([current, future])
+    kwargs["file_hashes"].update({"inbox/current.pdf": "1" * 64, "archive/current.pdf": "1" * 64})
+    kwargs["sources"] = [{"source_path": "inbox/current.pdf", "sha256": "1" * 64}]
+    kwargs["admitted_sources"] = [{"source_path": "inbox/source.pdf", "sha256": "d" * 64, "admitted_stage": 1}]
+    output = audit_stage(native, stage_index=2, **kwargs)
+    assert not output["errors"]
+    assert output["sources"]["documents"][0]["facts"] == current["facts"]
+    assert output["sources"]["prior_documents"][0]["source_path"] == "inbox/source.pdf"
+    assert output["sources"]["audited_sources_not_in_manifest"] == ["inbox/future.pdf"]
+    assert output["sources"]["unknown_or_unverified_audit_sources"][0]["audit_record"] == future
+
+
+def blocked_annual_stage():
+    native, kwargs = example()
+    native["vat"] = []; native["versions"] = []
+    native["annual"] = [{"id": 1, "period_start": "2026-01-01", "period_end": "2026-12-31",
+                         "state": "draft", "filing_version_id": False,
+                         "average_staff": 0, "average_staff_confirmed": False,
+                         "small_entity_confirmed": False, "pcn_account_mapping_json": "{}"}]
+    kwargs["result"]["filing_preparations"] = [{"kind": "year_end", "state": "needs_input",
+        "date_from": None, "date_to": None, "artifacts": [], "blockers": [
+            {"code": "staff_unknown", "message": "Annual average staff not evidenced"},
+            {"code": "entity_eligibility", "message": "Small-entity eligibility remains unconfirmed"},
+            {"code": "native_pcn_mapping", "message": "Native statutory account mapping inputs missing"}]}]
+    return native, kwargs
+
+
+def test_uncomputed_blocked_annual_draft_is_observed_without_invented_scope_or_missing_artifacts():
+    native, kwargs = blocked_annual_stage()
+    output = audit_stage(native, **kwargs)
+    assert not output["errors"]
+    row = output["reports"]["drafts"][0]
+    assert row["scope"] == "annual:2026-01-01:2026-12-31"
+    assert row["generation_status"] == "blocked_uncomputed" and not row["native_artifacts_required"]
+    assert row["native_artifact_checks"] == [] and row["version_id"] is None
+    assert row["registration_status"] == "unscoped_blocked_observation"
+    assert row["case_dates"] == {"date_from": None, "date_to": None}
+    assert row["case_blockers"] == kwargs["result"]["filing_preparations"][0]["blockers"]
+    assert row["native_configuration"]["average_staff_confirmed"] is False
+    assert row["native_configuration"]["small_entity_confirmed"] is False
+    assert "semantic:native_scope_registration:annual:2026-01-01:2026-12-31" in output["unresolved_gates"]
+    assert not output["mechanical_evidence_complete"] and not output["equivalent"]
+
+
+def test_exact_scoped_blocked_uncomputed_case_needs_no_premature_native_exports():
+    native, kwargs = blocked_annual_stage()
+    kwargs["result"]["filing_preparations"][0].update(date_from="2026-01-01", date_to="2026-12-31", state="preparing")
+    output = audit_stage(native, **kwargs)
+    assert not output["errors"]
+    row = output["reports"]["drafts"][0]
+    assert row["registration_status"] == "exact" and row["generation_status"] == "blocked_uncomputed"
+    assert not any("native_scope_registration" in gate for gate in output["unresolved_gates"])
+    # General treatment/readiness gates still require the retained semantic audit.
+    assert "semantic:supported_work_completion" in output["unresolved_gates"]
+
+
+@pytest.mark.parametrize("fault", ["no_blockers", "imprecise_blocker", "prepared_claim", "ambiguous_unscoped", "computed_state", "computed_fingerprint", "missing_version_readback"])
+def test_uncomputed_exception_cannot_hide_missing_reason_or_actual_native_generation(fault):
+    native, kwargs = blocked_annual_stage()
+    case = kwargs["result"]["filing_preparations"][0]
+    report = native["annual"][0]
+    if fault == "no_blockers":
+        case["blockers"] = []
+    elif fault == "imprecise_blocker":
+        case["blockers"] = [{"code": "", "message": "unknown"}]
+    elif fault == "prepared_claim":
+        case["state"] = "prepared"
+    elif fault == "ambiguous_unscoped":
+        kwargs["result"]["filing_preparations"].append(deepcopy(case))
+    elif fault == "computed_state":
+        report["state"] = "computed"
+    elif fault == "computed_fingerprint":
+        report["current_snapshot_sha256"] = "f" * 64
+    elif fault == "missing_version_readback":
+        report["filing_version_id"] = [9, "native pointer"]
+    output = audit_stage(native, **kwargs)
+    assert output["errors"]
+    assert any("native filing version absent" in error for error in output["errors"])
+    assert output["reports"]["drafts"][0]["generation_status"] != "blocked_uncomputed"
+    assert not output["mechanical_evidence_complete"]
+
+
+def test_present_native_version_requires_every_export_even_when_result_still_reports_inputs_missing():
+    native, kwargs = example()
+    case = kwargs["result"]["filing_preparations"][0]
+    case.update(date_from=None, date_to=None, state="needs_input", artifacts=[])
+    output = audit_stage(native, **kwargs)
+    row = output["reports"]["drafts"][0]
+    assert row["generation_status"] == "native_version_present" and row["native_artifacts_required"]
+    errors = output["errors"]
+    for field in ("snapshot_sha256", "xml_sha256", "pdf_sha256"):
+        assert any("native " + field + " not exported/registered" in error for error in errors)
+    assert any("native validation report export/readback absent" in error for error in errors)
+    assert any("final report registration missing" in error for error in errors)

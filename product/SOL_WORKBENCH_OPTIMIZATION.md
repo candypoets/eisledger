@@ -1249,3 +1249,41 @@ calculation/network/auth/source mutation. Final architecture ordinary regression
 suite1,524passed; end-to-end native/source/artifact gate passed on current code.
 All changes committed on worktree/goal with2b44ab1 ancestor. No deployment,
 production/client database access/mutation, other-worktree edits or external acts.
+
+### Broader workload iteration — 2026-10-02
+
+The user authorized parallel isolated tests of the JEV campaign's actual recent
+three workloads: GrandRoute (three emails), Cignite (four), and SaaS (three).
+Campaign `runtime/goal-workloads-7f8f535f85877098` freezes reference ef15a9c and
+candidate a464da3, identical original inputs/native starting state/configuration,
+gpt-6.1-sol/medium and the same worker/native images. Three workload controllers
+run concurrently; each tenant's emails and reference/candidate routes serialize.
+No production deployment or client database was touched.
+
+Cignite terminal observations: reference 725.925 seconds, 1,454,997 input,
+1,231,488 cached, 223,509 uncached, 18,763 output; candidate 997.572 seconds,
+1,788,212 input, 1,559,424 cached, 228,788 uncached, 22,950 output. Both retain the
+four sources and correctly avoid unsupported entity/card postings. Candidate is
+slower, and the earlier invoice/bank/report gain does not generalize here. Prior
+reference audit paths were overwritten before the harness froze their originals;
+this is a harness retention timing confound as well as mutable operator paths.
+No full completed-quality speed claim is eligible. Read acceptance/source reviews
+and `SOL_INTAKE_SPEED_AUDIT.md` before the next iteration.
+
+Added strict source/native/readiness/reversal/reconciliation/blocked-draft gates,
+explicit admitted-source and raw/body provenance, observer telemetry and immutable
+stage evidence. Native counters observed while an old reference runtime is running
+are lower bounds unless its terminal native metadata is retained; missing early
+native/model-call counters remain unknown. Tokens use maxima per thread. Future
+harness stages freeze evidence synchronously before the next email and read the
+actual lu.annual.vat.declaration model/fields. Current frozen runs stay unchanged.
+Observer/report/verifier/harness focused tests passed. GrandRoute and SaaS final
+stages are still executing; their supported completion and speed remain unproven.
+
+Next: remove the verified contradictory unconditional broad-reference/full-schema
+instructions, then provide a compact operator-selected intake composition path
+using the existing public Odoo boundary and source audit/result helpers. Preserve
+Sol's classifications, source/page evidence, precise blocker ownership, native
+readiness and failed-call guards. Empty projections are not proof of an empty
+ledger. Existing ledger/drafts require settlement/fingerprint checks and supported
+unaffected work; no automatic shortcut classifier or accounting calculations.
