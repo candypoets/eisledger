@@ -2413,3 +2413,17 @@ fresh matched Odoo state/source pack/configuration. Audit every stage for comman
 use, context/failed-call/compaction costs and supported work; final counts alone
 cannot establish source/treatment/reconciliation/artifact equivalence. A3x target
 is an acceptance objective, not yet an achieved measurement.
+
+Milestonef7ca4d0 frozen and admitted GrandRoute-only campaign
+runtime/goal-workloads-1bfc96e16f8d146d: reference70216b0, candidatef7ca4d0,
+gpt-6.1-sol medium/medium, one scenario worker, pinned agent image
+sha256:2c10144dce078c2e398d5bc0a6a2d453f41467ae67564bb74e6b3aa33cbb33ee.
+Fixture digestdbf2df25ea9ad20676fc3927534a9e18d93f9f68f4b8a4f13c17f7337b2c6d87;
+same current native addon/image for both fresh isolated routes, three original
+emails only. Reference first onboarding stage completed149.593s; stage2 running.
+Candidate not yet admitted: routes deliberately serialize to avoid concurrent
+host-load timing confounds. Read-only thread-max observer and completed-evidence
+freeze are running outside worker inputs. No other scenario restarted; no model
+savings/completion/equivalence claim yet. Next executable action: inspect each
+new stage trace/profile/usage and frozen receipts, then candidate native work
+command adoption and final source/treatment/reconciliation/report comparison.
