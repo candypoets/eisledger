@@ -111,10 +111,11 @@ same already supplied files is not a valid substitute.
 
 ## Current audit boundary
 
-The new reference/candidate routes are running. This checklist does not certify
-their output or adopt any historical main classification. Terminal native
-readbacks, source audit, report readiness, exception ownership and artifacts
-must be checked against the criteria above before a timing comparison is eligible.
+The Cignite and SaaS reference/candidate controllers have finished. This
+checklist does not adopt historical main classification as ground truth.
+Terminal findings below distinguish completed source work from unresolved
+accounting, report readiness and evidence limitations; elapsed measurements
+alone do not establish a timing comparison eligible for completed-work claims.
 
 ## Completed reference-stage audit, first checkpoint
 
@@ -128,9 +129,10 @@ must be checked against the criteria above before a timing comparison is eligibl
 | Cignite 4 | 208.721 | 381,697 | 25 | Supplied renewal invoice acknowledged; Visa candidate retained without unsafe matching; precise remaining documents and entity/funding questions |
 | SaaS 3 | 495.844 | 1,620,978 | 59 | Ten sources inspected; provisional documentary name and one native suspense receipt; unresolved invoice treatments; blocked native annual draft |
 
-These are stage measurements, not complete workload speed claims. Native
-readbacks confirm no moves, bank imports, reconciliations or reports in these
-stages; that is appropriate for their evidence. Cignite's unavailable company
+These are stage measurements, not complete workload speed claims. Earlier
+source-only stages correctly have no native ledger or report mutation; SaaS
+email three's supported bank receipt and blocked annual draft are described
+below. Cignite's unavailable company
 research command remains an internal execution limitation, not a fabricated
 client document requirement. Its invalid annual-VAT field query was corrected
 and verified; no mutation was attempted. SaaS's no-attachment stage has a raw-mail
@@ -263,3 +265,91 @@ ratio remains ineligible. This caveat does not conceal the measured regression:
 compact contracts and helpers still cost too much on intake and clarification.
 The general corrective plan is in `SOL_INTAKE_SPEED_AUDIT.md`. No active worker
 or application was changed during this review.
+
+## SaaS terminal reference/candidate review
+
+Both routes finished all three messages. Their ledger preparation differs:
+the candidate created **three unposted invoice drafts**, not three posted
+invoices. These are the two Irish supplier bills and the French business sale.
+It additionally posted source-stated Stripe processing fees, classified the
+bank payout to Stripe clearing and completed the bank-to-PCN mapping. The
+reference created no invoice drafts and left its payout in suspense. The
+candidate completed more supported native preparation, so the faster reference
+cannot establish a quality-equivalent accounting baseline.
+
+| Full three-message route | Processing seconds, excluding provision | Input / cached / uncached / output | Shell / file-change items |
+| --- | ---: | --- | --- |
+| Reference | 1,004.399 | 2,557,834 / 2,313,600 / 244,234 / 24,752 | 96 / 0 |
+| Candidate | 1,342.778 | 4,573,738 / 4,304,000 / 269,738 / 30,943 | 149 / 2 |
+
+Candidate message stages took 182.801, 240.478 and 919.499 seconds. The final
+stage used 3,662,720 input, 3,505,280 cached, 157,440 uncached and 21,039 output
+tokens. It completed in one accounting pass, with no validation continuation.
+Reference actual native model tool-call totals remain unknown; candidate stage
+counters retain 10, 11 and 33 model calls. Route CLI item counts and individual
+native stage counters must keep their provenance rather than being treated as
+the same measurement.
+
+Source/native checks confirm:
+
+- All ten original source and archive hashes, selected mutation-receipt hashes,
+  three stage-specific source audits, raw messages and original body hashes
+  verify. Prior source-audit paths remain unchanged. All nine one-page PDFs were
+  available in the initial visual input and explicitly reviewed; the complete
+  CSV header and five records were reviewed as text. A CSV's unknown visual
+  page count is not evidence that its textual content was skipped.
+- The two supplier drafts preserve exact source dates, references and EUR
+  300/EUR 500 payables. Native EU-service reverse-charge tax produces separate
+  payable/recoverable tax lines, retained in readback. Recoverability, actual
+  registration and funding remain unconfirmed, so the bills remain unposted.
+- The French business draft preserves its source EUR 3,000 value, zero
+  supplier-charged VAT and annual coverage. Its provisional native EU-service
+  tax and deferred-income account do not establish verified customer VAT status
+  or a completed release schedule. The missing native release calculator is
+  recorded as an internal capability gap, not client arithmetic.
+- The four other sales documents retain their printed 19% tax and every
+  stated amount. The candidate compared the Luxembourg-labelled rate with the
+  native/official 17% context, preserved the contradictions, and posted none of
+  them. Consumer origin/destination facts and the German customer's business
+  status remain precise client questions; no corrected amounts were invented.
+- Each of the five printed fee amounts is preserved on its native posted fee
+  line; the source's printed EUR 180 aggregate is retained as the clearing
+  counterpart. The CSV/report corroborate the same charges and do not create
+  duplicate revenue. Missing fee VAT evidence remains explicit.
+- The EUR 8,320 payout is imported once and classified to Stripe clearing.
+  Native `is_reconciled:true` means that counterpart classification succeeded;
+  **there are no native partial reconciliation edges or settled customer
+  obligations**. Full sales/Stripe/payout allocation remains incomplete. The
+  final reply states this limitation clearly.
+- The bank statement's printed opening/closing values are retained, and Odoo's
+  statement close matches EUR 9,570. No opening journal was invented for the
+  unexplained EUR 1,250 carried balance. The ledger bank readback is EUR 8,320;
+  it is not represented as a fully supported bank closing balance.
+- One native annual draft remains uncomputed under provisional January–December
+  defaults. The result registers that native scope while marking financial
+  period confirmation blocked. Native average-staff and small-entity
+  confirmations remain false. Bank account `513001` is mapped to native PCN
+  `513100`; final Odoo diagnostics show no unmapped accounts, while genuine
+  identifier, staff and presentation inputs remain missing. The native generic
+  future-year error is correctly described as missing confirmed staff, not
+  proof of a permanently unsupported 2026 generator.
+
+No filing versions or XML/PDF artifacts were generated, and no periodic VAT
+scope was invented while native filing frequency remains unknown. The candidate
+final package omits a separate annual-VAT readiness case that the reference
+retains; unknown regime and period do not establish an exact required annual
+return, but that dependency remains a follow-up semantic tracking point.
+Client facts, internal configuration/capability gaps and professional review
+requirements have distinct owners in the durable audit. Three malformed local
+requests were proven to make no native RPC; there are no unresolved dispatched
+mutation failures. The final reply acknowledges the supplied documents, explains
+the three drafts and recorded fees/payout, and requests only outstanding facts.
+
+Both routes still leave tax resolution, customer-charge allocation, complete
+opening/history evidence and generated filing preparation unfinished. The
+candidate is slower in elapsed processing and uses more tokens, while providing
+greater supported preparation and a completed internal mapping. These are
+separate findings. Neither a completed-work speedup nor a candidate correctness
+failure follows from the elapsed comparison alone. Private source/native
+judgments are retained in
+`runtime/parallel-source-semantic-audit/saas/full-route-comparison-review.json`.

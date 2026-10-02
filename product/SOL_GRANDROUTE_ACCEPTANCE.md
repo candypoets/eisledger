@@ -116,7 +116,8 @@ must describe the work actually completed, including partial report readiness.
 Route completion, equal record counts and faster elapsed time cannot close
 these semantic gates. A matched speed claim requires both routes to complete
 the same supported treatments, exceptions, report scope and delivered evidence.
-This audit establishes acceptance facts; the running routes remain unaudited.
+The sections below retain the completed reference-route findings. Candidate
+completion and a matched semantic comparison remain outstanding.
 
 ## Harness evidence timing limitation
 
@@ -137,3 +138,122 @@ model name: future snapshots query the actual `lu.annual.vat.declaration` and
 its native `year`, `preparation_state` and `version_id` fields. Earlier
 `model_not_installed` observations from that query are unsupported; they require
 an explicit corrected readback, not a capability-gap conclusion.
+
+## Completed reference route audit
+
+The reference completed its three emails in 3,018.145 seconds (50m18s); stages
+took 175.106, 918.439 and 1,924.600 seconds. Per-thread maxima give 14,003,034
+input tokens: 13,498,624 cached and 504,410 uncached; output was 65,163 tokens.
+Retained Codex events record 250 shell calls and two file-change calls. These
+are observations of this route, not an eligible completed-work speed baseline.
+
+The terminal native ledger contains **ten active posted source obligations**,
+each with its correct source reference, native zero residual and an actual
+bank-to-obligation partial reconciliation. Fourteen posted invoice/refund rows
+include the two incorrectly classified EU-service originals and their two
+posted reversals. The replacements retain source dates and use the native
+intra-EU service reverse-charge tax; the corrected native VAT entries match
+the source-stated EUR 76.50 and EUR 30.60. There are no duplicate active source
+references. Advertising preserves the 30 April invoice date separately from
+the 1 May accounting date.
+
+The twenty original bank movements remain present. Fourteen native reconciled
+flags comprise the ten invoice connections, capital classification and three
+supplied-payroll payment classifications. Thirteen actual partials comprise
+the ten invoice connections, the historical net-wage connection and two
+original/reversal connections. Social contributions and withholding use their
+native liability classifications; they are not extra invoice reconciliations.
+The native bank statement closing EUR 32,410.76 agrees with the printed closing
+balance, without an independent sum. Six movements remain unresolved: property,
+notary, loan drawdown, two mixed loan installments and the Peugeot receipt.
+
+The VW margin sale uses the printed acquisition and gross-margin components;
+native included VAT is EUR 435.90 and its full customer receivable is settled.
+The Peugeot source prints EUR 522.86, while native VAT on its printed components
+is EUR 523.08. Its invoice remains a draft, with both values retained and a
+precise source-correction question. This is a source/native discrepancy, not
+proof that margin calculation is unsupported. The supported vehicle cost
+release is posted separately; the operator explicitly acknowledges that its
+financial and VAT totals remain partial while the revenue invoice is draft.
+
+The supplied June payslip supports a historical payroll journal, including
+separate wage, social-contribution and withholding liabilities. Fresh native
+payroll preparation is failed/needs input: no native payslip or review package
+exists. The retained issue identifies absent schedule, indexation,
+classification/residence, tax-card, June-event and employer-affiliation facts.
+The spaced source social identifier is preserved as an internal format issue,
+not requested again from the client. The audit explicitly requires linking or
+reversing the historical journal before a later statutory calculation to
+prevent duplicate expense. No external salary payment was initiated.
+
+Source-bound provisional VAT and September direct-tax advances are posted;
+the December advance remains a future draft. Their accounting does not claim
+a final tax assessment, annual corporate-tax calculation, authority response
+or actual payment.
+
+### Supported-work and report limits
+
+The route does **not** close the supported-work gate. The evidenced loan
+drawdown remains on suspense despite its clear loan nature. The aggregate
+property acquisition/payment is held pending the land/building split; its
+draft is assigned entirely to a building account. The split limits final
+allocation and depreciation, but it does not by itself demonstrate that all
+aggregate acquisition/payment work is unsupported. The notary statement has
+an additional real clarification over the separate mortgage duty. These
+distinct cases must not be collapsed into one blanket asset capability gap.
+
+Several newly created invoices inherited Odoo's current-date due date,
+2 October, despite retained source payment terms. Examples are the private
+acquisition payable on signature and the VW margin sale payable on delivery
+in June. Native totals, paid flags and retained source prose do not cure this
+field mismatch. These are outstanding source-treatment corrections, not client
+questions.
+
+There are five native accounting/report drafts: Q1, Q2 and Q3 periodic VAT,
+2026 annual VAT and first-year annual accounts from incorporation to 31 December.
+The final result marks Q1 nonapplicable consistently with the VAT notice's
+first expected Q2 filing. All report version pointers are false and **no filing,
+statement or validation-export artifacts were generated**. The result correctly
+reports blocked readiness; it must not be credited with complete report delivery.
+Draft calculations and annual source-selected native aggregates are retained.
+Full-year staff and presentation inputs remain unconfirmed; default values
+must not become source-backed confirmations.
+
+A separate, fresh read-only observation verified that
+`lu.annual.vat.declaration` is installed and has one 2026 ledger-source draft.
+It supplements the original snapshot, whose misspelled model lookup cannot
+establish absence. Annual VAT generation is blocked by internal allocator and
+tenant-credential configuration. Periodic exports lack the company's actual
+national matricule; internal agent configuration remains separately owned.
+The first-year annual-accounts generator requests comparative dates for the
+nonstandard initial year. The operator supplies no invented prior-year period.
+Missing client identity/records and internal generation limits stay distinct.
+
+### Retained evidence and comparison status
+
+All twenty unique original/archive hash pairs verify. All three source-body
+and raw-message hashes verify. Each result's hash-bound evidence remains
+available in its stage's frozen directory, including the first-stage audit
+whose shared workspace path was later overwritten. That historical evidence
+is preserved in this route; the broader harness timing limitation is not
+evidence of loss here. The final audit retains eighteen current documents,
+the earlier two-page bank review and the earlier VAT-registration evidence.
+Its differently shaped `primary_facts` records contain actual dispositions;
+the generic validator's missing top-level disposition labels do not alone
+prove a source-review failure.
+
+Three failed native calls have later corrected readback, one malformed CLI
+request made zero ledger calls, and one annual-VAT preparation call remains
+explicitly unresolved under its internal configuration blocker. Original
+receipts, their review hashes and the corrected native observation are retained;
+the failed preparation is not converted into a success by counting a draft.
+The final correspondence describes partial completion and the real source
+questions, without requesting internal credentials or independent client
+calculations.
+
+Private evidence and judgments are retained in
+`runtime/grandroute-source-audit/reference-terminal-review.json` and
+`reference-terminal-supplement.json`. Original campaign snapshots and results
+remain unchanged. Source treatments, supported-work completion, final report
+content and matched equivalence remain unresolved. The candidate is still
+running at this audit point; no speedup or full quality equivalence is claimed.
