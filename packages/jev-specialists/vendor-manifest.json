@@ -30,14 +30,18 @@
     "accounting/workflows/pos_native.mjs": "ab8c4c4de1d8941fdf09a4fa2565faa7d92bc37317bb8112d3a4b4b118b95f1c",
     "accounting/workflows/pos_operation_inputs.mjs": "5fd220c9a6a64e2edc8ed9bc5dd63ef364b9fcc7845cccfe717d0333b590c985",
     "accounting/workflows/account_selection.mjs": "edfe9cd228d1b514c95d7ff64ce1c85452e9c2017ce8f19b4dc22ebdf9cf7d60",
-    "accounting/workflows/pos_exception_executor.mjs": "11ed401d71c255cf3f3396b8021333e60033332f1f040d53b27430a529b29d84"
+    "accounting/workflows/pos_exception_executor.mjs": "11ed401d71c255cf3f3396b8021333e60033332f1f040d53b27430a529b29d84",
+    "accounting/workflows/pos_classification.mjs": "4aa94734429bd596cb35ea8d4472a6f3e090f280b597d6bf4ab3616a4f576fbb",
+    "payment_evidence.mjs": "e0d4443f3feb393d58f6f3ae76cc297bf6f7dd935bf8865cfff6d8696744384a"
   },
   "adaptations": {
     "jev_core.mjs": "Provider diagnostics on stderr for the JSONL protocol",
-    "invoice_structure.mjs": "Transcribe printed payment terms; never compute unprinted due dates"
+    "invoice_structure.mjs": "Transcribe printed payment terms without computing dates; optional original-page transcription envelope for internal routing/POS extraction",
+    "payment_evidence.mjs": "Keep pure reference and candidate filtering; remove event-registry source adapter"
   },
   "adapted_sha256": {
     "jev_core.mjs": "49863357e49f08c402c8e66283f9285e0860eb4158edb54dc4d63adf05adf43d",
-    "invoice_structure.mjs": "17893e160dcb29868c01082e126acabca48ce9c781924b9c09ddc308aa182559"
+    "invoice_structure.mjs": "b9394547e0845de3969d8fd9280f6d494bca57d359b470f4c87caba8a5238469",
+    "payment_evidence.mjs": "96784c2b982dc3ff4f972f65a42678586be63f9751603ab35d2b474cb1690c3e"
   }
 }

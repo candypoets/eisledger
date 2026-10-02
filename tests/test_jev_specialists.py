@@ -141,3 +141,40 @@ def test_prepare_only_refuses_pos_mutations(tmp_path):
         Backend(client, workspace, folder, {'prepare_only': True}).pos_mutation({
             'model': 'res.partner', 'method': 'create', 'args': [{'name': 'Source party'}]})
     assert client.creates == 0
+
+
+def test_reconciliation_pages_the_full_tenant_backlog(tmp_path):
+    class Paged:
+        def __init__(self):
+            self.cursors = []
+
+        def execute_kw(self, model, method, args, kwargs):
+            if method == 'fields_get':
+                return {'id': {'type': 'integer'}, 'company_id': {'type': 'many2one'}}
+            assert method == 'search_read'
+            assert ['company_id', '=', 9] in args[0]
+            cursor = next(x[2] for x in args[0] if isinstance(x, list) and x[:2] == ['id', '>'])
+            self.cursors.append(cursor)
+            return [{'id': i} for i in range(cursor + 1, min(cursor + kwargs['limit'], 7) + 1)]
+
+    client = Paged()
+    backend = Backend(client, tmp_path, tmp_path, {})
+    backend.company = {'id': 9}
+    assert [r['id'] for r in backend.query_all('account.move.line', ['id'], page_size=3)] == list(range(1, 8))
+    assert client.cursors == [0, 3, 6]
+
+
+def test_default_reconciliation_observes_new_state_but_explicit_key_is_recoverable(tmp_path):
+    workspace, job, _, _ = fixture(tmp_path)
+    requests = []
+
+    def runner(request, backend):
+        requests.append(request)
+        return {'state': 'completed', 'items': []}
+
+    first = execute(Native(), workspace, job, 'reconcile', runner=runner)
+    second = execute(Native(), workspace, job, 'reconcile', runner=runner)
+    assert first['key'] != second['key']
+    execute(Native(), workspace, job, 'reconcile', key='explicit', runner=runner)
+    execute(Native(), workspace, job, 'reconcile', key='explicit', runner=runner)
+    assert len(requests) == 3

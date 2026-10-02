@@ -1,9 +1,81 @@
 # Direct Jev specialist tool rewrite
 
+## Required workflow contracts
+
+The public boundary is a complete accounting task per call. Sol supplies a
+source or chooses when reconciliation is due; it does not navigate extraction,
+routing, account selection, tax selection, tender selection or matching stages.
+The following defines the target contract, not a claim that the current prototype
+already implements every stage.
+
+- `invoice`: extract every invoice/credit-note boundary and economic line;
+  classify tenant relationship, counterparty, recognition/source dates, currency,
+  each line's economic purpose, native account, VAT regime and native tax,
+  discounts and printed payment conditions. Return every component, including
+  unresolved ones, with its source evidence and confidence. A weak decision must
+  not terminate unrelated classifications or discard the extraction. Supported
+  native inputs and precise exceptions are retained for execution and review.
+- `pos`: extract the complete receipt/register/settlement source; classify its
+  form and role, individual sales versus summaries, resale/production/service
+  origin, every line's accounts/taxes, tender and tender evidence, split/partial
+  payments, explicit fees/reserves/refunds/adjustments and native relationships.
+  Routing is an internal stage, not a complete classification. A recorded sale
+  with unclassified tender is an incomplete result. Missing components stay
+  explicit; no difference, fee, allocation, rate or balancing amount is invented.
+- `bank`: extract and classify statement/account ownership, currency, journal
+  identity and each original transaction row, retaining separate payment
+  references and transaction metadata for downstream matching.
+- `reconcile`: one invocation sweeps the complete current tenant backlog in
+  internal batches, including source-supported invoice payments, instalments,
+  combined payments, refunds/credit notes, POS settlements, clearing and transfer
+  groups. Code retrieves, indexes, filters and verifies candidates, and reuses
+  previously established source/native relationships. Jev resolves relationships
+  requiring judgment; it does not receive the full document cross product or
+  calculate allocations. Odoo executes the supported matches and owns residuals,
+  rounding and currency effects. Re-read eligibility after each mutation, finish
+  unaffected groups, and return all remaining native items with precise reasons.
+  Exhausting an internal page or provider budget is incomplete progress, not
+  completion or a reason to hide the rest of the backlog.
+
+Classification completeness, confidence and native execution are distinct
+outputs. Confidence controls whether a proposed treatment requires Sol's
+attention; it must not turn classification into a first-low-score early exit.
+Native execution requires resolved, supported inputs and verified readbacks.
+An assessment-only invocation returns the same complete classification without
+mutations. Sol owns timing, precise exceptions and the final tenant result.
+
+Existing reconciliation building blocks include `payment_evidence.mjs`
+(reference boundaries and plausible relationships), `payment_relationship.mjs`
+(single, instalment and combined-payment assessments),
+`invoice_batch_matching.mjs` and `accounting/workflows/reconcile.mjs` (native
+guards/readbacks). Their registry/event adapters and Luna fallback are excluded
+from the new public workflow. The existing top-level handler is invoice-driven;
+the new method needs a backlog driver around these reusable mechanisms.
+
+Implemented: the `document` entry point routes original files internally; scan
+or uncertain routing uses delegated visual extraction. Invoices retain all
+independent account/tax and payment-condition classifications despite weak or
+unresolved decisions. POS now visually extracts the source and runs the original
+form/tender/economic-origin classifier before account/tax and branch execution.
+Reconciliation enumerates the full native scope with keyset pagination, guards
+numeric references against incidental dates, refreshes selected items, and reuses
+verified POS relationships. An unkeyed call observes the current native backlog.
+
+Remaining coverage limits: non-sale POS mapping still requires an actual source
+component table; unsupported layouts remain explicit exceptions after visual
+extraction. POS sales retain outstanding native tender settlement as remaining
+work. Reconciliation's ordinary bank executor requires a supported counterpart
+shape and same account/partner/currency; other source-proved shapes need targeted
+native operations. The full scope is enumerated, but this does not establish that
+all possible complex matches are implemented. GrandRoute's two ordinary invoices
+alone cannot establish POS or reconciliation completeness.
+
 Implemented on `worktree/specialist-tools`, independently of the active goal
 checkout. No production deployment or changes in the abandoned Jev checkout.
 
-Sol calls `eisledger-jev invoice`, `pos`, `bank`, and `reconcile` directly. Public
+Sol normally calls `eisledger-jev document --source ORIGINAL` before reading source
+pages. Internal routing selects the complete workflow. Specialised `invoice`,
+`pos`, `bank`, and `reconcile` entry points remain available. Public
 contracts are returned by `eisledger-jev help TOPIC`. Each method loads its own
 native/source context, retains full evidence privately and returns a compact
 outcome. Sol chooses sequencing and handles precise exceptions; Odoo owns all
@@ -43,7 +115,13 @@ unreconciled bank movements own the backlog; retained POS groups and source
 references supply relationships. Ordinary candidate matching uses explicit
 references, not an all-document cross product or numerical coincidence.
 
-`EISLEDGER_SPECIALIST_TOOLS=1` explicitly selects the hybrid profile. Default Sol
+`EISLEDGER_SPECIALIST_TOOLS=1` explicitly selects the hybrid profile. The Docker
+runtime forwards this trusted deployment flag and mounts the configured host
+`EISLEDGER_TYPESAFE_KEY_FILE` and `EISLEDGER_OPENROUTER_KEY_FILE` at private,
+read-only worker secret paths. Configure both absolute host paths accessible to
+the Docker daemon; files must be regular, private and readable by the worker UID.
+Inbound source/job data cannot activate the feature or supply provider paths.
+The agent image installs the CLI and its locked dependencies. Default Sol
 behavior is unchanged. The hybrid does not attach every source image to Sol's
 initial prompt; originals remain available for exceptions. Delegated original-
 page review is hash-bound to the actual specialist image invocation and stored

@@ -40,6 +40,9 @@ class DockerAgentRuntime:
         timeout_seconds: int,
         codex_home: Path,
         host_codex_home: Path,
+        *,
+        specialist_tools: bool | None = None,
+        provider_key_files: dict[str, Path] | None = None,
     ):
         self.image = image
         self.engine = engine
@@ -48,6 +51,16 @@ class DockerAgentRuntime:
         self.timeout_seconds = timeout_seconds
         self.codex_home = codex_home
         self.host_codex_home = host_codex_home
+        # Deployment configuration is trusted; inbound job/email data cannot
+        # activate providers or choose secret paths.
+        self.specialist_tools = (os.getenv("EISLEDGER_SPECIALIST_TOOLS") == "1"
+                                 if specialist_tools is None else specialist_tools)
+        self.provider_key_files = provider_key_files or {
+            kind: Path(value) for kind, value in (
+                ("typesafe", os.getenv("EISLEDGER_TYPESAFE_KEY_FILE")),
+                ("openrouter", os.getenv("EISLEDGER_OPENROUTER_KEY_FILE")),
+            ) if value
+        }
 
     def run(
         self,
@@ -70,6 +83,19 @@ class DockerAgentRuntime:
                 "EISLEDGER_COMPANY_RESEARCH_URL", "http://company-research:8080"
             ),
         }
+        if self.specialist_tools:
+            if set(self.provider_key_files) != {"typesafe", "openrouter"}:
+                raise RuntimeError("Jev profile requires configured typesafe and openrouter key files")
+            environment["EISLEDGER_SPECIALIST_TOOLS"] = "1"
+            for kind, path in self.provider_key_files.items():
+                if not path.is_absolute():
+                    raise RuntimeError("Specialist provider mounts require absolute host paths")
+                # Docker host paths may differ from this orchestrator's paths.
+                # Worker credential readers validate regular/private file bytes.
+                destination = "/run/secrets/" + kind + ".key"
+                volumes[str(path)] = {"bind": destination, "mode": "ro"}
+                environment[{"typesafe": "EISLEDGER_TYPESAFE_KEY_FILE",
+                             "openrouter": "EISLEDGER_OPENROUTER_KEY_FILE"}[kind]] = destination
         if self.engine == "codex":
             model, reasoning = profile_for_job(job_path)
             if reasoning is not None:

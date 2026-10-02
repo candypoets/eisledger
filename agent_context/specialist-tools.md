@@ -6,9 +6,19 @@ Jev/Gemini perform delegated source interpretation and selection; Odoo owns all
 calculations and ledger outcomes. Do not start a separate classifier or Codex
 accountant, publish events, drain a graph, or inspect implementation code.
 
+Pass original files directly to the tool before reading their pages or extracting
+accounting facts yourself. Paths and attachment metadata are enough to make the
+call. The default `document` method identifies the type and runs the complete
+applicable workflow internally. Gemini handles visual extraction; Jev handles
+classification. Read its compact outcome first. Use your own visual capability
+only for an identified low-confidence, conflicting or unsupported exception.
+Company setup and native configuration remain your work when needed.
+
 Use one command for each useful source batch:
 
 ```
+eisledger-jev document --source inbox/ACTUAL.pdf --source inbox/OTHER.pdf
+# Specialised entry points when the workflow is already known:
 eisledger-jev invoice --source inbox/ACTUAL.pdf --source inbox/OTHER.pdf
 eisledger-jev pos --source inbox/ACTUAL-POS.pdf
 eisledger-jev bank --source inbox/ACTUAL-STATEMENT.pdf
@@ -18,7 +28,7 @@ eisledger-jev reconcile --key JOB-reconciliation-1
 Paths come from the trusted current extraction manifest, never guessed filenames.
 Native company/chart/tax/partner/journal context is loaded automatically. No plan,
 account menu, tax menu, or event key needs authoring. The public contract is
-`eisledger-jev help TOPIC` (invoice, pos, bank, reconcile, recovery). Read only the
+`eisledger-jev help TOPIC` (document, invoice, pos, bank, reconcile, recovery). Read only the
 contract needed for an actual gap. `--prepare-only` assesses without mutations.
 
 For bank import, establish supported bank/account ownership and native journals

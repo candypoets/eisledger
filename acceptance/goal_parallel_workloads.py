@@ -227,7 +227,7 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
         volumes[str(source_root/directory)]={'bind':'/opt/eisledger/'+directory,'mode':'ro'}
     if (source_root/'packages/jev-specialists').is_dir():
         # Preserve the image's locked dependencies when mounting a source snapshot.
-        for member in ['cli.mjs', 'contracts.json', 'vendor']:
+        for member in [p.name for p in (source_root/'packages/jev-specialists').glob('*.mjs')] + ['contracts.json', 'vendor']:
             source = source_root/'packages/jev-specialists'/member
             volumes[str(source)]={'bind':'/opt/eisledger/packages/jev-specialists/'+member,'mode':'ro'}
     env={'PYTHONPATH':'/opt/eisledger/src','CODEX_HOME':'/run/codex','EISLEDGER_WORKSPACE':'/workspace',

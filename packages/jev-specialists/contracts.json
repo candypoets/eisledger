@@ -1,11 +1,19 @@
 {
+  "document": {
+    "summary": "Pass originals directly: internally route, extract, fully classify and execute supported invoice/POS/bank workflows.",
+    "command": "eisledger-jev document --source inbox/ORIGINAL.pdf [--source inbox/OTHER.pdf] [--key KEY] [--prepare-only]",
+    "inputs": "Original current-manifest paths only. Sol must not read pages or transcribe invoices first. Company and native context load automatically; Gemini handles visual extraction inside the tool.",
+    "output": "Compact per-source workflow, native state, confidence and exact exception; full classifications and original-page evidence are retained privately.",
+    "attention": "Inspect original pages only for flagged exceptions. Supporting records are retained without posting. Mixed or uncertain routes require explicit segmentation/review, never guessed posting.",
+    "recovery": "status/resume use the same original source, cached route/extraction/decisions and stable native keys."
+  },
   "invoice": {
     "summary": "Extract and record source-backed invoices/receipts; Jev selects native accounts/taxes, Odoo calculates and verifies.",
     "command": "eisledger-jev invoice --source inbox/SOURCE.pdf [--source inbox/OTHER.pdf] [--key STABLE_KEY] [--prepare-only]",
     "inputs": "Select current manifest source paths. Company/request/native chart/tax context are loaded automatically. No giant plan or chart needs authoring.",
     "output": "Compact per-source state/reference/native ID/confidence/reason/next; full extraction, selections, source/native receipts and plans remain at evidence path.",
     "scope": "Invoice and credit-note boundaries, every economic line and explicit discounts. Eligible ordinary native invoice treatment only. Source totals are copied verification anchors, never independently calculated.",
-    "attention": "Low confidence, incomplete extraction, competing facts, special tax basis, missing native configuration or failed native verification stop only the affected source. Generic Odoo operations remain available.",
+    "attention": "Low confidence prevents posting but every independent line and payment condition is still classified and retained. Missing or conflicting source/native inputs remain precise exceptions. Generic Odoo operations remain available.",
     "confidence": "Minimum of required Jev decisions; policy currently confidence>=0.8 and selected probability>=0.9. Scores are uncalibrated; passed source/native checks remain required. Gemini has no numeric confidence; its complete/issues/page/evidence checks are retained explicitly.",
     "recovery": "Read status KEY after uncertain execution, then resume KEY only when native status proves the exact outcome. Confirmed blocked native keys require precise corrected generic apply inputs; no repair permutations. Complete sources are not replayed."
   },
@@ -35,7 +43,10 @@
   },
   "recovery": {
     "summary": "Inspect and resume an exact specialist invocation without reclassifying completed work or blindly replaying mutations.",
-    "commands": ["eisledger-jev status KEY", "eisledger-jev resume KEY"],
+    "commands": [
+      "eisledger-jev status KEY",
+      "eisledger-jev resume KEY"
+    ],
     "states": "failed_before_mutation may retry unchanged inputs; uncertain requires exact native receipt and current readback; verified resumes cached original stages; blocked requires a precise correction; changed/missing receipt stays unresolved.",
     "evidence": "Full immutable original sources, provider attempts, cached decisions, pending native plans, receipts and recovery evidence are private. No correspondence, external filing, payment, Docker or PostgreSQL authority.",
     "usage": "Provider attempts are logged individually, including failed attempts when usage is known. Compare all-model input/cached/output, elapsed, actual completed work and exceptions. Unknown provider usage is unknown, never zero."

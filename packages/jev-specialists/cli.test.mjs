@@ -52,9 +52,9 @@ test('native terms and printed due dates are verified without calculating dates'
   assert.equal(op.verify[0].expected.invoice_date_due, '2026-08-31');
 });
 
-test('unknown/inferred primary facts, incomplete pages and special tax basis require attention', () => {
+test('unknown/inferred primary facts and incomplete pages require attention', () => {
   for (const modify of [b => b.facts.currency.source.evidenceKind = 'model_inference',
-    b => b.pages = [2], b => b.complete = false, b => b.taxContext.taxBaseKind = 'special_basis']) {
+    b => b.pages = [2], b => b.complete = false]) {
     const source = bill(); modify(source);
     assert.throws(() => validateStructure(source, doc), Attention);
   }
@@ -69,6 +69,25 @@ test('provider abstention and missing probability require attention; confidence 
   assert.equal(confidence({tax: {choice: 'id_4', confidence: 1}}).attention, true);
   assert.equal(confidence({tax: {choice: 'AMBIGUOUS', confidence: 1, probabilities: {AMBIGUOUS: 1}}}).attention, true);
   assert.equal(confidence({}).minimum, null);
+});
+
+test('an empty native reconciliation backlog does not require unrelated extractor credentials', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));
+  const names = ['OPENROUTER_API_KEY', 'EISLEDGER_OPENROUTER_KEY_FILE'];
+  const previous = Object.fromEntries(names.map(k => [k, process.env[k]]));
+  try {
+    names.forEach(k => delete process.env[k]);
+    const result = await run({tool: 'reconcile', folder, limit: 20}, async message => {
+      if (message.action === 'backlog') return {company: {id: 1}, banks: [], moves: [], items: []};
+      if (message.action === 'backlog_state') return {bank_ids: [], item_ids: []};
+      throw Error('Unexpected provider or native call');
+    });
+    assert.equal(result.state, 'completed');
+    assert.deepEqual(result.remaining_bank_ids, []);
+  } finally {
+    for (const k of names) if (previous[k] === undefined) delete process.env[k]; else process.env[k] = previous[k];
+    rmSync(folder, {recursive: true, force: true});
+  }
 });
 
 test('exact decision packets survive retry without another provider call; low confidence cannot execute', async () => {
@@ -104,5 +123,93 @@ test('a bad invoice extraction leaves unaffected duplicate-source work progressi
     assert.equal(result.items[0].state, 'needs_review');
     assert.equal(result.items[1].state, 'existing_source_identity_verified');
     assert.equal(dispatches, 1);
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+const answered = (packet, choose, score = .99) => ({answers: Object.fromEntries(Object.entries(packet.questions).map(([name, q]) => {
+  const choice = choose(name, q);
+  return [name, {choice, confidence: score, probabilities: {[choice]: .99}}];
+}))});
+
+test('generic document routes internally; Sol supplies only originals, and supporting sources are not posted', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));
+  try {
+    let extracted = 0;
+    const result = await run({tool: 'document', folder, documents: [{...doc, text: ''}], prepare_only: true},
+      async message => {if (message.action === 'context') return context; throw Error('Supporting source must not post');}, {
+        evaluate: async packet => answered(packet, () => extracted ? 'supporting' : 'NONE'),
+        interpret: async input => {extracted++; assert.equal(input.mode, 'document'); return {documents: [], source: {
+          text: 'Tenant company incorporation certificate', complete: true, issues: [], pages: [1]}};},
+      });
+    assert.equal(extracted, 1);
+    assert.equal(result.items[0].state, 'retained_supporting');
+    assert.equal(result.items[0].workflow, 'supporting');
+    assert.equal(result.items[0].extraction.complete, true);
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+test('weak invoice account confidence retains all sibling account/tax classifications and prevents writes', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));
+  try {
+    const source = bill(); source.lines.push({...source.lines[0], description: fact('Second service')});
+    const calls = [];
+    const result = await run({tool: 'invoice', folder, documents: [doc], prepare_only: false}, async message => {
+      if (message.action === 'context') return {...context, taxes: []};
+      if (message.action === 'rpc') return [];
+      if (message.action === 'checkpoint') return {saved: true};
+      throw Error('Low confidence must never mutate');
+    }, {interpret: async () => [source], evaluate: async (packet, options) => {
+      calls.push(options.node);
+      return answered(packet, (name, q) => (Object.hasOwn(q.criteria, 'NO_VAT') ? 'NO_VAT' : Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS'].includes(k))),
+        calls.length === 1 ? .5 : .99);
+    }});
+    assert.equal(result.items[0].classification_complete, true);
+    assert.equal(result.items[0].state, 'needs_review');
+    assert.equal(result.items[0].reason, 'classification_confidence_requires_attention');
+    assert.equal(result.items[0].assessment.lines.length, 2);
+    assert.ok(result.items[0].assessment.lines.every(l => l.account_id === 601 && l.decision === 'selected'));
+    assert.equal(calls.filter(n => n === 'invoice.account.account.v3').length, 2);
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+test('an unresolved first line does not prevent classifying the next line or counterparty', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));
+  try {
+    const source = bill(); source.lines.push({...source.lines[0], description: fact('Second service')});
+    let first = true;
+    const result = await run({tool: 'invoice', folder, documents: [doc], prepare_only: true}, async message => {
+      if (message.action === 'context') return {...context, taxes: []};
+      if (message.action === 'rpc') return [];
+      throw Error('Unresolved source must not mutate');
+    }, {interpret: async () => [source], evaluate: async (packet, options) => {
+      const abstain = first && options.node === 'invoice.account.kind.v3'; first = false;
+      return answered(packet, (name, q) => abstain ? 'NONE' : (Object.hasOwn(q.criteria, 'NO_VAT') ? 'NO_VAT' : Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS'].includes(k))));
+    }});
+    const resultAssessment = result.items[0].assessment;
+    assert.equal(resultAssessment.classification_complete, true);
+    assert.equal(resultAssessment.partner.choice, 3);
+    assert.equal(resultAssessment.lines[0].decision, 'unresolved');
+    assert.equal(resultAssessment.lines[1].decision, 'selected');
+    assert.equal(result.items[0].reason, 'classification_has_unresolved_components');
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+test('reconciliation attempts every bank source beyond the public batch size and retains numeric-reference guards', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));
+  try {
+    const banks = Array.from({length: 25}, (_, i) => ({id: i + 1, payment_ref: 'Booking date: 2026-11-11', date: '2026-11-11'}));
+    const read = [];
+    const result = await run({tool: 'reconcile', folder, limit: 2}, async message => {
+      if (message.action === 'backlog') return {company: {id: 1}, banks, moves: [{id: 1, ref: '11'}],
+        items: [{id: 2, move_id: [1], amount_residual: 100}], journals: []};
+      if (message.action === 'rpc' && message.model === 'account.bank.statement.line') {read.push(message.args[0][0]); return [{id: message.args[0][0], is_reconciled: false}];}
+      if (message.action === 'backlog_state') return {bank_ids: banks.map(b => b.id), item_ids: [2]};
+      throw Error('Dates must not become payment matches');
+    }, {evaluate: async () => {throw Error('No supported candidate should reach Jev');}});
+    assert.equal(read.length, 25);
+    assert.equal(result.items.length, 25);
+    assert.equal(result.remaining_bank_ids.length, 25);
+    assert.equal(result.backlog_complete, false);
+    assert.equal(result.state, 'partial');
   } finally {rmSync(folder, {recursive: true, force: true});}
 });

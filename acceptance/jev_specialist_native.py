@@ -13,9 +13,49 @@ from pathlib import Path
 import subprocess
 
 from goal_matched_benchmark import client_for
-from eisledger.jev_specialists import Backend, save
+from eisledger.jev_specialists import Backend, save, execute
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def known_reference_runner(request, backend):
+    """Exercise the real JSONL/native reconciliation path with a test decision.
+
+    This checks native mechanics; it does not certify provider interpretation.
+    """
+    script = backend.folder / 'known-reference-test.mjs'
+    script.write_text("""
+import {createInterface} from 'node:readline';
+const {run}=await import(process.argv[2]);
+const input=createInterface({input:process.stdin})[Symbol.asyncIterator]();
+const request=JSON.parse((await input.next()).value);
+const bridge=async payload=>{
+  process.stdout.write(JSON.stringify({kind:'rpc',...payload})+'\\n');
+  const reply=JSON.parse((await input.next()).value);
+  if(!reply.ok)throw Error(reply.detail);
+  return reply.value;
+};
+const evaluate=async packet=>({answers:Object.fromEntries(Object.entries(packet.questions).map(([key,q])=>
+ [key,{type:'choice',choice:'yes',confidence:1,probabilities:Object.fromEntries(Object.keys(q.criteria).map(c=>[c,c==='yes'?1:0]))}]))});
+const result=await run(request,bridge,{evaluate});
+process.stdout.write(JSON.stringify({kind:'result',result})+'\\n');
+process.stdin.destroy();
+""")
+    with subprocess.Popen(['node', str(script), str(ROOT / 'packages/jev-specialists/cli.mjs')],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as child:
+        child.stdin.write(json.dumps(request) + '\n'); child.stdin.flush()
+        for line in child.stdout:
+            value = json.loads(line)
+            if value['kind'] == 'result':
+                child.stdin.close()
+                assert child.wait(timeout=5) == 0
+                return value['result']
+            try:
+                response = {'ok': True, 'value': backend.action(value)}
+            except Exception as exc:
+                response = {'ok': False, 'detail': str(exc)}
+            child.stdin.write(json.dumps(response) + '\n'); child.stdin.flush()
+        raise RuntimeError('Test bridge ended without a result')
 
 
 def probe(state):
@@ -74,9 +114,30 @@ process.stdout.write(JSON.stringify(invoiceOperation({bill,doc,assessment,contex
     assert blocked['state'] == 'blocked', blocked
     assert client.execute_kw('account.move', 'search_count', [[['ref', '=', 'PROBE-BAD']]], {}) == 0
     assert client.execute_kw('res.partner', 'search_count', [[['name', '=', 'Rejected Probe Supplier']]], {}) == 0
+    bank_source = workspace / 'bank.txt'
+    bank_source.write_text('Synthetic company bank movement: 2026-08-31, PROBE-0001, EUR -117.00. '
+                           'This movement fully pays the supplied supplier invoice.\n')
+    bank_sha = hashlib.sha256(bank_source.read_bytes()).hexdigest()
+    journal = client.execute_kw('account.journal', 'search_read', [[['type', '=', 'bank']]],
+                                {'fields': ['id'], 'limit': 1})[0]['id']
+    values = {'journal_id': journal, 'date': '2026-08-31', 'payment_ref': 'PROBE-0001', 'amount': -117}
+    bank = Backend(client, workspace, folder, {}).apply([{'key': 'native-probe:bank',
+        'sources': [{'reference': 'bank.txt', 'sha256': bank_sha}],
+        'steps': [{'id': 'record', 'model': 'account.bank.statement.line', 'method': 'create', 'args': [values], 'kwargs': {}}],
+        'verify': [{'model': 'account.bank.statement.line', 'ids': [{'$ref': 'record'}],
+                    'fields': list(values), 'expected': values}]}])['receipts'][0]
+    assert bank['state'] == 'verified', bank
+    job = workspace / 'job'; job.mkdir(exist_ok=True)
+    save(job / 'job.json', {'tenant': {'id': meta['tenant_id'], 'odoo_database': meta['database'], 'simulation_mode': True},
+                           'message': {'body': 'Reconcile the explicitly matched test bank movement and invoice.'}})
+    reconciled = execute(client, workspace, job, 'reconcile', key='native-reconcile', runner=known_reference_runner)
+    assert reconciled['state'] == 'completed' and reconciled['remaining']['bank_count'] == 0, reconciled
+    native_invoice = client.execute_kw('account.move', 'read', [[rows[0]['id']], ['amount_residual']])[0]
+    assert native_invoice['amount_residual'] == 0, native_invoice
     summary = {'native_context': 'loaded', 'invoice': 'posted_and_source_verified',
                'lost_response': recovered, 'invoice_count': len(rows),
-               'source_disagreement': 'blocked_with_full_atomic_rollback'}
+               'source_disagreement': 'blocked_with_full_atomic_rollback',
+               'reconciliation': 'verified_native_links_and_empty_backlog_with_test_provider'}
     save(workspace / 'summary.json', summary)
     print(json.dumps(summary))
 

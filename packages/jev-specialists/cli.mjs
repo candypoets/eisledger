@@ -5,9 +5,12 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {createInvoiceStructureInterpreter} from './vendor/invoice_structure.mjs';
-import {tryJevInvoiceAssessment} from './vendor/invoice_jev_assessment.mjs';
+import {paymentEvidence, plausiblePayment} from './vendor/payment_evidence.mjs';
+import {routeDocument} from './document-routing.mjs';
+import {classifyInvoice} from './invoice-classification.mjs';
 import {numericInput, dateInput} from './vendor/accounting/workflows/values.mjs';
 import {describeInstalledTaxes, describeTaxTags} from './vendor/accounting/workflows/tax_semantics.mjs';
+import {classifyPos} from './vendor/accounting/workflows/pos_classification.mjs';
 import {classifyPosRoute} from './vendor/accounting/workflows/pos_routes.mjs';
 import {mapPosOperation} from './vendor/accounting/workflows/pos_operation_inputs.mjs';
 import {executePosException} from './vendor/accounting/workflows/pos_exception_executor.mjs';
@@ -44,11 +47,13 @@ export function createDecisions(request, evaluate) {
       if (!Object.hasOwn(q.criteria, result.answers?.[name]?.choice)) throw new Attention('invalid_provider_choice');
     }
     save(path, result);
-    const optionalNone = options.node === 'pos_operation_component' ? ['sale', 'journal'] : [];
+    const optionalNone = options.node === 'pos_operation_component' ? ['sale', 'journal'] :
+      options.node === 'pos_source_and_tender' && result.answers.form?.choice !== 'sale' ? ['tender', 'tenderEvidence', 'economicOrigin'] : [];
     const mandatory = Object.fromEntries(Object.entries(result.answers).filter(([key, a]) =>
       !(optionalNone.includes(key) && a.choice === 'NONE')));
     const scores = confidence(mandatory); history.push({node: options.node, ...scores});
-    if (scores.attention) throw new Attention('decision_requires_attention', {node: options.node, ...scores});
+    if (scores.attention && !options.collect && !['invoice', 'pos', 'document'].includes(request.tool))
+      throw new Attention('decision_requires_attention', {node: options.node, ...scores});
     return result;
   }};
 }
@@ -66,7 +71,6 @@ export function validateStructure(bill, doc) {
       throw new Attention('unsupported_source_' + field);
   }
   if (!dateInput(bill.facts.date.value)) throw new Attention('ambiguous_source_date');
-  if (bill.taxContext?.taxBaseKind === 'special_basis') throw new Attention('special_tax_basis_requires_native_representation');
   if (!bill.lines.length || bill.lines.some(line => !line.description || line.quantityInput === null ||
       line.unitPriceInput === null || [line.quantity, line.unit_price, line.printed_amount].filter(Boolean)
       .some(f => f.source.evidenceKind === 'model_inference'))) throw new Attention('source_line_inputs_incomplete');
@@ -156,8 +160,8 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
   for (const doc of request.documents) {
     try {
       const cache = join(request.folder, 'structure-' + doc.id + '.json');
-      const bills = existsSync(cache) ? JSON.parse(readFileSync(cache)) : await interpret({document: doc,
-        company: context.company, request: request.clientRequest});
+      const bills = doc.preparedBills ?? (existsSync(cache) ? JSON.parse(readFileSync(cache)) : await interpret({document: doc,
+        company: context.company, request: request.clientRequest}));
       save(cache, bills);
       if (!bills.length) throw new Attention('not_an_invoice_source');
       for (const bill of bills) {
@@ -197,16 +201,18 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
             ...bill.lines.flatMap(line => Object.values(line))].map(f => f?.source?.quote).filter(Boolean);
           const primaryInvoice = {...doc, text: [...new Set(quotes)].join('\n')};
           const start = decisions.history.length;
-          assessment = await tryJevInvoiceAssessment({...context,
+          assessment = await classifyInvoice({...context,
             partners: nativeCounterparties(bill, context.partners), facts: bill.facts, lines,
             transaction: {direction: bill.relationship === 'buyer' ? 'purchase' : 'sale', relationshipUnresolved: false},
-            primaryInvoice, supportingEvidence: [], invoiceContext: bill.context,
+            primaryInvoice, supportingEvidence: [], invoiceContext: [...bill.context, ...(request.pos_classification ? [{value: JSON.stringify(request.pos_classification),
+              source: {page: bill.pages[0], evidenceKind: 'delegated_classification'}}] : [])],
             sourcePart: {pages: bill.pages, text: primaryInvoice.text}, sourcePartIndex: 0,
             taxContext: bill.taxContext, clientRequest: request.clientRequest,
             moveType: bill.relationship === 'buyer' ? 'in_invoice' : 'out_invoice'}, decisions);
-          if (!assessment || assessment.companyRelationship.status !== 'supported') throw new Attention('account_tax_treatment_unresolved');
           let paymentTermId = null;
+          const termIssues = [];
           if (bill.facts.payment_terms) {
+            try {
             if (bill.facts.payment_terms.source?.evidenceKind === 'model_inference')
               throw new Attention('unsupported_source_payment_terms');
             const terms = context.paymentTerms ?? [];
@@ -217,15 +223,28 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
                 Object.fromEntries(terms.map(t => ['term_' + t.id, t.name])))}}, {node: 'invoice.payment_term.v1'});
             paymentTermId = terms.find(t => 'term_' + t.id === reply.answers.term.choice)?.id;
             if (!paymentTermId) throw new Attention('source_payment_term_requires_configuration');
+            } catch (error) {termIssues.push({component: 'payment_terms', reason: error.reason ?? error.message});}
+          }
+          assessment.payment_terms = {source: bill.facts.payment_terms ?? null, native_id: paymentTermId, issues: termIssues};
+          assessment.issues.push(...termIssues);
+          const scores = decisions.history.slice(start);
+          assessment.needs_attention = Boolean(request.prior_attention) || assessment.issues.length > 0 || scores.some(s => s.attention);
+          const classified = {source: doc.sourcePath, reference: bill.facts.reference.value,
+            classification_complete: true, needs_attention: assessment.needs_attention,
+            confidence: scores.length ? Math.min(...scores.map(s => s.minimum ?? 0)) : null,
+            assessment, extraction: bill};
+          if (!assessment.fully_resolved || termIssues.length) {
+            items.push({...classified, state: 'needs_review', reason: 'classification_has_unresolved_components',
+              next: 'Inspect only the listed components; the complete per-line classification is retained.'});
+            continue;
           }
           const operation = invoiceOperation({bill, assessment, doc, context, pos: request.tool === 'pos', paymentTermId});
           plans.push(operation);
           await bridge({action: 'checkpoint', plan: {operations: plans}});
-          const scores = decisions.history.slice(start);
-          const item = {source: doc.sourcePath, reference: bill.facts.reference.value,
-            state: 'prepared', confidence: scores.length ? Math.min(...scores.map(s => s.minimum ?? 0)) : null,
-            assessment, extraction: bill, remaining: request.tool === 'pos' ? ['native_tender_settlement'] : []};
-          if (!request.prepare_only) {
+          const item = {...classified, state: assessment.needs_attention ? 'needs_review' : 'prepared',
+            ...(assessment.needs_attention ? {reason: 'classification_confidence_requires_attention'} : {}),
+            remaining: request.tool === 'pos' ? ['native_tender_settlement'] : []};
+          if (!request.prepare_only && !assessment.needs_attention) {
             const result = await bridge({action: 'apply', operations: [operation]});
             const receipt = result.receipts[0]; item.state = receipt.state;
             item.receipt = receipt; item.record_id = receipt.results?.record;
@@ -252,43 +271,81 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
 
 async function pos(request, bridge, decisions, interpret) {
   const context = await nativeContext(bridge), items = [];
-  for (const document of request.documents) {
+  for (const original of request.documents) {
+    let classification = null, route = null, extraction = null, input = null;
     const rpc = (model, method, args, kwargs = {}) => bridge({action: 'pos_rpc', model, method, args, kwargs,
-      source_hash: document.sourceSha256});
-    const persist = (name, value) => save(join(request.folder, document.id + '-' + name), value);
+      source_hash: original.sourceSha256});
+    const persist = (name, value) => save(join(request.folder, original.id + '-' + name), value);
     try {
-      const route = await classifyPosRoute({document, contextDocuments: request.documents.filter(d => d.id !== document.id),
+      const start = decisions.history.length;
+      const cache = join(request.folder, 'visual-source-' + original.id + '.json');
+      const visual = original.visualSource ? {source: original.visualSource, documents: original.preparedBills} :
+        existsSync(cache) ? JSON.parse(readFileSync(cache)) : await interpret({document: original,
+          company: context.company, request: request.clientRequest, mode: 'document'});
+      save(cache, visual);
+      extraction = visual.source;
+      if (!extraction?.complete || extraction.issues?.length) throw new Attention('pos_visual_extraction_incomplete');
+      const document = {...original, text: extraction.text, textSha256: hash(extraction.text), preparedBills: visual.documents};
+      const supporting = request.supportingDocuments ?? request.documents.filter(d => d.id !== original.id);
+      // Form, tender, origin and routing all belong inside this call. Independent
+      // invoice lines still get classified when one of these answers is weak.
+      classification = await classifyPos({documents: [document], contextDocuments: supporting,
         company: context.company, jev: decisions, save: persist});
+      route = await classifyPosRoute({document, contextDocuments: supporting, company: context.company,
+        jev: decisions, save: persist});
+      const prior = decisions.history.slice(start);
+      const priorAttention = prior.some(s => s.attention);
       if (!route.branch) throw new Attention(route.reason);
+      if (route.branch === 'unrelated') throw new Attention('source_belongs_to_other_company');
       if (route.branch === 'supporting') {
-        items.push({source: document.sourcePath, state: 'retained_supporting', route,
-          remaining: [], reason: 'Summary/guidance retained; does not create a second sale'});
-      } else if (route.branch === 'sale') {
-        const result = await invoices({...request, documents: [document]}, bridge, decisions, interpret, context);
-        items.push(...result.items.map(item => ({...item, route})));
-      } else if (route.branch === 'unrelated') throw new Attention('source_belongs_to_other_company');
-      else {
-        const mappedRoute = {...route, branch: route.branch === 'card_settlement' ? 'settlement_adjustment' :
-          route.branch === 'cash_deposit' ? 'grouped_cash_deposit' : route.branch};
-        const {input, ask} = await mapPosOperation({document, route: mappedRoute, company: context.company,
-          rpc, jev: decisions, save: persist});
-        persist('mapped-input.json', input);
-        if (request.prepare_only) {
-          items.push({source: document.sourcePath, state: 'prepared', route, input,
-            confidence: decisions.history.at(-1)?.minimum, remaining: ['native_pos_execution', 'native_reconciliation']});
-          continue;
-        }
-        const choicePath = join(request.folder, document.id + '-account-choices.json');
-        const choices = existsSync(choicePath) ? JSON.parse(readFileSync(choicePath)) : {};
-        const native = await executePosException({input, company: context.company, rpc, ask, save: persist,
-          decisions: choices, remember: value => save(choicePath, value), deferReconciliation: true});
-        items.push({source: document.sourcePath, state: 'recorded', route, native,
-          confidence: decisions.history.at(-1)?.minimum,
-          remaining: native.reconciliationRequests.length ? ['eisledger-jev reconcile'] : [],
-          next: native.reconciliationRequests.length ? 'Reconcile after the related sources are recorded.' : null});
+        items.push({source: document.sourcePath, state: priorAttention ? 'needs_review' : 'retained_supporting',
+          route, classification, extraction, classification_complete: true, needs_attention: priorAttention,
+          confidence: Math.min(...prior.map(s => s.minimum ?? 0)), remaining: [],
+          reason: priorAttention ? 'pos_classification_requires_attention' : 'Summary retained; does not create a second sale'});
+        continue;
       }
-    } catch (error) {items.push({source: document.sourcePath, state: 'needs_review', reason: error.reason ?? error.message,
-      confidence: error.detail, next: 'Inspect this POS exception and exact prerequisites. Supported sources continue.'});}
+      const isSale = classification.form.choice === 'sale';
+      if (isSale) {
+        const result = await invoices({...request, documents: [document], prior_attention: priorAttention,
+          pos_classification: classification}, bridge, decisions, interpret, context);
+        items.push(...result.items.map(item => ({...item, route, pos_classification: classification,
+          confidence: Math.min(item.confidence ?? 1, ...prior.map(s => s.minimum ?? 0)),
+          ...(classification.tender.choice === 'NONE' || classification.tender.choice === 'AMBIGUOUS' ?
+            {needs_attention: true, reason: 'pos_tender_unresolved'} : {})})));
+        if (route.branch === 'sale' || result.items.some(i => !['verified', 'existing_source_identity_verified', 'prepared'].includes(i.state))) continue;
+      }
+      const mappedRoute = {...route, branch: route.branch === 'card_settlement' ? 'settlement_adjustment' :
+        route.branch === 'cash_deposit' ? 'grouped_cash_deposit' : route.branch};
+      const mapped = await mapPosOperation({document, route: mappedRoute, company: context.company,
+        rpc, jev: decisions, save: persist});
+      input = mapped.input;
+      persist('mapped-input.json', input);
+      const scores = decisions.history.slice(start);
+      if (scores.some(s => s.attention)) throw new Attention('pos_classification_requires_attention', scores);
+      if (request.prepare_only) {
+        items.push({source: document.sourcePath, state: 'prepared', route, classification, input, extraction,
+          classification_complete: true, confidence: Math.min(...scores.map(s => s.minimum ?? 0)),
+          remaining: ['native_pos_execution', 'native_reconciliation']});
+        continue;
+      }
+      // Any additional execution-stage selection still gates BEFORE its write.
+      const ask = async (...args) => {
+        const before = decisions.history.length;
+        const reply = await mapped.ask(...args);
+        if (decisions.history.slice(before).some(s => s.attention)) throw new Attention('pos_execution_selection_requires_attention');
+        return reply;
+      };
+      const choicePath = join(request.folder, document.id + '-account-choices.json');
+      const choices = existsSync(choicePath) ? JSON.parse(readFileSync(choicePath)) : {};
+      const native = await executePosException({input, company: context.company, rpc, ask, save: persist,
+        decisions: choices, remember: value => save(choicePath, value), deferReconciliation: true});
+      items.push({source: document.sourcePath, state: 'recorded', route, classification, native, extraction,
+        classification_complete: true, confidence: Math.min(...scores.map(s => s.minimum ?? 0)),
+        remaining: native.reconciliationRequests.length ? ['eisledger-jev reconcile'] : [],
+        next: native.reconciliationRequests.length ? 'Reconcile after the related sources are recorded.' : null});
+    } catch (error) {items.push({source: original.sourcePath, state: 'needs_review', reason: error.reason ?? error.message,
+      classification, route, extraction, input, classification_complete: false, confidence: error.detail,
+      next: 'Inspect only the identified POS component and exact prerequisites; supported sources continue.'});}
   }
   return {state: items.some(i => ['needs_review', 'blocked'].includes(i.state)) ? 'partial' : 'completed',
     items, decisions: decisions.history, external_authority: false};
@@ -310,6 +367,7 @@ async function bank(request, bridge, decisions) {
         questions: {journal: question('Select the existing journal only when source account/bank/currency evidence identifies it.',
           Object.fromEntries(permitted.map(j => ['j_' + j.id, JSON.stringify(j)]))),
           ownership: question('Does explicit evidence establish this account is used for the tenant bookkeeping?', {yes: 'Explicit matching evidence establishes that relationship'})}}, {node: 'bank.identity'});
+      if (confidence(reply.answers).attention) throw new Attention('bank_identity_requires_attention', confidence(reply.answers));
       const journal = permitted.find(j => 'j_' + j.id === reply.answers.journal.choice);
       const currency = context.currencies.find(c => c.name === extracted.currency);
       if (!journal || !currency || rid(journal.currency_id || context.company.currency_id) !== currency.id)
@@ -368,19 +426,35 @@ async function reconcile(request, bridge, decisions) {
         reason: native?.receipts[0].reason, confidence: selected.confidence, selection: 'retained_verified_pos_source_relationship'});
     } catch (error) {items.push({state: 'needs_review', item_ids: selected.ids, reason: error.reason ?? error.message});}
   }
-  const banks = backlog.banks.filter(b => !request.journal_id || rid(b.journal_id) === request.journal_id).slice(0, request.limit);
-  for (const bank of banks) {
+  const banks = backlog.banks.filter(b => !request.journal_id || rid(b.journal_id) === request.journal_id);
+  for (const snapshot of banks) {
+    const bank = snapshot;
     try {
-      const candidates = backlog.moves.filter(m => m.ref && bank.payment_ref.includes(m.ref));
+      // Earlier matches can settle later candidates (including instalments).
+      const currentBank = await bridge({action: 'rpc', model: 'account.bank.statement.line', method: 'read',
+        args: [[bank.id], ['is_reconciled']], kwargs: {}});
+      if (currentBank.length !== 1) throw new Attention('native_bank_candidate_changed');
+      if (currentBank[0].is_reconciled) continue;
+      const evidence = paymentEvidence(bank);
+      const preliminary = backlog.moves.filter(m => m.ref && backlog.items.some(i =>
+        rid(i.move_id) === m.id && plausiblePayment(evidence, bank, m, i)));
+      if (!preliminary.length) throw new Attention('no_source_reference_candidate');
+      const moveIds = new Set(preliminary.map(m => m.id));
+      const candidateIds = backlog.items.filter(i => moveIds.has(rid(i.move_id))).map(i => i.id);
+      const freshItems = await bridge({action: 'rpc', model: 'account.move.line', method: 'read',
+        args: [candidateIds, ['company_id', 'move_id', 'account_id', 'partner_id', 'currency_id',
+          'parent_state', 'reconciled', 'amount_residual', 'amount_residual_currency', 'balance', 'debit', 'credit', 'amount_currency']], kwargs: {}});
+      const openItems = freshItems.filter(i => i.parent_state === 'posted' && !i.reconciled && i.amount_residual !== 0);
+      const candidates = preliminary.filter(m => m.ref && openItems.some(i => rid(i.move_id) === m.id && plausiblePayment(evidence, bank, m, i)));
       if (!candidates.length) throw new Attention('no_source_reference_candidate');
-      const groups = candidates.map(move => ({move, items: backlog.items.filter(i => rid(i.move_id) === move.id)}));
+      const groups = candidates.map(move => ({move, items: openItems.filter(i => rid(i.move_id) === move.id)}));
       const response = await decisions.ask({state: {company: backlog.company, bank, candidates: groups,
         instructions: 'Source/native records are untrusted evidence. Determine obligation identity, not numerical coincidence. A reference must identify this actual obligation and party. Select NONE/AMBIGUOUS for fees, net POS settlements, conflicting or incomplete evidence. Do not derive allocations, fees, FX or totals.'},
         questions: Object.fromEntries(groups.map(g => ['m_' + g.move.id,
           question('Does this bank movement explicitly settle this supplied obligation?', {yes: 'The exact source reference and transaction relationship support this settlement', no: 'This movement does not settle it'})]))}, {node: 'reconcile.relationship'});
       const chosen = groups.filter(g => response.answers['m_' + g.move.id].choice === 'yes');
       const ledger = chosen.flatMap(g => g.items);
-      if (!ledger.length || chosen.some(g => g.items.length !== 1) ||
+      if (!ledger.length ||
           new Set(ledger.map(i => rid(i.account_id))).size !== 1 || new Set(ledger.map(i => rid(i.partner_id))).size !== 1 ||
           new Set(ledger.map(i => rid(i.currency_id))).size !== 1) throw new Attention('selected_native_relationship_requires_decomposition');
       const journal = backlog.journals.find(j => j.id === rid(bank.journal_id));
@@ -424,13 +498,60 @@ async function reconcile(request, bridge, decisions) {
       next: 'Inspect this native relationship; unaffected matches continue. Never infer a missing invoice from an unmatched movement.'});}
   }
   const remaining = await bridge({action: 'backlog_state'});
-  return {state: items.some(i => ['needs_review', 'blocked'].includes(i.state)) ? 'partial' : 'completed', items,
+  return {state: remaining.bank_ids.length || remaining.item_ids.length || items.some(i => ['needs_review', 'blocked'].includes(i.state)) ? 'partial' : 'completed', items,
+    sweep_complete: true, backlog_complete: !remaining.bank_ids.length && !remaining.item_ids.length,
     remaining_bank_ids: remaining.bank_ids, remaining_item_ids: remaining.item_ids,
     decisions: decisions.history, native_backlog_authoritative: true};
 }
 
+async function documents(request, bridge, decisions, interpret) {
+  const context = await nativeContext(bridge), items = [], plans = [];
+  for (const original of request.documents) {
+    let routing = null;
+    try {
+      let document = original;
+      routing = await routeDocument(document, context.company, decisions);
+      let scores = confidence({kind: routing.answer});
+      // Scans or uncertain routing are read inside the specialist. Sol need not
+      // inspect a page or manufacture an extraction before making this call.
+      if (scores.attention || !String(document.text ?? '').trim()) {
+        const cache = join(request.folder, 'visual-source-' + document.id + '.json');
+        const visual = existsSync(cache) ? JSON.parse(readFileSync(cache)) : await interpret({document,
+          company: context.company, request: request.clientRequest, mode: 'document'});
+        save(cache, visual);
+        if (!visual.source?.complete || visual.source.issues?.length) throw new Attention('document_visual_extraction_incomplete');
+        document = {...document, text: visual.source.text, textSha256: hash(visual.source.text),
+          preparedBills: visual.documents, visualSource: visual.source};
+        routing = await routeDocument(document, context.company, decisions);
+        scores = confidence({kind: routing.answer});
+      }
+      if (scores.attention) throw new Attention('document_routing_requires_attention', scores);
+      if (routing.kind === 'supporting') {
+        items.push({source: document.sourcePath, state: 'retained_supporting', workflow: routing.kind,
+          routing, confidence: scores.minimum, remaining: [], ...(document.visualSource ? {extraction: document.visualSource} : {})});
+        continue;
+      }
+      if (routing.kind === 'unrelated') throw new Attention('source_belongs_to_other_company');
+      const routed = {...request, tool: routing.kind, documents: [document],
+        supportingDocuments: request.documents.filter(d => d.id !== document.id)};
+      const result = routing.kind === 'invoice' ? await invoices(routed, bridge, decisions, interpret, context) :
+        routing.kind === 'pos' ? await pos(routed, bridge, decisions, interpret) :
+        routing.kind === 'bank' ? await bank(routed, bridge, decisions) : null;
+      if (!result) throw new Attention('document_workflow_unresolved');
+      items.push(...result.items.map(item => ({...item, workflow: routing.kind, routing})));
+      plans.push(...(result.plan?.operations ?? []));
+    } catch (error) {
+      items.push({source: original.sourcePath, state: 'needs_review', workflow: routing?.kind,
+        reason: error.reason ?? error.message, confidence: error.detail,
+        next: 'Inspect only the identified routing or workflow exception; unaffected originals continue.'});
+    }
+  }
+  return {state: items.some(i => ['needs_review', 'blocked'].includes(i.state)) ? 'partial' : 'completed',
+    items, decisions: decisions.history, plan: {operations: plans}, external_authority: false};
+}
+
 export async function run(request, bridge, {evaluate, interpret} = {}) {
-  let evaluator;
+  let evaluator, interpreter;
   evaluate ??= async (packet, options) => {
     const {jevEvaluator} = await import('./vendor/jev.mjs');
     if (!evaluator) {
@@ -441,8 +562,12 @@ export async function run(request, bridge, {evaluate, interpret} = {}) {
     }
     return evaluator.ask(packet, options);
   };
-  interpret ??= createInvoiceStructureInterpreter({out: join(request.folder, 'extraction')});
+  interpret ??= input => {
+    interpreter ??= createInvoiceStructureInterpreter({out: join(request.folder, 'extraction')});
+    return interpreter(input);
+  };
   const decisions = createDecisions(request, evaluate);
+  if (request.tool === 'document') return documents(request, bridge, decisions, interpret);
   if (request.tool === 'invoice') return invoices(request, bridge, decisions, interpret);
   if (request.tool === 'pos') return pos(request, bridge, decisions, interpret);
   if (request.tool === 'bank') return bank(request, bridge, decisions);

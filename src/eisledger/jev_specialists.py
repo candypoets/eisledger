@@ -138,6 +138,26 @@ class Backend:
             raise ValueError('Native context exceeds tool bound; use targeted generic inspect')
         return rows
 
+    def query_all(self, model, fields, domain=None, page_size=200):
+        """Enumerate the complete native scope with keyset pages, never a cap."""
+        installed = self.rpc(model, 'fields_get', [], {'attributes': ['type']})
+        fields = list(dict.fromkeys(['id', *[f for f in fields if f in installed]]))
+        domain = list(domain or [])
+        if 'company_id' in installed:
+            domain.append(['company_id', '=', self.company['id']])
+        rows, cursor = [], 0
+        while True:
+            page = self.rpc(model, 'search_read', [domain + [['id', '>', cursor]]], {
+                'fields': fields, 'limit': page_size, 'order': 'id', 'context': {'active_test': False}})
+            if not page:
+                return rows
+            if any(type(row.get('id')) is not int or row['id'] <= cursor for row in page):
+                raise ValueError('Native backlog page did not advance')
+            rows.extend(page)
+            cursor = page[-1]['id']
+            if len(page) < page_size:
+                return rows
+
     def context(self):
         company = self.company_context()
         accounts = self.query('account.account', ['code', 'name', 'account_type', 'tax_ids', 'deprecated'],
@@ -338,27 +358,27 @@ class Backend:
             return extract(local(self.workspace, source['sourcePath']), source['sourceSha256'])
         if action == 'backlog_state':
             self.company_context()
-            return {'bank_ids': [r['id'] for r in self.query('account.bank.statement.line', ['id'], [['is_reconciled', '=', False]], limit=4000)],
-                    'item_ids': [r['id'] for r in self.query('account.move.line', ['id'], [['parent_state', '=', 'posted'],
-                                ['reconciled', '=', False], ['account_id.account_type', 'in', ['asset_receivable', 'liability_payable']]], limit=4000)]}
+            return {'bank_ids': [r['id'] for r in self.query_all('account.bank.statement.line', ['id'], [['is_reconciled', '=', False]])],
+                    'item_ids': [r['id'] for r in self.query_all('account.move.line', ['id'], [['parent_state', '=', 'posted'],
+                                ['reconciled', '=', False], ['account_id.reconcile', '=', True], ['amount_residual', '!=', 0]])]}
         if action == 'backlog':
             self.company_context()
-            banks = self.query('account.bank.statement.line', ['date', 'payment_ref', 'amount', 'journal_id',
+            banks = self.query_all('account.bank.statement.line', ['date', 'payment_ref', 'amount', 'journal_id',
                                                               'partner_id', 'move_id', 'is_reconciled'],
-                               [['is_reconciled', '=', False]], limit=1000)
-            items = self.query('account.move.line', ['company_id', 'move_id', 'account_id', 'partner_id',
+                               [['is_reconciled', '=', False]])
+            items = self.query_all('account.move.line', ['company_id', 'move_id', 'account_id', 'partner_id',
                                'currency_id', 'parent_state', 'reconciled', 'amount_residual',
                                'amount_residual_currency', 'name', 'debit', 'credit', 'balance', 'amount_currency'], [['parent_state', '=', 'posted'],
                                ['reconciled', '=', False],
-                               ['account_id.account_type', 'in', ['asset_receivable', 'liability_payable']]])
-            moves = self.query('account.move', ['ref', 'invoice_date', 'state', 'partner_id', 'currency_id',
-                               'amount_total', 'amount_residual', 'move_type'], [['state', '=', 'posted'],
+                               ['account_id.reconcile', '=', True], ['amount_residual', '!=', 0]])
+            moves = self.query_all('account.move', ['ref', 'invoice_date', 'state', 'partner_id', 'currency_id',
+                               'amount_total', 'amount_residual', 'move_type', 'reversed_entry_id'], [['state', '=', 'posted'],
                                ['move_type', '!=', 'entry']])
-            journals = self.query('account.journal', ['name', 'type', 'currency_id', 'company_id',
+            journals = self.query_all('account.journal', ['name', 'type', 'currency_id', 'company_id',
                                                     'default_account_id', 'suspense_account_id'])
             sources = {}
-            native_operations = self.query('eisledger.accounting.operation', ['sources_json', 'receipt_json'],
-                                           [['state', '=', 'verified']], limit=4000)
+            native_operations = self.query_all('eisledger.accounting.operation', ['sources_json', 'receipt_json'],
+                                           [['state', '=', 'verified']])
             for operation in native_operations:
                 receipt = json.loads(operation['receipt_json'])
                 for check in receipt.get('readbacks', []):
@@ -421,7 +441,7 @@ def invoke(request, backend, runner=None):
 
 def brief(result, folder, workspace):
     return {'state': result['state'], 'items': [{k: row[k] for k in (
-        'source', 'reference', 'state', 'record_id', 'bank_id', 'reason', 'confidence', 'next', 'remaining') if k in row}
+        'source', 'workflow', 'reference', 'state', 'record_id', 'bank_id', 'reason', 'confidence', 'classification_complete', 'needs_attention', 'next', 'remaining') if k in row}
         for row in result.get('items', [])],
         'evidence': str((folder / 'result.json').relative_to(workspace)),
         'native_receipts': str((folder / 'native-receipts.json').relative_to(workspace)) if (folder / 'native-receipts.json').exists() else None,
@@ -438,7 +458,7 @@ def brief(result, folder, workspace):
 def execute(client, workspace, job, command, references=(), *, prepare_only=False, journal_id=None,
             limit=20, key=None, runner=None):
     workspace = workspace.resolve()
-    if command not in {'invoice', 'pos', 'bank', 'reconcile'}:
+    if command not in {'document', 'invoice', 'pos', 'bank', 'reconcile'}:
         raise ValueError('Unknown specialist')
     if not 1 <= limit <= 100:
         raise ValueError('Limit must be 1..100')
@@ -454,7 +474,7 @@ def execute(client, workspace, job, command, references=(), *, prepare_only=Fals
                'tenant': job_value['tenant']['id'], 'database': job_value['tenant']['odoo_database']}
     identity = digest({**request, 'documents': [{k: d[k] for k in ('id', 'sourceSha256', 'sourcePath')}
                                              for d in documents]})
-    key = key or 'tool-' + identity[:32]
+    key = key or ('reconcile-' + str(time.time_ns()) if command == 'reconcile' else 'tool-' + identity[:32])
     if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}', key):
         raise ValueError('Invalid stable tool key')
     with exclusive(workspace) as parent:
@@ -520,8 +540,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
     help_parser = sub.add_parser('help', help='Compact public contracts, without RPC')
-    help_parser.add_argument('topic', nargs='?', choices=['invoice', 'pos', 'bank', 'reconcile', 'recovery'])
-    for command in ('invoice', 'pos', 'bank', 'reconcile'):
+    help_parser.add_argument('topic', nargs='?', choices=['document', 'invoice', 'pos', 'bank', 'reconcile', 'recovery'])
+    for command in ('document', 'invoice', 'pos', 'bank', 'reconcile'):
         tool = sub.add_parser(command)
         tool.add_argument('--source', action='append', default=[])
         tool.add_argument('--key')

@@ -28,7 +28,7 @@ def _specialist_review(root, job, source, selection):
         raise ValueError('Specialist result evidence changed')
     request = json.loads((path.parent / 'request.json').read_text())
     selected = [d for d in request['documents'] if d['sourceSha256'] == source['sha256']]
-    if len(selected) != 1 or request['tool'] not in {'invoice', 'pos'}:
+    if len(selected) != 1 or request['tool'] not in {'document', 'invoice', 'pos'}:
         raise ValueError('Specialist review is not bound to this invoice/POS original')
     document = selected[0]
     images = list(dict.fromkeys([*source.get('page_images', []), *source.get('deferred_image_paths', [])]))
