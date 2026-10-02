@@ -10,8 +10,10 @@ Pass original files directly to the tool before reading their pages or extractin
 accounting facts yourself. Paths and attachment metadata are enough to make the
 call. The default `document` method identifies the type and runs the complete
 applicable workflow internally. Gemini Flash Lite reads the original pages at
-the root, once; its retained extraction feeds Jev routing and classification. Read its compact outcome first. Use your own visual capability
-only for an identified low-confidence, conflicting or unsupported exception.
+the root, once; its retained extraction feeds Jev routing and classification.
+Read its compact outcome first. For weak account/tax/payment decisions, review
+the retained extraction and relevant native configuration. Use your own visual
+capability only when a specific source fact is missing, conflicting or suspect.
 Company setup and native configuration remain your work when needed.
 
 Use one command for each useful source batch:
@@ -46,8 +48,8 @@ is separate and can block posting even when line decisions are strong. Native ch
 passed. `recorded` with remaining work is not complete settlement. Scores are
 uncalibrated provider confidence; extraction has explicit page/fact/issues checks,
 not a fabricated numeric probability. Retain that distinction in private evidence.
-Inspect original pages for low-confidence, conflicting/incomplete or unsupported
-items; use targeted native knowledge/configuration and generic Odoo operations to
+Review weak classifications using retained facts first. Inspect original pages
+only for a precise extraction/source ambiguity; use targeted native knowledge/configuration and generic Odoo operations to
 complete supported gaps. A failed helper does not establish absent native capability.
 
 Do not redo verified routine document classification, account/tax selection or
