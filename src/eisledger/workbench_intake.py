@@ -33,11 +33,11 @@ CONTRACT = {
     'selection': 'Sol selects this lane only when no supported ledger/configuration mutation is justified; otherwise use inspect/apply/settle.',
     'no_supported_mutation': 'Explicit nonempty evidence-backed reason; not a helper classification.',
     'audit': {
-        'documents': 'Exact $source identifier and $source_excerpt fact selections copy only this document’s hash-bound text; full selections remain in operator evidence. Every current source exactly once: source_id, archive_path in archive/, disposition, facts.assessment and established facts, reviewed_pages. Optional unreadable_pages/native_receipts. No inferred year, visual review, relevance or passing checks.',
-        'checks': 'Explicit operator checks; include request/body review and unresolved uncertainty. No automatic passed checks.',
-        'exceptions': 'Explicit exceptions with owner and reason; internal capability/configuration gaps remain internal, not invented client questions.',
-        'scope_assessment': 'Explicit source/request relevance and why no supported ledger/report work is available.',
-        'review_limits': 'Explicit actual visual/text/body review coverage and limits; use exact source inspection for truncated projections.',
+        'documents': 'array of objects. Exact $source identifier and $source_excerpt fact selections copy only this document’s hash-bound text; full selections remain in operator evidence. Every current source exactly once: source_id, archive_path in archive/, disposition, facts.assessment and established facts, reviewed_pages. Optional unreadable_pages/native_receipts. No inferred year, visual review, relevance or passing checks.',
+        'checks': 'object of explicit operator-selected checks; include request/body review and unresolved uncertainty. No automatic passed checks.',
+        'exceptions': 'array of objects with owner:string and reason:string; internal capability/configuration gaps remain internal, not invented client questions. Use [] only when explicitly assessed none.',
+        'scope_assessment': 'object with explicit source/request relevance and why no supported ledger/report work is available; never a string or null.',
+        'review_limits': 'object with explicit actual visual/text/body review coverage and limits; use exact source inspection for truncated projections.',
     },
     'result': 'Explicit status, reply {subject,body}, summary {actions,missing_information,odoo_records,risks,payroll_case_ids,payroll_client_document_issues,payroll_review_packages,odoo_context}, cases:[]. No ledger/report/employee records may be invented.',
     'status_values': sorted(ALLOWED_STATUSES),
@@ -253,6 +253,9 @@ def prepare(client, job, workspace, destination):
         inline['audit']['documents'].pop()
     editable_projection = {'value': inline, 'has_more': len(inline['audit']['documents']) < len(editable['audit']['documents']),
                            'evidence': decisions_ref, 'exact_pointer': '/audit/documents',
+                           'required_audit_types': {'documents': 'array of objects', 'checks': 'object',
+                               'exceptions': 'array of {owner:string,reason:string}',
+                               'scope_assessment': 'object', 'review_limits': 'object'},
                            'meaning': 'Editable unassessed judgments; full hash-bound template retained at evidence path. No defaults establish classification/review.'}
     bundle_ref = _atomic(root, directory / 'bundle.json', {
         'schema_version': 1, 'identity': identity, 'native': proof, 'projection': projection,

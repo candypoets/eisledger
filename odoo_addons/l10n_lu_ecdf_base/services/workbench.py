@@ -1,7 +1,9 @@
 """Workbench transport contracts. No accounting decisions or calculations."""
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 import hashlib
 import json
+import math
 import re
 
 
@@ -51,6 +53,81 @@ def canonical(value):
 
 def digest(value):
     return hashlib.sha256(canonical(value).encode()).hexdigest()
+
+
+def _finite_number(value):
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def compare_readback(record, field_name, actual, wanted):
+    """Compare evidence; delegate monetary precision and comparison to Odoo.
+
+    Native column conversion checks that rounding would not change the supplied
+    source value. Decimal is used only for exact representation equality: no
+    arithmetic, quantization, rate application or independently rounded amount.
+    The caller still owns atomic rollback and retaining this comparison evidence.
+    Many2one IDs must already be normalized by that existing caller.
+    """
+    definition = record._fields[field_name]
+    if definition.type != 'monetary':
+        normalized = json.loads(canonical(actual))
+        return {'equal': normalized == wanted, 'method': 'exact', 'field': field_name,
+                'actual': normalized, 'wanted': wanted}
+    record.ensure_one()
+    audit = {'equal': False, 'method': 'native_currency_compare_amounts',
+             'field': field_name, 'model': record._name, 'record_id': record.id,
+             'actual': actual if _finite_number(actual) else repr(actual),
+             'wanted': wanted if _finite_number(wanted) else repr(wanted),
+             'source_precision_method': 'native_currency_round_then_monetary_convert_to_column'}
+    if not _finite_number(actual) or not _finite_number(wanted):
+        return {**audit, 'reason': 'monetary_readback_requires_finite_numbers'}
+    currency_field = definition.get_currency_field(record)
+    audit['currency_field'] = currency_field
+    if not currency_field or currency_field not in record._fields:
+        return {**audit, 'reason': 'native_monetary_currency_field_missing'}
+    currency = record[currency_field]
+    if not currency or len(currency) != 1:
+        return {**audit, 'reason': 'native_monetary_currency_missing_or_ambiguous'}
+    audit.update(currency_id=currency.id, currency_rounding=currency.rounding,
+                 currency_decimal_places=currency.decimal_places)
+    if (not _finite_number(currency.rounding) or currency.rounding <= 0 or
+            type(currency.decimal_places) is not int or currency.decimal_places < 0):
+        # Keep invalid native metadata serializable for a durable failed receipt.
+        audit['currency_rounding'] = repr(currency.rounding)
+        audit['currency_decimal_places'] = repr(currency.decimal_places)
+        return {**audit, 'reason': 'native_monetary_currency_precision_invalid'}
+    # A currency quantum (e.g. 0.05) need not equal its SQL decimal scale.
+    # Ask the native currency to round first, then ask the native field for a
+    # canonical column representation so binary float tails cannot reject an
+    # otherwise exact source literal. Both transformations remain Odoo-owned.
+    native_rounded_source = currency.round(wanted)
+    audit['native_rounded_source_value'] = (native_rounded_source if _finite_number(native_rounded_source)
+                                           else repr(native_rounded_source))
+    if not _finite_number(native_rounded_source):
+        return {**audit, 'reason': 'native_monetary_source_rounding_invalid'}
+    native_column = definition.convert_to_column(native_rounded_source, record)
+    audit['native_source_column_value'] = str(native_column)
+    try:
+        source_literal, native_literal = Decimal(str(wanted)), Decimal(str(native_column))
+        valid_source_precision = (source_literal.is_finite() and native_literal.is_finite()
+                                  and source_literal == native_literal)
+    except (InvalidOperation, ValueError, TypeError):
+        valid_source_precision = False
+    audit['source_precision_valid'] = valid_source_precision
+    if not valid_source_precision:
+        return {**audit, 'reason': 'source_monetary_precision_requires_review'}
+    comparison = currency.compare_amounts(actual, wanted)
+    if type(comparison) is not int or comparison not in (-1, 0, 1):
+        return {**audit, 'reason': 'native_monetary_comparison_invalid'}
+    audit.update(equal=comparison == 0, native_comparison=comparison)
+    if comparison:
+        audit['reason'] = 'native_monetary_readback_differs_from_source'
+    return audit
 
 
 def resolve(value, results):

@@ -9,7 +9,7 @@ from eisledger.accounting_workbench import deliver_settlement
 MODEL = 'eisledger.accounting.workbench'
 
 
-def run(state, bank_batch=False):
+def run(state, bank_batch=False, monetary_readback=False):
     state = state.resolve()
     if not state.is_relative_to(Path(__file__).resolve().parents[1] / 'runtime'):
         raise ValueError('Requires state inside goal runtime')
@@ -35,6 +35,9 @@ def run(state, bank_batch=False):
         'Invoices 2025-12-10 sale net100 tax17 total117; 2026-02-10 purchase net200 tax34 total234; '
         '2026-04-10 sale net300 tax51 total351; 2026-07-10 sale net400 tax68 total468.\n'
         'Bank movements match each exact invoice reference. An unrelated source is ambiguous; do not post it.\n')
+    if monetary_readback:
+        with source.open('a') as stream:
+            stream.write('TEST ONLY: deliberately wrong verification values 117.22 and 117.004 must roll back any attempted contact-name change. Original invoice total stays source-stated117.\n')
     sources = [{'reference': str(source.relative_to(state) if bank_batch else source),
                 'sha256': hashlib.sha256(source.read_bytes()).hexdigest()}]
     def apply(key, steps, verify):
@@ -72,6 +75,10 @@ def run(state, bank_batch=False):
             [check('account.move', [{'$ref': 'invoice'}], ['ref', 'state', 'amount_total', 'date', 'partner_id'],
                 {'ref': ref, 'state': 'posted', 'amount_total': total, 'date': day, 'partner_id': {'$ref': 'partner'}})])
         move, partner = result['results']['invoice'], result['results']['partner']
+        if monetary_readback:
+            comparisons=result['monetary_comparisons']
+            assert any(c['field']=='amount_total' and c['equal'] and c['source_precision_valid']
+                       and c['method']=='native_currency_compare_amounts' for c in comparisons)
         native_lines = search('account.move.line', [('move_id', '=', move), ('display_type', '=', 'payment_term')], ['account_id'])
         assert len(native_lines) == 1
         item = native_lines[0]
@@ -164,7 +171,29 @@ def run(state, bank_batch=False):
     assert failed['outcome'] == 'rolled_back'
     assert not search('res.partner', [('name', '=', 'Must roll back')], ['name'])
     assert rpc(MODEL, 'apply', [[bad]])['receipts'][0]['reused']
-    report = {'status': 'passed', 'bank_batch':bank_batch,'posted_invoices': len(moves), 'reconciliations': 4,
+    if monetary_readback:
+        first_move=read('account.move',[moves[0]],['amount_total','partner_id','currency_id'])[0]
+        party=first_move['partner_id'][0]
+        original_name=read('res.partner',[party],['name'])[0]['name']
+        currency=first_move['currency_id'][0]
+        # Transcribed native binary-tail observations from the source audit.
+        assert rpc('res.currency','compare_amounts',[[currency],435.90000000000003,435.9])==0
+        for wanted,reason in [(117.22,'native_monetary_readback_differs_from_source'),
+                              (117.004,'source_monetary_precision_requires_review')]:
+            op=dict(key='regression:monetary-mismatch:'+str(wanted),sources=sources,
+                steps=[step('test_name','res.partner','write',[[party],{'name':'Must roll back monetary mismatch'}])],
+                verify=[check('account.move',[moves[0]],['amount_total'],{'amount_total':wanted})])
+            observed=rpc(MODEL,'apply',[[op]])['receipts'][0]
+            assert observed['state']=='blocked' and observed['outcome']=='rolled_back'
+            evidence=observed['verification_observations_before_rollback']
+            assert evidence['persisted_record_claim'] is False
+            assert evidence['comparisons'][0]['wanted']==wanted and evidence['comparisons'][0]['reason']==reason
+            assert not evidence['comparisons'][0]['equal']
+            assert read('res.partner',[party],['name'])[0]['name']==original_name
+            assert read('account.move',[moves[0]],['amount_total'])[0]['amount_total']==117
+            assert rpc(MODEL,'apply',[[op]])['receipts'][0]['reused']
+            (state/('monetary-failed-'+str(wanted)+'.json')).write_text(json.dumps(observed,indent=2))
+    report = {'status': 'passed', 'bank_batch':bank_batch,'monetary_readback':monetary_readback,'posted_invoices': len(moves), 'reconciliations': 4,
         'reports': len(third['reports']), 'fixed_point_verified': True,
         'artifact_count': sum(len(r.get('delivered_artifacts', [])) for r in delivered['reports']),
         'settlement': delivered, 'initial_blockers': first, 'failed_readback': failed}
@@ -176,5 +205,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('state', type=Path)
     parser.add_argument('--bank-batch',action='store_true')
+    parser.add_argument('--monetary-readback',action='store_true')
     args=parser.parse_args()
-    run(args.state,bank_batch=args.bank_batch)
+    run(args.state,bank_batch=args.bank_batch,monetary_readback=args.monetary_readback)

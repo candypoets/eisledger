@@ -11,7 +11,7 @@ import json
 from odoo import api, fields, models
 from odoo.api import call_kw
 from odoo.exceptions import UserError, ValidationError
-from ..services.workbench import canonical, digest, resolve, validate_operations
+from ..services.workbench import canonical, compare_readback, digest, resolve, validate_operations
 
 
 AUTHORITATIVE = {'expert_reviewed', 'authority_platform_validated', 'externally_submitted'}
@@ -97,6 +97,7 @@ class AccountingWorkbench(models.AbstractModel):
                 continue
             values = {}
             readbacks = []
+            monetary_comparisons = []
             try:
                 # Each source operation is atomic; failures retain unaffected operations.
                 with self.env.cr.savepoint():
@@ -121,17 +122,31 @@ class AccountingWorkbench(models.AbstractModel):
                                 actual = row[field]
                                 if isinstance(actual, (list, tuple)) and target._fields[field].type == 'many2one':
                                     actual = actual[0] if actual else False
-                                if json.loads(canonical(actual)) != wanted:
-                                    raise ValidationError('Native readback differs from source-bound expected field: ' + field)
+                                if target._fields[field].type == 'monetary':
+                                    comparison = compare_readback(target.browse(row['id']), field, actual, wanted)
+                                    canonical(comparison)
+                                    monetary_comparisons.append(comparison)
+                                    agrees = comparison['equal']
+                                else:
+                                    agrees = json.loads(canonical(actual)) == wanted
+                                if not agrees:
+                                    detail = ' (' + comparison.get('reason', 'native_currency_comparison_failed') + ')' if target._fields[field].type == 'monetary' else ''
+                                    raise ValidationError('Native readback differs from source-bound expected field: ' + field + detail)
                         readbacks.append({'model': check['model'], 'records': rows})
                     canonical([values, readbacks])  # Verify RPC transport is serializable before commit.
                 receipt = {'key': op['key'], 'state': 'verified', 'request_sha256': identity,
                            'sources': op['sources'], 'results': values, 'readbacks': readbacks}
+                if monetary_comparisons:
+                    receipt['monetary_comparisons'] = monetary_comparisons
             except Exception as exc:
                 receipt = {'key': op['key'], 'state': 'blocked', 'request_sha256': identity,
                            'sources': op['sources'], 'owner': 'review', 'reason': str(exc)[:1500],
                            'error_type': type(exc).__name__,
                            'outcome': 'rolled_back', 'automatic_retry': False}
+                if monetary_comparisons:
+                    receipt['verification_observations_before_rollback'] = {
+                        'persisted_record_claim': False, 'comparisons': monetary_comparisons,
+                        'meaning': 'Observed before the source operation rolled back; use current native readback for persisted state.'}
             receipts.create({'company_id': company.id, 'key': op['key'], 'request_sha256': identity,
                 'sources_json': canonical(op['sources']), 'request_json': canonical(op), 'state': receipt['state'], 'receipt_json': canonical(receipt)})
             result.append(receipt)
@@ -162,6 +177,258 @@ class AccountingWorkbench(models.AbstractModel):
         self._company()
         return contract()
 
+    def _candidate_read(self, name, names, domain, limit, required=(), order='id'):
+        """Read native metadata once; absence/truncation never proves no capability."""
+        try:
+            model = self.env[name]
+        except KeyError:
+            return {'state': 'unknown', 'reason': 'native_model_unavailable', 'model': name,
+                    'records': [], 'has_more': None, 'missing_fields': list(required)}
+        available = [field for field in names if field in model._fields]
+        missing = [field for field in names if field not in model._fields]
+        result = {'model': name, 'fields': available, 'missing_fields': missing,
+                  'native_query': {'model': name, 'fields': available, 'domain': domain,
+                                   'limit': limit, 'order': order}}
+        if any(field not in model._fields for field in required):
+            return dict(result, state='unknown', reason='required_native_fields_unavailable',
+                        records=[], has_more=None)
+        rows = model.with_context(active_test=False).search_read(domain, available,
+                                                                 order=order, limit=limit + 1)
+        result.update(state='observed', records=rows[:limit], has_more=len(rows) > limit,
+                      next_after=rows[min(limit, len(rows)) - 1]['id'] if rows and order == 'id' else None,
+                      continuation='Ordinary inspect uses id order from after=0; it observes current native state, not continuation of a date-ranked snapshot.'
+                                   if order != 'id' else 'Continue exact native model/fields/domain with next_after.')
+        for term in domain:
+            if isinstance(term, (list, tuple)) and len(term) == 3 and tuple(term[:2]) == ('id', 'in'):
+                result['unreturned_selected_ids'] = sorted(set(term[2]) - {row['id'] for row in rows[:limit]})
+        return result
+
+    def _candidate_tax_reporting(self, tags, company):
+        """Bind signed tags to installed country report formulas and safe ancestry.
+
+        Based on JEV describeTaxTags: never decode a numeric box/name into a rule.
+        """
+        result = {'state': 'unknown', 'reason': None, 'tag_meanings': [], 'native_queries': []}
+        country = company.country_id.id if 'country_id' in company._fields else None
+        if not country:
+            result['reason'] = 'native_company_country_unavailable'
+            return result
+        reports = self._candidate_read('account.report', ['id', 'name', 'country_id'],
+                    [('country_id', '=', country)], 50, ('name', 'country_id'))
+        result['native_queries'].append(reports.get('native_query', {'model': reports['model']}))
+        if reports['state'] != 'observed' or reports['has_more']:
+            result['reason'] = 'country_reports_unavailable_or_truncated'
+            return result
+        rid = lambda value: value[0] if isinstance(value, (list, tuple)) and value else value
+        if not reports['records'] or any(rid(row['country_id']) != country for row in reports['records']):
+            result['reason'] = 'installed_country_report_missing_or_foreign'
+            return result
+        report_ids = [row['id'] for row in reports['records']]
+        lines = self._candidate_read('account.report.line', ['id', 'name', 'parent_id', 'report_id'],
+                    [('report_id', 'in', report_ids)], 1000, ('name', 'parent_id', 'report_id'))
+        result['native_queries'].append(lines.get('native_query', {'model': lines['model']}))
+        if lines['state'] != 'observed' or lines['has_more']:
+            result['reason'] = 'report_lines_unavailable_or_truncated'
+            return result
+        # Native tax tags carry one sign prefix. Retain any additional literal
+        # prefix in the formula; stripping every sign can bind a different box.
+        formula_of = lambda name: name[1:] if name.startswith(('+', '-')) else name
+        formulas = sorted({formula_of(tag['name']) for tag in tags if isinstance(tag.get('name'), str)})
+        expressions = self._candidate_read('account.report.expression', ['id', 'formula', 'report_line_id', 'engine'],
+                    [('report_line_id', 'in', [row['id'] for row in lines['records']]),
+                     ('engine', '=', 'tax_tags'), ('formula', 'in', formulas)], 1000,
+                    ('formula', 'report_line_id', 'engine'))
+        result['native_queries'].append(expressions.get('native_query', {'model': expressions['model']}))
+        if expressions['state'] != 'observed' or expressions['has_more']:
+            result['reason'] = 'report_expressions_unavailable_or_truncated'
+            return result
+        by_line = {row['id']: row for row in lines['records']}
+        by_report = {row['id']: row for row in reports['records']}
+        for tag in tags:
+            meanings, errors = [], []
+            tag_country = rid(tag.get('country_id'))
+            if not isinstance(tag.get('name'), str):
+                result['tag_meanings'].append({'tag_id': tag['id'], 'signed_name': tag.get('name'),
+                    'state': 'unknown', 'meanings': [], 'limits': ['native_tag_name_unavailable']})
+                continue
+            if tag.get('applicability') != 'taxes' or (tag_country and tag_country != country):
+                result['tag_meanings'].append({'tag_id': tag['id'], 'signed_name': tag.get('name'),
+                    'state': 'unknown', 'meanings': [], 'limits': ['foreign_or_non_tax_tag']})
+                continue
+            for expression in expressions['records']:
+                if expression['formula'] != formula_of(tag['name']):
+                    continue
+                path, seen, report_id = [], set(), None
+                line_id = rid(expression['report_line_id'])
+                while line_id:
+                    line = by_line.get(line_id)
+                    if line is None or line_id in seen or len(seen) >= 20:
+                        errors.append('missing_cyclic_or_deep_report_ancestry')
+                        break
+                    current_report = rid(line['report_id'])
+                    if current_report not in by_report or (report_id and current_report != report_id):
+                        errors.append('foreign_report_ancestry')
+                        break
+                    report_id = current_report
+                    seen.add(line_id)
+                    path.insert(0, {'id': line_id, 'name': line['name']})
+                    line_id = rid(line['parent_id'])
+                else:
+                    if path and expression.get('engine') == 'tax_tags':
+                        meanings.append({'expression_id': expression['id'], 'formula': expression['formula'],
+                                         'report': by_report[report_id], 'path': path})
+            result['tag_meanings'].append({'tag_id': tag['id'], 'signed_name': tag.get('name'),
+                'state': 'observed' if meanings and not errors else 'unknown',
+                'meanings': meanings, 'limits': errors or ([] if meanings else ['no_matching_native_expression'])})
+        result.update(state='observed', reason=None,
+                      meaning='Native reporting configuration only; not invoice treatment or eligibility.')
+        return result
+
+    def _candidate_context(self, company, request, limit):
+        """Operator-selected context, not a classifier or automatic treatment lane."""
+        if not isinstance(request, dict) or set(request) - {
+                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'tax_ids'}:
+            raise UserError('candidate_context requires the documented native selectors')
+        direction = request.get('direction')
+        if direction not in {'purchase', 'sale'} or limit > 20:
+            raise UserError('candidate_context requires purchase/sale direction and limit 1..20')
+        move_types = ['in_invoice', 'in_refund'] if direction == 'purchase' else ['out_invoice', 'out_refund']
+        move_type = request.get('move_type', move_types[0])
+        if move_type not in move_types:
+            raise UserError('candidate_context move_type contradicts direction')
+        for key in ('partner_ids', 'account_ids', 'tax_ids'):
+            values = request.get(key, [])
+            if (not isinstance(values, list) or len(values) > 20
+                    or any(type(value) is not int or value <= 0 for value in values)
+                    or len(set(values)) != len(values)):
+                raise UserError('candidate_context requires at most 20 distinct positive native IDs: ' + key)
+        for key in ('partner_name', 'account_name'):
+            if key in request and (not isinstance(request[key], str) or not request[key].strip()
+                                   or len(request[key]) > 160):
+                raise UserError('candidate_context native name selection must be bounded nonblank text')
+        rid = lambda value: value[0] if isinstance(value, (list, tuple)) and value else value
+        partners = {'state': 'not_requested', 'records': [], 'has_more': None}
+        if request.get('partner_ids') or request.get('partner_name'):
+            domain = ['|', ('company_id', '=', False), ('company_id', '=', company.id)]
+            if request.get('partner_ids'):
+                domain.append(('id', 'in', request['partner_ids']))
+            if request.get('partner_name'):
+                domain.append(('name', 'ilike', request['partner_name']))
+            partners = self._candidate_read('res.partner', ['id', 'name', 'vat', 'country_id', 'company_id'],
+                        domain, limit, ('name', 'company_id'))
+            missing = sorted(set(request.get('partner_ids', [])) - {row['id'] for row in partners['records']})
+            if missing:
+                partners['unreturned_selected_ids'] = missing
+            partners['meaning'] = 'Name matches/history do not establish counterparty identity or legal relevance.'
+        partner_ids = [row['id'] for row in partners['records']]
+        history = {'state': 'not_requested', 'records': [], 'has_more': None, 'votes': [],
+                   'meaning': 'One posted invoice vote per partner/account/tax combination; candidates, not decisions.'}
+        if partner_ids:
+            history = self._candidate_read('account.move.line',
+                ['id', 'move_id', 'partner_id', 'account_id', 'tax_ids', 'date', 'display_type'],
+                [('company_id', '=', company.id), ('move_id.state', '=', 'posted'),
+                 ('move_id.move_type', 'in', move_types), ('partner_id', 'in', partner_ids),
+                 ('display_type', '=', 'product')], 1000,
+                ('move_id', 'partner_id', 'account_id', 'tax_ids', 'date', 'display_type'), 'date desc,id desc')
+            votes, seen, account_seen, tax_seen = {}, set(), set(), set()
+            for row in history['records']:
+                key = (rid(row['partner_id']), rid(row['account_id']), tuple(sorted(row['tax_ids'])))
+                invoice = rid(row['move_id'])
+                account_seen.add((invoice, key[1]))
+                tax_seen.update((invoice, tax) for tax in key[2])
+                if (invoice, key) in seen:
+                    continue
+                seen.add((invoice, key))
+                entry = votes.setdefault(key, {'partner_id': key[0], 'account_id': key[1], 'tax_ids': list(key[2]),
+                    'invoice_votes': 0, 'latest_source_record': invoice,
+                    'latest_source_line': row['id'], 'latest_date': row['date']})
+                entry['invoice_votes'] += 1
+            history['votes'] = sorted(votes.values(), key=lambda row: (-row['invoice_votes'], row['account_id']))[:limit]
+            history['votes_has_more'] = len(votes) > limit
+            for name, observed in (('account_votes', account_seen), ('tax_votes', tax_seen)):
+                counts = {}
+                for invoice, native_id in observed:
+                    counts[native_id] = counts.get(native_id, 0) + 1
+                history[name] = [{'id': native_id, 'invoice_votes': count} for native_id, count in
+                                 sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:limit]]
+                history[name + '_has_more'] = len(counts) > limit
+            history['meaning'] = 'One vote per posted invoice/combination in this bounded direction/company selection; no treatment inferred.'
+            # Exact source records remain available via the unchanged native query.
+            history.pop('records')
+        try:
+            account_fields = self.env['account.account']._fields
+        except KeyError:
+            account_fields = {}
+        if 'company_ids' in account_fields:
+            account_domain = [('company_ids', 'in', [company.id])]
+        elif 'company_id' in account_fields:
+            account_domain = [('company_id', '=', company.id)]
+        else:
+            account_domain = None
+        account_ids = request.get('account_ids') or [row['account_id'] for row in history['votes']]
+        if account_domain is None:
+            accounts = {'state': 'unknown', 'reason': 'native_account_model_or_company_scope_unavailable',
+                        'records': [], 'has_more': None}
+        else:
+            if account_ids:
+                account_domain.append(('id', 'in', account_ids))
+            if request.get('account_name'):
+                account_domain.append(('name', 'ilike', request['account_name']))
+            accounts = self._candidate_read('account.account',
+                ['id', 'code', 'name', 'account_type', 'deprecated', 'reconcile', 'group_id', 'company_id', 'company_ids', 'tax_ids'],
+                account_domain, limit, ('code', 'name', 'account_type'))
+            forbidden = {'income', 'income_other'} if direction == 'purchase' else {'expense', 'expense_direct_cost', 'expense_depreciation'}
+            for row in accounts['records']:
+                row['direction_compatible'] = row['account_type'] not in forbidden
+            accounts['meaning'] = 'Actual chart fields; contrary-direction accounts require a supported exception, not label matching.'
+        history_tax_ids = sorted({tax for row in history['votes'] for tax in row['tax_ids']})
+        tax_ids = request.get('tax_ids') or history_tax_ids[:20]
+        history['tax_selection_has_more'] = not request.get('tax_ids') and len(history_tax_ids) > 20
+        tax_domain = [('company_id', '=', company.id), ('type_tax_use', '=', direction)]
+        if tax_ids:
+            tax_domain.append(('id', 'in', tax_ids))
+        taxes = self._candidate_read('account.tax',
+            ['id', 'name', 'description', 'invoice_label', 'amount', 'amount_type', 'type_tax_use', 'tax_scope',
+             'company_id', 'active', 'price_include', 'tax_group_id', 'children_tax_ids',
+             'invoice_repartition_line_ids', 'refund_repartition_line_ids', 'tax_exigibility', 'country_id'],
+            tax_domain, limit, ('name', 'type_tax_use', 'company_id'))
+        if tax_ids:
+            taxes['unreturned_selected_ids'] = sorted(set(tax_ids) - {row['id'] for row in taxes['records']})
+        repartition_field = 'refund_repartition_line_ids' if move_type.endswith('_refund') else 'invoice_repartition_line_ids'
+        lines = sorted({value for row in taxes['records'] for value in row.get(repartition_field, [])})
+        repartitions = self._candidate_read('account.tax.repartition.line',
+            ['id', 'tax_id', 'factor_percent', 'repartition_type', 'account_id', 'tag_ids', 'document_type'],
+            [('id', 'in', lines)], 200, ('factor_percent', 'repartition_type', 'account_id', 'tag_ids', 'document_type'))
+        tags = self._candidate_read('account.account.tag', ['id', 'name', 'applicability', 'country_id'],
+            [('id', 'in', sorted({tag for row in repartitions['records'] for tag in row['tag_ids']}))],
+            200, ('name', 'applicability'))
+        reporting = (self._candidate_tax_reporting(tags['records'], company)
+            if taxes['state'] == repartitions['state'] == tags['state'] == 'observed'
+            and not any(row['has_more'] or row.get('unreturned_selected_ids') for row in (taxes, repartitions, tags))
+            and repartition_field not in taxes['missing_fields'] else
+            {'state': 'unknown', 'reason': 'tax_repartition_or_tag_inputs_unavailable_or_truncated'})
+        positions = self._candidate_read('account.fiscal.position',
+            ['id', 'name', 'note', 'country_id', 'country_group_id', 'vat_required', 'auto_apply', 'tax_ids'],
+            [('company_id', '=', company.id)], limit, ('name', 'tax_ids', 'company_id'))
+        mapping_ids = sorted({value for row in positions['records'] for value in row.get('tax_ids', [])})
+        mappings = self._candidate_read('account.fiscal.position.tax', ['id', 'position_id', 'tax_src_id', 'tax_dest_id'],
+            [('id', 'in', mapping_ids)], 200, ('position_id', 'tax_src_id', 'tax_dest_id'))
+        result = {'company_id': company.id, 'direction': direction, 'move_type': move_type, 'selection': request,
+                  'partners': partners, 'history': history, 'accounts': accounts, 'taxes': taxes,
+                  'repartition_field': repartition_field, 'repartitions': repartitions, 'signed_tags': tags,
+                  'reporting': reporting, 'fiscal_positions': positions, 'fiscal_mappings': mappings,
+                  'meaning': 'Read-only native candidates/configuration. No amounts calculated, identity/treatment selected or permission granted.',
+                  'fallback': 'Use ordinary inspect exact model/fields/domain for unknown, missing or truncated selections.'}
+        result['observation_sha256'] = digest(result)
+        if len(canonical(result).encode()) > 64 * 1024:
+            return {'state': 'unknown', 'reason': 'candidate_context_delivery_budget_exceeded',
+                    'company_id': company.id, 'direction': direction, 'move_type': move_type,
+                    'observation_sha256': result['observation_sha256'],
+                    'native_queries': {key: value.get('native_query') for key, value in result.items()
+                                       if isinstance(value, dict) and value.get('native_query')},
+                    'fallback': 'Inspect exact native fields/domains; observation hash is not a retained artifact or treatment.'}
+        return result
+
     @api.model
     def inspect(self, query=None):
         query = query or {}
@@ -169,6 +436,10 @@ class AccountingWorkbench(models.AbstractModel):
         limit = query.get('limit', 20)
         if type(limit) is not int or not 1 <= limit <= 100:
             raise UserError('Use limit 1..100')
+        if 'candidate_context' in query:
+            if query.get('model'):
+                raise UserError('Select candidate_context or an exact model query, not both')
+            return {'candidate_context': self._candidate_context(company, query['candidate_context'], limit)}
         if query.get('model'):
             model = self.env[query['model']]
             names = query.get('fields')

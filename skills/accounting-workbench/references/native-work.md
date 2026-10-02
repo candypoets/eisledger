@@ -11,6 +11,17 @@ mapping/configuration/capability gaps. Future periodic snapshots are draft
 readiness limits. Native `action_prepare` performs computation; do not recompute
 independently or request client documents for internal capability gaps.
 
+For account/tax discovery, `inspect --query-file QUERY --save internal/candidates.json`
+accepts `{"candidate_context":{"direction":"purchase","partner_name":"SOURCE_NAME"},"limit":10}`.
+Select purchase/sale direction from source facts; use actual partner/account/tax IDs
+when known, or a bounded partner/account name. Optional matching `move_type` selects
+invoice/refund repartitions. This returns actual native fields, posted invoice votes,
+signed tags and installed report ancestry together, reducing repeated catalog reads.
+Name matches, history, rates and tax IDs never establish identity or treatment.
+Use returned exact native queries for missing/truncated metadata; preserve internal
+capability unknowns and source ambiguities separately. Read more only for a concrete
+gap; ordinary inspect remains available. No classifier or automatic treatment runs.
+
 - Apply source-bound batches with stable idempotency keys and `--save` receipts.
   Saved apply output gives exact native IDs and uncompared native outputs; source
   fields already verified by Odoo are not repeated. The full saved file is unchanged.

@@ -1496,3 +1496,58 @@ exceptions, wrong-year snapshots or claimed readiness remain failures. Missing
 native model observations remain unknown. These checks never certify accounting
 content from record counts or manufacture a filing version. Existing accounting
 workers and frozen inputs are unchanged. Focused audit/report tests: 59 passed.
+
+### Iteration 5: remove native discovery and representation retry loops
+
+Latest eager campaign observations, before GrandRoute's final candidate stage:
+Cignite reference/candidate 910.599s / 813.191s; thread-max input
+1,365,000 / 1,340,348, cached 1,085,824 / 1,133,952, uncached
+279,176 / 206,396, output 19,912 / 16,865. This candidate is slower than the
+previous 751.796s candidate. Its 66 shell calls include four policy reads
+(50,348 bytes), six skill reads (29,278), eleven help reads (53,801), ten
+composition attempts, and six local schema rejections before any RPC. The
+contract did not state that checks and scope_assessment must be objects;
+corrections prompted more discovery instead of accounting work. Public contracts
+now state exact audit types, while judgments remain null until Sol authors them.
+
+SaaS reference/candidate 1,262.890s / 1,197.322s; thread-max input
+3,292,135 / 4,125,175, cached 3,031,296 / 3,904,256, uncached
+260,839 / 220,919, output 25,503 / 24,574. Preliminary readback shows unequal
+supported outcomes: reference one bank movement and one invoice draft; candidate
+five Stripe journals, a payout GL journal and three invoice drafts, but no bank
+statement movement or native partial reconciliation. A balanced clearing account
+does not establish reconciliation. Neither is certified complete. GrandRoute
+reference finished 2,941.691s; candidate early stages 171.503s and 209.648s
+deferred all ledger work over an entity conflict in the quoted correspondence.
+That time is not a completed-work saving. Exact frozen source/native/evidence
+reviews remain under runtime/goal-workloads-3a51ac89b20e9418.
+
+Prior GrandRoute navigation took 28 account/tax RPCs but only 2.767s of recorded
+native latency; SaaS took 15 in 2.499s. The target is model discovery/context,
+not network latency. Reused JEV invariants are invoice-level direction/company
+history votes and signed native tax/report ancestry. Operator-selected
+candidate_context returns actual accounts, tax repartitions/tags, fiscal
+positions, native report paths and precise missing/truncated metadata through
+the existing inspect boundary. It never classifies, decodes a tax ID into a
+treatment, calculates or grants authority. Conflicting historical fixture tax
+labels were rejected as a semantic source. One native sign prefix is removed
+for formula matching; further literal signs and unknown tag names are preserved.
+
+Readback no longer rejects Monetary fields solely for binary representation tails
+such as source 435.9 versus native 435.90000000000003. The field selects its
+actual native currency; Odoo currency.round, Monetary.convert_to_column and
+currency.compare_amounts own precision and comparison, with all inputs/results
+retained. Higher-precision source amounts, a 0.05-quantum conflict, nonfinite or
+boolean inputs and real source/native differences still block. Float price_unit
+and non-Monetary fields keep their existing exact checks. A failed atomic batch
+retains comparison observations explicitly marked as not persisted record claims.
+No subtraction, rate, quantization or independent accounting calculation is added.
+
+Validation: 1,811 repository tests passed before the final literal-tag guard;
+73 focused candidate/Monetary tests then passed including that guard. Fresh
+native runtime/goal-native-8f3685e871ff36bd verified selected candidate metadata,
+four posted invoices, four actual invoice-bank graphs, eight drafts and 23
+artifacts, unchanged settlement fixed point, binary-tail native comparison,
+precise mismatch rollback and no replay of rejected idempotency keys. This is
+integration validation, not a Sol speed benchmark. All benchmark worker sources
+remain frozen from 03d97be. No deployment or real client database change.
