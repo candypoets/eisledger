@@ -9,8 +9,8 @@ import re
 MAX_JSON_BYTES = 4 * 1024 * 1024
 
 
-def read_json_file(path: Path, expected: type):
-    """Fail before connection; never echo file contents in validation errors."""
+def read_json_bytes(raw: bytes, expected: type):
+    """Validate bounded input without disclosing accounting contents."""
     def unique_object(pairs):
         result = {}
         for key, value in pairs:
@@ -20,8 +20,6 @@ def read_json_file(path: Path, expected: type):
         return result
 
     try:
-        with path.open("rb") as stream:
-            raw = stream.read(MAX_JSON_BYTES + 1)
         if len(raw) > MAX_JSON_BYTES:
             raise ValueError("JSON input exceeds limit")
         value = json.loads(raw, object_pairs_hook=unique_object)
@@ -32,6 +30,17 @@ def read_json_file(path: Path, expected: type):
         kind = "object" if expected is dict else "array"
         raise ValueError(f"Input file must be readable finite JSON ({kind}), with unique keys and at most 4 MiB; contents suppressed") from None
     return value
+
+
+def read_json_file(path: Path, expected: type):
+    """Fail before connection; never echo file contents in validation errors."""
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_JSON_BYTES + 1)
+    except (OSError, ValueError, UnicodeError, RecursionError):
+        kind = "object" if expected is dict else "array"
+        raise ValueError(f"Input file must be readable finite JSON ({kind}), with unique keys and at most 4 MiB; contents suppressed") from None
+    return read_json_bytes(raw, expected)
 
 
 def application_step(evidence_ids: list[int], model: str, values: dict,

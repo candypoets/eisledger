@@ -35,6 +35,33 @@ def test_source_drift_and_path_escape_fail_before_admission(tmp_path):
     with pytest.raises(ValueError,match='attachment changed'):checked_sources(mail)
 
 
+def test_comparison_efforts_are_explicit_route_configuration_not_fixture_content(tmp_path, monkeypatch):
+    import goal_parallel_workloads
+    calls = []
+    def run(*args):
+        calls.append({'route': args[2], 'source': args[3], 'addons': args[4], 'effort': args[9]})
+        return {'status': 'execution_completed', 'reasoning_effort': args[9]}
+    monkeypatch.setattr(goal_parallel_workloads, 'route_run', run)
+    fixture = {'scenario': 'cignite', 'reasoning_effort': 'untrusted-override'}
+    routes = goal_parallel_workloads.workload_run(tmp_path, fixture, 'same-image', {}, 60, {},
+                                                  {'reference': 'medium', 'candidate': 'low'})
+    assert [row['reasoning_effort'] for row in routes] == ['medium', 'low']
+    assert calls == [
+        {'route': 'reference', 'source': tmp_path / 'reference-source', 'addons': tmp_path / 'candidate-source', 'effort': 'medium'},
+        {'route': 'candidate', 'source': tmp_path / 'candidate-source', 'addons': tmp_path / 'candidate-source', 'effort': 'low'}]
+    summary = json.loads((tmp_path / 'cignite/execution-summary.json').read_text())
+    assert summary['manual_semantic_audit_required'] is True and not summary['equivalent_work_verified']
+
+
+def test_unsupported_effort_rejected_before_disposable_state_creation(tmp_path, monkeypatch):
+    import goal_parallel_workloads
+    started = []
+    monkeypatch.setattr(goal_parallel_workloads, 'start', lambda *a: started.append(True))
+    with pytest.raises(ValueError, match='supported Sol benchmark effort'):
+        goal_parallel_workloads.initialize_route(tmp_path, {}, 'candidate', tmp_path, tmp_path, 'image', 'none')
+    assert started == []
+
+
 def test_one_stage_only_raw_and_prior_state_preserved(tmp_path,monkeypatch):
     monkeypatch.setattr('goal_parallel_workloads.os.chown',lambda *a:None)
     folder=tmp_path/'route';(folder/'workspace/inbox').mkdir(parents=True)

@@ -79,3 +79,89 @@ def test_delivery_folder_uses_native_noncalendar_fiscal_boundaries():
     assert fiscal_folder(report)=='2025'
     with pytest.raises(ValueError,match='projection missing'):
         fiscal_folder({'scope':report['scope']})
+
+
+def pointer_error(value, pointer):
+    import json
+    with pytest.raises(ValueError) as caught:
+        select_fields(value, [pointer])
+    message = str(caught.value)
+    assert message.startswith('Selected field is absent: ')
+    assert len(message.encode()) <= 1024
+    return message, json.loads(message.split('; diagnostics=', 1)[1])
+
+
+def test_missing_array_index_reports_actual_container_length_and_immediate_paths_only():
+    message, diagnostic = pointer_error({'documents': [{'facts': {'confidential': 'SECRET_VALUE'}}]}, '/documents/1/facts')
+    assert diagnostic == {'parent_pointer': '/documents', 'container_type': 'array',
+                          'available_child_pointers': ['/documents/0'], 'truncated': False, 'array_length': 1}
+    assert 'SECRET_VALUE' not in message and 'confidential' not in message
+
+
+def test_wrong_nested_key_reports_parent_without_values_or_deeper_subtrees():
+    message, diagnostic = pointer_error({'documents': [{'facts': {'assessment': 'PRIVATE_ASSESSMENT',
+        'record': {'hidden_key': 'SECRET_VALUE'}}}]}, '/documents/0/facts/summary')
+    assert diagnostic['parent_pointer'] == '/documents/0/facts'
+    assert diagnostic['available_child_pointers'] == ['/documents/0/facts/assessment', '/documents/0/facts/record']
+    assert 'SECRET_VALUE' not in message and 'hidden_key' not in message and 'PRIVATE_ASSESSMENT' not in message
+
+
+def test_available_keys_escape_rfc6901_and_select_literal_names_without_aliases():
+    value = {'~/key': {'a/b': 7, '~n': 8, '~1': 9, '': 10}}
+    _, diagnostic = pointer_error(value, '/~0~1key/missing')
+    assert diagnostic['parent_pointer'] == '/~0~1key'
+    paths = ['/~0~1key/a~1b', '/~0~1key/~0n', '/~0~1key/~01', '/~0~1key/']
+    assert diagnostic['available_child_pointers'] == paths
+    assert list(select_fields(value, paths).values()) == [7, 8, 9, 10]
+
+
+@pytest.mark.parametrize('scalar,kind', [('SECRET_VALUE', 'string'), (9988123, 'number'), (True, 'boolean'), (None, 'null')])
+def test_scalar_parent_reports_type_without_disclosing_value(scalar, kind):
+    message, diagnostic = pointer_error({'field': scalar}, '/field/child')
+    assert diagnostic == {'parent_pointer': '/field', 'container_type': kind,
+                          'available_child_pointers': [], 'truncated': False}
+    assert 'SECRET_VALUE' not in message and '9988123' not in message
+
+
+def test_large_keysets_and_arrays_have_bounded_immediate_diagnostics():
+    value = {f'key_{index}': 'SECRET_VALUE' for index in range(10000)}
+    message, diagnostic = pointer_error(value, '/absent')
+    assert diagnostic['key_count'] == 10000
+    assert len(diagnostic['available_child_pointers']) <= 20
+    assert diagnostic['truncated'] is True
+    assert 'SECRET_VALUE' not in message
+    _, diagnostic = pointer_error({'items': [None] * 10000}, '/items/10000')
+    assert diagnostic['array_length'] == 10000
+    assert diagnostic['available_child_pointers'] == [f'/items/{index}' for index in range(20)]
+    assert diagnostic['truncated'] is True
+
+
+def test_impossible_oversized_key_parent_and_index_never_echo_unbounded_names():
+    giant = 'CONFIDENTIAL_KEY' * 2000
+    message, diagnostic = pointer_error({giant: 'SECRET_VALUE', 'visible': 'OTHER_PRIVATE_VALUE'}, '/missing')
+    assert giant not in message and 'CONFIDENTIAL_KEY' not in message
+    assert diagnostic['available_child_pointers'] == ['/visible']
+    assert diagnostic['truncated'] is True
+    message, diagnostic = pointer_error({giant: {}}, '/' + giant + '/missing')
+    assert 'CONFIDENTIAL_KEY' not in message and diagnostic['parent_pointer'] is None
+    assert diagnostic['parent_pointer_omitted'] is True
+    assert diagnostic['truncated'] is True
+    _, diagnostic = pointer_error({'items': []}, '/items/' + '9' * 10000)
+    assert diagnostic['parent_pointer'] == '/items' and diagnostic['array_length'] == 0
+
+
+def test_multibyte_key_diagnostics_bound_utf8_bytes_including_prefix():
+    _, diagnostic = pointer_error({('é' * 100) + str(index): 'SECRET_VALUE' for index in range(30)}, '/missing')
+    assert diagnostic['truncated'] is True
+    assert len(diagnostic['available_child_pointers']) <= 20
+
+
+def test_control_character_and_unpaired_surrogate_keys_keep_encoded_error_bounded():
+    key = '\x00' * 100
+    message, diagnostic = pointer_error({key: {}}, '/' + key + '/missing')
+    assert len(message.encode()) <= 1024
+    assert diagnostic['parent_pointer_omitted'] is True
+    assert '\x00' not in message
+    message, diagnostic = pointer_error({'\ud800': 'SECRET_VALUE', 'visible': 'SECRET_VALUE'}, '/missing')
+    assert diagnostic['available_child_pointers'] == ['/\ud800', '/visible']
+    assert 'SECRET_VALUE' not in message

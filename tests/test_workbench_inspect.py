@@ -227,3 +227,47 @@ def test_capability_projection_does_not_infer_service_absence_or_expose_url(monk
     assert value['service_state']=='unavailable'
     assert 'secret-' not in json.dumps(value)
     assert 'internal lookup limitation' in value['next_action']
+
+
+def test_oversized_saved_selection_reports_actual_immediate_paths_without_values_and_enforces_hash(tmp_path):
+    from eisledger.workbench_inspect import saved_projection
+    import hashlib
+    (tmp_path/'internal').mkdir()
+    target=tmp_path/'internal/facts.json'
+    value={'documents':[{'facts':{'full/text': 'PRIVATE_TEXT' * 1000,
+                                  '~native': {'secret_child': 'SECRET_VALUE'}, 'assessment': 'PRIVATE_ASSESSMENT'}}],
+           'small':'NOT_PRINTED'}
+    target.write_text(json.dumps(value))
+    digest=hashlib.sha256(target.read_bytes()).hexdigest()
+    with pytest.raises(ValueError) as caught:
+        saved_projection(tmp_path,'internal/facts.json',['/small','/documents/0/facts'],digest)
+    message=str(caught.value)
+    assert message.startswith('Selected fields exceed 8KiB; select precise nested fields')
+    assert len(message.encode())<=1024
+    diagnostic=json.loads(message.split('; diagnostics=',1)[1])
+    assert diagnostic['parent_pointer']=='/documents/0/facts'
+    assert diagnostic['available_child_pointers']==['/documents/0/facts/full~1text',
+        '/documents/0/facts/~0native','/documents/0/facts/assessment']
+    assert not any(secret in message for secret in ('PRIVATE_TEXT','PRIVATE_ASSESSMENT','SECRET_VALUE','secret_child','NOT_PRINTED'))
+    with pytest.raises(ValueError,match='hash differs') as caught:
+        saved_projection(tmp_path,'internal/facts.json',['/documents/1/facts'],'0'*64)
+    assert 'diagnostics=' not in str(caught.value)
+
+
+def test_saved_missing_index_and_oversized_array_help_exact_selection_locally(tmp_path,monkeypatch):
+    from eisledger.workbench_inspect import saved_projection
+    (tmp_path/'internal').mkdir();target=tmp_path/'internal/sources.json'
+    target.write_text(json.dumps({'documents':[{'facts':{'assessment':'PRIVATE_VALUE'*1000,'source_hash':'a'*64}}]}))
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:(_ for _ in ()).throw(AssertionError('No RPC')))
+    with pytest.raises(ValueError) as caught:
+        saved_projection(tmp_path,'internal/sources.json',['/documents/1/facts'])
+    missing=json.loads(str(caught.value).split('; diagnostics=',1)[1])
+    assert missing['parent_pointer']=='/documents' and missing['array_length']==1
+    with pytest.raises(ValueError) as caught:
+        saved_projection(tmp_path,'internal/sources.json',['/documents'])
+    oversized=json.loads(str(caught.value).split('; diagnostics=',1)[1])
+    assert oversized['array_length']==1 and oversized['available_child_pointers']==['/documents/0']
+    assert 'PRIVATE_VALUE' not in str(caught.value)
+    # Narrow typed fields still succeed without returning the large assessment.
+    exact=saved_projection(tmp_path,'internal/sources.json',['/documents/0/facts/source_hash'])
+    assert exact['selected']=={'/documents/0/facts/source_hash':'a'*64}

@@ -52,6 +52,13 @@ Native `knowledge` and exact `fields` supply unfamiliar treatment/configuration;
 full native APIs remain available. An unavailable transport stays an internal
 limitation, never proof of absent company or a new client accounting question.
 
+Send authored JSON directly in a quoted heredoc using `-` and
+`--input-save internal/JOB/INPUT-01.json`; `workbench-help input` lists routing.
+The same CLI retains exact validated bytes before ordinary dispatch. Avoid Python
+plan writers, whole-plan echoes/reloads and whole-template reads; use `--save`
+for compact native receipts and inspect only exact missing fields. Every Sol
+judgment still needs its actual source evidence; uncertain mutations never retry.
+
 Retain job-specific immutable audit/result files and the full consolidated reply.
 Account for every input and supported unaffected work. Distinguish client facts,
 professional review and internal configuration/capability gaps. Successful compose

@@ -27,6 +27,7 @@ REQUIRED_ONBOARDING_FIELDS = {
 AGENT_INSTRUCTIONS = Path("/opt/eisledger/agent_context/AGENTS.md")
 RESULT_SCHEMA = Path("/opt/eisledger/agent_context/result.schema.json")
 HANDOFF_SCHEMA = Path('/opt/eisledger/agent_context/result-handoff.schema.json')
+WORKBENCH_SKILL = Path('/opt/eisledger/skills/accounting-workbench/SKILL.md')
 CODEX_MODEL = "gpt-6.1-sol"
 
 
@@ -591,6 +592,7 @@ def _codex_prompt(
     document_manifest: Path | None = None,
     file_handoff: bool = False,
     prepared_work: dict[str, Any] | None = None,
+    guidance: dict[str, Any] | None = None,
 ) -> str:
     document_context = ""
     if document_manifest is not None:
@@ -655,11 +657,19 @@ def _codex_prompt(
         if prepared_work is not None else
         'Start with eisledger-odoo intake --prepare --output internal/' + job['id'] + '/intake '
         'for the bounded request/source/native projection and compact editable contract. ')
+    policy_intro = (
+        'Follow /workspace/AGENTS.md, already supplied as Codex project instructions. '
+        'The complete trusted workbench skill follows; use it without rereading either file. '
+        'Load public helper contracts only for a precise missing field and detailed references '
+        'only for an unresolved task-specific question. Reuse guidance already supplied.\n'
+        + json.dumps(guidance, ensure_ascii=False, separators=(',', ':')) + '\n\n'
+        if guidance is not None else
+        'Read /workspace/AGENTS.md first and follow its operating policy, then read '
+        'the workbench skill and public helper contracts it identifies. Load detailed references only '
+        'for an unresolved task-specific question; reuse guidance already read. ')
     return (
         "Process the Eisledger accounting job stored at /run/job/job.json.\n\n"
-        "Read /workspace/AGENTS.md first and follow its operating policy, then read "
-        "the workbench skill and public helper contracts it identifies. Load detailed references only "
-        "for an unresolved task-specific question; reuse guidance already read. "
+        + policy_intro +
         "The preserved job contains the client request and trusted "
         "preparation_context; do not substitute email dates for that clock.\n\n"
         + document_context
@@ -725,6 +735,8 @@ def _codex_command(
     ]
     if reasoning:
         command.extend(("-c", f'model_reasoning_effort="{reasoning}"'))
+    from .operator_guidance import PROJECT_DOC_BYTES
+    command.extend(('-c', f'project_doc_max_bytes={PROJECT_DOC_BYTES}'))
     for image_path in image_paths:
         command.extend(("--image", str(image_path)))
     if session_id is not None:
@@ -789,12 +801,19 @@ def _run_codex_job(
             os.getenv("EISLEDGER_MAIL_MODE") != "mock"):
         raise ValueError("Three-pass baseline requires trusted mock-mail simulation")
     prepared_work = None
+    guidance = None
+    if strategy == 'solo':
+        from .operator_guidance import prepared_guidance
+        guidance = prepared_guidance(AGENT_INSTRUCTIONS, WORKBENCH_SKILL)
+        if guidance is not None:
+            (job_path.parent / 'operator-guidance.json').write_text(
+                json.dumps(guidance, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     if strategy == 'solo' and source_client is not None:
         from .workbench_bootstrap import prepare_operator_inputs
         prepared_work = prepare_operator_inputs(source_client,job_path.parent,workspace,job['id'])
     final_path = run_workflow(
         job_path.parent, workspace, _codex_prompt(job, context, documents.manifest_path,
-            file_handoff=strategy=='solo',prepared_work=prepared_work),
+            file_handoff=strategy=='solo',prepared_work=prepared_work,guidance=guidance),
         lambda final, session: _codex_command(
             final, workspace, documents.image_paths if session is None else (), session,
             output_schema=HANDOFF_SCHEMA if strategy=='solo' else None),

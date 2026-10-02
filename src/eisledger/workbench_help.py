@@ -14,6 +14,11 @@ INTAKE_ARCHIVE_POLICY = {
     'detail':'skills/luxembourg-accounting/references/evidence-archive.md contains document-boundary, authority, allocation and detailed naming rules; load the relevant section for those cases.'}
 
 TOPICS = {
+    'input': {
+        'command':"eisledger-odoo apply - --input-save internal/JOB/plan-01.json --save internal/JOB/receipts-01.json <<'JSON'\nAUTHORED_JSON_OBJECT\nJSON",
+        'routing':'Use - for inspect --query-file, apply plan, intake decisions, source-audit plan, result-compose decisions, match-bank/reconcile-items selection. --input-save is required only with -; other inputs keep their ordinary paths.',
+        'retention':'Exact finite unique-key JSON object bytes, at most 4 MiB, retained atomically with fsync at a new private internal/ file before existing command validation/dispatch. No overwrite, echo, classification, calculation or retry. Existing source/evidence/readback contracts remain unchanged.',
+        'efficiency':'Author the existing operation-specific JSON directly in a quoted heredoc; no Python plan writer, printed whole plan or whole-plan reload. Use --save for compact native receipts and inspect only exact missing fields. Every accounting judgment remains explicit and evidence-backed.'},
     'intake': {
         'command':'eisledger-odoo intake --prepare --output internal/JOB/intake',
         'compose':'eisledger-odoo intake internal/JOB/intake/bundle.json internal/JOB/intake/decisions.json --output internal/JOB/result.json',

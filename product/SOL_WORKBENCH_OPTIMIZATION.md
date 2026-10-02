@@ -1551,3 +1551,78 @@ artifacts, unchanged settlement fixed point, binary-tail native comparison,
 precise mismatch rollback and no replay of rejected idempotency keys. This is
 integration validation, not a Sol speed benchmark. All benchmark worker sources
 remain frozen from 03d97be. No deployment or real client database change.
+
+### Iteration 6 plan: direct operator inputs and measured reasoning effort
+
+Audit each completed campaign-4 stage before changing the next worker. Private
+read-only reviews runtime/goal-latest-saas-audit.json and
+runtime/goal-latest-grandroute-early-audit.json verify frozen/raw/body/original/
+archive hashes, native graph evidence and exact supported omissions. GrandRoute
+stage 1 promotes quoted historical company text to active tenant history, then
+globally suppresses BMW/bank work even though its own source assessments establish
+GrandRoute. Preserve the conflict and company-isolation rule; require Sol to
+distinguish source assertions from actual tenant/history and assess affected work.
+SaaS final candidate's five posted Stripe receipt/fee suspense journals and GL
+payout do not replace the supplied bank-statement import or native reconciliation.
+Both cases retain genuine source, native calculation and filing blockers. Counts
+or fewer commands cannot turn these omissions into a completed speed comparison.
+
+Implement a thin JSON-stdin adapter over existing public CLI commands: persist
+explicit finite unique-key bounded operator input in a new private immutable file,
+then dispatch the unchanged inspect/apply/intake/bank/audit/result implementations.
+This removes an extra plan-writing tool round trip while retaining complete plans,
+local validation, source bindings, idempotency, native receipts and recovery. No
+extra privileged service, classifier or retry. Missing/oversized exact field
+selection should disclose bounded actual child pointers/container sizes without
+values, so one failed pointer does not trigger a whole-source read.
+
+Reuse whole trusted instructions: the workspace AGENTS.md remains intact and
+Codex loads it at startup with an explicit 64KiB document budget; supply the whole
+8KiB-bounded skill in the initial task. Retain hashes and exact guidance in the job.
+Missing/oversized guidance falls back to ordinary file reads, not an abbreviated
+policy. This targets observed repeated policy/skill reads, not source-page review.
+The [official AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
+documents startup instruction loading. Detailed references stay demand-driven.
+
+The runtime already supports trusted simulation-only gpt-6.1-sol low/medium
+comparison settings. Add explicit recorded route effort/source options to the
+disposable harness; keep production default medium. The
+[official reasoning guide](https://developers.openai.com/api/docs/guides/reasoning)
+supports testing lower effort for latency/token reduction, not assuming equal
+quality. Freeze a new candidate and compare against local 70216b0 at medium using
+identical original sources, clock, fresh starting state and shared native addons.
+Candidate low is a disclosed combined strategy experiment; attribution to any
+single change requires a later same-source medium/low comparison. Run all three
+cases in parallel, sequential mails per tenant, observer from startup. Accept no
+speed ratio until supported outcomes, source treatments, reconciliations,
+native drafts/artifacts, exceptions and evidence pass independently on both routes.
+
+Campaign 4 is now execution-finished, audit required. GrandRoute candidate total
+1,923.578s versus reference 2,941.691s; thread-max input 8,952,325 / 13,454,318,
+cached 8,336,000 / 13,024,896, uncached 616,325 / 429,422, output
+43,093 / 62,719. Lower total input/time came with higher uncached input and
+unequal treatment, so there is no certified completed speed ratio. Early supported
+work was deferred until the last email. Initial final audit finds supported gross
+property acquisition now posted, but EU-service native tax/report choices and a
+posted Peugeot source/native discrepancy still require exact semantic review.
+The source states ordinary Jan–Dec years and March incorporation: first-period
+compliance remains an explicit review rather than a conclusion from counts.
+
+Implemented the seven-route direct JSON input adapter and bounded pointer
+diagnostics, whole trusted skill delivery/policy reuse and explicit test route
+profiles. Full suite: **1,881 tests passed in 74.24s**. Four subsequently added
+text-only stdin cases also passed within **109 focused/adjacent tests**; current
+collection has 1,885 cases. Additional guidance/runtime/profile checks passed.
+Skill metadata validation and whitespace checks passed. This is local regression
+evidence, not a new accounting-model speed result.
+
+Before the next replay, stopped only the twenty native Odoo/PostgreSQL containers
+for ten older goal-owned terminal benchmark routes whose after-snapshots and frozen
+evidence are durable. Their databases/containers/volumes and files remain intact;
+no data removed. Ownership, terminal/no-active-worker checks and exact reversible
+stop receipts are in runtime/goal-archived-stop-plan.json and
+runtime/goal-archived-stop-receipts.json. Current campaign audit databases remain
+running. Host available memory rose from about 6.2GB to 8.6GB; absolute cross-
+campaign times therefore carry a resource-condition caveat. The next reference
+and candidate share this condition and identical limits/images/native addons.
+No other worktree/container or production/test deployment was modified.

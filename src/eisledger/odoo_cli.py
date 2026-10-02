@@ -446,7 +446,13 @@ def _main() -> None:
     for target in set(subcommands.choices.values()):
         target.add_argument('--pretty', action='store_true', default=argparse.SUPPRESS,
                             help='Indent single JSON responses; batch receipts remain JSONL')
+    from .workbench_operator_input import STDIN_ARGUMENTS, route_stdin
+    for name in STDIN_ARGUMENTS:
+        subcommands.choices[name].add_argument('--input-save', type=Path,
+            help="With JSON input '-', retain exact stdin object bytes at a new private internal/ path before ordinary dispatch; no overwrite or retry")
     args = parser.parse_args()
+    route_stdin(args, parser, Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')),
+                getattr(sys.stdin, 'buffer', sys.stdin))
     if args.command == 'workbench-help':
         from .workbench_help import help_contract
         if args.topic and args.topic_option:

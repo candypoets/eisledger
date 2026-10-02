@@ -22,6 +22,58 @@ def validate_operations(operations):
     return transport_contract().validate_operations(operations)
 
 
+def selection_diagnostics(container, parent_pointer, budget=768):
+    """Immediate actual JSON paths only: no values, aliases or recursive subtree.
+
+    The caller reserves space for its unchanged error prefix; even hostile key
+    sizes cannot enlarge the diagnostic or cause an oversized name to be echoed.
+    """
+    kind = ('object' if isinstance(container, dict) else 'array' if isinstance(container, list)
+            else 'null' if container is None else 'boolean' if isinstance(container, bool)
+            else 'string' if isinstance(container, str) else 'number')
+    omitted = len(json.dumps(parent_pointer, ensure_ascii=True).encode()) > 256
+    result = {'parent_pointer': None if omitted else parent_pointer,
+              'container_type': kind, 'available_child_pointers': [], 'truncated': omitted}
+    if omitted:
+        result['parent_pointer_omitted'] = True
+    if isinstance(container, dict):
+        result['key_count'] = len(container)
+        children = iter(container)
+    elif isinstance(container, list):
+        result['array_length'] = len(container)
+        children = (str(index) for index in range(min(20, len(container))))
+    else:
+        children = iter(())
+    count = len(container) if isinstance(container, (dict, list)) else 0
+    for index, key in enumerate(children):
+        if index >= 20:
+            result['truncated'] = True
+            break
+        if omitted or not isinstance(key, str) or len(key) > 256 or len(json.dumps(key, ensure_ascii=True).encode()) > 256:
+            result['truncated'] = True
+            continue
+        pointer = parent_pointer + '/' + key.replace('~', '~0').replace('/', '~1')
+        result['available_child_pointers'].append(pointer)
+        if len(json.dumps(result, ensure_ascii=True, separators=(',', ':')).encode()) > budget:
+            result['available_child_pointers'].pop()
+            result['truncated'] = True
+            break
+    if count > len(result['available_child_pointers']):
+        result['truncated'] = True
+    return result
+
+
+def selection_error(prefix, container, parent_pointer, requested_pointer=None):
+    """Bound the complete error to 1KiB, including input pointer text."""
+    if requested_pointer is not None:
+        displayed = json.dumps(requested_pointer, ensure_ascii=True)[1:-1]
+        prefix += (displayed if len(displayed.encode()) <= 128 else '[oversized pointer omitted]')
+    separator = '; diagnostics='
+    diagnostics = selection_diagnostics(container, parent_pointer,
+        1024 - len((prefix + separator).encode()))
+    return ValueError(prefix + separator + json.dumps(diagnostics, ensure_ascii=True, separators=(',', ':')))
+
+
 def select_fields(value, pointers):
     """RFC 6901 exact field projection; missing fields never silently disappear."""
     if not pointers:
@@ -30,13 +82,23 @@ def select_fields(value, pointers):
     for pointer in pointers:
         if not isinstance(pointer, str) or (pointer and not pointer.startswith('/')):
             raise ValueError('Fields must be JSON Pointers')
-        child = value
-        for token in pointer.split('/')[1:] if pointer else []:
-            token = token.replace('~1', '/').replace('~0', '~')
+        child, resolved = value, []
+        for encoded in pointer.split('/')[1:] if pointer else []:
+            token = encoded.replace('~1', '/').replace('~0', '~')
             try:
-                child = child[int(token)] if isinstance(child, list) and token.isdigit() else child[token]
+                if isinstance(child, list):
+                    # Impossible large indices stay a missing field, not int-parser errors.
+                    if not token.isascii() or not token.isdigit() or len(token) > 19:
+                        raise IndexError
+                    index = int(token)
+                    next_child, actual_token = child[index], str(index)
+                else:
+                    next_child, actual_token = child[token], token
             except (KeyError, IndexError, TypeError):
-                raise ValueError('Selected field is absent: ' + pointer) from None
+                parent = ''.join('/' + item.replace('~', '~0').replace('/', '~1') for item in resolved)
+                raise selection_error('Selected field is absent: ', child, parent, pointer) from None
+            child = next_child
+            resolved.append(actual_token)
         selected[pointer] = child
     return selected
 

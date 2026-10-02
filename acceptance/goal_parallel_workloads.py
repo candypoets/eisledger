@@ -104,7 +104,9 @@ def metadata_snapshot(client):
     return native
 
 
-def initialize_route(campaign, fixture, route, source_root, addon_root, image):
+def initialize_route(campaign, fixture, route, source_root, addon_root, image, effort='medium'):
+    if effort not in {'medium', 'low'}:
+        raise ValueError('Explicit supported Sol benchmark effort required')
     folder = campaign/fixture['scenario']/route
     folder.mkdir(parents=True, mode=0o700)
     # Docker subnet selection/init is serialized to prevent allocator races.
@@ -143,7 +145,7 @@ def initialize_route(campaign, fixture, route, source_root, addon_root, image):
     save(folder/'odoo.json',asdict(credential))
     manifest = {'scenario':fixture['scenario'],'route':route,'state':str(state),
         'tenant_id':seed['tenant_id'],'database':seed['database'],'company_name':name,
-        'model':'gpt-6.1-sol','reasoning_effort':'medium','agent_image':image,
+        'model':'gpt-6.1-sol','reasoning_effort':effort,'agent_image':image,
         'source_root':str(source_root),'addon_root':str(addon_root),
         'fixture_sha256':fixture['fixture_sha256'],'status':'prepared','stages':[]}
     save(folder/'manifest.json',manifest)
@@ -227,7 +229,8 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
         volumes[str(source_root/directory)]={'bind':'/opt/eisledger/'+directory,'mode':'ro'}
     env={'PYTHONPATH':'/opt/eisledger/src','CODEX_HOME':'/run/codex','EISLEDGER_WORKSPACE':'/workspace',
         'EISLEDGER_AGENT_ENGINE':'codex','EISLEDGER_ACCOUNTING_STRATEGY':'solo',
-        'EISLEDGER_ACCEPTANCE_CODEX_MODEL':'gpt-6.1-sol','EISLEDGER_ACCEPTANCE_CODEX_REASONING_EFFORT':'medium',
+        'EISLEDGER_ACCEPTANCE_CODEX_MODEL':manifest['model'],
+        'EISLEDGER_ACCEPTANCE_CODEX_REASONING_EFFORT':manifest['reasoning_effort'],
         'EISLEDGER_AGENT_TIMEOUT_SECONDS':str(timeout),'EISLEDGER_BENCHMARK_RETAIN_TRACE':'1',
         'EISLEDGER_COMPANY_RESEARCH_STATUS':'unavailable',
         'EISLEDGER_ODOO_SECRET':'/run/secrets/odoo.json','EISLEDGER_TENANT_ID':manifest['tenant_id'],
@@ -301,8 +304,8 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
     return stage
 
 
-def route_run(campaign,fixture,route,source_root,addon_root,image,clock,timeout,starting_states):
-    folder,meta,manifest=initialize_route(campaign,fixture,route,source_root,addon_root,image)
+def route_run(campaign,fixture,route,source_root,addon_root,image,clock,timeout,starting_states,effort='medium'):
+    folder,meta,manifest=initialize_route(campaign,fixture,route,source_root,addon_root,image,effort)
     before=json.loads((folder/'before.json').read_text())
     other=starting_states.setdefault(fixture['scenario'],before)
     if before!=other:
@@ -333,11 +336,12 @@ def route_run(campaign,fixture,route,source_root,addon_root,image,clock,timeout,
     return manifest
 
 
-def workload_run(campaign,fixture,image,clock,timeout,starting_states):
+def workload_run(campaign,fixture,image,clock,timeout,starting_states,efforts=None):
     result=[]
     for route in ['reference','candidate']:
         result.append(route_run(campaign,fixture,route,campaign/(route+'-source'),
-                      campaign/'candidate-source',image,clock,timeout,starting_states))
+                      campaign/'candidate-source',image,clock,timeout,starting_states,
+                      (efforts or {}).get(route,'medium')))
     save(campaign/fixture['scenario']/'execution-summary.json',{
         'routes':result,'equivalent_work_verified':False,'manual_semantic_audit_required':True})
     return result
@@ -350,12 +354,16 @@ def main():
     parser.add_argument('--scenarios',nargs='+',choices=['grandroute','cignite','saas'],default=['grandroute','cignite','saas'])
     parser.add_argument('--workers',type=int,choices=[1,2,3],default=3)
     parser.add_argument('--timeout-seconds',type=int,default=3600)
+    parser.add_argument('--reference',default=REFERENCE,help='Explicit local reference commit; default historical solo baseline')
+    parser.add_argument('--reference-effort',choices=['medium','low'],default='medium')
+    parser.add_argument('--candidate-effort',choices=['medium','low'],default='medium')
     args=parser.parse_args()
     if len(set(args.scenarios))!=len(args.scenarios) or not 60<=args.timeout_seconds<=7200:
         parser.error('Unique scenarios and bounded timeout required')
     campaign=ROOT/'runtime'/('goal-workloads-'+secrets.token_hex(8));campaign.mkdir(mode=0o700)
     current=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
-    freeze(REFERENCE,campaign/'reference-source');freeze(current,campaign/'candidate-source')
+    reference=subprocess.check_output(['git','rev-parse',args.reference+'^{commit}'],cwd=ROOT,text=True).strip()
+    freeze(reference,campaign/'reference-source');freeze(current,campaign/'candidate-source')
     fixtures=[]
     for name in args.scenarios:
         value=load_workload(name)
@@ -364,14 +372,16 @@ def main():
         save(campaign/'sources'/(name+'.json'),value);fixtures.append(value)
     image=docker.from_env().images.get(args.agent_image).id
     clock=preparation_context()
-    report={'reference':REFERENCE,'candidate':current,'agent_image':image,'clock':clock,
+    efforts={'reference':args.reference_effort,'candidate':args.candidate_effort}
+    report={'reference':reference,'candidate':current,'agent_image':image,'clock':clock,
+        'profiles':{route:{'model':'gpt-6.1-sol','reasoning_effort':effort} for route,effort in efforts.items()},
         'workers':args.workers,'timeout_seconds':args.timeout_seconds,'started_at':time.time(),
         'source_fixture_hashes':{f['scenario']:f['fixture_sha256'] for f in fixtures},
         'status':'running','equivalent_work_verified':False,'completed_scenarios':{},'failures':{}}
     save(campaign/'campaign.json',report);print('Campaign '+str(campaign),flush=True)
     starting_states={}
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        tasks={pool.submit(workload_run,campaign,f,image,clock,args.timeout_seconds,starting_states):f['scenario'] for f in fixtures}
+        tasks={pool.submit(workload_run,campaign,f,image,clock,args.timeout_seconds,starting_states,efforts):f['scenario'] for f in fixtures}
         for task in as_completed(tasks):
             name=tasks[task]
             try:report['completed_scenarios'][name]=task.result()

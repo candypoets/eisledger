@@ -109,7 +109,7 @@ def saved_projection(workspace,path,pointers,expected_hash=None):
     """Exact bounded private JSON fields, no RPC or native-origin inference."""
     from .workbench_artifacts import private_path
     from .odoo_evidence import read_json_file
-    from .accounting_workbench import select_fields
+    from .accounting_workbench import select_fields, selection_error
     if not pointers:
         raise ValueError('Saved evidence inspection requires exact --field selection')
     target=private_path(workspace,path)
@@ -130,7 +130,10 @@ def saved_projection(workspace,path,pointers,expected_hash=None):
         raise ValueError('Saved evidence changed during inspection')
     selected=select_fields(value,pointers)
     if len(json.dumps(selected,ensure_ascii=False).encode())>8192:
-        raise ValueError('Selected fields exceed 8KiB; select precise nested fields')
+        # Explain the largest selected container without exposing its values.
+        largest = max(selected, key=lambda pointer: len(json.dumps(selected[pointer], ensure_ascii=False).encode()))
+        raise selection_error('Selected fields exceed 8KiB; select precise nested fields',
+                              selected[largest], largest)
     return {'evidence':{'path':str(target.relative_to(workspace.resolve())),'sha256':actual},'selected':selected,
         'semantics':'Exact selected saved bytes only; no new native readback, classification or calculation.'}
 
