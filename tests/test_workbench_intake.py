@@ -83,6 +83,40 @@ def judgments(root, prepared):
     return path, value
 
 
+def test_prepared_stdin_command_executes_with_exact_source_grammar_and_evidence(tmp_path, monkeypatch, capsys):
+    import io
+    import sys
+    from types import SimpleNamespace
+    from eisledger import odoo_cli
+
+    native, job, root = setup(tmp_path)
+    prepared = prepare(native, job, root, 'internal/opaque-job/bootstrap')
+    _, selected = judgments(root, prepared)
+    excerpt = deepcopy(prepared['contract']['source_fact_selectors']['excerpt_example'])
+    excerpt['$source_excerpt']['text'] = 's1-embedded'
+    selected['audit']['documents'][0]['facts']['selected_literal'] = excerpt
+    raw = (json.dumps(selected, ensure_ascii=False) + '\n').encode('utf-8')
+    monkeypatch.setenv('EISLEDGER_WORKSPACE', str(root))
+    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job))
+    monkeypatch.setattr(sys, 'argv', prepared['compose_stdin']['argv'])
+    monkeypatch.setattr(sys, 'stdin', SimpleNamespace(buffer=io.BytesIO(raw)))
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: native)
+    odoo_cli.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result['valid'] is True
+    audit = json.loads((root / result['audit']['path']).read_text())
+    operator = root / audit['operator_selection']['path']
+    assert operator.read_bytes() == raw
+    assert hashlib.sha256(raw).hexdigest() == audit['operator_selection']['sha256']
+    assert audit['documents'][0]['facts']['selected_literal']['lines'] == [
+        {'line': 1, 'text': 'Source identity evidence'}]
+    assert audit['exceptions'] == selected['audit']['exceptions']
+    assert audit['checks']['request_review'] == selected['audit']['checks']['request_review']
+    assert audit['scope_assessment']['operator_no_supported_mutation'] == selected['no_supported_mutation']
+    assert (root / result['handoff']['result_path']).is_file()
+    assert len(native.calls) == 12  # Preparation and one ordinary composition; no extra discovery RPCs.
+
+
 def test_no_mutations_full_evidence_and_explicit_owner_judgments(tmp_path):
     native, job, root = setup(tmp_path)
     prepared = prepare(native, job, root, 'internal/job-A/intake')

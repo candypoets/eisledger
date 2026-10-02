@@ -1721,3 +1721,38 @@ Next: finish its independent treatment/graph/report audit, quantify repeated
 operator JSON and source/context reads in the latest logs, then choose the next
 general improvement. Prepare original-source eight-mail consulting/international/
 payroll fixture admission before extending to the remaining four yearly journeys.
+
+### Next measured change: concrete intake command, exact selectors and concise judgments
+
+Audit of all seven terminal direct-input candidate plans found **zero exact
+repeated string values of at least 40 UTF-8 bytes within a plan**. Rejected the
+proposed generic shared-literal/judgment catalog: there is no measured literal
+deduplication saving, and adding another envelope/selector would impose discovery
+and repair costs. Do not repeat this approach without new measured evidence.
+
+Current Cignite final authored plan is 35,152 bytes: checks 5,749; no-supported-work
+reason 1,815 plus scope 2,631; reply 5,033 plus questions 3,416. Current helper
+already inserts the explicit no-supported-work reason into retained scope and
+native proof into checks. Public help returned 21,079 bytes, and there was a local
+`$source_excerpt` last-versus-count format repair with zero RPC. SaaS returned
+79,749 tool bytes, including 18,982 bytes of full skill/native-work navigation;
+its completion caveats remain binding. These are byte observations, not tokenizer
+estimates or model-time attribution. Private performance audit is retained by the
+engineering auditor separately from benchmark source/operator artifacts.
+
+Prepared intake now returns an exact job-private `compose_stdin.argv`, including
+the actual saved bundle and new immutable input/result paths. It supplies the
+existing `$source_excerpt` text/first/count grammar directly and favors concise
+explicit source judgments and native-proof references. Keep all material facts,
+identifiers, conflicts, questions, owner exceptions and actual coverage. No
+accounting schema, disposition, calculation, validation, mutation or retry policy
+changes; Sol still explicitly decides whether any supported work is ready.
+Whole trusted skill remains supplied and gives the concrete command preference.
+
+The returned command was executed end-to-end with temporary offline source/native
+state: exact original stdin bytes/hash retained, literal excerpt and exceptions
+unchanged, full source audit and valid result handoff, twelve read-only calls for
+preparation plus one composition. **124 focused/adjacent tests** (123 before the
+new command-execution case plus that case) pass; skill metadata and whitespace
+checks pass. Current benchmark workers use their frozen earlier revisions and
+remain untouched. This change has no measured model speed result yet.

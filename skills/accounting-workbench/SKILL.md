@@ -20,7 +20,8 @@ Preserve identifiers, conflicting facts and actual unreadable/unreviewed coverag
 
 Sol selects intake only when no supported ledger/configuration mutation is ready
 and the helper positively verifies empty native ledger, bank and report state.
-Author the explicit template decisions and run `intake BUNDLE DECISIONS --output
+Fill the explicit template judgments and use the returned `compose_stdin.argv`
+with a quoted JSON heredoc. Otherwise run `intake BUNDLE DECISIONS --output
 internal/JOB/result.json`. The helper archives exact originals, copies selected
 source facts, retains full audit/reply evidence, rechecks native/source identity
 and returns a validated checksum handoff. No separate audit/result scaffolding,
@@ -31,6 +32,10 @@ Use the returned source/archive/result contract directly. Keep authored
 the runtime. Unknown fiscal year or unresolved legal relevance uses `undated`.
 Use `$source` or `$source_excerpt` for exact literal facts, not guessed identifiers.
 Load audit/result help only for an exact missing field or validation question.
+Use concise source judgments and exact fact handles; retain all material facts,
+conflicts, coverage, questions and exception owners. State the no-supported-work
+reason once; compose attaches it to scope. Avoid repeating native proof queries
+or writing source excerpts that the selected handles already retain.
 A local validation rejection can be corrected without ledger investigation when
 its receipt proves zero RPCs. Actual failed/uncertain RPCs still need receipt
 review and native readback before any retry. Classification uncertainty is a

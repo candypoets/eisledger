@@ -45,6 +45,11 @@ CONTRACT = {
                       'risks': 'string[]', 'payroll_case_ids': '[] in this lane',
                       'payroll_client_document_issues': '[] in this lane', 'payroll_review_packages': '[] in this lane',
                       'odoo_context': 'Strict empty object {}; runtime attaches native context after handoff. Never copy context command fields here.'},
+    'source_fact_selectors': {
+        'excerpt_example': {'$source_excerpt': {'text': 'ACTUAL_TEXT_ID', 'first': 1, 'count': 1}},
+        'grammar': 'Exactly text:string, first:integer >=1, count:integer 1..100, within actual retained lines. No last field. Select this document’s text ID from sources.source_texts; truncated/missing lines remain inspectable.',
+    },
+    'authoring': 'Use concise explicit facts, comparisons and judgments with exact source handles. Keep every material identifier/conflict, actual page coverage, question and exception owner. State the no-supported-mutation reason once in no_supported_mutation: compose attaches it to scope_assessment. Scope still explicitly addresses relevance and unaffected work. Reuse the injected native proof instead of narrating the emptiness queries again; no omitted checks or default passing judgments.',
     'prior_work': 'Retained prior audits are evidence-backed context, not new classifications. Inspect exact fields via private path/hash when truncated; acknowledge previous documents/answers and do not request another copy merely because absent from this email.',
     'fallback': 'Existing ledger/bank/report, unknown native count, changed company/source/message or unreviewed failed RPC requires ordinary workbench; this helper never posts or settles.',
 }
@@ -271,6 +276,13 @@ def prepare(client, job, workspace, destination):
         'raw_manifest_sha256': identity['manifest_sha256']}
     return {'eligible': True, 'bundle': bundle_ref, 'decisions_template': decisions_ref,
             'editable_decisions': editable_projection,
+            'compose_stdin': {
+                'argv': ['eisledger-odoo', 'intake', bundle_ref['path'], '-',
+                         '--input-save', str(directory.relative_to(root) / 'operator-01.json'),
+                         '--output', str(directory.relative_to(root) / 'completed-01.json')],
+                'input': 'Supply the explicit editable_decisions.value JSON object on stdin in a quoted heredoc after Sol fills every judgment. No plan writer, echo or reload required.',
+                'recovery': 'Paths are new immutable job-private evidence. If any exists, inspect its prior outcome before choosing new paths; never overwrite or blindly retry.',
+            },
             'native': proof, 'sources': response_sources, 'prior_work': prior_projection, 'contract': CONTRACT,
             'external_authority': False}
 
