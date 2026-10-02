@@ -1782,3 +1782,36 @@ the internal Peugeot memo/native VAT conflict under professional review; its
 exact treatment semantics are being independently reviewed rather than assuming
 every source-derived calculation is a native input. Reports/artifacts, supported
 completion and actual bank edges still require whole-case review.
+
+Independent scoped current-reference audit is now complete, with twenty targeted
+frozen hashes and actual source pages reviewed. Correct the earlier overly broad
+Peugeot quality label: source page16 explicitly says VAT is not separately charged
+and labels 522.86 as an internal calculation memo. Current native invoice preserves
+the actual source gross17800, purchase14200, printed margin3600, date/ref/VIN;
+523.08 is Odoo’s calculated result, not a changed factual invoice charge. A prior
+comparison rejection rolled back before the explicit revised source-backed plan.
+The unresolved discrepancy remains professional review in audit, Q2/annual blockers
+and reply, with no filing/version. This is acceptable supported internal preparation
+with review; a different calculated memo alone does not prove a mutation failure.
+Do not overwrite or independently recompute the source/internal figure.
+
+Current tenant EU-service provenance independently confirms actual tax43
+repartitions227/228/229, source invoices and native ledger tags/expression ancestry
+for intra-Community services and overhead reverse-charge deduction. Real partial
+edges7/8/12 connect invoices27/28/34 to banks9/11/19. Numeric IDs alone were not the
+proof. Mixed annual turnover002/003 and deduction077/081/085 mapping remain genuine
+internal gaps. The retained official2025 form is verified; independently retained
+2026 continuity evidence remains a limit. Private detailed evidence:
+runtime/goal-direct-grandroute-treatment-audit.json. This scoped review does not
+certify the whole reference/candidate case or a broader speed result.
+
+Next executable replay after the current GrandRoute candidate and whole-case audit:
+freeze current goal HEAD and launch the original consulting/international/payroll
+eight-mail matrix with `acceptance/goal_parallel_workloads.py --run`, the recorded
+worker image, reference `70216b0`, reference/candidate effort `medium`, and three
+workers. Keep medium on this matrix to evaluate the API/guidance/context changes
+without assuming Cignite’s successful low setting generalizes to SaaS or payroll.
+Start the read-only observer before any stage completes. Do not add another model
+campaign while GrandRoute is active, so new background work does not confound this
+existing matched comparison. Source/ledger/artifact/owner gates still precede any
+completed performance claim; unsupported capabilities remain precise internal gaps.
