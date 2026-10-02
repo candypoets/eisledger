@@ -1735,10 +1735,13 @@ reason 1,815 plus scope 2,631; reply 5,033 plus questions 3,416. Current helper
 already inserts the explicit no-supported-work reason into retained scope and
 native proof into checks. Public help returned 21,079 bytes, and there was a local
 `$source_excerpt` last-versus-count format repair with zero RPC. SaaS returned
-79,749 tool bytes, including 18,982 bytes of full skill/native-work navigation;
+69,749 tool bytes, including 18,982 bytes of full skill/native-work navigation;
 its completion caveats remain binding. These are byte observations, not tokenizer
 estimates or model-time attribution. Private performance audit is retained by the
 engineering auditor separately from benchmark source/operator artifacts.
+The scripted completed-command count corrected the preliminary SaaS manual sum
+of 79,749. Exact repeated reply/question fragments of at least 40 bytes total
+only 663 bytes across 67,303 final-plan bytes, also too small to justify a catalog.
 
 Prepared intake now returns an exact job-private `compose_stdin.argv`, including
 the actual saved bundle and new immutable input/result paths. It supplies the
