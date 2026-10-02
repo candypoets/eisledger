@@ -51,7 +51,10 @@ def provider_usage(workspace):
         'known_output_tokens': sum(r.get('output_tokens') or 0 for r in records)}
 
 
-def run(routes, image, timeout, fault):
+def run(routes, image, timeout, fault, scope='bmw'):
+    import docker
+    with docker.from_env() as docker_client:
+        image_id = docker_client.images.get(image).id
     campaign = ROOT / 'runtime' / ('jev-invoices-' + secrets.token_hex(6))
     campaign.mkdir(parents=True, mode=0o700)
     original = load_workload('grandroute')
@@ -60,10 +63,17 @@ def run(routes, image, timeout, fault):
     fixture = json.loads(json.dumps(original))
     fixture['mails'] = fixture['mails'][:2]
     second = fixture['mails'][1]
-    second['attachments'] = [a for a in second['attachments'] if a['filename'] in SELECTED]
-    assert len(second['attachments']) == 4
-    second['text'] = REQUEST
-    second['body_sha256'] = hashlib.sha256(REQUEST.encode()).hexdigest()
+    selected = SELECTED | ({'03_Facture_Achat_Immeuble_Showroom.pdf',
+                            '04_Facture_Notaire_Frais_Droits_Enregistrement.pdf'} if scope == 'packet' else set())
+    second['attachments'] = [a for a in second['attachments'] if a['filename'] in selected]
+    assert len(second['attachments']) == len(selected)
+    request = REQUEST if scope == 'bmw' else REQUEST.replace(
+        'the supported BMW purchase invoice and BMW sale invoice',
+        'all supported vehicle purchase/sale, showroom purchase and notary invoices').replace(
+        'these two invoices and their supporting company documents',
+        'these four invoices and their supporting company documents')
+    second['text'] = request
+    second['body_sha256'] = hashlib.sha256(request.encode()).hexdigest()
     fixture['parent_fixture_sha256'] = original['fixture_sha256']
     fixture['fixture_sha256'] = hashlib.sha256(json.dumps(fixture, sort_keys=True).encode()).hexdigest()
     save(campaign / 'fixture.json', fixture)
@@ -71,8 +81,8 @@ def run(routes, image, timeout, fault):
     sources = campaign / 'source'
     freeze(commit, sources)
     clock = preparation_context()
-    save(campaign / 'campaign.json', {'source_commit': commit, 'image': image,
-        'clock': clock, 'routes': routes, 'scope': 'two original BMW invoices and company evidence',
+    save(campaign / 'campaign.json', {'source_commit': commit, 'image_tag': image, 'image': image_id,
+        'clock': clock, 'routes': routes, 'scope': scope + ' original invoices and company evidence',
         'hybrid_lost_response_probe': fault, 'efficiency_equivalence': 'requires source-semantic review'})
     key_files = {}
     if 'hybrid' in routes:
@@ -86,7 +96,7 @@ def run(routes, image, timeout, fault):
         os.chown(keys, 10001, 10001)
     print(json.dumps({'campaign': str(campaign)}), flush=True)
     for route in routes:
-        folder, meta, manifest = initialize_route(campaign, fixture, route, sources, sources, image)
+        folder, meta, manifest = initialize_route(campaign, fixture, route, sources, sources, image_id)
         manifest.update(specialist_tools=route == 'hybrid', provider_key_files=key_files,
                         fault_recovery_probe=fault and route == 'hybrid')
         save(folder / 'manifest.json', manifest)
@@ -94,6 +104,8 @@ def run(routes, image, timeout, fault):
             job, job_id, message_id = stage_job(folder, fixture, mail, i, manifest, clock)
             stage = execute_stage(folder, meta, manifest, job, job_id, message_id, timeout)
             save(folder / 'provider-usage.json', provider_usage(folder / 'workspace'))
+            from goal_workload_observer import freeze_stage_evidence
+            freeze_stage_evidence(folder, stage)
             if stage['status'] != 'execution_completed':
                 break
     save(campaign / 'execution-finished.json', {'finished_at': time.time(),
@@ -104,8 +116,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--run', action='store_true', required=True)
     parser.add_argument('--routes', nargs='+', choices=['hybrid', 'solo'], default=['hybrid', 'solo'])
-    parser.add_argument('--image', default='eisledger-specialist-agent:rewrite-2')
+    parser.add_argument('--image', default='eisledger-specialist-agent:rewrite-4')
+    parser.add_argument('--scope', choices=['bmw', 'packet'], default='bmw')
     parser.add_argument('--timeout', type=int, default=1200)
     parser.add_argument('--fault', action='store_true', help='Lose one hybrid tool response after native commit')
     args = parser.parse_args()
-    run(args.routes, args.image, args.timeout, args.fault)
+    run(args.routes, args.image, args.timeout, args.fault, args.scope)
