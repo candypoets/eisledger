@@ -1926,3 +1926,41 @@ Check host capacity first; only verified terminal goal-owned disposable services
 may be stopped reversibly, with all state/artifacts preserved. No production or
 other-worktree service changes. Persistent objective remains active; broad3x
 completed-accounting improvement has not been achieved.
+
+### Broader full-year campaign launched (2026-10-02)
+
+Previous goal turn was progress: native contract/exact-field changes committed,
+full1,961-test suite passed, original three-case executions completed and final
+reference audit retained. Terminal candidate audit is now complete too:
+runtime/goal-direct-grandroute-candidate-final-audit.json,281 frozen observations,
+20 unique originals and60 source/native references verified without hash/link
+failures. Candidate has11 actual invoice-bank links and one net-pay link; cleared
+bank suspense did not establish CCSS/withholding liability matching. Retain missing
+supported office inputs, unsupported40-hour open-contract input, Q1 scope carry,
+identifier question/owner and staff blocker categorization gaps. Source internal
+Peugeot memo remains review-held acceptable preparation; native EUtax43 proof is
+correct. No eligible completed-work speedup. Counterfactual removal of every gap
+is not measured and cannot be counted as savings.
+
+Freed capacity by reversibly stopping24 services in12 verified terminal goal-owned
+disposable states; exact route/stage terminal status, frozen indexes, ownership
+labels, container identities and absence of active workers checked first. No
+container, volume, database, source or artifact removed; no other service touched.
+Private plan/readback receipts: runtime/goal-terminal-capacity-plan.json and
+runtime/goal-terminal-capacity-receipts.json. Available host memory increased from
+about7.1GB to9.6GB. Fresh source pack byte/hash verification and pinned worker image
+check passed before admission. Full-year manifests have eight mails each, with
+attachment counts consulting[3,18,16,1,21,20,10,2], international[3,29,30,1,29,29,12,5],
+payroll[8,17,18,1,18,17,6,3]. Future mail/source/evaluator data stay coordinator-private.
+
+Launched campaign **runtime/goal-workloads-1c5756b2c1e1b4cc**, reference70216b0,
+candidate **de0f011** (operator code f1fddbd plus journal-only update), same pinned
+worker image, **medium/medium**, three workload workers, eight sequential mails
+per route/tenant. Controller session **3099**, log:
+runtime/goal-full-year-parallel-campaign.log. Read-only usage observer session
+**21249**, log: runtime/goal-full-year-parallel-observer.log, started before any
+stage finished. Each route is independently fresh native Odoo with the same
+source/configuration/clock and explicit technical local_test allocator readback.
+All three first reference stages are live; provisioning was safely serialized.
+No production deployment or real client database was used. This is a new measured
+experiment, not yet evidence of faster or completed accounting.
