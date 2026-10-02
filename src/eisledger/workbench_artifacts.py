@@ -15,7 +15,7 @@ import subprocess
 from lxml import etree
 from pydantic import ValidationError
 
-from .contracts import AgentResult, CHECKS, Evidence
+from .contracts import AgentResult, Blocker, CHECKS, Evidence
 from .filing_preparation import verified_bytes
 
 
@@ -300,8 +300,27 @@ def decisions_template(scaffold):
 
 def result_compose(scaffold, decisions, workspace, destination):
     """Apply explicit operator judgments to mechanical metadata without retyping it."""
-    if set(decisions) - {'status', 'reply', 'summary', 'cases', 'case_defaults'} or not {'status', 'reply', 'summary', 'cases'} <= set(decisions):
-        raise ValueError('Decisions need status, reply, summary, cases and optional explicit case_defaults')
+    if set(decisions) - {'status', 'reply', 'summary', 'cases', 'case_defaults', 'blocker_catalog'} or not {'status', 'reply', 'summary', 'cases'} <= set(decisions):
+        raise ValueError('Decisions need status, reply, summary, cases and optional explicit case_defaults/blocker_catalog')
+    catalog=decisions.get('blocker_catalog',{})
+    if not isinstance(catalog,dict) or len(catalog)>100 or any(not isinstance(k,str) or not 1<=len(k)<=100 for k in catalog):
+        raise ValueError('Blocker catalog selects up to 100 explicit named code/message objects')
+    catalog={key:Blocker.model_validate(value).model_dump() for key,value in catalog.items()}
+    def selected_blockers(value):
+        if not isinstance(value,list) or len(value)>50:
+            raise ValueError('Scope blockers select up to 50 explicit catalog names or code/message objects')
+        result=[]
+        for item in value:
+            if isinstance(item,str):
+                if item not in catalog:
+                    raise ValueError('Unknown explicitly selected blocker: '+item)
+                item=deepcopy(catalog[item])
+            else:
+                item=Blocker.model_validate(item).model_dump()
+            if any(row['code']==item['code'] for row in result):
+                raise ValueError('Duplicate scope blocker code: '+item['code'])
+            result.append(item)
+        return result
     allowed = {'state', 'purpose', 'correction_reference', 'trigger', 'assessment', 'blockers', 'checks', 'external_evidence','check_evidence'}
     defaults = decisions.get('case_defaults',{})
     if not isinstance(defaults,dict) or set(defaults) - allowed:
@@ -373,6 +392,7 @@ def result_compose(scaffold, decisions, workspace, destination):
         if set(patch) - allowed or not {'state','assessment','blockers','checks'} <= set(patch):
             raise ValueError('Case needs state, assessment, blockers, checks; artifact/native scope overrides forbidden')
         shared=patch.pop('check_evidence',None)
+        patch['blockers']=selected_blockers(patch['blockers'])
         patch['checks']=checks_map(patch['checks'],index[identity]['checks'],shared)
         if 'check_overrides' in decision:
             patch['checks']=checks_map(decision['check_overrides'],patch['checks'],shared)

@@ -160,6 +160,44 @@ def test_compact_decisions_preserve_unknown_checks_and_explicit_per_scope_except
     assert final['filing_preparations'][0]['blockers'][0]['code']=='native_configuration_gap'
 
 
+def test_explicit_blocker_catalog_preserves_complete_inline_result_without_scope_inference(tmp_path):
+    from copy import deepcopy
+    from eisledger.workbench_artifacts import result_compose,decisions_template
+    reports=[{'kind':'year_end','model':'lu.annual.accounts','record_id':n,
+              'scope':{'period_start':start,'period_end':end},'blockers':[]}
+             for n,start,end in [(42,'2023-08-01','2024-07-31'),(43,'2024-08-01','2025-07-31')]]
+    result_scaffold({'reports':reports},tmp_path,'internal/scaffold.json')
+    scaffold=json.loads((tmp_path/'internal/scaffold.json').read_text())
+    d=decisions_template(scaffold)
+    d['reply']={'subject':'Supported drafts','body':'Supported drafts retained; review and comparative source ambiguity remain.'}
+    d['summary']['risks']=['Explicit source ambiguity and human review; no external acts.']
+    d['case_defaults']['assessment']='Native period/source work retained with exact separate exceptions.'
+    review={'code':'professional_review','message':'Professional review required before external filing.'}
+    gap={'code':'client_source_ambiguity','message':'Confirm source alternatives; comparative effect only in selected scope.'}
+    d['cases'][0]['blockers']=[review]
+    d['cases'][1]['blockers']=[review,gap]
+    assert result_compose(deepcopy(scaffold),d,tmp_path,'internal/inline.json')['valid']
+    compact=deepcopy(d)
+    compact['blocker_catalog']={'review':review,'source':gap}
+    compact['cases'][0]['blockers']=['review']
+    compact['cases'][1]['blockers']=['review','source']
+    assert result_compose(deepcopy(scaffold),compact,tmp_path,'internal/catalog.json')['valid']
+    assert (tmp_path/'internal/inline.json').read_bytes()==(tmp_path/'internal/catalog.json').read_bytes()
+    compact['cases'][1]['blockers']=['review',gap]
+    assert result_compose(deepcopy(scaffold),compact,tmp_path,'internal/mixed.json')['valid']
+    assert (tmp_path/'internal/mixed.json').read_bytes()==(tmp_path/'internal/inline.json').read_bytes()
+    compact['cases'][0]['blockers']=[]
+    assert result_compose(deepcopy(scaffold),compact,tmp_path,'internal/unselected.json')['valid']
+    assert json.loads((tmp_path/'internal/unselected.json').read_text())['filing_preparations'][0]['blockers']==[]
+    compact['cases'][0]['blockers']=['absent']
+    with pytest.raises(ValueError,match='Unknown explicitly'):result_compose(deepcopy(scaffold),compact,tmp_path,'internal/unknown.json')
+    compact['cases'][0]['blockers']=['review',review]
+    with pytest.raises(ValueError,match='Duplicate scope'):result_compose(deepcopy(scaffold),compact,tmp_path,'internal/duplicate.json')
+    compact['blocker_catalog']['source']['owner']='invented field'
+    with pytest.raises(ValueError):result_compose(deepcopy(scaffold),compact,tmp_path,'internal/invalid.json')
+    assert not any((tmp_path/'internal'/n).exists() for n in ['unknown.json','duplicate.json','invalid.json'])
+
+
 def test_short_check_judgments_keep_full_shared_evidence_and_unknown_omissions(tmp_path):
     from eisledger.workbench_artifacts import result_compose,decisions_template
     report={'kind':'year_end','model':'lu.annual.accounts','record_id':42,

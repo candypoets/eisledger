@@ -533,6 +533,15 @@ def _main() -> None:
             parser.error('Select one native query, source text or retained facts projection')
         if args.command=='inspect' and args.ids and not args.preparation:
             parser.error('--ids requires --preparation MODEL')
+        if args.command=='inspect' and args.field and not any((args.source,args.facts,args.query_file,args.prepare,args.preparation)) and all(
+                p=='/native_account_field_contract' or p.startswith('/native_account_field_contract/') for p in args.field):
+            from .workbench_inspect import account_field_contract
+            result={'native_account_field_contract':account_field_contract(_recorded_client())}
+            if args.save:
+                from .workbench_artifacts import save_private
+                result['saved']=save_private(workspace,args.save,result)
+            _print_json(select_fields(result,args.field),args.pretty)
+            return
         if args.command=='inspect' and args.preparation:
             if not args.ids or len(args.ids)>100 or any(i<=0 for i in args.ids) or len(set(args.ids))!=len(args.ids):
                 parser.error('Select 1..100 distinct actual positive native IDs')
@@ -586,8 +595,9 @@ def _main() -> None:
                     if args.prepare:
                         from .workbench_inspect import prepare_sources, account_field_contract
                         result.update(prepare_sources(job,snapshot if (job/'source-text.json').exists() else {'texts':{}},args.limit,args.after))
-                        if not args.field or any(p=='' or p=='/native_account_field_contract' or p.startswith('/native_account_field_contract/') for p in args.field):
-                            result['native_account_field_contract']=account_field_contract(client)
+                    if (args.prepare and not args.field) or any(p=='/native_account_field_contract' or p.startswith('/native_account_field_contract/') or (p=='' and args.prepare) for p in (args.field or [])):
+                        from .workbench_inspect import account_field_contract
+                        result['native_account_field_contract']=account_field_contract(client)
             elif args.command == 'status':
                 result = client.execute_kw(MODEL, 'status', [], {'keys': args.key, 'limit': args.limit, 'after': args.after})
                 if args.deliver:

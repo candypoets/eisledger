@@ -96,3 +96,22 @@ def test_conventional_read_query_options_preserve_exact_native_arguments(tmp_pat
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','search-read','account.account','--domain','[]','--kwargs-json','{"fields":["name"]}'])
     with pytest.raises(SystemExit):odoo_cli.main()
     assert len(calls)==1
+
+
+def test_exact_account_metadata_selection_needs_no_prepare_or_unrelated_intake_reads(tmp_path,monkeypatch,capsys):
+    (tmp_path/'job').mkdir()
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(tmp_path/'job'))
+    calls=[]
+    class Client:
+        def execute_kw(self,*args):
+            calls.append(args)
+            assert args[1]=='fields_get'
+            return {'code':{'type':'char'},'tenant_pcn':{'type':'char'}}
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:Client())
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--field','/native_account_field_contract/pcn_fields_present'])
+    odoo_cli.main()
+    assert json.loads(capsys.readouterr().out)=={'/native_account_field_contract/pcn_fields_present':['tenant_pcn']}
+    assert calls==[('account.account','fields_get',[],{'attributes':['type','string','readonly']})]
+    def failed(*args):raise RuntimeError('Native metadata unavailable')
+    monkeypatch.setattr(odoo_cli,'_recorded_client',failed)
+    with pytest.raises(RuntimeError,match='Native metadata'):odoo_cli.main()

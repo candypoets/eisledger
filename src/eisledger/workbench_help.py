@@ -103,7 +103,7 @@ TOPICS = {
         'query_example': {'model': 'account.move', 'fields': ['ref', 'state', 'amount_total'],
                           'domain': [['ref', '=', 'EXACT_SOURCE_IDENTIFIER']], 'limit': 20, 'after': 0},
         'history_query': {'partner_ids': ['ACTUAL_NATIVE_PARTNER_ID'], 'partner_name': 'SOURCE_NAME', 'limit': 20},
-        'response': 'Current bounded company/configuration, source manifest/excerpts/hashes, records, ranked history candidates, open bank/match hints, settlement and blockers. Exact fields return JSON Pointer projection.',
+        'response': 'Current bounded company/configuration, source manifest/excerpts/hashes, records, ranked history candidates, open bank/match hints, settlement and blockers. Exact fields return JSON Pointer projection. Explicit /native_account_field_contract selection works with or without --prepare; metadata-only selection reads only native fields metadata.',
         'continuation': 'Follow has_more/next_after using unchanged domain. Hints are not treatment decisions.'},
     'apply': {
         'command': 'eisledger-odoo apply internal/operations.json',
@@ -144,6 +144,7 @@ TOPICS = {
         'check': 'eisledger-odoo result-check internal/result.json; also rejects pending failed/uncertain native call reviews before final handoff. Proven zero-RPC parsing failures stay retained and do not need ledger review.',
         'compose': 'eisledger-odoo result-compose internal/scaffold.json internal/decisions.json --output internal/result.json',
         'decisions_contract': {'required': ['status','reply','summary','cases'],
+            'blocker_catalog':'Optional map of names to exact {code,message} blockers. Scope blockers may mix selected catalog-name strings and inline objects. Every scope explicitly selects its blockers; no automatic propagation, owner, state or readiness inference. Unknown names, invalid shapes and duplicate scope codes fail before output. Inline contract unchanged.',
             'status_values':list(get_args(AccountingStatus)),
             'reply':{'subject':'Explicit consolidated business subject','body':'Concise completed work, exact client fact requests and material draft/review limits; full evidence stays in the audit/artifacts'},
             'state_values':list(get_args(Preparation.model_fields['state'].annotation)),

@@ -955,3 +955,63 @@ bounded and no helper code navigation is needed. No OCR/source/visual/evidence
 reduction, no deployments/other-worktree/client DB changes. Same reference byte
 inputs/trusted clock/native addons/config/empty start/pinned images/Sol medium/
 4+4+6+30/218+20 gate. Freeze/run iteration11.
+
+## Iteration11 completed audit and iteration12 plan
+
+Frozen d9bb29d, runtime/goal-speed-4afa6c1f7523ae6a: completed483.069s,
+2.290x reference; full automated/native/source/owner/manual gates pass4/4/6/30/
+7 originals/218 mechanical/20 actual previews. One thread/pass, no pending RPCs,
+no mutation replay, fee unposted and propagated to Q2/first FY/next comparative;
+annual developer XSD internal, external history/review separate. Native maxima
+2,525,813input/2,400,256cached/125,557uncached/11,571output;52shell/20images/
+72tools/28modelcalls/116RPC. Shell union67.076(sum67.831), outside394.326,
+first-command-to-final461.402, finalgap4.442. Best remains375.621s;3x unachieved.
+Record-field preflight avoids guessed native fields, but exact metadata selection
+`inspect --field /native_account_field_contract` is absent without --prepare.
+Native inspect succeeds then helper selection fails, recovery at32s, finalguard
+435→457s requires audit delta/corrected review. This is a helper contract defect,
+not an uncertain mutation or absent Odoo capability. Preserve failure evidence.
+Startup rereads job/manifest alongside prepare, 26,694byte multi-topic help,
+9,242 repeated topics and22,306 broad completion/export/archive references.
+Invoice plan99s versus reference best~71s; bank127/matches149s; finalsettle
+195.777→226.751; artifact237.644. Audit8,417bytes written323s; full completion
+context/schema22,140bytes read330s; final7,845bytes decisions435s; late review
+delta482/finaldecisions7,857. Shared professional blocker repeated six times,
+client fee three times and annual XSD twice despite identical explicit judgments.
+Fewer tools and lowest uncached input so far still did not prove elapsed savings.
+
+Iteration12: make an explicitly selected account metadata projection work with
+or without --prepare, including nested JSON Pointers. Selection-only request
+should invoke the requested native fields metadata, not unrelated ledger/source
+inspection. This is actual native metadata, no inferred mapping, cache or
+classification. Native metadata failure remains failed/uncertain, not hidden.
+Compact workbench skill to a short complete execution/recovery method plus
+progressive public topics and retained detailed references. Avoid full-topic/broad
+reference rereads unless a concrete question needs them; keep every original,
+source selection, ambiguity, native readback, fixed-point, artifact, owner and
+readiness invariant. Full guidance remains available, not removed.
+Add optional explicit blocker_catalog to result-compose: each code/message is
+written once, exact scopes select catalog names or inline blockers. No automatic
+propagation/owner/readiness decision, no event graph, no new accountant. Expansion
+must equal existing fully inline final result byte-for-byte; unknown names/invalid
+shapes/duplicate scope blockers fail before output. Keep every precise client fact
+request and internal/review exception. Probe saved completed decisions to measure
+bytes/equality/zeroRPC, focused and full regressions, then freeze/run identically
+matched medium case. Do not change native addons, images, sources, effort, required
+artifacts or review coverage. Audit next run before changing anything else.
+
+Iteration12 pre-run validation: full ordinary suite and focused inspect/artifact/
+public-help/receipt regressions pass (runtime/goal-iteration-12-suite.log and
+-focused.log). Explicit metadata-only selection requires only native fields_get,
+no intake/ledger query or unrelated source reads; nested pointers supported,
+actual failure still propagates. Public topics remain <8KB, context/schema/skill/
+whitespace checks pass. Skill11,110→6,849bytes retains accounting/evidence/
+recovery/owner/readiness/original/preview/all-artifact rules and targeted references.
+Private saved-completed-case blocker probe runtime/goal-blocker-catalog-probe-
+2367f8a700c24b1f:0.1707s for two complete compositions, zeroRPC, compact decisions
+7,868→6,286bytes (1,582saved), complete final result bytes identical. Three explicit
+blocker definitions; scope assignments unchanged. Tests cover mixed inline/names,
+no auto-assignment, unknown/malformed/duplicate failure before output. No model
+performance gain claimed from mechanical probe. Freeze/run identical reference
+source/clock/company/native addons/empty disposable start/pinned images/Sol medium/
+complete4+4+6+30/7+218+20 gates. No production/deployment/client/other-worktree edits.
