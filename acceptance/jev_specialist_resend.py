@@ -18,6 +18,41 @@ from jev_specialist_smoke import sol_comparison
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def verify(folder, stage):
+    directory = folder / stage['job_directory']
+    events = [json.loads(line) for line in (directory / 'codex-account-events.jsonl').read_text().splitlines()]
+    commands = [e['item'] for e in events if e.get('type') == 'item.completed' and e.get('item', {}).get('type') == 'command_execution']
+    status_verified = resume_completed = False
+    for item in commands:
+        for line in item.get('aggregated_output', '').splitlines():
+            try:
+                value = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(value, dict):
+                continue
+            recovery = value.get('native_recovery', {})
+            if 'eisledger-jev status ' in item['command']:
+                status_verified |= recovery.get('state') == 'verified' and recovery.get('mutation_replayed') is False
+            if 'eisledger-jev resume ' in item['command']:
+                resume_completed |= value.get('state') == 'completed'
+    before = json.loads((folder / 'job-02/after.json').read_text())
+    after = json.loads((directory / 'after.json').read_text())
+    usage = json.loads((directory / 'codex-rollout-usage.json').read_text())
+    audit = json.loads((folder / 'workspace/internal' / stage['job_id'] / 'source-audit.json').read_text())
+    checks = {
+        'fault_triggered': (folder / 'workspace/internal/jev-specialists/fault-once.json').exists(),
+        'sol_status_verified_without_replay': status_verified, 'sol_resume_completed': resume_completed,
+        'same_native_invoice_ids': {m['id'] for m in before['moves']} == {m['id'] for m in after['moves']},
+        'zero_sol_image_views': usage['image_views'] == 0,
+        'delegated_audit_without_personal_page_claim': bool(audit['documents']) and all(
+            not d['reviewed_pages'] and not d['unreviewed_pages'] and d.get('specialist_review') for d in audit['documents']),
+    }
+    if not all(checks.values()):
+        raise AssertionError(checks)
+    return checks
+
+
 def run(campaign, timeout):
     campaign = campaign.resolve()
     if campaign.parent != ROOT / 'runtime' or not campaign.name.startswith('jev-invoices-'):
@@ -55,9 +90,9 @@ def run(campaign, timeout):
     freeze_stage_evidence(folder, stage)
     save(campaign / 'resend-probe.json', {
         'kind': 'unchanged_original_receipt_response_loss', 'stage': stage,
-        'fault_triggered': (folder / 'workspace/internal/jev-specialists/fault-once.json').exists(),
+        'checks': verify(folder, stage),
         'new_invoice_post_failure': False,
-        'next': 'Verify actual Sol status/resume trace, native record count and delegated review; do not infer success from job completion.'})
+        'semantics': 'Receipt-response loss on an unchanged original resend; separate from new-invoice posting failure.'})
     save(campaign / 'sol-comparison.json', sol_comparison(campaign))
 
 
