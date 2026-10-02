@@ -1323,3 +1323,42 @@ reference/candidate tenants, identical original inputs/configuration/images, and
 synchronous stage evidence freezing before the next mail. Target remains one-third
 of the completed reference elapsed with full supported/evidence equivalence, not
 fewer calls. Preserve this failed broad-workload iteration and its quality caveats.
+
+### Intake replay audit and predispatch validation — 2026-10-02
+
+Frozen `dab17da` Cignite candidate completed four original emails in **947.730s**
+with **2,023,655 input / 1,840,768 cached / 182,887 uncached / 18,785 output**
+tokens, versus matched reference **955.877s** and **1,573,395 / 1,317,376 /
+256,019 / 21,319**. These are distinct-stage thread maxima, not cumulative
+snapshot sums. 100 versus 109 shell items did not produce meaningful elapsed
+savings. Four repeated local context-schema failures created **199.524s** of
+observed receipt recovery. Candidate incorrect fiscal archive dating and three
+unexpanded source selectors prevent a completed-quality speed claim. The
+reference's excluded nonmaterial logo remains in its hash-bound immutable inbox
+with actual review, but lacks a canonical archive copy; that explicit semantic
+materiality distinction must not become a fictional verified archive hash.
+
+Next implementation moves complete local decision/schema/source/path checks
+ahead of all native calls. Existing source selectors copy literal facts bound to
+the declared document's path/hash and retain the original operator selection.
+Malformed decisions dispatch zero RPCs; actual failed or uncertain native calls
+retain their review/readback guard. The public prepared contract now supplies
+canonical native-year/undated archive rules, exact empty authored context types,
+and trusted transport availability without credentials or identity conclusions.
+The isolated benchmark explicitly marks its absent research service unavailable
+for both routes; an unset production endpoint remains unknown, not unavailable.
+
+Applied Skill Creator progressive disclosure: the workbench entry is now 4,281
+bytes rather than 8,643, with preserved conditional native-operation guidance
+in `references/native-work.md`. No unsupported classifier or second accounting
+service was introduced. Full contracts/knowledge/schema remain accessible for
+concrete missing fields, legal treatment and native work. This change targets
+repeated context and broad discovery, rather than optimizing a fixture's answers.
+
+Validation: 64 focused intake tests plus the affected inspect/help/runtime/
+completion tests pass; skill frontmatter validation and diff whitespace checks
+pass. All tests use temporary/mock state. Next executable action: freeze this
+milestone and replay matched Cignite from fresh independent disposable native
+tenants, then audit every stage before deciding on further speed work.
+The target remains a completed reference-relative 3× reduction; no such gain
+has been established for the broader workloads.

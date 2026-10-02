@@ -203,3 +203,96 @@ readiness/artifacts and owner exceptions. Audit each previous trace before the
 next iteration. Preserve failed faster samples and unavailable timing attribution.
 Eligible speed comparisons require full supported work and durable evidence;
 fewer broad reads alone do not close this measured regression.
+
+## Local validation caused needless native receipt recovery, 2026-10-02
+
+The frozen `dab17da` candidate in campaign
+`runtime/goal-workloads-899f111bd9983ba8` repeated the same result-contract error
+in its first two intake stages. Sol copied runtime-native company context into
+`summary.odoo_context`, which the canonical authored result requires to remain
+`{}`. The orchestrator attaches native context after handoff. This was a local
+schema mistake, not an uncertain accounting mutation or classification.
+
+The first compose dispatched six successful native inspect/count RPCs before
+validating that local result. Its failed command therefore acquired a failed
+RPC receipt. A corrected compose repeated six successful readbacks but was
+properly blocked pending receipt review. Sol inspected receipts, retained a
+correction audit, reviewed the earlier failure against the fresh readback, and
+composed again. The guard preserved quality, but the dispatch order created
+unnecessary recovery work.
+
+| Completed stage | Candidate / reference seconds | Candidate input / cached / uncached / output | Observed local-failure-to-receipt-review window |
+| --- | --- | --- | --- |
+| First intake | 210.472 / 182.042 | 442,297 / 411,264 / 31,033 / 4,253 | 47.060 seconds |
+| Statement intake | 262.431 / 261.629 | 536,980 / 482,688 / 54,292 / 5,084 | 48.222 seconds |
+
+These are measured recovery windows, not an independently measured speedup from
+a later fix. Each stage used one Sol attempt. The completed frozen candidate
+has not demonstrated the requested threefold treatment-time reduction. Lower
+shell-call count did not establish a time or total-input saving.
+
+The next implementation validates all explicit local result and audit decisions
+before any accounting RPC: complete result schema and unfinished-scaffold guards,
+source/template identity, dispositions and facts, source excerpts, actual page
+coverage, archive paths and existing hashes, native-receipt absence, review
+selection and final output paths. It then revalidates native empty ledger, bank,
+all three report models, company configuration and operation history, and checks
+actual uncertain receipts before committing the ordinary audit/result evidence.
+No accounting judgment, source coverage, uncertain-RPC guard or immutable evidence
+requirement was weakened. The frozen benchmark workers and sources remain
+unchanged.
+
+A real CLI regression now demonstrates that invalid native-context fields dispatch
+zero RPCs, produce a `ledger_dispatch=not_called` local-failure receipt, and allow
+the corrected next compose to succeed without native receipt review. The focused
+suite also checks malformed archive/disposition/fact/page/excerpt/preview/output
+selections before dispatch and retains the genuine uncertain-RPC tests. All 58
+intake tests and 112 related helper/evidence tests pass. Future measured runs must
+validate the expected saving; the current failing approach remains recorded.
+
+The same local context-schema mistake occurred in all four frozen stages. The
+complete observed recovery windows were **47.060, 48.222, 50.029 and 54.213
+seconds**, totaling **199.524 seconds** between failed command receipts and their
+reviews. Each stage attempted composition three times and each attempt reread the
+six native empty-state proof operations. A valid new compose performs those six
+read-only operations once, after local validation. Prepare retains its separate
+six-read initial proof; both checkpoints are necessary to detect changes before
+committing the audit. No empty settle is needed, and no actual uncertain-RPC
+review guard was removed.
+
+The full frozen clarification route used **947.730 seconds**, versus **955.877
+seconds** for the matched reference. Its input/cached/uncached/output token totals
+were **2,023,655 / 1,840,768 / 182,887 / 18,785**, versus reference
+**1,573,395 / 1,317,376 / 256,019 / 21,319**, using maxima within each thread and
+summing distinct stage threads. Candidate shell calls were 100 versus 109. This
+shows why fewer calls or lower uncached input alone are insufficient: total input
+increased and elapsed time barely changed. No speed comparison is certified.
+
+All frozen raw/body and declared audit/source hashes verify, as do the candidate's
+job-specific audit files at terminal workspace readback. Both routes recognized
+all four sources and narrowed the final questions correctly, without unsupported
+posting/reconciliation or invented report scope. Strict artifact caveats remain:
+the reference preserves an excluded nonmaterial logo in its immutable inbox
+without an archive copy; the candidate assigns fiscal-year folders from printed
+dates/default December boundaries without proving relevant native fiscal scope
+when entity relevance/ownership/first-period evidence is unresolved. The latter
+must use the canonical `undated` policy when no relevant native fiscal year is
+established. Neither difference is silently marked verified.
+
+The frozen fourth-stage audit also retained three raw `$source` identifier
+selectors despite claiming literal copying. Exact original bytes, excerpts,
+coordinates and literals elsewhere remain available, but that expansion was not
+performed. The next helper now invokes the existing pure source selector before
+RPCs, requires each selection to belong to that document's exact source path and
+SHA-256, and retains the original selected plan under its own durable hash. The
+committed audit contains actual copied literal facts; malformed/other-document
+selectors dispatch no RPC and archive nothing. Canonical archive policy and strict
+empty authored runtime context are present in the preparation's compact contract.
+
+The next matched iteration must measure predispatch validation and corrected
+contract/prompt behavior, minimize duplicate context/discovery and repeated source
+facts across audit/summary/risks/reply, and keep all previous source/exception
+answers accessible by exact evidence selection. The target remains a completed,
+quality-preserving threefold reduction across varied workloads; this frozen
+approach did not achieve it. Private per-stage/full-route judgments are under the
+campaign's `private-stage-audits/`, with no private client documents in this report.

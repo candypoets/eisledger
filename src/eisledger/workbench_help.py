@@ -4,6 +4,15 @@ from .accounting_workbench import transport_contract
 from .contracts import AccountingStatus, Preparation
 
 
+INTAKE_ARCHIVE_POLICY = {
+    'layout':'archive/CATEGORY/NATIVE_FISCAL_YEAR/FILENAME; originals remain unchanged in inbox. Copy genuine material documents, never generated metadata or full email wrappers, into the archive.',
+    'categories':['sales_invoices','purchase_invoices','receipts','bank_statements','payment_proofs','vat_tva','payroll_social','direct_tax','contracts','fixed_assets','annual_accounts','correspondence','needs_review'],
+    'year':'Use an established relevant-company native fiscal year and source/accounting period. Unknown year or unresolved legal relevance uses undated. A printed calendar date, filename, email date or another entity period does not establish the fiscal year.',
+    'classification':'Sol selects substance/category. Preserve conflicting, incomplete or unclassifiable evidence under needs_review; ownership/treatment uncertainty remains explicit. No inference or automatic posting.',
+    'payroll':'Source payroll uses payroll_social/FISCAL_YEAR/PERIOD; use the evidenced YYYY-MM or annual, and undated for any genuinely unknown year/period.',
+    'private_metadata':'Classification, checksums, extraction and processing evidence stay in internal/, not as received archive documents. Generated workpapers belong in reports/ with the same native year/undated rule.',
+    'detail':'skills/luxembourg-accounting/references/evidence-archive.md contains document-boundary, authority, allocation and detailed naming rules; load the relevant section for those cases.'}
+
 TOPICS = {
     'intake': {
         'command':'eisledger-odoo intake --prepare --output internal/JOB/intake',

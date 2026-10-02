@@ -2,6 +2,27 @@
 import json
 import hashlib
 import re
+import os
+import shutil
+
+
+def runtime_capabilities():
+    """Runtime transport observations, never public company/identity conclusions.
+
+    Only the orchestrator supplies service availability; an unset endpoint does
+    not prove the default service is absent. No lookup or credential is printed.
+    """
+    state=os.getenv('EISLEDGER_COMPANY_RESEARCH_STATUS','unknown')
+    if state not in {'available','unavailable','unknown'}:state='unknown'
+    return {'company_research':{
+        'cli_available':shutil.which('eisledger-company') is not None,
+        'module_entrypoint':'python -m eisledger.company_research_cli',
+        'service_state':state,
+        'observation_source':'orchestrator configuration' if state!='unknown' else 'not observed',
+        'endpoint_explicitly_configured':bool(os.getenv('EISLEDGER_COMPANY_RESEARCH_URL')),
+        'meaning':'Transport capability only; unavailable/unknown never means company absent or identity verified.',
+        'next_action':'Retain the internal lookup limitation and continue unaffected work; reuse prior observations unless entity, query or capability changed.' if state=='unavailable' else
+            'Use the public adapter for a genuinely missing company fact. If its executable is absent, the module entrypoint uses the same adapter; do not alternate transports after an observed service outage.'}}
 
 
 def saved_projection(workspace,path,pointers,expected_hash=None):
@@ -71,5 +92,6 @@ def prepare_sources(job,snapshot,limit=20,after=0):
     return {'current_request':{'message_id':message.get('message_id'),'text':body[:8000],
                 'truncated':len(body)>8000,'full_request':'/run/job/job.json'},
             'trusted_preparation_context':value.get('preparation_context'),
+            'runtime_capabilities':runtime_capabilities(),
             'source_texts':sources,'source_texts_has_more':len(manifest)>after+limit,
             'source_selection':'Exact inspect --source TEXT --first NEXT_FIRST --limit COUNT; add --tokens only for needed token handles. Source hash and warnings retained; other channels/original pages remain available.'}

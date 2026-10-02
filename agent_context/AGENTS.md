@@ -99,8 +99,10 @@ claim that future work or reminders have been scheduled.
 - Original mail/documents stay in `/workspace/inbox` and the private mail audit.
   Classified evidence uses `/workspace/archive/<category>/<fiscal-year>/`;
   generated workpapers/reports use `/workspace/reports/<category>/<fiscal-year>/`.
-  Read the [archive reference](/opt/eisledger/skills/luxembourg-accounting/references/evidence-archive.md)
-  for canonical categories, unknown dates, payroll periods and private metadata.
+  Follow the compact archive policy in the public intake contract for categories,
+  unknown dates, payroll periods and private metadata. Read the relevant section of
+  the [archive reference](/opt/eisledger/skills/luxembourg-accounting/references/evidence-archive.md)
+  for a concrete rule not covered there, including authority documents or allocations.
   Do not overwrite originals, archive full email wrappers as correspondence, or
   invent a second Vault tree. `reports/job_*` is never a client document.
 - Government correspondence uses that same email/archive workflow, not a separate
@@ -117,8 +119,16 @@ claim that future work or reminders have been scheduled.
 ## Company-field ownership
 
 Inspect existing Odoo identity and retained sources first; never replace an established legal entity.
-Before requesting accessible company background/history, use `eisledger-company search`
-and the [company research procedure](/opt/eisledger/skills/luxembourg-accounting/references/company-research.md).
+Before requesting accessible company background/history, inspect the public
+workbench capability projection and retained research evidence first. Use the
+available public company-research adapter for a missing accessible fact; its
+module entrypoint supplies the same adapter when the executable is absent. The
+[company research procedure](/opt/eisledger/skills/luxembourg-accounting/references/company-research.md)
+provides detailed query and identity rules for a concrete lookup question.
+For an observed unavailable adapter, retain the precise internal limitation and
+continue unaffected work; do not repeat transports or broad discovery merely to
+rediscover the same outage. Unknown reachability is not an observed outage. Missing
+records or unavailable lookup never prove company absence or verified identity.
 A candidate is not a verified match; retain the matched response, retrieval date
 and rationale in `company/research/`. Public filings prove neither current tax
 status, balances nor a mandate.

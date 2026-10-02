@@ -1,0 +1,70 @@
+# Native work and completed-artifact handoff
+
+Read the relevant section for supported mutations, reconciliation, report/artifact preparation or full-scope result assembly. Sol supplies all judgments; helpers preserve the existing native boundary and durable evidence.
+
+- Apply source-bound batches with stable idempotency keys and `--save` receipts.
+  Saved apply output gives exact native IDs and uncompared native outputs; source
+  fields already verified by Odoo are not repeated. The full saved file is unchanged.
+  For another exact value use `inspect --saved FILE --field POINTER`; optionally
+  bind `--sha256` to its saved reference. This is local inspection, no new RPC.
+  Prefer `apply FILE --recipes` for selected create/write/post inputs and every
+  source invoice line. Recipes generate transport/readbacks, not classifications.
+  Verify identity before create. Use exact source selectors, not guessed offsets
+  or identifiers; inspect help covers literal text and table-column selectors.
+  Native field metadata is authoritative; never guess localization aliases.
+  `records` blocks unavailable fields before querying: blocked/null means no query,
+  never an empty ledger or accounting capability gap. Choose actual names explicitly.
+  For a proven selected bank relationship use `match-bank`; verify actual native
+  reconciliation links/residuals. Historical ranks are candidates, not decisions.
+  Preserve ambiguous inputs unposted with a precise blocker; continue unaffected
+  work. Failed classification needs no second classifier or trial permutations.
+- Run `settle --save internal/settlement.json` after ledger changes. Odoo ensures
+  affected VAT/native fiscal-year drafts, reuses unchanged fingerprints/versions
+  and generates all calculations/artifacts. Resolve supported native configuration
+  from source evidence; `inspect --preparation MODEL --ids ...` provides singleton
+  diagnostics. Settle again only after changed inputs. Compact state retains native
+  validation evidence; repeat validation for actual failure/change/uncertainty.
+  Annual developer-schema gaps stay precise internal gaps. No external authority.
+- Use `artifact-check SETTLEMENT --output internal/inspection` for all delivered
+  hashes/XML/PDF fields/page text/bounds and previews. Open supplied previews and
+  flagged pages; investigate discrepancies and record actual coverage. Mechanical
+  checks do not prove visual/expert review or submission acceptance. Keep all
+  required artifacts/snapshots/validation records, zeros and review limitations.
+- Build `source-audit --template --receipts SELECTED_FILES --output TEMPLATE`.
+  Supply explicit source decisions via `source-audit DECISIONS --template-file
+  TEMPLATE --output AUDIT`; exact contract is in audit help. Template retains
+  bounded source text and selected verified native readbacks, not judgments.
+  Decide every source's archive/disposition/pages and facts.assessment; add exact
+  facts beyond retained excerpts using `$source_excerpt`/`$native_fields`. Write
+  each distinct treatment/comparison once. Retain source-linked exceptions with
+  client, internal configuration/capability and professional-review owners.
+  Account for every input: processed/native links, duplicate/existing record,
+  excluded/reason or unresolved/exact missing fact. Canonical archive rules remain
+  in the archive reference below. Complete the audit after actual source/native/
+  preview review; `review_limits.preview_review` acknowledges exact views. For
+  earlier checkpoints use `--previous` deltas, not unchanged plan rewrites.
+- Finish with `result-scaffold SETTLEMENT --output SCAFFOLD --decisions-output
+  DECISIONS`, then `result-compose SCAFFOLD DECISIONS --output RESULT`.
+  Result help covers exact summary/state/blocker/check types and references.
+  Explicit shared defaults/check evidence avoid repetition; each scope selects
+  differences and actual native references. Optional `blocker_catalog` writes
+  each precise code/message once; each case explicitly selects catalog names or
+  inline blockers. It never infers affected scopes. Every judgment remains Sol's.
+  Reuse retained source/native comparisons, settlement and inspection evidence.
+  Passed checks need evidence; omitted checks remain unknown. Unverified external
+  history, missing inputs, internal gaps and professional review stay distinct.
+  Draft purpose stays preparing; do not assert prepared/expert approval/submission
+  without required evidence. Write one concise business reply and summary pointing
+  to the complete audit; preserve every precise client question and material limit.
+  Successful compose already validates its checksum-bound handoff. Repeat checks
+  only after changed evidence/result or a concrete issue; never reprint all artifacts.
+  Scaffold returns the exact compact decision contract beside the template.
+  Reply body may select a private UTF8 text file with `{"$text":"internal/reply.txt"}`;
+  this preserves authored line breaks without JSON escaping or retyping.
+
+For uncertain mutation, `status --key KEY` and native readback precede retry; never
+change keys or replay blindly. `status --deliver` recovers existing exports without
+recalculation. A missing receipt while execution may continue is not failure.
+`workbench-help call-review` documents explicit failed/uncertain receipt disposition.
+Zero-RPC syntax failures need no ledger review; actual native failures remain.
+

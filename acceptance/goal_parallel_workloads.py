@@ -229,6 +229,7 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
         'EISLEDGER_AGENT_ENGINE':'codex','EISLEDGER_ACCOUNTING_STRATEGY':'solo',
         'EISLEDGER_ACCEPTANCE_CODEX_MODEL':'gpt-6.1-sol','EISLEDGER_ACCEPTANCE_CODEX_REASONING_EFFORT':'medium',
         'EISLEDGER_AGENT_TIMEOUT_SECONDS':str(timeout),'EISLEDGER_BENCHMARK_RETAIN_TRACE':'1',
+        'EISLEDGER_COMPANY_RESEARCH_STATUS':'unavailable',
         'EISLEDGER_ODOO_SECRET':'/run/secrets/odoo.json','EISLEDGER_TENANT_ID':manifest['tenant_id'],
         'EISLEDGER_ODOO_DATABASE':manifest['database'],'EISLEDGER_SIMULATION_MODE':'1','EISLEDGER_MAIL_MODE':'mock'}
     docker_client=docker.from_env()

@@ -365,3 +365,131 @@ def test_changed_prior_archived_source_blocks_reuse_even_if_audit_json_unchanged
     with pytest.raises(ValueError):
         compose(native, job, root, second['bundle'], path, 'internal/job-B/result.json')
     assert not (root / 'internal/job-B/result.json').exists()
+
+
+def test_cli_invalid_result_context_then_correction_dispatches_no_rpc_or_receipt_review(tmp_path, monkeypatch, capsys):
+    """The real CLI journals local failures as not dispatched, not uncertain RPCs."""
+    import sys
+    from eisledger import odoo_cli
+    from eisledger.odoo_receipts import summaries
+    native, job, root = setup(tmp_path)
+    prepared = prepare(native, job, root, 'internal/job-A/intake')
+    path, decisions = judgments(root, prepared)
+    decisions['result']['summary']['odoo_context'] = {'uid': 6, 'company': 'Unestablished tenant'}
+    path.write_text(json.dumps(decisions))
+    monkeypatch.setenv('EISLEDGER_WORKSPACE', str(root))
+    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job))
+    monkeypatch.setattr(odoo_cli, '_client', lambda: native)
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'intake', prepared['bundle']['path'],
+                                      str(path), '--output', 'internal/job-A/result.json'])
+    native.calls.clear()
+    with pytest.raises(ValueError, match='Extra inputs are not permitted'):
+        odoo_cli.main()
+    assert native.calls == []
+    failed, = summaries(job, root)
+    assert failed['rpc_started'] == 0 and failed['ledger_rpc_proven_not_called']
+    assert failed['review'] is None
+    assert not (root / 'archive').exists()
+    assert not (root / 'internal/job-A/result-source-audit.json').exists()
+    decisions['result']['summary']['odoo_context'] = {}
+    path.write_text(json.dumps(decisions))
+    odoo_cli.main()
+    result = json.loads(capsys.readouterr().out)
+    assert result['valid'] and len(native.calls) == 6
+    assert not (job / 'odoo-call-reviews').exists()
+
+
+@pytest.mark.parametrize('invalid', [
+    'archive_none', 'archive_category', 'archive_conflict', 'archive_symlink',
+    'disposition_none', 'disposition_whitespace', 'missing_assessment', 'out_of_range_page',
+    'page_overlap', 'native_receipt', 'wrong_source_excerpt', 'out_of_range_excerpt',
+    'review_limits', 'preview_missing', 'result_summary', 'output_exists', 'output_parent_file',
+    'scaffold_reply', 'scaffold_risk',
+])
+def test_all_local_selection_errors_fail_before_native_dispatch_or_archive(tmp_path, invalid):
+    native, job, root = setup(tmp_path)
+    prepared = prepare(native, job, root, 'internal/job-A/intake')
+    path, decisions = judgments(root, prepared)
+    document = decisions['audit']['documents'][0]
+    archive = root / document['archive_path']
+    if invalid == 'archive_none': document['archive_path'] = None
+    elif invalid == 'archive_category': document['archive_path'] = 'inbox/copy.pdf'
+    elif invalid == 'archive_conflict':
+        archive.parent.mkdir(parents=True); archive.write_bytes(b'previous artifact must survive')
+    elif invalid == 'archive_symlink':
+        archive.parent.mkdir(parents=True); archive.symlink_to(root / 'inbox/source-1.pdf')
+    elif invalid == 'disposition_none': document['disposition'] = None
+    elif invalid == 'disposition_whitespace': document['disposition'] = '   '
+    elif invalid == 'missing_assessment': document['facts'] = {}
+    elif invalid == 'out_of_range_page': document['reviewed_pages'] = [2]
+    elif invalid == 'page_overlap': document['unreadable_pages'] = [1]
+    elif invalid == 'native_receipt': document['native_receipts'] = [{'path': 'internal/fake-receipt.json', 'key': 'fake'}]
+    elif invalid == 'wrong_source_excerpt': document['facts']['field'] = {'$source_excerpt': {'text': 's2-embedded', 'first': 1, 'count': 1}}
+    elif invalid == 'out_of_range_excerpt': document['facts']['field'] = {'$source_excerpt': {'text': 's1-embedded', 'first': 2, 'count': 1}}
+    elif invalid == 'review_limits': decisions['audit']['review_limits'] = None
+    elif invalid == 'preview_missing': decisions['audit']['review_limits'] = {'preview_review': {'inspection': 'internal/missing.json', 'findings': 'Explicit actual findings'}}
+    elif invalid == 'result_summary': decisions['result']['summary']['actions'] = None
+    elif invalid == 'output_exists': (root / 'internal/job-A/result.json').write_bytes(b'previous result must survive')
+    elif invalid == 'output_parent_file': (root / 'internal/job-A/bad-parent').write_bytes(b'not a directory')
+    elif invalid == 'scaffold_reply': decisions['result']['reply']['subject'] = 'Draft — operator assessment pending'
+    elif invalid == 'scaffold_risk': decisions['result']['summary']['risks'] = ['Result scaffold only: complete the source audit, checks and client reply before handoff.']
+    path.write_text(json.dumps(decisions))
+    native.calls.clear()
+    destination = 'internal/job-A/bad-parent/result.json' if invalid == 'output_parent_file' else 'internal/job-A/result.json'
+    with pytest.raises((ValueError, OSError)):
+        compose(native, job, root, prepared['bundle'], path, destination)
+    assert native.calls == []
+    assert not (root / 'internal/job-A/result-source-audit.json').exists()
+    if invalid == 'archive_conflict': assert archive.read_bytes() == b'previous artifact must survive'
+    elif invalid == 'archive_symlink': assert archive.is_symlink()
+    elif invalid not in {'output_exists', 'output_parent_file'}: assert not (root / 'archive').exists()
+
+
+def test_unknown_legal_relevance_receives_canonical_undated_policy_without_classification(tmp_path):
+    native, job, root = setup(tmp_path)
+    prepared = prepare(native, job, root, 'internal/job-A/intake')
+    policy = prepared['contract']['archive_policy']
+    assert 'unresolved legal relevance uses undated' in policy['year']
+    assert 'needs_review' in policy['categories'] and 'bank_statements' in policy['categories']
+    editable = json.loads((root / prepared['decisions_template']['path']).read_text())
+    assert editable['audit']['documents'][0]['archive_path'] is None
+    assert editable['audit']['documents'][0]['disposition'] is None
+    assert 'runtime attaches native context' in prepared['contract']['summary_types']['odoo_context']
+    # Native calendar-year defaults do not mechanically classify/date the source.
+    assert native.company['fiscalyear_last_month'] == 12
+
+
+def test_exact_identifier_fact_selection_is_copied_and_original_selection_remains_durable(tmp_path):
+    native, job, root = setup(tmp_path)
+    prepared = prepare(native, job, root, 'internal/job-A/intake')
+    path, decisions = judgments(root, prepared)
+    selection = {'$source': {'text': 's1-embedded', 'line': 1, 'after': 'Source '}}
+    decisions['audit']['documents'][0]['facts']['identifier'] = selection
+    path.write_text(json.dumps(decisions))
+    native.calls.clear()
+    completed = compose(native, job, root, prepared['bundle'], path, 'internal/job-A/result.json')
+    assert completed['valid'] and len(native.calls) == 6
+    audit = json.loads((root / completed['audit']['path']).read_text())
+    assert audit['documents'][0]['facts']['identifier'] == 'identity evidence'
+    operator = audit['operator_selection']
+    retained = root / operator['path']
+    assert hashlib.sha256(retained.read_bytes()).hexdigest() == operator['sha256']
+    assert json.loads(retained.read_text())['audit']['documents'][0]['facts']['identifier'] == selection
+
+
+@pytest.mark.parametrize('selection', [
+    {'$source': {'text': 's1-embedded', 'line': 1, 'after': 'Absent literal'}},
+    {'$source': {'text': 's1-embedded', 'line': 2}},
+    {'$source': {'text': 's1-embedded', 'line': 1, 'after': 'Source'}, 'invented': 'value'},
+    {'$source': {'text': 's2-embedded', 'line': 1, 'after': 'Source '}},
+])
+def test_malformed_or_other_document_identifier_fact_does_no_native_dispatch(tmp_path, selection):
+    native, job, root = setup(tmp_path, sources=2)
+    prepared = prepare(native, job, root, 'internal/job-A/intake')
+    path, decisions = judgments(root, prepared)
+    decisions['audit']['documents'][0]['facts']['identifier'] = selection
+    path.write_text(json.dumps(decisions))
+    native.calls.clear()
+    with pytest.raises(ValueError):
+        compose(native, job, root, prepared['bundle'], path, 'internal/job-A/result.json')
+    assert native.calls == [] and not (root / 'archive').exists()

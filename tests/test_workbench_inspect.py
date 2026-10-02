@@ -34,6 +34,7 @@ def test_unified_source_projection_preserves_ambiguities_and_bounds_large_docume
     assert result['source_texts'][0]['text_channels'][0]['lines'][0]['text']=='Mutually exclusive EUR 50 or EUR 80'
     assert result['source_texts'][0]['text_channels'][0]['has_more']
     assert result['trusted_preparation_context']['current_date']=='2026-10-01'
+    assert result['runtime_capabilities']['company_research']['service_state'] in {'available','unavailable','unknown'}
     assert sum(len(l['text'].encode()) for d in result['source_texts'] for c in d['text_channels'] for l in c['lines'])<=16000
 
 
@@ -73,6 +74,7 @@ def test_prepare_cli_returns_request_native_state_and_actual_field_contract_even
     assert result['native_account_field_contract']['pcn_fields_present']==['custom_pcn_leaf']
     assert result['current_request']['text']=='Complete supported payroll'
     assert result['trusted_preparation_context']['current_date']=='2026-10-01'
+    assert result['runtime_capabilities']['company_research']['module_entrypoint']=='python -m eisledger.company_research_cli'
     assert json.loads((workspace/'internal/current.json').read_text())['current_request']==result['current_request']
     calls.clear()
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--prepare','--field','/company'])
@@ -135,3 +137,19 @@ def test_saved_exact_field_projection_is_hash_bound_local_and_bounded(tmp_path,m
         with pytest.raises(ValueError):saved_projection(tmp_path,'internal/saved.json',pointers,sha)
     f.unlink();f.symlink_to(tmp_path/'foreign.json')
     with pytest.raises(ValueError,match='symlink|Symlink'):saved_projection(tmp_path,'internal/saved.json',[''])
+
+
+def test_capability_projection_does_not_infer_service_absence_or_expose_url(monkeypatch):
+    from eisledger.workbench_inspect import runtime_capabilities
+    monkeypatch.delenv('EISLEDGER_COMPANY_RESEARCH_STATUS',raising=False)
+    monkeypatch.delenv('EISLEDGER_COMPANY_RESEARCH_URL',raising=False)
+    monkeypatch.setattr('eisledger.workbench_inspect.shutil.which',lambda _:None)
+    value=runtime_capabilities()['company_research']
+    assert value['service_state']=='unknown' and not value['cli_available']
+    assert value['module_entrypoint']=='python -m eisledger.company_research_cli'
+    monkeypatch.setenv('EISLEDGER_COMPANY_RESEARCH_STATUS','unavailable')
+    monkeypatch.setenv('EISLEDGER_COMPANY_RESEARCH_URL','http://secret-user:secret-password@example.invalid')
+    value=runtime_capabilities()['company_research']
+    assert value['service_state']=='unavailable'
+    assert 'secret-' not in json.dumps(value)
+    assert 'internal lookup limitation' in value['next_action']
