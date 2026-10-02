@@ -17,8 +17,18 @@ Select purchase/sale direction from source facts; use actual partner/account/tax
 when known, or a bounded partner/account name. Optional matching `move_type` selects
 invoice/refund repartitions. This returns actual native fields, posted invoice votes,
 signed tags and installed report ancestry together, reducing repeated catalog reads.
+With explicit actual `tax_ids`, select `mapping_selection:{scope:"selected_taxes"}`
+for mappings touching either source/destination endpoint; optional `position_ids`
+restricts them. Use `scope:"positions"` with actual position IDs, or `all_company`
+for a broad configuration/year-end question. Default legacy mappings cover only
+returned fiscal positions; an unseen parent page cannot establish empty mappings.
+Keep all alternatives, removals and unknown/truncated links. Mapping observations
+need fresh configuration evidence; unchanged ledger fingerprint is insufficient.
 Name matches, history, rates and tax IDs never establish identity or treatment.
-Use returned exact native queries for missing/truncated metadata; preserve internal
+Use returned `fallback_query`/`fallback_queries` for missing/truncated metadata:
+legal id-ordered pages retain the original domain and archived/shared records
+with explicit `active_test:false,preserve_domain:true`. Ordinary exact inspection
+keeps its defaults unless these read-only options are selected. Preserve internal
 capability unknowns and source ambiguities separately. Read more only for a concrete
 gap; ordinary inspect remains available. Exact candidate queries omit unrelated
 source payloads; reuse the prepared current-source projection. When supplied,

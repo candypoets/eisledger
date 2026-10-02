@@ -61,15 +61,15 @@ def native_work_contract(workspace, destination, *, source_manifest):
             'settle': ['eisledger-odoo', 'settle', '--save', paths['settlement']],
             'status': ['eisledger-odoo', 'status', '--save', paths['status']],
         },
-        'input_retention': 'Author existing JSON directly; stdin - requires --input-save at the corresponding new input path. Files are never overwritten. After uncertain execution select status --key EXACT_KEY and native readback; never change keys or retry blindly.',
+        'input_retention': 'Use JSON files or stdin - with --input-save at the new input path. Never overwrite. Uncertain execution needs exact status --key KEY and native readback; never change keys or retry blindly.',
         'candidate_query': {
             'envelope': {'candidate_context': {'direction': 'SELECT_purchase_OR_sale'}, 'limit': 10},
-            'selectors': 'direction purchase/sale required; matching move_type optional. Omit unused partner_name/account_name or partner_ids/account_ids/tax_ids. Names nonblank <=160 characters; IDs actual positive integers, <=20/selector; limit 1..20.',
-            'meaning': 'Read-only native history/labels/signed tax/report ancestry; no identity, relevance or treatment inferred. Unknown/truncated metadata uses exact returned native queries or ordinary inspect.',
+            'selectors': 'purchase/sale required; matching move_type optional. Omit unused partner_name/account_name or partner_ids/account_ids/tax_ids. Nonblank names<=160, actual positive IDs<=20/selector, limit1..20. Explicit tax_ids: mapping_selection={scope:selected_taxes}; positions needs position_ids, all_company is broad.',
+            'meaning': 'Read-only native history/labels/signed tax/report ancestry, no identity/relevance/treatment inferred. Unknown/truncated metadata requires exact native queries.',
         },
         'sources': {
             'manifest': dict(source_manifest), 'pointer': '/attachments',
-            'selection': 'Current manifest source_path -> sources[].reference; sha256 -> sources[].sha256. Inspect omitted rows; use exact text handles. Current body/instructions stay fresh.',
+            'selection': 'Actual manifest source_path/sha256 -> sources[].reference/sha256. Inspect omitted rows; select exact text handles. Current request stays fresh.',
         },
         'recipe_template': {'records': [{
             'key': 'SELECT_STABLE_SOURCE_BOUND_OPERATION_KEY',

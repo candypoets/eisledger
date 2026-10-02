@@ -1964,3 +1964,78 @@ source/configuration/clock and explicit technical local_test allocator readback.
 All three first reference stages are live; provisioning was safely serialized.
 No production deployment or real client database was used. This is a new measured
 experiment, not yet evidence of faster or completed accounting.
+
+### Selected native mapping projection: audit and implementation plan
+
+Current campaign is frozen and will not receive later engineering changes. Two
+independent prior-log audits now retain next generalized targets:
+runtime/goal-native-mapping-projection-audit.json and
+runtime/goal-grandroute-final-efficiency-audit.json. Candidate final returned
+474,545 bytes and authored39,081 output tokens versus reference34,122, despite
+fewer parent model tool calls49/54; shell counts156/53 are not the actual model
+round-trip count. Full fiscal mappings127rows/15,968compact bytes, receipt
+index26,619bytes, default payroll knowledge26,983bytes and account.move fields
+14,391bytes are concrete broad-projection costs.29 saves but zero exact saved
+inspections. Three selector tracebacks alone return10,910bytes. No repeated long
+judgment prose was measured; do not add another deduplication envelope.
+
+Next change planned before editing native code: opt-in `mapping_selection`
+with selected_taxes, positions or all_company scope. Selected taxes are actual
+operator-provided IDs; query fiscal-position tax mappings directly by company
+and BOTH source/destination endpoints, independently of the first page of fiscal
+positions. Preserve all alternatives, removal mappings, actual native condition
+metadata, signed invoice/refund repartitions and full installed report ancestry.
+No applicability/treatment inference. Legacy/default response remains available
+with explicit returned-position-only coverage, including unknown/truncated parent
+scope. Full-company/selected-position inspection remains available for broad
+configuration/year-end questions. Missing metadata/mappings stay unknown when
+scope cannot be established; exact ordinary native fallback must use legal
+1..100 id-ordered pages, preserving the original observation/query provenance.
+Test arbitrary IDs, source/destination/removal mappings, first-page omissions,
+company isolation, missing fields, truncation, refund/group/foreign contexts,
+invalid selections before reads and unchanged observation hashes/readbacks.
+Do not reuse mapping metadata solely from a ledger fingerprint: current native
+report fingerprints do not pin fiscal-position/configuration observation changes.
+The next implementation has no claimed model speed result until another matched
+completed replay proves it.
+
+### Native mapping projection implemented and offline validated (2026-10-02)
+
+Implemented the planned opt-in native mapping scopes. Direct source/destination
+queries no longer depend on the first fiscal-position page; all alternatives and
+removal rows, condition metadata and uninspected linked tax IDs remain explicit.
+Legacy coverage reports returned_positions_only and parent truncation. Group-tax
+children that were not inspected keep reporting unknown. Original native queries
+retain their actual limits/ranking; executable fallback queries use legal id pages
+and explicit active_test/preserve_domain options so archived candidates, shared
+partners and country-global report ancestry survive exact inspection. Ordinary
+inspection defaults are unchanged; this is read-only projection, not accounting
+authority, classification, treatment, computation or configuration freshness.
+
+Focused native-helper tests:71 passed. Public help/native-contract tests:33 passed.
+Full offline suite:2,001 passed, exit0 and100% completion, log
+runtime/goal-native-mapping-full-tests.log. Skill validation and git diff checks
+passed. Current campaign remains frozen at de0f011 and does not include this
+change; no elapsed/token improvement is claimed from offline tests. Fresh native
+integration of the new selectors and a later matched completed replay remain
+the next validation actions.
+
+Current broader reference progress: consulting completed opening and two invoice
+batches (20 posted invoices/28 bank rows); international and payroll completed
+opening and first invoice batches (19/24 and10/20). These counts are execution
+progress, not semantic completion or reconciliation proof. Completed foundation
+audits verified286 frozen hashes,47 source/native links and72 artifacts without
+failures; all18 inspected native XMLs matched their immutable native snapshots.
+Only current-stage source material was disclosed. Staff/trading completeness and
+filing readiness remain precise blockers; preparation did not assume a nil year.
+
+Actual retained native traces are available at benchmark-native-traces/0.jsonl
+for both routes. Private runtime/goal-current-native-phase-timing.json records
+complete call/output and compaction intervals: prior GrandRoute final reference
+tool87.533s/compaction177.096s versus candidate90.903s/144.576s; remaining1223.149s
+and1195.118s are unattributed, not proven reasoning time. New reference foundation
+tasks consulting558.349s, international666.731s, payroll782.824s contain tool time
+48.756s/57.616s/69.224s and no compaction. Native intervals supplement canonical
+elapsed and thread-max usage; they do not replace canonical token observations.
+Next audit targets manual whole-year report-period scaffolding/export and repeated
+policy/help/projection delivery, preserving required artifacts and source review.

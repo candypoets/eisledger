@@ -188,7 +188,10 @@ class AccountingWorkbench(models.AbstractModel):
         missing = [field for field in names if field not in model._fields]
         result = {'model': name, 'fields': available, 'missing_fields': missing,
                   'native_query': {'model': name, 'fields': available, 'domain': domain,
-                                   'limit': limit, 'order': order}}
+                                   'limit': limit, 'order': order},
+                  'fallback_query': {'model': name, 'fields': available, 'domain': domain,
+                                     'limit': min(limit, 100), 'after': 0, 'active_test': False,
+                                     'preserve_domain': True}}
         if any(field not in model._fields for field in required):
             return dict(result, state='unknown', reason='required_native_fields_unavailable',
                         records=[], has_more=None)
@@ -203,12 +206,75 @@ class AccountingWorkbench(models.AbstractModel):
                 result['unreturned_selected_ids'] = sorted(set(term[2]) - {row['id'] for row in rows[:limit]})
         return result
 
+    def _candidate_fiscal_mappings(self, company, selection, limit):
+        """Observe an explicit mapping scope; never infer a position's application."""
+        position_fields = ['id', 'name', 'company_id', 'note', 'country_id',
+                           'country_group_id', 'vat_required', 'auto_apply', 'tax_ids']
+        mapping_fields = ['id', 'position_id', 'tax_src_id', 'tax_dest_id']
+        scope = selection.get('scope') if selection is not None else 'returned_positions_only'
+        position_ids = selection.get('position_ids', []) if selection is not None else []
+        required_positions = ('name', 'tax_ids', 'company_id')
+        if selection is None:
+            positions = self._candidate_read('account.fiscal.position', position_fields,
+                [('company_id', '=', company.id)], limit, required_positions)
+            mapping_ids = sorted({value for row in positions['records'] for value in row.get('tax_ids', [])})
+            mappings = self._candidate_read('account.fiscal.position.tax', mapping_fields,
+                [('id', 'in', mapping_ids)], 200, ('position_id', 'tax_src_id', 'tax_dest_id'))
+        else:
+            # The relational company scope must exist before querying mappings;
+            # metadata absence is unknown, never a guessed/foreign company scope.
+            try:
+                scoped_model = self.env['account.fiscal.position']
+            except KeyError:
+                scoped_model = None
+            if scoped_model is None or 'company_id' not in scoped_model._fields:
+                positions = self._candidate_read('account.fiscal.position', position_fields,
+                    [('company_id', '=', company.id)], 200, required_positions)
+                mappings = {'state': 'unknown', 'reason': 'native_position_company_scope_unavailable',
+                    'model': 'account.fiscal.position.tax', 'records': [], 'has_more': None,
+                    'missing_fields': ['position_id.company_id']}
+            else:
+                domain = [('position_id.company_id', '=', company.id)]
+                if scope == 'selected_taxes':
+                    domain += ['|', ('tax_src_id', 'in', selection['tax_ids']),
+                               ('tax_dest_id', 'in', selection['tax_ids'])]
+                if position_ids:
+                    domain.append(('position_id', 'in', position_ids))
+                mappings = self._candidate_read('account.fiscal.position.tax', mapping_fields,
+                    domain, 200, ('position_id', 'tax_src_id', 'tax_dest_id'))
+                linked_ids = sorted({row['position_id'][0] if isinstance(row['position_id'], (list, tuple))
+                                     and row['position_id'] else row['position_id']
+                                     for row in mappings['records'] if row['position_id']})
+                position_domain = [('company_id', '=', company.id)]
+                # all_company includes positions with no mapping rows. Narrow
+                # scopes retain each linked and explicitly selected position.
+                if scope != 'all_company':
+                    position_domain.append(('id', 'in', sorted(set(linked_ids) | set(position_ids))))
+                positions = self._candidate_read('account.fiscal.position', position_fields,
+                    position_domain, 200, required_positions)
+        issues = []
+        for name, value in (('positions', positions), ('mappings', mappings)):
+            if value['state'] != 'observed':
+                issues.append(name + '_unavailable')
+            if value['has_more'] is not False:
+                issues.append(name + '_coverage_unknown_or_truncated')
+            if value.get('unreturned_selected_ids'):
+                issues.append(name + '_selected_ids_unreturned')
+        mappings['coverage'] = {'scope': scope,
+            'position_ids': position_ids,
+            'tax_ids': selection.get('tax_ids', []) if selection is not None else [],
+            'state': 'unknown' if issues else 'observed', 'limits': issues,
+            'all_company_claim': selection is not None and scope == 'all_company' and not issues,
+            'meaning': 'Native mapping selection only; no position applicability, tax treatment or current configuration freshness inferred.'}
+        positions['conditions_complete'] = positions['state'] == 'observed' and not positions.get('missing_fields')
+        return positions, mappings
+
     def _candidate_tax_reporting(self, tags, company):
         """Bind signed tags to installed country report formulas and safe ancestry.
 
         Based on JEV describeTaxTags: never decode a numeric box/name into a rule.
         """
-        result = {'state': 'unknown', 'reason': None, 'tag_meanings': [], 'native_queries': []}
+        result = {'state': 'unknown', 'reason': None, 'tag_meanings': [], 'native_queries': [], 'fallback_queries': []}
         country = company.country_id.id if 'country_id' in company._fields else None
         if not country:
             result['reason'] = 'native_company_country_unavailable'
@@ -216,6 +282,8 @@ class AccountingWorkbench(models.AbstractModel):
         reports = self._candidate_read('account.report', ['id', 'name', 'country_id'],
                     [('country_id', '=', country)], 50, ('name', 'country_id'))
         result['native_queries'].append(reports.get('native_query', {'model': reports['model']}))
+        if reports.get('fallback_query'):
+            result['fallback_queries'].append(reports['fallback_query'])
         if reports['state'] != 'observed' or reports['has_more']:
             result['reason'] = 'country_reports_unavailable_or_truncated'
             return result
@@ -227,6 +295,8 @@ class AccountingWorkbench(models.AbstractModel):
         lines = self._candidate_read('account.report.line', ['id', 'name', 'parent_id', 'report_id'],
                     [('report_id', 'in', report_ids)], 1000, ('name', 'parent_id', 'report_id'))
         result['native_queries'].append(lines.get('native_query', {'model': lines['model']}))
+        if lines.get('fallback_query'):
+            result['fallback_queries'].append(lines['fallback_query'])
         if lines['state'] != 'observed' or lines['has_more']:
             result['reason'] = 'report_lines_unavailable_or_truncated'
             return result
@@ -239,6 +309,8 @@ class AccountingWorkbench(models.AbstractModel):
                      ('engine', '=', 'tax_tags'), ('formula', 'in', formulas)], 1000,
                     ('formula', 'report_line_id', 'engine'))
         result['native_queries'].append(expressions.get('native_query', {'model': expressions['model']}))
+        if expressions.get('fallback_query'):
+            result['fallback_queries'].append(expressions['fallback_query'])
         if expressions['state'] != 'observed' or expressions['has_more']:
             result['reason'] = 'report_expressions_unavailable_or_truncated'
             return result
@@ -287,7 +359,7 @@ class AccountingWorkbench(models.AbstractModel):
     def _candidate_context(self, company, request, limit):
         """Operator-selected context, not a classifier or automatic treatment lane."""
         if not isinstance(request, dict) or set(request) - {
-                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'tax_ids'}:
+                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'tax_ids', 'mapping_selection'}:
             raise UserError('candidate_context requires the documented native selectors')
         direction = request.get('direction')
         if direction not in {'purchase', 'sale'} or limit > 20:
@@ -306,6 +378,27 @@ class AccountingWorkbench(models.AbstractModel):
             if key in request and (not isinstance(request[key], str) or not request[key].strip()
                                    or len(request[key]) > 160):
                 raise UserError('candidate_context native name selection must be bounded nonblank text')
+        mapping_selection = None
+        if 'mapping_selection' in request:
+            selected = request['mapping_selection']
+            if (not isinstance(selected, dict) or set(selected) - {'scope', 'position_ids'}
+                    or not isinstance(selected.get('scope'), str)
+                    or selected.get('scope') not in {'selected_taxes', 'positions', 'all_company'}):
+                raise UserError('mapping_selection requires selected_taxes, positions or all_company scope')
+            position_ids = selected.get('position_ids', [])
+            if (not isinstance(position_ids, list) or len(position_ids) > 20
+                    or any(type(value) is not int or value <= 0 for value in position_ids)
+                    or len(set(position_ids)) != len(position_ids)):
+                raise UserError('mapping_selection requires at most 20 distinct positive native position IDs')
+            if selected['scope'] == 'positions' and not position_ids:
+                raise UserError('positions mapping scope requires explicit native position IDs')
+            if selected['scope'] == 'all_company' and position_ids:
+                raise UserError('all_company mapping scope cannot restrict positions')
+            if selected['scope'] == 'selected_taxes' and not request.get('tax_ids'):
+                raise UserError('selected_taxes mapping scope requires explicit native tax_ids')
+            mapping_selection = dict(selected, position_ids=position_ids)
+            if selected['scope'] == 'selected_taxes':
+                mapping_selection['tax_ids'] = request['tax_ids']
         rid = lambda value: value[0] if isinstance(value, (list, tuple)) and value else value
         partners = {'state': 'not_requested', 'records': [], 'has_more': None}
         if request.get('partner_ids') or request.get('partner_name'):
@@ -407,12 +500,20 @@ class AccountingWorkbench(models.AbstractModel):
             and not any(row['has_more'] or row.get('unreturned_selected_ids') for row in (taxes, repartitions, tags))
             and repartition_field not in taxes['missing_fields'] else
             {'state': 'unknown', 'reason': 'tax_repartition_or_tag_inputs_unavailable_or_truncated'})
-        positions = self._candidate_read('account.fiscal.position',
-            ['id', 'name', 'note', 'country_id', 'country_group_id', 'vat_required', 'auto_apply', 'tax_ids'],
-            [('company_id', '=', company.id)], limit, ('name', 'tax_ids', 'company_id'))
-        mapping_ids = sorted({value for row in positions['records'] for value in row.get('tax_ids', [])})
-        mappings = self._candidate_read('account.fiscal.position.tax', ['id', 'position_id', 'tax_src_id', 'tax_dest_id'],
-            [('id', 'in', mapping_ids)], 200, ('position_id', 'tax_src_id', 'tax_dest_id'))
+        inspected_tax_ids = {row['id'] for row in taxes['records']}
+        uninspected_children = sorted({child for row in taxes['records']
+                                      for child in row.get('children_tax_ids', [])
+                                      if child not in inspected_tax_ids})
+        if uninspected_children:
+            reporting.update(state='unknown', reason='native_group_tax_children_not_inspected',
+                             uninspected_child_tax_ids=uninspected_children)
+        positions, mappings = self._candidate_fiscal_mappings(company, mapping_selection, limit)
+        rid = lambda value: value[0] if isinstance(value, (list, tuple)) and value else value
+        mappings['uninspected_linked_tax_ids'] = sorted({rid(row[field]) for row in mappings['records']
+            for field in ('tax_src_id', 'tax_dest_id') if row[field] and rid(row[field]) not in inspected_tax_ids})
+        if mapping_selection is not None and mapping_selection['scope'] == 'selected_taxes' and taxes.get('unreturned_selected_ids'):
+            mappings['coverage']['state'] = 'unknown'
+            mappings['coverage']['limits'].append('selected_tax_metadata_unreturned')
         result = {'company_id': company.id, 'direction': direction, 'move_type': move_type, 'selection': request,
                   'partners': partners, 'history': history, 'accounts': accounts, 'taxes': taxes,
                   'repartition_field': repartition_field, 'repartitions': repartitions, 'signed_tags': tags,
@@ -426,6 +527,8 @@ class AccountingWorkbench(models.AbstractModel):
                     'observation_sha256': result['observation_sha256'],
                     'native_queries': {key: value.get('native_query') for key, value in result.items()
                                        if isinstance(value, dict) and value.get('native_query')},
+                    'fallback_queries': {key: value.get('fallback_query') for key, value in result.items()
+                                         if isinstance(value, dict) and value.get('fallback_query')},
                     'fallback': 'Inspect exact native fields/domains; observation hash is not a retained artifact or treatment.'}
         return result
 
@@ -441,12 +544,17 @@ class AccountingWorkbench(models.AbstractModel):
                 raise UserError('Select candidate_context or an exact model query, not both')
             return {'candidate_context': self._candidate_context(company, query['candidate_context'], limit)}
         if query.get('model'):
+            for option in ('active_test', 'preserve_domain'):
+                if option in query and type(query[option]) is not bool:
+                    raise UserError('Exact native inspection ' + option + ' must be a boolean')
             model = self.env[query['model']]
+            if 'active_test' in query:
+                model = model.with_context(active_test=query['active_test'])
             names = query.get('fields')
             if not isinstance(names, list) or not names:
                 raise UserError('Exact selected fields required')
             domain = list(query.get('domain', [])) + [('id', '>', query.get('after', 0))]
-            if 'company_id' in model._fields:
+            if 'company_id' in model._fields and not query.get('preserve_domain', False):
                 domain.append(('company_id', '=', company.id))
             rows = model.search_read(domain, names, order='id', limit=limit + 1)
             return {'records': rows[:limit], 'has_more': len(rows) > limit,

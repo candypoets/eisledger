@@ -48,14 +48,24 @@ class Model:
     def __init__(self, env, name, rows, fields):
         self.env, self.name, self.rows = env, name, rows
         self._fields = dict.fromkeys(fields)
+        self.active_test = True
     def with_context(self, **kwargs):
-        assert kwargs == {'active_test': False}
-        return self
+        assert set(kwargs) == {'active_test'} and type(kwargs['active_test']) is bool
+        selected = object.__new__(Model)
+        selected.__dict__ = {**self.__dict__, 'active_test': kwargs['active_test']}
+        return selected
     def search_read(self, domain, fields, order='id', limit=None):
         assert set(fields) <= set(self._fields)
         self.env.calls.append({'model': self.name, 'method': 'search_read', 'domain': domain,
                                'fields': fields, 'limit': limit})
-        rows = [row for row in self.rows if domain_match(row, domain)]
+        def relational_row(row):
+            if self.name != 'account.fiscal.position.tax' or 'account.fiscal.position' not in self.env:
+                return row
+            position = next((position for position in self.env['account.fiscal.position'].rows
+                             if position['id'] == ident(row.get('position_id'))), {})
+            return {**row, 'position_id.company_id': position.get('company_id', False)}
+        rows = [row for row in self.rows if (not self.active_test or row.get('active', True))
+                and domain_match(relational_row(row), domain)]
         for term in reversed(order.split(',')):
             key, *direction = term.split()
             rows.sort(key=lambda row: row.get(key, False), reverse=direction == ['desc'])
@@ -238,7 +248,7 @@ def test_foreign_or_missing_selected_partner_retains_unknown_selector(native):
 
 def test_existing_exact_model_inspection_fallback_keeps_native_fields_and_domain(native):
     value = native.workbench.inspect({'model': 'account.tax', 'fields': ['name', 'type_tax_use'],
-                                    'domain': [('type_tax_use', '=', 'purchase')], 'limit': 1})
+                                    'domain': [('type_tax_use', '=', 'purchase')], 'limit': 1, 'active_test': False})
     assert value['has_more'] is False
     assert [row['id'] for row in value['records']] == [1007]
 
@@ -298,3 +308,252 @@ def test_fiscal_positions_mapping_and_country_conditions_remain_native_facts(nat
     assert value['fiscal_positions']['records'][0]['vat_required'] is True
     assert value['fiscal_mappings']['records'][0]['tax_dest_id'] == [1011, 'Native destination']
     assert 'treatment' not in value['fiscal_mappings']['records'][0]
+
+
+def fiscal_data(native, positions, mappings):
+    """Installed-native-shaped rows; relational company filtering is mocked above."""
+    native.env.model('account.fiscal.position', [{
+        'name': 'Actual native position', 'note': 'Actual native conditions',
+        'country_id': [133, 'Native country'], 'country_group_id': False,
+        'vat_required': False, 'auto_apply': False,
+        'tax_ids': [row['id'] for row in mappings if ident(row['position_id']) == position['id']],
+        **position,
+    } for position in positions])
+    native.env.model('account.fiscal.position.tax', mappings,
+        ['id', 'position_id', 'tax_src_id', 'tax_dest_id'])
+
+
+@pytest.mark.parametrize('selection', [None, {}, {'scope': []}, {'scope': 'guessed'},
+    {'scope': 'selected_taxes'}, {'scope': 'positions'},
+    {'scope': 'positions', 'position_ids': [True]},
+    {'scope': 'positions', 'position_ids': [12, 12]},
+    {'scope': 'positions', 'position_ids': [0]},
+    {'scope': 'positions', 'position_ids': list(range(1, 22))},
+    {'scope': 'all_company', 'position_ids': [12]},
+    {'scope': 'all_company', 'tax_label': 'guessed'},
+])
+def test_invalid_mapping_selection_fails_before_all_native_reads(native, selection):
+    with pytest.raises(UserError):
+        native.workbench.inspect({'candidate_context': {
+            'direction': 'purchase', 'mapping_selection': selection}})
+    assert native.env.calls == []
+
+
+@pytest.mark.parametrize('tax_id', [1007, 88421])
+def test_selected_tax_maps_cross_first_position_page_both_edges_removal_and_company(native, tax_id):
+    native.env['account.tax'].rows[0]['id'] = tax_id
+    for row in native.env['account.tax.repartition.line'].rows:
+        row['tax_id'] = [tax_id, 'Selected native tax']
+    fiscal_data(native, [{'id': 11, 'company_id': 7}, {'id': 21, 'company_id': 7},
+                         {'id': 99, 'company_id': 99}], [
+        {'id': 401, 'position_id': [21, 'Later position'], 'tax_src_id': [tax_id, 'Selected'], 'tax_dest_id': [9001, 'Destination']},
+        {'id': 402, 'position_id': [21, 'Later position'], 'tax_src_id': [9002, 'Other source'], 'tax_dest_id': [tax_id, 'Selected']},
+        {'id': 403, 'position_id': [21, 'Later position'], 'tax_src_id': [tax_id, 'Selected'], 'tax_dest_id': False},
+        {'id': 404, 'position_id': [21, 'Later position'], 'tax_src_id': [8000, 'Unselected'], 'tax_dest_id': [8001, 'Unselected']},
+        {'id': 405, 'position_id': [99, 'Foreign company'], 'tax_src_id': [tax_id, 'Selected'], 'tax_dest_id': False},
+    ])
+    value = native.workbench.inspect({'candidate_context': {'direction': 'purchase', 'tax_ids': [tax_id],
+        'mapping_selection': {'scope': 'selected_taxes'}}, 'limit': 1})['candidate_context']
+    mappings = value['fiscal_mappings']
+    assert [row['id'] for row in mappings['records']] == [401, 402, 403]
+    assert mappings['records'][2]['tax_dest_id'] is False
+    assert [row['id'] for row in value['fiscal_positions']['records']] == [21]
+    assert mappings['uninspected_linked_tax_ids'] == [9001, 9002]
+    assert mappings['coverage']['scope'] == 'selected_taxes'
+    assert mappings['coverage']['state'] == 'observed'
+    assert mappings['coverage']['all_company_claim'] is False
+    domain = mappings['native_query']['domain']
+    assert ('position_id.company_id', '=', 7) in domain
+    assert ('tax_src_id', 'in', [tax_id]) in domain and ('tax_dest_id', 'in', [tax_id]) in domain
+    assert value['reporting']['tag_meanings'][0]['meanings'][0]['expression_id'] == 901
+    assert not any(key in mappings for key in ['treatment', 'applicable', 'selected_position'])
+
+
+def test_legacy_partial_positions_cannot_prove_complete_empty_mapping_scope(native):
+    fiscal_data(native, [{'id': 11, 'company_id': 7}, {'id': 21, 'company_id': 7}], [
+        {'id': 401, 'position_id': [21, 'Later position'], 'tax_src_id': [1007, 'Selected'], 'tax_dest_id': False}])
+    value = native.workbench.inspect({'candidate_context': {'direction': 'purchase', 'tax_ids': [1007]},
+                                      'limit': 1})['candidate_context']
+    assert value['fiscal_positions']['has_more'] is True
+    assert value['fiscal_mappings']['records'] == []
+    assert value['fiscal_mappings']['has_more'] is False
+    assert value['fiscal_mappings']['coverage']['scope'] == 'returned_positions_only'
+    assert value['fiscal_mappings']['coverage']['state'] == 'unknown'
+    assert 'positions_coverage_unknown_or_truncated' in value['fiscal_mappings']['coverage']['limits']
+    assert value['fiscal_mappings']['coverage']['all_company_claim'] is False
+
+
+@pytest.mark.parametrize('scope,expected_positions,expected_mappings', [
+    ('positions', [21], [401, 402]), ('all_company', [11, 21], [401, 402]),
+])
+def test_explicit_position_and_broad_scopes_preserve_unselected_tax_mappings(native, scope, expected_positions, expected_mappings):
+    fiscal_data(native, [{'id': 11, 'company_id': 7}, {'id': 21, 'company_id': 7}, {'id': 99, 'company_id': 99}], [
+        {'id': 401, 'position_id': [21, 'Later'], 'tax_src_id': [1007, 'Source'], 'tax_dest_id': False},
+        {'id': 402, 'position_id': [21, 'Later'], 'tax_src_id': [9990, 'Unselected'], 'tax_dest_id': [9991, 'Unselected']},
+        {'id': 403, 'position_id': [99, 'Foreign'], 'tax_src_id': [1007, 'Source'], 'tax_dest_id': False},
+    ])
+    selection = {'scope': scope, **({'position_ids': [21]} if scope == 'positions' else {})}
+    value = inspect(native, tax_ids=[1007], mapping_selection=selection)
+    assert [row['id'] for row in value['fiscal_positions']['records']] == expected_positions
+    assert [row['id'] for row in value['fiscal_mappings']['records']] == expected_mappings
+    assert value['fiscal_mappings']['coverage']['all_company_claim'] is (scope == 'all_company')
+
+
+def test_selected_taxes_optional_positions_intersect_only_explicit_native_ids(native):
+    fiscal_data(native, [{'id': 11, 'company_id': 7}, {'id': 21, 'company_id': 7}], [
+        {'id': 401, 'position_id': [11, 'First'], 'tax_src_id': [1007, 'Selected'], 'tax_dest_id': False},
+        {'id': 402, 'position_id': [21, 'Later'], 'tax_src_id': [1007, 'Selected'], 'tax_dest_id': False},
+    ])
+    value = inspect(native, tax_ids=[1007], mapping_selection={'scope': 'selected_taxes', 'position_ids': [21]})
+    assert [row['id'] for row in value['fiscal_mappings']['records']] == [402]
+    assert ('position_id', 'in', [21]) in value['fiscal_mappings']['native_query']['domain']
+
+
+@pytest.mark.parametrize('problem', ['position_model', 'position_company', 'mapping_model', 'mapping_destination', 'conditions'])
+def test_mapping_native_metadata_absence_stays_unknown_with_supported_tax_proof(native, problem):
+    fiscal_data(native, [{'id': 21, 'company_id': 7}], [
+        {'id': 401, 'position_id': [21, 'Actual'], 'tax_src_id': [1007, 'Selected'], 'tax_dest_id': False}])
+    if problem == 'position_model':
+        del native.env['account.fiscal.position']
+    elif problem == 'position_company':
+        del native.env['account.fiscal.position']._fields['company_id']
+    elif problem == 'mapping_model':
+        del native.env['account.fiscal.position.tax']
+    elif problem == 'mapping_destination':
+        del native.env['account.fiscal.position.tax']._fields['tax_dest_id']
+    else:
+        del native.env['account.fiscal.position']._fields['country_group_id']
+    value = inspect(native, tax_ids=[1007], mapping_selection={'scope': 'selected_taxes'})
+    assert value['reporting']['tag_meanings'][0]['state'] == 'observed'
+    if problem == 'conditions':
+        assert value['fiscal_positions']['conditions_complete'] is False
+        assert 'country_group_id' in value['fiscal_positions']['missing_fields']
+    else:
+        assert value['fiscal_mappings']['coverage']['state'] == 'unknown'
+    assert 'client' not in json.dumps(value['fiscal_mappings'])
+    if problem in {'position_model', 'position_company'}:
+        assert not any(call['model'] == 'account.fiscal.position.tax' for call in native.env.calls)
+
+
+def test_explicit_unknown_or_foreign_position_and_tax_ids_are_retained(native):
+    fiscal_data(native, [{'id': 99, 'company_id': 99}], [])
+    value = inspect(native, tax_ids=[1008], mapping_selection={'scope': 'selected_taxes', 'position_ids': [99]})
+    assert value['fiscal_positions']['unreturned_selected_ids'] == [99]
+    assert value['taxes']['unreturned_selected_ids'] == [1008]
+    assert value['fiscal_mappings']['coverage']['state'] == 'unknown'
+    assert 'selected_tax_metadata_unreturned' in value['fiscal_mappings']['coverage']['limits']
+
+
+def test_mapping_and_position_caps_keep_valid_ordinary_fallback_queries(native):
+    fiscal_data(native, [{'id': index + 1, 'company_id': 7} for index in range(201)], [
+        {'id': index + 1, 'position_id': [index + 1, 'Actual'],
+         'tax_src_id': [1007, 'Selected'], 'tax_dest_id': False} for index in range(201)])
+    positions, mappings = native.workbench._candidate_fiscal_mappings(native.company, {'scope': 'all_company'}, 10)
+    value = {'fiscal_positions': positions, 'fiscal_mappings': mappings}
+    assert value['fiscal_positions']['has_more'] is True
+    assert value['fiscal_mappings']['has_more'] is True
+    assert value['fiscal_mappings']['coverage']['state'] == 'unknown'
+    assert value['fiscal_mappings']['coverage']['all_company_claim'] is False
+    for name in ['fiscal_positions', 'fiscal_mappings']:
+        observed, fallback = value[name]['native_query'], value[name]['fallback_query']
+        assert observed['limit'] == 200 and fallback['limit'] == 100
+        assert fallback['domain'] == observed['domain']
+        assert fallback['fields'] == observed['fields'] and fallback['after'] == 0
+        result = native.workbench.inspect(fallback)
+        assert 'records' in result
+    result = inspect(native, tax_ids=[1007], mapping_selection={'scope': 'all_company'})
+    assert result['state'] == 'unknown'
+    assert result['reason'] == 'candidate_context_delivery_budget_exceeded'
+    assert result['fallback_queries']['fiscal_mappings']['limit'] == 100
+
+
+def test_refund_and_group_children_unknown_do_not_drop_signed_native_proof(native):
+    fiscal_data(native, [{'id': 21, 'company_id': 7}], [
+        {'id': 401, 'position_id': [21, 'Actual'], 'tax_src_id': [1007, 'Selected'], 'tax_dest_id': False}])
+    native.env['account.tax']._fields['children_tax_ids'] = None
+    native.env['account.tax'].rows[0]['children_tax_ids'] = [123456]
+    value = inspect(native, tax_ids=[1007], move_type='in_refund', mapping_selection={'scope': 'selected_taxes'})
+    assert value['repartition_field'] == 'refund_repartition_line_ids'
+    assert [row['id'] for row in value['repartitions']['records']] == [303]
+    assert value['signed_tags']['records'][0]['name'] == '+456'
+    assert value['reporting']['state'] == 'unknown'
+    assert value['reporting']['uninspected_child_tax_ids'] == [123456]
+    assert value['reporting']['tag_meanings'][0]['meanings'][0]['expression_id'] == 901
+
+
+def test_budget_unknown_preserves_valid_bounded_fallbacks(native):
+    native.env['account.tax'].rows[0]['description'] = 'unabridged native text ' * 8000
+    value = inspect(native, tax_ids=[1007], mapping_selection={'scope': 'selected_taxes'})
+    assert value['state'] == 'unknown'
+    assert value['native_queries']['repartitions']['limit'] == 200
+    assert value['fallback_queries']['repartitions']['limit'] == 100
+    assert value['fallback_queries']['taxes']['fields'] == value['native_queries']['taxes']['fields']
+
+
+def test_report_ancestry_original_queries_have_actual_id_page_fallbacks(native):
+    value = inspect(native, tax_ids=[1007], mapping_selection={'scope': 'selected_taxes'})['reporting']
+    assert len(value['native_queries']) == len(value['fallback_queries']) == 3
+    for original, fallback in zip(value['native_queries'], value['fallback_queries']):
+        assert original['model'] == fallback['model']
+        assert original['fields'] == fallback['fields']
+        assert original['domain'] == fallback['domain']
+        assert fallback['limit'] <= 100 and fallback['after'] == 0
+        assert 'records' in native.workbench.inspect(fallback)
+
+
+def test_actual_fallback_preserves_archived_tax_read_context_without_mutating_default(native):
+    value = inspect(native, tax_ids=[1007], mapping_selection={'scope': 'selected_taxes'})
+    fallback = value['taxes']['fallback_query']
+    assert fallback['active_test'] is False
+    assert [row['id'] for row in native.workbench.inspect(fallback)['records']] == [1007]
+    ordinary = {key: value for key, value in fallback.items() if key != 'active_test'}
+    assert native.workbench.inspect(ordinary)['records'] == []
+    assert native.env['account.tax'].active_test is True
+
+
+@pytest.mark.parametrize('option', ['active_test', 'preserve_domain'])
+@pytest.mark.parametrize('value', [None, 0, 'false', []])
+def test_invalid_exact_fallback_read_context_never_dispatches(native, option, value):
+    with pytest.raises(UserError):
+        native.workbench.inspect({'model': 'account.tax', 'fields': ['id'], option: value})
+    assert native.env.calls == []
+
+
+def test_same_domain_fallback_retains_shared_partner_and_excludes_original_foreign_scope(native):
+    native.env['res.partner'].rows += [
+        {'id': 43, 'name': 'Example Vendor domestic', 'company_id': 7, 'active': False},
+        {'id': 44, 'name': 'Example Vendor foreign', 'company_id': 99, 'active': True},
+    ]
+    native.env['res.partner']._fields['active'] = None
+    value = native.workbench.inspect({'candidate_context': {'direction': 'purchase',
+        'partner_name': 'Example Vendor', 'tax_ids': [1007],
+        'mapping_selection': {'scope': 'selected_taxes'}}})['candidate_context']['partners']
+    assert [row['id'] for row in value['records']] == [42, 43]
+    fallback = value['fallback_query']
+    assert fallback['preserve_domain'] is True
+    assert fallback['domain'] == value['native_query']['domain']
+    assert [row['id'] for row in native.workbench.inspect(fallback)['records']] == [42, 43]
+    default_company = {key: value for key, value in fallback.items() if key != 'preserve_domain'}
+    assert [row['id'] for row in native.workbench.inspect(default_company)['records']] == [43]
+    active_only = {**fallback, 'active_test': True}
+    assert [row['id'] for row in native.workbench.inspect(active_only)['records']] == [42]
+
+
+def test_global_native_country_reports_remain_in_fallback_original_country_domain(native):
+    model = native.env['account.report']
+    model._fields['company_id'] = None
+    model.rows[0]['company_id'] = False
+    model.rows.append({'id': 702, 'name': 'Foreign country report',
+                       'country_id': [999, 'Foreign country'], 'company_id': False})
+    value = inspect(native, tax_ids=[1007], mapping_selection={'scope': 'selected_taxes'})['reporting']
+    assert value['state'] == 'observed'
+    fallback = value['fallback_queries'][0]
+    assert [row['id'] for row in native.workbench.inspect(fallback)['records']] == [701]
+    assert ('country_id', '=', 133) in fallback['domain']
+
+
+def test_shared_scope_option_is_explicit_and_does_not_mutate_original_native_domain(native):
+    value = inspect(native, tax_ids=[1007], mapping_selection={'scope': 'selected_taxes'})['partners']
+    original = json.loads(json.dumps(value['native_query']))
+    native.workbench.inspect(value['fallback_query'])
+    assert json.loads(json.dumps(value['native_query'])) == original
