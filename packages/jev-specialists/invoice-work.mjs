@@ -9,6 +9,7 @@ const hash = value => createHash('sha256').update(JSON.stringify(value)).digest(
 const load = path => existsSync(path) ? JSON.parse(readFileSync(path)) : {};
 const save = (path, value) => {writeFileSync(path + '.tmp', JSON.stringify(value), {mode: 0o600}); renameSync(path + '.tmp', path);};
 const weak = scores => scores.some(s => s.attention);
+const originalConfidence = entry => entry.scores.length ? Math.min(...entry.scores.map(s => s.minimum ?? 0)) : null;
 
 export function taxDependencies(input) {
   // The selector uses the account's supply meaning and defaults. Its identity
@@ -73,7 +74,7 @@ export class InvoiceWork {
       .map(a => ({id: 'account:' + a.code, native_id: a.id, label: a.code + ' ' + a.name}));
     const selected = this.selected(name, entry, choices);
     if (selected) return {status: 'selected', account_id: selected.choice.native_id,
-      selectionBasis: 'sol_component_decision', review: selected.resolution, confidence: null, needs_attention: false};
+      selectionBasis: 'sol_component_decision', review: selected.resolution, confidence: originalConfidence(entry), needs_attention: false};
     if (entry.result.status !== 'selected' || weak(entry.scores)) this.review(name, entry, {
       owner: 'sol', reason: entry.result.reason ?? 'account_classification_uncertain',
       question: 'Which installed account represents this line? Establish its business use and applicable bookkeeping treatment.',
@@ -95,7 +96,7 @@ export class InvoiceWork {
     const selected = this.selected(name, entry, choices);
     if (selected) return {status: 'selected', tax_id: selected.choice.native_id,
       tax_disposition: selected.choice.native_id === null ? selected.choice.id : 'native',
-      review: selected.resolution, confidence: null, needs_attention: false};
+      review: selected.resolution, confidence: originalConfidence(entry), needs_attention: false};
     if (entry.result.status !== 'selected' || weak(entry.scores)) this.review(name, entry, {
       owner: 'sol', reason: entry.result.reason ?? 'tax_classification_uncertain',
       question: 'Which source-supported native VAT treatment applies to this line?', evidence: {

@@ -181,3 +181,13 @@ data and is excluded from efficiency totals: these specialists may later run
 locally. Retain their latency in total elapsed time. A successful job, tool-call count, native row
 count or smaller Sol context alone does not establish equivalent completion or
 an efficiency improvement. Failed attempts and unknown usage remain visible.
+
+The objective is useful delegated work with disclosed uncertainty and inexpensive
+Sol recovery, rather than maximal specialist autonomy or reliability. The options
+response exposes each original confidence and chosen probability, deduplicates
+quoted source evidence, and supports reading one full quotation by handle. Sol
+answers one retained decision; original weak scores remain visible alongside the
+Sol attribution, without increasing the score or re-extracting the document.
+The helper excludes inferred due dates from native accounting inputs and copies
+source audits to an explicitly supplied native fiscal archive folder. These are
+input/evidence boundaries, not extra classifier repair attempts.

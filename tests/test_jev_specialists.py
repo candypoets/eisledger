@@ -239,6 +239,8 @@ def blocked_runner(request, backend):
             'id': 'b-account', 'source': 'inbox/source.pdf', 'component': 'account-0', 'dependency': 'a' * 64,
             'state': 'needs_attention', 'owner': 'sol', 'reason': 'account_uncertain',
             'choices': [{'id': 'account:606100', 'label': '606100 Purchases of merchandise', 'native_id': 17}],
+            'scores': [{'node': 'invoice.account.parent.v3', 'minimum': .5, 'attention': True,
+                        'decisions': [{'name': 'choice', 'choice': 'g_3010', 'confidence': .5, 'probability': .99}]}],
             'evidence': {'line': {'description': 'Source car for resale'}}}]}]}
 
 
@@ -268,6 +270,8 @@ def test_options_are_local_and_invalid_or_changed_source_decisions_do_not_contin
     workspace, job, source, _ = fixture(tmp_path)
     execute(Native(), workspace, job, 'invoice', ['inbox/source.pdf'], key='stable', runner=blocked_runner)
     selected = options(workspace, 'stable', 'b-account', 'merchandise')
+    assert selected['decision_scores'] == [{'node': 'invoice.account.parent.v3', 'name': 'choice',
+        'choice': 'g_3010', 'confidence': .5, 'probability': .99}]
     assert selected['matching_choices'] == 1 and selected['choices'][0]['id'] == 'account:606100'
     with pytest.raises(ValueError, match='installed candidate'):
         resolve_decision(Native(), workspace, 'stable', 'b-account', choice='account:999999', because='Guess', runner=blocked_runner)
@@ -309,11 +313,33 @@ def test_cli_audit_assembles_delegated_facts_and_pending_client_question_without
         'request_sha256': 'b' * 64, 'sources': [{'reference': 'inbox/source.pdf', 'sha256': sha}],
         'readbacks': [{'model': 'account.move', 'records': [{'id': 17, 'state': 'posted'}]}]}]})
     monkeypatch.setenv('EISLEDGER_SPECIALIST_TOOLS', '1')
-    result = audit_work(workspace, job, 'stable', 'internal/audit.json', 'Supported invoice recorded; delivery date remains a client question.')
+    result = audit_work(workspace, job, 'stable', 'internal/audit.json', 'Supported invoice recorded; delivery date remains a client question.',
+                        fiscal_folder='2026', archives=['1=purchase_invoices/2026'])
     audit = json.loads((workspace / result['audit']['path']).read_text())
     assert audit['documents'][0]['reviewed_pages'] == []
     assert audit['documents'][0]['unreviewed_pages'] == []
     assert audit['documents'][0]['specialist_review']['personal_operator_review'] is False
     assert audit['exceptions'][0]['owner'] == 'client'
     assert audit['documents'][0]['native_receipts'][0]['readback_records'][0]['ids'] == [17]
+    assert audit['documents'][0]['archive_path'].startswith('archive/purchase_invoices/2026/')
     assert (workspace / audit['documents'][0]['archive_path']).read_bytes() == source.read_bytes()
+
+
+def test_blocker_evidence_deduplicates_large_quotes_and_full_quotation_is_an_explicit_local_read(tmp_path):
+    workspace, job, _, _ = fixture(tmp_path)
+    quote = 'Source original quotation. ' * 100
+    def runner(request, backend):
+        result = blocked_runner(request, backend)
+        result['items'][1]['blockers'][0]['evidence'] = {
+            'reference': {'value': 'INV-1', 'source': {'quote': quote, 'page': 1, 'evidenceKind': 'model_structured_extraction'}},
+            'line': {'value': 'Car for resale', 'source': {'quote': quote, 'page': 1, 'evidenceKind': 'model_structured_extraction'}}}
+        return result
+    execute(Native(), workspace, job, 'invoice', ['inbox/source.pdf'], key='stable', runner=runner)
+    value = options(workspace, 'stable', 'b-account')
+    assert len(value['quotations']) == 1 and len(json.dumps(value)) < 2400
+    handle = next(iter(value['quotations']))
+    assert value['evidence']['reference']['quotation'] == value['evidence']['line']['quotation'] == handle
+    assert value['quotations'][handle]['truncated'] is True
+    assert options(workspace, 'stable', 'b-account', quotation=handle)['text'] == quote
+    with pytest.raises(ValueError, match='quotation handle'):
+        options(workspace, 'stable', 'b-account', quotation='invented')

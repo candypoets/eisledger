@@ -36,10 +36,16 @@ Sol; ask the client only for missing facts. An answer automatically continues th
 same source. Other sources, original extraction and unaffected classifications
 remain retained. Changing account meaning/defaults can invalidate dependent tax
 selection; a different account with unchanged tax dependencies does not replace a
-strong tax decision. Sol review retains original confidence and separate attribution.
+strong tax decision. Sol review retains original confidence and separate attribution. A resolved decision may still show its original low score; the recorded Sol review explains why it can proceed. `options` exposes original confidence and chosen probability, with missing scores left null.
 Do not reconstruct invoice JSON or switch to generic posting for a supported
 classification blocker. Open an original only for a precise missing, conflicting
 or suspect source fact; use retained quotations first.
+
+Question responses deduplicate quoted evidence. Request `options KEY BLOCKER
+--quote QUOTATION_ID` only when a truncated quotation leaves a specific question.
+Extractor-inferred due dates are retained as inference evidence and automatically
+excluded from native inputs/checks. Select supported native terms and let Odoo
+calculate maturity; an inferred due date needs no personal original-page review.
 
 For a missing delivery/payment-event date, preserve supported invoice economics
 and the exact client question:
@@ -56,7 +62,7 @@ Once this batch's invoices/supports are completed, assemble the source audit wit
 transcribing facts or authoring an audit payload:
 
 ```
-eisledger-jev audit KEY --output internal/JOB-source-audit.json --assessment 'Supported scope completed; exact pending client facts retained.'
+eisledger-jev audit KEY --output internal/JOB-source-audit.json --fiscal-folder NATIVE_FOLDER --assessment 'Supported scope completed; exact pending client facts retained.'
 ```
 
 The helper archives originals and copies hash-bound extraction/classifications,
@@ -64,6 +70,13 @@ verified receipts and actual Gemini page coverage. Personal reviewed_pages remai
 empty. It requires all current sources in the batch and completed delegated work;
 unsupported sources need explicit ordinary audit decisions. Do not claim expert or
 personal page review from delegated output. Read the compact audit result.
+Use the fiscal folder already established from native period context; leave
+`undated` when genuinely unknown. Invoice categories come from retained buyer/seller
+roles. Other categories can be supplied as small choices, for example
+`--archive 4=vat_tva/2026` when source 4 is VAT correspondence for that established
+fiscal year. Keep the produced audit and archives unchanged. Add supplementary
+operator notes separately; correct archive placement through these arguments in
+a new audit checkpoint, without rewriting the delegated invoice facts.
 
 For lost responses or needs_recovery, run `status KEY`, then `resume KEY` only when
 exact native receipts/current readbacks establish the outcome. No new keys or blind

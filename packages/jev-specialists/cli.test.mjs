@@ -53,6 +53,16 @@ test('native terms and printed due dates are verified without calculating dates'
   assert.equal(op.verify[0].expected.invoice_date_due, '2026-08-31');
 });
 
+test('an extractor-inferred due date is retained as evidence and never becomes a native input or verification anchor', () => {
+  const source = bill(); source.facts.due = fact('2099-12-31');
+  source.facts.due.source.evidenceKind = 'model_inference';
+  const operation = invoiceOperation({bill: source, assessment, doc, context, paymentTermId: 7});
+  assert.equal(operation.steps[0].args[0].invoice_payment_term_id, 7);
+  assert.equal('invoice_date_due' in operation.steps[0].args[0], false);
+  assert.equal('invoice_date_due' in operation.verify[0].expected, false);
+  assert.equal(source.facts.due.value, '2099-12-31');
+});
+
 test('unknown/inferred primary facts and incomplete pages require attention', () => {
   for (const modify of [b => b.facts.currency.source.evidenceKind = 'model_inference',
     b => b.pages = [2], b => b.complete = false]) {
@@ -188,7 +198,9 @@ test('Sol resolves one account while extraction and a strong goods tax remain ca
     assert.equal(calls.length, callCount, 'No classifier call is needed for unchanged semantic dependencies');
     assert.equal(second.items[0].assessment.lines[0].account_id, 606);
     assert.equal(second.items[0].assessment.lines[0].tax_id, 4);
-    assert.equal(second.items[0].assessment.lines[0].account.confidence, null, 'Sol review is not fabricated model confidence');
+    assert.equal(second.items[0].assessment.lines[0].account.confidence, .5, 'Original weak confidence survives Sol review without inflation');
+    assert.deepEqual(second.items[0].assessment.lines[0].reviewed_components, ['account']);
+    assert.equal(second.items[0].assessment.lines[0].needs_attention, false);
     assert.equal(second.items[0].blockers.length, 0);
   } finally {rmSync(folder, {recursive: true, force: true});}
 });

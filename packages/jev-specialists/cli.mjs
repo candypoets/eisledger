@@ -92,8 +92,19 @@ export function nativeCounterparties(bill, partners) {
     supportedVat && p.vat && identity(p.vat) === supportedVat);
 }
 
+export function sourceDue(bill) {
+  const fact = bill.facts.due;
+  // A model-derived maturity is not a source input. Retain it in extraction
+  // evidence, but let the selected native term calculate the actual due date.
+  if (!fact || fact.source?.evidenceKind === 'model_inference' || !fact.source?.quote ||
+      !bill.pages.includes(fact.source.page)) return null;
+  if (!dateInput(fact.value)) throw new Attention('ambiguous_source_due_date');
+  return fact;
+}
+
 export function invoiceOperation({bill, assessment, doc, context, pos = false, paymentTermId = null}) {
   const facts = bill.facts, direction = bill.relationship === 'buyer' ? 'purchase' : 'sale';
+  const due = sourceDue(bill);
   const currency = context.currencies.filter(row => row.name === facts.currency.value);
   if (currency.length !== 1) throw new Attention('source_currency_not_installed');
   const moveType = bill.kind === 'credit_note' ? direction === 'purchase' ? 'in_refund' : 'out_refund' :
@@ -131,7 +142,7 @@ export function invoiceOperation({bill, assessment, doc, context, pos = false, p
   }
   const values = {company_id: context.companyId, move_type: moveType, ref: facts.reference.value,
     partner_id: partner, currency_id: currency[0].id, invoice_date: facts.date.value,
-    ...(facts.due ? {invoice_date_due: facts.due.value} : {}), invoice_line_ids: lines.map(line => [0, 0, line])};
+    ...(due ? {invoice_date_due: due.value} : {}), invoice_line_ids: lines.map(line => [0, 0, line])};
   if (paymentTermId !== null) values.invoice_payment_term_id = paymentTermId;
   if (assessment.payment_terms?.issues?.some(i => i.pending)) values.invoice_payment_term_id = false;
   steps.push({id: 'record', model: 'account.move', method: 'create', args: [values], kwargs: {}});
@@ -143,7 +154,7 @@ export function invoiceOperation({bill, assessment, doc, context, pos = false, p
     invoice_line_ids: lines.map((_, i) => ref('children', [0, 'invoice_line_ids', i]))};
   if (paymentTermId !== null) expected.invoice_payment_term_id = paymentTermId;
   if (values.invoice_payment_term_id === false) expected.invoice_payment_term_id = false;
-  if (facts.due) expected.invoice_date_due = facts.due.value;
+  if (due) expected.invoice_date_due = due.value;
   if (facts.net) expected.amount_untaxed = numericInput(facts.net.value);
   if (facts.tax) expected.amount_tax = numericInput(facts.tax.value);
   verify.push({model: 'account.move', ids: [ref('record')], fields: Object.keys(expected), expected});
@@ -228,7 +239,7 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
             if (bill.facts.payment_terms.source?.evidenceKind === 'model_inference')
               throw new Attention('unsupported_source_payment_terms');
             const terms = context.paymentTerms ?? [];
-            const packet = {state: {source: bill.facts.payment_terms, due: bill.facts.due ?? null,
+            const packet = {state: {source: bill.facts.payment_terms, due: sourceDue(bill),
               terms, definitions: context.paymentTermLines ?? [],
               instructions: 'Classify the payment trigger independently of the installed term. A term computed from invoice date cannot represent delivery, acceptance or another event when its date is absent. Odoo computes all due dates and instalments. Never calculate dates, infer a missing delivery date, or select a term merely to force a printed due date.'},
               questions: {term: question('Which installed payment term exactly represents these source conditions?',
@@ -245,7 +256,7 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
             const trigger = answers.trigger.choice;
             paymentTrigger = trigger;
             if (trigger === 'external_event') throw new Attention('payment_event_date_missing');
-            if (trigger === 'printed_due' && !bill.facts.due) throw new Attention('source_payment_due_date_missing');
+            if (trigger === 'printed_due' && !sourceDue(bill)) throw new Attention('source_payment_due_date_missing');
             if (!['invoice_date', 'printed_due'].includes(trigger)) throw new Attention('source_payment_trigger_unresolved');
             if (!paymentTermId) throw new Attention('source_payment_term_requires_configuration');
             } catch (error) {
@@ -258,7 +269,10 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
             }
           }
           assessment.payment_terms = {source: bill.facts.payment_terms ?? null, trigger: paymentTrigger,
-            native_id: paymentTermId, issues: termIssues};
+            native_id: paymentTermId, issues: termIssues,
+            due_date_handling: bill.facts.due?.source?.evidenceKind === 'model_inference' ?
+              'Extractor-inferred date ignored; Odoo calculates maturity from supported native terms.' :
+              sourceDue(bill) ? 'Printed source date supplied and verified.' : 'No printed due-date input.'};
           assessment.issues.push(...termIssues);
           const scores = decisions.history.slice(start);
           assessment.needs_attention = Boolean(request.prior_attention) ||

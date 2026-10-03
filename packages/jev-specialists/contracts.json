@@ -54,16 +54,16 @@
   "continuation": {
     "summary": "Resolve one retained invoice classification/payment decision and automatically continue; no invoice or operation JSON.",
     "commands": [
-      "eisledger-jev options KEY BLOCKER [--query TEXT]",
+      "eisledger-jev options KEY BLOCKER [--query TEXT] [--quote QUOTATION_ID]",
       "eisledger-jev answer KEY BLOCKER --choice ID --because REASON",
       "eisledger-jev defer KEY BLOCKER --owner client --because QUESTION",
-      "eisledger-jev audit KEY --output internal/AUDIT.json --assessment SCOPE"
+      "eisledger-jev audit KEY --output internal/AUDIT.json --fiscal-folder NATIVE_FOLDER [--archive SOURCE_ID=CATEGORY/NATIVE_FOLDER] --assessment SCOPE"
     ],
     "account": "options returns the source-scoped economic line and installed eligible account choices. Narrow by meaningful native labels/codes. Answer the exact account handle using evidence-backed accounting judgment. Retained source facts and independent tax decisions are reused.",
     "tax": "A changed supply meaning, account tax defaults or native tax configuration invalidates dependent tax selection. Unchanged tax dependencies preserve the existing decision. Never replace a goods tax with a service default merely because an account was reviewed.",
-    "payment": "Answer a weak term/trigger choice from its retained source quotation. Defer only an identified missing client payment-event/due-date fact. Supported invoice economics can be recorded with no asserted source-exact due date; the client question and unverified native due date remain explicit.",
+    "payment": "Answer a weak term/trigger choice from its retained source quotation. Defer only an identified missing client payment-event/due-date fact. Supported invoice economics can be recorded with no asserted source-exact due date; the client question and unverified native due date remain explicit. Extractor-inferred due dates are automatically excluded from native inputs and verification; Odoo computes maturity from supported installed terms.",
     "recovery": "Answer/defer automatically continue only the affected source with cached extraction and decisions. An uncertain native outcome stops semantic continuation until exact status/readback recovery. Sol decisions are attributed separately; provider confidence is never fabricated.",
-    "audit": "After all current sources are completed delegated invoices/supports, audit archives originals and assembles retained facts, selected native receipts, actual delegated page coverage and pending client questions. Sol supplies scope assessment, not source/audit JSON. Unsupported/incomplete sources still require precise ordinary audit decisions.",
+    "audit": "After all current sources are completed delegated invoices/supports, audit archives originals and assembles retained facts, selected native receipts, actual delegated page coverage and pending client questions. Sol supplies scope assessment, not source/audit JSON. Unsupported/incomplete sources still require precise ordinary audit decisions. Supply the already-established native fiscal folder; unknown periods remain undated. Buyer/seller roles select invoice archive categories; small --archive choices place supporting documents in substantive categories. Keep generated audits and archives unchanged; supplementary operator judgments belong in separate notes.",
     "limits": "First continuation slice covers invoice account/tax/payment decisions and confirmation of an uncertain supported document route. Arbitrary missing source fields, POS component exceptions and native rejection corrections remain explicit gaps."
   }
 }

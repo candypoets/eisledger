@@ -502,13 +502,14 @@ def brief(result, folder, workspace):
         'source', 'workflow', 'reference', 'state', 'record_id', 'bank_id', 'reason', 'confidence', 'classification_complete', 'needs_attention', 'next', 'remaining') if k in row} |
         ({'issues': (row.get('issues') or row.get('assessment', {}).get('issues', []))[:8]}
          if row.get('issues') or row.get('assessment', {}).get('issues') else {}) |
-        ({'attention': row['attention'][:8]} if row.get('attention') else {}) |
+        ({'attention': row['attention'][:8]} if row.get('attention') and not row.get('blockers') else {}) |
         ({'routing_attention': row['routing_attention']} if row.get('routing_attention') else {}) |
         ({'classification': {
             'lines': [{k: line[k] for k in ('line_index', 'decision', 'account_id', 'tax_id', 'tax_disposition', 'reason', 'confidence', 'account_confidence', 'tax_confidence', 'reviewed_components', 'needs_attention', 'attention') if k in line}
                       for line in row['assessment'].get('lines', [])[:20]],
             'line_count': len(row['assessment'].get('lines', [])),
-            'payment_terms': row['assessment'].get('payment_terms')}} if row.get('assessment') else {})
+            'payment_terms': {k: v for k, v in (row['assessment'].get('payment_terms') or {}).items()
+                              if k in ('trigger', 'native_id', 'issues', 'due_date_handling')}}} if row.get('assessment') else {})
         for row in result.get('items', [])],
         'evidence': str(result_path.relative_to(workspace)),
         'specialist_review': {'path': str(result_path.relative_to(workspace)),
@@ -521,7 +522,7 @@ def brief(result, folder, workspace):
                          'item_count': len(result.get('remaining_item_ids', [])),
                          'detail': 'Exact full backlog in saved evidence; current Odoo state is authoritative'}}
            if 'remaining_bank_ids' in result else {}),
-        'blockers': [{k: b[k] for k in ('id', 'source', 'reference', 'component', 'state', 'owner', 'reason', 'question', 'selected', 'deferrable') if k in b}
+        'blockers': [{k: b[k] for k in ('id', 'reference', 'component', 'state', 'owner', 'reason', 'question', 'selected', 'deferrable') if k in b}
                      for b in blockers(result)],
         'continuation': 'Use options KEY BLOCKER [--query TEXT], then answer KEY BLOCKER --choice ID --because REASON; continuation is automatic. Defer missing client facts with defer KEY BLOCKER --owner client --because QUESTION.',
         'confidence_semantics': 'Provider scores, not calibrated correctness or professional approval; Sol decisions retain original scores and separate attribution'}
@@ -539,12 +540,21 @@ def save_result(folder, result):
         save(snapshot, result)
 
 
-def audit_work(workspace, job, key, output, assessment):
+def audit_work(workspace, job, key, output, assessment, *, fiscal_folder='undated', archives=()):
     """Compose accepted delegated work and exact pending questions, without RPC."""
     from .workbench_audit import source_audit
     workspace = workspace.resolve()
     if not assessment or not assessment.strip():
         raise ValueError('Sol supplies the completed scope assessment')
+    folder_pattern = r'(?:undated|[0-9]{4}(?:-[0-9]{4})?)'
+    if not re.fullmatch(folder_pattern, fiscal_folder):
+        raise ValueError('Use the established native fiscal folder, or undated; no worker period calculation')
+    archive_overrides = {}
+    for specification in archives:
+        match = re.fullmatch(r'([1-9][0-9]*)=([a-z][a-z_]+)/(' + folder_pattern + ')', specification)
+        if not match or int(match[1]) in archive_overrides:
+            raise ValueError('Archive choices use distinct SOURCE_ID=CATEGORY/NATIVE_FOLDER')
+        archive_overrides[int(match[1])] = (match[2], match[3])
     with exclusive(workspace):
         folder = work_folder(workspace, key)
         state = json.loads((folder / 'state.json').read_text())
@@ -552,6 +562,8 @@ def audit_work(workspace, job, key, output, assessment):
             raise ValueError('Resolve execution uncertainty before assembling the audit')
         result = json.loads((folder / 'result.json').read_text())
         manifest = json.loads((job / 'document-extraction.json').read_text())['attachments']
+        if set(archive_overrides) - set(range(1, len(manifest) + 1)):
+            raise ValueError('Archive choice names an unavailable source')
         receipt_path = folder / 'native-receipts.json'
         receipts = json.loads(receipt_path.read_text())['receipts'] if receipt_path.exists() else []
         if receipts:
@@ -573,8 +585,14 @@ def audit_work(workspace, job, key, output, assessment):
             pending = [b for i in items for b in i.get('blockers', []) if b['state'] == 'pending']
             exceptions.extend({'source_id': source_id, 'reference': b.get('reference'), 'owner': b['owner'],
                                'reason': b['reason'], 'component': b['component']} for b in pending)
+            relationships = {i.get('extraction', {}).get('relationship') for i in items}
+            category = 'receipts' if any(i.get('workflow') == 'pos' or i.get('pos_classification') for i in items) else \
+                'purchase_invoices' if relationships == {'buyer'} else 'sales_invoices' if relationships == {'seller'} else 'correspondence'
+            category, archive_folder = archive_overrides.get(source_id, (category, fiscal_folder))
+            if archive_folder == 'undated':
+                exceptions.append({'source_id': source_id, 'owner': 'sol', 'reason': 'Native fiscal archive folder not established; retained under undated.'})
             documents.append({'source_id': source_id,
-                'archive_path': 'archive/specialist/' + source['sha256'] + '/' + Path(document['sourcePath']).name,
+                'archive_path': 'archive/' + category + '/' + archive_folder + '/' + source['sha256'][:12] + '_' + Path(document['sourcePath']).name,
                 'disposition': 'recorded_with_pending_client_fact' if pending else
                     'recorded_source_verified' if selected_receipts else 'retained_supporting_evidence',
                 'facts': {'assessment': assessment, 'delegated': {'$specialist_facts': selection}},
@@ -583,7 +601,7 @@ def audit_work(workspace, job, key, output, assessment):
         plan = {'documents': documents, 'checks': {'source_native_verification': 'selected verified specialist receipts',
                 'accounting_calculations': 'Odoo only'}, 'exceptions': exceptions,
                 'scope_assessment': {'assessment': assessment, 'scope': 'selected current source batch',
-                                     'pending_client_facts': len(exceptions)},
+                                     'pending_client_facts': sum(e['owner'] == 'client' for e in exceptions)},
                 'review_limits': {'personal_original_page_review': False, 'delegated_review': True,
                                   'expert_review': False, 'external_authority': False}}
         plan_path = folder / ('audit-plan-' + str(time.time_ns()) + '.json')
@@ -597,7 +615,32 @@ def work_folder(workspace, key):
     return local(workspace, 'internal/jev-specialists/' + key, exists=False)
 
 
-def options(workspace, key, blocker_id, query=None):
+def decision_scores(blocker):
+    """Expose provider scores without turning Sol review into model confidence."""
+    return [dict({"node": score.get("node")}, **{k: decision.get(k) for k in
+            ("name", "choice", "confidence", "probability")})
+            for score in blocker.get("scores", [])
+            for decision in score.get("decisions", [score])]
+
+
+def compact_question_evidence(value):
+    """Deduplicate source quotations; retain full quotes behind local handles."""
+    quotations = {}
+    def project(child):
+        if isinstance(child, list): return [project(c) for c in child]
+        if not isinstance(child, dict): return child
+        if 'value' in child and isinstance(child.get('source'), dict):
+            source = child['source']; quote = source.get('quote')
+            result = {'value': child['value'], 'page': source.get('page'), 'evidence_kind': source.get('evidenceKind')}
+            if quote:
+                handle = 'q-' + hashlib.sha256(quote.encode()).hexdigest()[:24]
+                quotations[handle] = quote; result['quotation'] = handle
+            return result
+        return {k: project(v) for k, v in child.items()}
+    return project(value), quotations
+
+
+def options(workspace, key, blocker_id, query=None, quotation=None):
     """Small retained question and native candidates; no provider or Odoo call."""
     folder = work_folder(workspace, key)
     result = json.loads((folder / 'result.json').read_text())
@@ -611,10 +654,17 @@ def options(workspace, key, blocker_id, query=None):
         choices = [c for c in choices if all(word in c['label'].casefold() or word in c['id'].casefold() for word in words)]
     else:
         choices = sorted(choices, key=lambda c: c['id'] != blocker.get('selected'))
-    evidence = blocker.get('evidence') or {}
+    evidence, quotes = compact_question_evidence(blocker.get('evidence') or {})
+    if quotation:
+        if quotation not in quotes:
+            raise ValueError('Select a quotation handle from this blocker')
+        return {'id': blocker_id, 'quotation': quotation, 'source': blocker['source'], 'text': quotes[quotation]}
     # Account evidence is already scoped to one invoice and current economic line.
     return {k: blocker[k] for k in ('id', 'reference', 'component', 'owner', 'reason', 'question', 'selected', 'state', 'deferrable') if k in blocker} | {
-        'evidence': evidence, 'choices': choices[:12], 'matching_choices': len(choices),
+        'decision_scores': decision_scores(blocker),
+        'confidence_semantics': 'Original provider scores, uncalibrated; missing scores remain null. Sol resolves a decision with separate attribution.',
+        'evidence': evidence, 'quotations': {k: {'text': v[:900], 'truncated': len(v) > 900} for k, v in quotes.items()},
+        'choices': choices[:12], 'matching_choices': len(choices),
         'more': len(choices) > 12, 'next': 'Narrow --query when needed; answer one choice with a reason. Do not rebuild invoice JSON.'}
 
 
@@ -782,9 +832,11 @@ def main():
         lookup = sub.add_parser(command)
         lookup.add_argument('key')
     inspect = sub.add_parser('options', help='One retained blocker and bounded native candidates; no RPC or model')
-    inspect.add_argument('key'); inspect.add_argument('blocker'); inspect.add_argument('--query')
+    inspect.add_argument('key'); inspect.add_argument('blocker'); inspect.add_argument('--query'); inspect.add_argument('--quote')
     audit = sub.add_parser('audit', help='Archive and compose accepted delegated source facts/receipts; no invoice JSON or RPC')
     audit.add_argument('key'); audit.add_argument('--output', required=True); audit.add_argument('--assessment', required=True)
+    audit.add_argument('--fiscal-folder', default='undated', help='Established native fiscal folder; never inferred from a source/email date')
+    audit.add_argument('--archive', action='append', default=[], help='One explicit SOURCE_ID=CATEGORY/NATIVE_FOLDER override')
     for command in ('answer', 'defer'):
         update = sub.add_parser(command, help='Resolve one decision and continue retained invoice work')
         update.add_argument('key'); update.add_argument('blocker'); update.add_argument('--because', required=True)
@@ -801,9 +853,10 @@ def main():
     token = CURRENT.set(receipt)
     try:
         if args.command == 'audit':
-            result = audit_work(workspace, job, args.key, args.output, args.assessment)
+            result = audit_work(workspace, job, args.key, args.output, args.assessment,
+                                fiscal_folder=args.fiscal_folder, archives=args.archive)
         elif args.command == 'options':
-            result = options(workspace, args.key, args.blocker, args.query)
+            result = options(workspace, args.key, args.blocker, args.query, args.quote)
         else:
             client = _recorded_client(timeout=120)
             if args.command in {'answer', 'defer'}:

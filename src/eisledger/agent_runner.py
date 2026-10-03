@@ -696,10 +696,10 @@ def _codex_prompt(
            "line/tax/total checks; do not repeat their Odoo reads or compare each line "
            "to an original page yourself. Use delegated evidence selectors in the "
            "source audit without retranscribing the invoice. Use eisledger-jev audit "
-           "KEY --output internal/JOB-audit.json --assessment SCOPE for a completed "
+           "KEY --output internal/JOB-audit.json --fiscal-folder NATIVE_FOLDER --assessment SCOPE for a completed "
            "delegated current-source batch; it assembles facts, receipts, actual "
            "page attribution and pending client questions without audit JSON. "
-           "Reuse that audit rather than producing another source audit. Original images remain "
+           "Use the established native fiscal folder or undated. Keep the generated audit unchanged; add operator notes separately. Reuse that audit. Original images remain "
            "available for flagged exceptions. Generated artifact review and final "
            "result/source-identity validation remain required."
            if os.getenv('EISLEDGER_SPECIALIST_TOOLS') == '1' else '')
