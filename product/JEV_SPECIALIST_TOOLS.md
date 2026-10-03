@@ -81,6 +81,34 @@ alone cannot establish POS or reconciliation completeness.
 Implemented on `worktree/specialist-tools`, independently of the active goal
 checkout. No production deployment or changes in the abandoned Jev checkout.
 
+The invoice continuation slice retains account and tax components with explicit
+dependency fingerprints. Compact blockers identify one account, tax, payment
+trigger/term, missing payment fact, or uncertain supported route. Sol reads
+`options KEY BLOCKER [--query TEXT]` and supplies one attributed `answer` choice
+and reason. The same work key continues automatically, using cached extraction
+and unaffected decisions. A different account with unchanged tax meaning/defaults
+preserves the existing tax selection; changes to supply meaning, native defaults,
+tax metadata or fiscal mappings invalidate dependent tax work. Sol decisions do
+not manufacture model confidence. Semantic continuation processes only the
+affected source; completed siblings and pending client facts remain retained.
+
+`defer KEY BLOCKER --owner client --because QUESTION` supports an identified
+missing payment-event/due-date fact. It permits supported invoice economics to
+be recorded while retaining the exact question, clearing any unsupported native
+payment term and explicitly leaving native due-date applicability unverified.
+It cannot waive an unresolved account, source amount, VAT treatment or native
+rejection. General missing-source-field clarification, reusable tenant treatment
+profiles, and POS-component continuation remain follow-up work.
+
+`audit KEY --output PATH --assessment SCOPE` assembles completed current-batch
+invoice/supporting evidence from retained facts and verified native receipts.
+It archives the exact originals, attributes actual Gemini page inspection,
+keeps Sol's personal page coverage empty and includes pending client questions.
+Sol supplies its scope assessment without authoring invoice/audit JSON. It
+refuses incomplete or uncovered current sources, which still require ordinary
+explicit audit dispositions. Result and receipt snapshots preserve earlier
+hash-bound evidence across subsequent continuation.
+
 Sol normally calls `eisledger-jev document --source ORIGINAL` before reading source
 pages. Internal routing selects the complete workflow. Specialised `invoice`,
 `pos`, `bank`, and `reconcile` entry points remain available. Public

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from eisledger.jev_specialists import Backend, digest, execute, source_documents, save, status
+from eisledger.jev_specialists import Backend, digest, execute, source_documents, save, status, options, resolve_decision, audit_work, save_result
 
 
 def fixture(tmp_path):
@@ -226,3 +226,94 @@ def test_native_reversal_relationship_supplies_code_only_reconciliation_groups(t
     assert group['sources_complete'] is True
     assert group['sources'] == original_sources + credit_sources
     assert group['options'] == {'partial': True}
+
+
+def blocked_runner(request, backend):
+    folder = Path(request['folder'])
+    resolutions = json.loads((folder / 'resolutions.json').read_text()) if (folder / 'resolutions.json').exists() else {}
+    if resolutions:
+        return {'state': 'completed', 'items': [{'source': 'inbox/source.pdf', 'state': 'verified', 'record_id': 17}]}
+    return {'state': 'partial', 'items': [
+        {'source': 'inbox/unchanged.pdf', 'state': 'verified', 'record_id': 99},
+        {'source': 'inbox/source.pdf', 'state': 'needs_review', 'blockers': [{
+            'id': 'b-account', 'source': 'inbox/source.pdf', 'component': 'account-0', 'dependency': 'a' * 64,
+            'state': 'needs_attention', 'owner': 'sol', 'reason': 'account_uncertain',
+            'choices': [{'id': 'account:606100', 'label': '606100 Purchases of merchandise', 'native_id': 17}],
+            'evidence': {'line': {'description': 'Source car for resale'}}}]}]}
+
+
+def test_component_answer_continues_only_affected_source_and_preserves_immutable_prior_evidence(tmp_path):
+    workspace, job, source, sha = fixture(tmp_path)
+    first = execute(Native(), workspace, job, 'invoice', ['inbox/source.pdf'], key='stable', runner=blocked_runner)
+    reference = first['specialist_review']; original = (workspace / reference['path']).read_bytes()
+    calls = []
+    def continuation(request, backend):
+        calls.append(request)
+        assert [d['sourcePath'] for d in request['documents']] == ['inbox/source.pdf']
+        return blocked_runner(request, backend)
+    result = resolve_decision(Native(), workspace, 'stable', 'b-account', choice='account:606100',
+        because='Supported purchased merchandise acquisition.', runner=continuation)
+    assert len(calls) == 1 and result['state'] == 'completed'
+    assert result['items'][0]['record_id'] == 99 and result['items'][1]['record_id'] == 17
+    assert (workspace / reference['path']).read_bytes() == original
+    assert hashlib.sha256(original).hexdigest() == reference['sha256']
+    assert result == resolve_decision(Native(), workspace, 'stable', 'b-account', choice='account:606100',
+        because='Supported purchased merchandise acquisition.', runner=continuation)
+    assert len(calls) == 1
+    retained = json.loads((workspace / 'internal/jev-specialists/stable/continuation-0001.json').read_text())
+    assert retained['before']['state'] == 'partial' and retained['resolution']['reviewer'] == 'sol'
+
+
+def test_options_are_local_and_invalid_or_changed_source_decisions_do_not_continue(tmp_path):
+    workspace, job, source, _ = fixture(tmp_path)
+    execute(Native(), workspace, job, 'invoice', ['inbox/source.pdf'], key='stable', runner=blocked_runner)
+    selected = options(workspace, 'stable', 'b-account', 'merchandise')
+    assert selected['matching_choices'] == 1 and selected['choices'][0]['id'] == 'account:606100'
+    with pytest.raises(ValueError, match='installed candidate'):
+        resolve_decision(Native(), workspace, 'stable', 'b-account', choice='account:999999', because='Guess', runner=blocked_runner)
+    with pytest.raises(ValueError, match='missing client payment fact'):
+        resolve_decision(Native(), workspace, 'stable', 'b-account', owner='client', because='Need account', runner=blocked_runner)
+    source.write_bytes(b'changed')
+    with pytest.raises(ValueError, match='SHA-256'):
+        resolve_decision(Native(), workspace, 'stable', 'b-account', choice='account:606100', because='Supported', runner=blocked_runner)
+    assert not (workspace / 'internal/jev-specialists/stable/resolutions.json').exists()
+
+
+def test_unknown_native_outcome_prevents_semantic_answer_and_provider_retry(tmp_path):
+    workspace, job, source, sha = fixture(tmp_path)
+    execute(Native(), workspace, job, 'invoice', ['inbox/source.pdf'], key='stable', runner=blocked_runner)
+    folder = workspace / 'internal/jev-specialists/stable'
+    save(folder / 'pending.json', [plan(source, sha)])
+    result = resolve_decision(Native(), workspace, 'stable', 'b-account', choice='account:606100',
+        because='Supported', runner=lambda *_: pytest.fail('Uncertain mutation must not continue'))
+    assert result['state'] == 'needs_recovery' and result['native_recovery']['state'] == 'uncertain'
+    assert not (folder / 'resolutions.json').exists()
+
+
+def test_cli_audit_assembles_delegated_facts_and_pending_client_question_without_sol_json(tmp_path, monkeypatch):
+    workspace, job, source, sha = fixture(tmp_path)
+    manifest = json.loads((job / 'document-extraction.json').read_text())
+    manifest['attachments'][0]['source_path'] = 'inbox/source.pdf'
+    save(job / 'document-extraction.json', manifest)
+    folder = workspace / 'internal/jev-specialists/stable'; folder.mkdir(parents=True)
+    documents = source_documents(workspace, job, ['inbox/source.pdf'])
+    save(folder / 'request.json', {'tool': 'invoice', 'documents': documents})
+    save(folder / 'state.json', {'state': 'completed'})
+    save_result(folder, {'state': 'completed', 'items': [{'state': 'verified', 'source': 'inbox/source.pdf',
+        'extraction': {'complete': True, 'issues': [], 'pages': [1], 'structureModel': 'test-model'},
+        'blockers': [{'id': 'pending', 'state': 'pending', 'owner': 'client', 'component': 'payment-fact',
+                      'reason': 'Please confirm delivery date.', 'reference': 'INV-1'}]}]})
+    invocation = folder / 'extraction/attempt-test'; invocation.mkdir(parents=True)
+    save(invocation / 'input.json', {'model': 'test-model', 'pages': documents[0]['extraction']['images']})
+    save(folder / 'native-receipts.json', {'receipts': [{'key': 'posted', 'state': 'verified',
+        'request_sha256': 'b' * 64, 'sources': [{'reference': 'inbox/source.pdf', 'sha256': sha}],
+        'readbacks': [{'model': 'account.move', 'records': [{'id': 17, 'state': 'posted'}]}]}]})
+    monkeypatch.setenv('EISLEDGER_SPECIALIST_TOOLS', '1')
+    result = audit_work(workspace, job, 'stable', 'internal/audit.json', 'Supported invoice recorded; delivery date remains a client question.')
+    audit = json.loads((workspace / result['audit']['path']).read_text())
+    assert audit['documents'][0]['reviewed_pages'] == []
+    assert audit['documents'][0]['unreviewed_pages'] == []
+    assert audit['documents'][0]['specialist_review']['personal_operator_review'] is False
+    assert audit['exceptions'][0]['owner'] == 'client'
+    assert audit['documents'][0]['native_receipts'][0]['readback_records'][0]['ids'] == [17]
+    assert (workspace / audit['documents'][0]['archive_path']).read_bytes() == source.read_bytes()

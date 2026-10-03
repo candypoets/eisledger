@@ -495,6 +495,9 @@ def invoke(request, backend, runner=None):
 
 
 def brief(result, folder, workspace):
+    result_path = folder / ('result-' + hashlib.sha256((folder / 'result.json').read_bytes()).hexdigest()[:24] + '.json')
+    if not result_path.exists():
+        result_path = folder / 'result.json'
     return {'state': result['state'], 'items': [{k: row[k] for k in (
         'source', 'workflow', 'reference', 'state', 'record_id', 'bank_id', 'reason', 'confidence', 'classification_complete', 'needs_attention', 'next', 'remaining') if k in row} |
         ({'issues': (row.get('issues') or row.get('assessment', {}).get('issues', []))[:8]}
@@ -502,14 +505,14 @@ def brief(result, folder, workspace):
         ({'attention': row['attention'][:8]} if row.get('attention') else {}) |
         ({'routing_attention': row['routing_attention']} if row.get('routing_attention') else {}) |
         ({'classification': {
-            'lines': [{k: line[k] for k in ('line_index', 'decision', 'account_id', 'tax_id', 'tax_disposition', 'reason', 'confidence', 'needs_attention', 'attention') if k in line}
+            'lines': [{k: line[k] for k in ('line_index', 'decision', 'account_id', 'tax_id', 'tax_disposition', 'reason', 'confidence', 'account_confidence', 'tax_confidence', 'reviewed_components', 'needs_attention', 'attention') if k in line}
                       for line in row['assessment'].get('lines', [])[:20]],
             'line_count': len(row['assessment'].get('lines', [])),
             'payment_terms': row['assessment'].get('payment_terms')}} if row.get('assessment') else {})
         for row in result.get('items', [])],
-        'evidence': str((folder / 'result.json').relative_to(workspace)),
-        'specialist_review': {'path': str((folder / 'result.json').relative_to(workspace)),
-                             'sha256': hashlib.sha256((folder / 'result.json').read_bytes()).hexdigest()},
+        'evidence': str(result_path.relative_to(workspace)),
+        'specialist_review': {'path': str(result_path.relative_to(workspace)),
+                             'sha256': hashlib.sha256(result_path.read_bytes()).hexdigest()},
         'native_receipts': str((folder / 'native-receipts.json').relative_to(workspace)) if (folder / 'native-receipts.json').exists() else None,
         'key': folder.name, 'recovery': 'eisledger-jev status ' + folder.name,
         **({'remaining': {'bank_ids': result['remaining_bank_ids'][:20],
@@ -518,7 +521,161 @@ def brief(result, folder, workspace):
                          'item_count': len(result.get('remaining_item_ids', [])),
                          'detail': 'Exact full backlog in saved evidence; current Odoo state is authoritative'}}
            if 'remaining_bank_ids' in result else {}),
-        'confidence_semantics': 'Provider scores, not calibrated correctness or professional approval'}
+        'blockers': [{k: b[k] for k in ('id', 'source', 'reference', 'component', 'state', 'owner', 'reason', 'question', 'selected', 'deferrable') if k in b}
+                     for b in blockers(result)],
+        'continuation': 'Use options KEY BLOCKER [--query TEXT], then answer KEY BLOCKER --choice ID --because REASON; continuation is automatic. Defer missing client facts with defer KEY BLOCKER --owner client --because QUESTION.',
+        'confidence_semantics': 'Provider scores, not calibrated correctness or professional approval; Sol decisions retain original scores and separate attribution'}
+
+
+def blockers(result):
+    return list({b['id']: b for item in result.get('items', []) for b in item.get('blockers', [])}.values())
+
+
+def save_result(folder, result):
+    save(folder / 'result.json', result)
+    raw = (folder / 'result.json').read_bytes()
+    snapshot = folder / ('result-' + hashlib.sha256(raw).hexdigest()[:24] + '.json')
+    if not snapshot.exists():
+        save(snapshot, result)
+
+
+def audit_work(workspace, job, key, output, assessment):
+    """Compose accepted delegated work and exact pending questions, without RPC."""
+    from .workbench_audit import source_audit
+    workspace = workspace.resolve()
+    if not assessment or not assessment.strip():
+        raise ValueError('Sol supplies the completed scope assessment')
+    with exclusive(workspace):
+        folder = work_folder(workspace, key)
+        state = json.loads((folder / 'state.json').read_text())
+        if state['state'] != 'completed':
+            raise ValueError('Resolve execution uncertainty before assembling the audit')
+        result = json.loads((folder / 'result.json').read_text())
+        manifest = json.loads((job / 'document-extraction.json').read_text())['attachments']
+        receipt_path = folder / 'native-receipts.json'
+        receipts = json.loads(receipt_path.read_text())['receipts'] if receipt_path.exists() else []
+        if receipts:
+            receipt_snapshot = folder / ('receipts-' + hashlib.sha256(receipt_path.read_bytes()).hexdigest()[:24] + '.json')
+            if not receipt_snapshot.exists(): save(receipt_snapshot, {'receipts': receipts})
+        selection = brief(result, folder, workspace)['specialist_review']
+        request = json.loads((folder / 'request.json').read_text())
+        by_hash = {d['sourceSha256']: d for d in request['documents']}
+        documents, exceptions = [], []
+        for source_id, source in enumerate(manifest, 1):
+            document = by_hash.get(source['sha256'])
+            if not document:
+                raise ValueError('Audit requires all current sources in this tool batch; include supporting originals')
+            items = [i for i in result['items'] if i.get('source') == document['sourcePath']]
+            if not items or any(i['state'] not in {'verified', 'existing_source_identity_verified', 'retained_supporting'} for i in items):
+                raise ValueError('Resolve or retain explicitly unsupported work through the ordinary audit; this audit accepts completed delegated sources only')
+            selected_receipts = [{'path': str(receipt_snapshot.relative_to(workspace)), 'key': r['key']}
+                for r in receipts if r['state'] == 'verified' and any(s['sha256'] == source['sha256'] for s in r['sources'])]
+            pending = [b for i in items for b in i.get('blockers', []) if b['state'] == 'pending']
+            exceptions.extend({'source_id': source_id, 'reference': b.get('reference'), 'owner': b['owner'],
+                               'reason': b['reason'], 'component': b['component']} for b in pending)
+            documents.append({'source_id': source_id,
+                'archive_path': 'archive/specialist/' + source['sha256'] + '/' + Path(document['sourcePath']).name,
+                'disposition': 'recorded_with_pending_client_fact' if pending else
+                    'recorded_source_verified' if selected_receipts else 'retained_supporting_evidence',
+                'facts': {'assessment': assessment, 'delegated': {'$specialist_facts': selection}},
+                'reviewed_pages': [], 'unreadable_pages': [], 'specialist_review': selection,
+                'native_receipts': selected_receipts})
+        plan = {'documents': documents, 'checks': {'source_native_verification': 'selected verified specialist receipts',
+                'accounting_calculations': 'Odoo only'}, 'exceptions': exceptions,
+                'scope_assessment': {'assessment': assessment, 'scope': 'selected current source batch',
+                                     'pending_client_facts': len(exceptions)},
+                'review_limits': {'personal_original_page_review': False, 'delegated_review': True,
+                                  'expert_review': False, 'external_authority': False}}
+        plan_path = folder / ('audit-plan-' + str(time.time_ns()) + '.json')
+        save(plan_path, plan)
+        return source_audit(plan, job, workspace, output, str(plan_path.relative_to(workspace)))
+
+
+def work_folder(workspace, key):
+    if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,100}', key):
+        raise ValueError('Invalid stable tool key')
+    return local(workspace, 'internal/jev-specialists/' + key, exists=False)
+
+
+def options(workspace, key, blocker_id, query=None):
+    """Small retained question and native candidates; no provider or Odoo call."""
+    folder = work_folder(workspace, key)
+    result = json.loads((folder / 'result.json').read_text())
+    matches = [b for b in blockers(result) if b['id'] == blocker_id]
+    if len(matches) != 1:
+        raise ValueError('Unknown or ambiguous current blocker')
+    blocker = matches[0]
+    choices = blocker.get('choices', [])
+    if query:
+        words = query.casefold().split()
+        choices = [c for c in choices if all(word in c['label'].casefold() or word in c['id'].casefold() for word in words)]
+    else:
+        choices = sorted(choices, key=lambda c: c['id'] != blocker.get('selected'))
+    evidence = blocker.get('evidence') or {}
+    # Account evidence is already scoped to one invoice and current economic line.
+    return {k: blocker[k] for k in ('id', 'reference', 'component', 'owner', 'reason', 'question', 'selected', 'state', 'deferrable') if k in blocker} | {
+        'evidence': evidence, 'choices': choices[:12], 'matching_choices': len(choices),
+        'more': len(choices) > 12, 'next': 'Narrow --query when needed; answer one choice with a reason. Do not rebuild invoice JSON.'}
+
+
+def resolve_decision(client, workspace, key, blocker_id, *, choice=None, because, owner=None, runner=None):
+    """Persist one attributed decision and continue the same retained work."""
+    workspace = workspace.resolve()
+    if not because or not because.strip() or len(because) > 4000:
+        raise ValueError('A specific decision reason or missing-fact question is required')
+    with exclusive(workspace):
+        folder = work_folder(workspace, key)
+        request = json.loads((folder / 'request.json').read_text())
+        old = json.loads((folder / 'result.json').read_text())
+        matches = [b for b in blockers(old) if b['id'] == blocker_id and b['state'] == 'needs_attention']
+        resolutions = json.loads((folder / 'resolutions.json').read_text()) if (folder / 'resolutions.json').exists() else {}
+        if not matches:
+            previous = resolutions.get(blocker_id)
+            if previous and previous.get('choice') == choice and previous['because'] == because and previous.get('owner') == owner:
+                return brief(old, folder, workspace)
+            raise ValueError('Blocker is no longer active; inspect the current compact result')
+        if len(matches) != 1:
+            raise ValueError('Ambiguous blocker')
+        blocker = matches[0]
+        if owner is not None:
+            if owner != 'client' or not blocker.get('deferrable') or choice is not None:
+                raise ValueError('Only an identified missing client payment fact can be deferred here')
+            action = 'defer'
+        else:
+            if choice not in {c['id'] for c in blocker.get('choices', [])}:
+                raise ValueError('Choose an installed candidate from options; no invented native identifiers')
+            action = 'answer'
+        # No semantic update or provider execution while a native outcome is uncertain.
+        backend = Backend(client, workspace, folder, request)
+        recovery = backend.recover()
+        if recovery['state'] not in {'verified', 'no_uncertain_operations'}:
+            return {'state': 'needs_recovery', 'key': key, 'native_recovery': recovery}
+        bound_sources([{'sources': [{'reference': d['sourcePath'], 'sha256': d['sourceSha256']}]} for d in request['documents']], workspace)
+        revision = len(list(folder.glob('continuation-*.json'))) + 1
+        resolution = {'action': action, 'choice': choice, 'owner': owner, 'because': because,
+                      'dependency': blocker['dependency'], 'reviewer': 'sol', 'recorded_at_ns': time.time_ns()}
+        save(folder / f'continuation-{revision:04d}.json', {'before': old, 'blocker': blocker, 'resolution': resolution})
+        resolutions[blocker_id] = resolution
+        save(folder / 'resolutions.json', resolutions)
+        save(folder / 'continuation-active.json', {'source': blocker['source'], 'before': old})
+        state = json.loads((folder / 'state.json').read_text())
+        save(folder / 'state.json', {**state, 'state': 'running'})
+        try:
+            # Only this source needs semantic continuation. Completed sibling
+            # sources keep their classifications, pending facts and receipts.
+            selected_request = {**request, 'documents': [d for d in request['documents'] if d['sourcePath'] == blocker['source']]}
+            result = invoke(selected_request, backend, runner)
+            result['items'] = [i for i in old.get('items', []) if i.get('source') != blocker['source']] + result.get('items', [])
+            result['state'] = 'partial' if any(i['state'] in {'needs_review', 'blocked'} for i in result['items']) else 'completed'
+            if backend.pending:
+                result['state'] = 'needs_recovery'
+            save_result(folder, result)
+            save(folder / 'state.json', {**state, 'state': 'needs_recovery' if backend.pending else 'completed'})
+            if not backend.pending: save(folder / 'continuation-active.json', None)
+            return brief(result, folder, workspace)
+        except Exception:
+            save(folder / 'state.json', {**state, 'state': 'needs_recovery' if backend.pending or backend.operations else 'failed_before_mutation'})
+            raise
 
 
 def execute(client, workspace, job, command, references=(), *, prepare_only=False, journal_id=None,
@@ -562,7 +719,7 @@ def execute(client, workspace, job, command, references=(), *, prepare_only=Fals
             result = invoke(request, backend, runner)
             if backend.pending:
                 result['state'] = 'needs_recovery'
-            save(folder / 'result.json', result)
+            save_result(folder, result)
             state = 'needs_recovery' if backend.pending else 'completed'
             save(folder / 'state.json', {'identity': identity, 'state': state})
             return brief(result, folder, workspace)
@@ -584,7 +741,7 @@ def status(client, workspace, key, *, resume=False, runner=None):
         state = json.loads((folder / 'state.json').read_text())
         result = {'state': state['state'], 'key': key, 'native_recovery': recovery,
                   'plan': str((folder / 'plan.json').relative_to(workspace)) if (folder / 'plan.json').exists() else None,
-                  'next': 'Use retained plan and native receipts to complete remaining supported work through eisledger-odoo; do not rerun completed sources.'}
+                  'next': 'Resolve listed semantic blockers with options/answer/defer. For uncertain execution, resume only after verified native recovery. Retain completed decisions.'}
         if resume and recovery['state'] in {'verified', 'no_uncertain_operations'}:
             if state['state'] == 'completed':
                 return brief(json.loads((folder / 'result.json').read_text()), folder, workspace)
@@ -592,11 +749,18 @@ def status(client, workspace, key, *, resume=False, runner=None):
             # decisions remain cached; native create/post keys stay unchanged.
             bound_sources([{'sources': [{'reference': d['sourcePath'], 'sha256': d['sourceSha256']}]} for d in request['documents']], workspace) if request['documents'] else None
             backend.operations = json.loads((folder / 'native-receipts.json').read_text()).get('receipts', []) if (folder / 'native-receipts.json').exists() else []
-            completed = invoke(request, backend, runner)
+            active_path = folder / 'continuation-active.json'
+            active = json.loads(active_path.read_text()) if active_path.exists() else None
+            selected_request = {**request, 'documents': [d for d in request['documents'] if d['sourcePath'] == active['source']]} if active else request
+            completed = invoke(selected_request, backend, runner)
+            if active:
+                completed['items'] = [i for i in active['before'].get('items', []) if i.get('source') != active['source']] + completed.get('items', [])
+                completed['state'] = 'partial' if any(i['state'] in {'needs_review', 'blocked'} for i in completed['items']) else 'completed'
             if backend.pending:
                 completed['state'] = 'needs_recovery'
-            save(folder / 'result.json', completed)
+            save_result(folder, completed)
             save(folder / 'state.json', {'identity': state['identity'], 'state': 'needs_recovery' if backend.pending else 'completed'})
+            if active and not backend.pending: save(active_path, None)
             result = brief(completed, folder, workspace)
         save(folder / 'recovery.json', result)
         return result
@@ -606,7 +770,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
     help_parser = sub.add_parser('help', help='Compact public contracts, without RPC')
-    help_parser.add_argument('topic', nargs='?', choices=['document', 'invoice', 'pos', 'bank', 'reconcile', 'recovery'])
+    help_parser.add_argument('topic', nargs='?', choices=['document', 'invoice', 'pos', 'bank', 'reconcile', 'recovery', 'continuation'])
     for command in ('document', 'invoice', 'pos', 'bank', 'reconcile'):
         tool = sub.add_parser(command)
         tool.add_argument('--source', action='append', default=[])
@@ -617,6 +781,15 @@ def main():
     for command in ('status', 'resume'):
         lookup = sub.add_parser(command)
         lookup.add_argument('key')
+    inspect = sub.add_parser('options', help='One retained blocker and bounded native candidates; no RPC or model')
+    inspect.add_argument('key'); inspect.add_argument('blocker'); inspect.add_argument('--query')
+    audit = sub.add_parser('audit', help='Archive and compose accepted delegated source facts/receipts; no invoice JSON or RPC')
+    audit.add_argument('key'); audit.add_argument('--output', required=True); audit.add_argument('--assessment', required=True)
+    for command in ('answer', 'defer'):
+        update = sub.add_parser(command, help='Resolve one decision and continue retained invoice work')
+        update.add_argument('key'); update.add_argument('blocker'); update.add_argument('--because', required=True)
+        if command == 'answer': update.add_argument('--choice', required=True)
+        else: update.add_argument('--owner', required=True, choices=['client'])
     args = parser.parse_args()
     if args.command == 'help':
         value = json.loads((ROOT / 'packages/jev-specialists/contracts.json').read_text())
@@ -627,10 +800,21 @@ def main():
     receipt = CommandReceipt(job)
     token = CURRENT.set(receipt)
     try:
-        client = _recorded_client(timeout=120)
-        result = status(client, workspace, args.key, resume=args.command == 'resume') if args.command in {'status', 'resume'} else execute(
-            client, workspace, job, args.command, args.source, key=args.key, prepare_only=args.prepare_only,
-            journal_id=args.journal_id, limit=args.limit)
+        if args.command == 'audit':
+            result = audit_work(workspace, job, args.key, args.output, args.assessment)
+        elif args.command == 'options':
+            result = options(workspace, args.key, args.blocker, args.query)
+        else:
+            client = _recorded_client(timeout=120)
+            if args.command in {'answer', 'defer'}:
+                result = resolve_decision(client, workspace, args.key, args.blocker, because=args.because,
+                    choice=args.choice if args.command == 'answer' else None,
+                    owner=args.owner if args.command == 'defer' else None)
+            elif args.command in {'status', 'resume'}:
+                result = status(client, workspace, args.key, resume=args.command == 'resume')
+            else:
+                result = execute(client, workspace, job, args.command, args.source, key=args.key, prepare_only=args.prepare_only,
+                    journal_id=args.journal_id, limit=args.limit)
         receipt.event('succeeded')
         print(json.dumps(result, ensure_ascii=False))
     except Exception as exc:

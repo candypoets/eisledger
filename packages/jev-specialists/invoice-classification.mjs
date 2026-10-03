@@ -20,10 +20,11 @@ export async function classifyInvoice(input, decisions) {
       tax_disposition: 'unresolved', evidence: [line.description?.source, line.printed_amount?.source].filter(Boolean)};
     try {
       const context = invoiceAccountContext(input, line);
-      row.account = await chooseInvoiceAccount({accounts: input.accounts, direction,
+      const accountInput = {accounts: input.accounts, direction,
         description: line.description?.value, sourcePart: context.sourcePart,
         invoiceEvidence: context.invoiceEvidence, company: input.company,
-        clientRequest: input.clientRequest, groupLabels: input.groupLabels}, decisions);
+        clientRequest: input.clientRequest, groupLabels: input.groupLabels};
+      row.account = input.work ? await input.work.account(accountInput, line) : await chooseInvoiceAccount(accountInput, decisions);
       if (row.account.status !== 'selected') throw Error(row.account.reason ?? 'account_unresolved');
       row.account_id = row.account.account_id;
     } catch (error) {
@@ -33,8 +34,9 @@ export async function classifyInvoice(input, decisions) {
     try {
       if (input.taxContext?.taxBaseKind === 'special_basis') throw Error('tax_base_requires_native_representation');
       const account = input.accounts.find(a => a.id === row.account_id) ?? null;
-      row.tax = await chooseInvoiceTax({...input, direction, line, account,
-        accountDefaultTaxIds: account?.tax_ids ?? [], companyDefaultTaxId: (direction === 'purchase' ? input.company.account_purchase_tax_id : input.company.account_sale_tax_id)?.[0]}, decisions);
+      const taxInput = {...input, direction, line, account,
+        accountDefaultTaxIds: account?.tax_ids ?? [], companyDefaultTaxId: (direction === 'purchase' ? input.company.account_purchase_tax_id : input.company.account_sale_tax_id)?.[0]};
+      row.tax = input.work ? await input.work.tax(taxInput, line) : await chooseInvoiceTax(taxInput, decisions);
       if (row.tax.status !== 'selected') throw Error(row.tax.reason ?? 'tax_unresolved');
       row.tax_id = row.tax.tax_id; row.tax_disposition = row.tax.tax_disposition ?? 'native';
       if (row.account_id !== null) row.decision = 'selected';
@@ -45,8 +47,13 @@ export async function classifyInvoice(input, decisions) {
     }
     const scores = decisions.history?.slice(decisionStart) ?? [];
     row.confidence = scores.length ? Math.min(...scores.map(s => s.minimum ?? 0)) : null;
-    row.needs_attention = row.decision !== 'selected' || scores.some(s => s.attention);
-    row.attention = scores.filter(s => s.attention).map(s => ({node: s.node, decisions: s.decisions}));
+    row.needs_attention = row.decision !== 'selected' || (input.work ?
+      row.account?.needs_attention || row.tax?.needs_attention : scores.some(s => s.attention));
+    row.account_confidence = row.account?.confidence ?? null;
+    row.tax_confidence = row.tax?.confidence ?? null;
+    row.reviewed_components = ['account', 'tax'].filter(component => row[component]?.review?.reviewer === 'sol');
+    row.attention = scores.filter(s => s.attention && !(row.account?.review && s.node.startsWith('invoice.account.')) &&
+      !(row.tax?.review && s.node.startsWith('invoice.tax.'))).map(s => ({node: s.node, decisions: s.decisions}));
     lines.push(row);
   }
   const chargeLines = [...lines];

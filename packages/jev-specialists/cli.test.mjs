@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createDecisions, invoiceOperation, confidence, Attention, validateStructure, nativeCounterparties, run} from './cli.mjs';
+import {InvoiceWork, taxDependencies} from './invoice-work.mjs';
 
 const fact = (value, field) => ({value, source: {quote: value, page: 1, evidenceKind: 'model_structured_extraction', field}});
 const bill = () => ({pages: [1], complete: true, issues: [], posting_status: 'eligible', kind: 'invoice', relationship: 'buyer',
@@ -130,6 +131,103 @@ const answered = (packet, choose, score = .99) => ({answers: Object.fromEntries(
   const choice = choose(name, q);
   return [name, {choice, confidence: score, probabilities: {[choice]: .99}}];
 }))});
+
+test('tax continuation invalidates changes to supply meaning, native defaults and fiscal mappings', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-dependencies-'));
+  try {
+    const source = bill(); source.taxContext.supplyKind = 'goods';
+    const input = {...context, direction: 'purchase', facts: source.facts, line: source.lines[0], lines: source.lines,
+      taxContext: source.taxContext, account: {id: 1, code: '361000'}, accountDefaultTaxIds: [], fiscalMappings: []};
+    const merchandise = {...input, account: {id: 2, code: '606100'}};
+    assert.deepEqual(taxDependencies(input), taxDependencies(merchandise));
+    let calls = 0;
+    const decide = {history: []};
+    const work = new InvoiceWork({folder}, doc, source, decide, {chooseTax: async i => {
+      calls++; return {status: 'selected', tax_id: 4, tax_disposition: 'native'};
+    }});
+    const line = {...input.line, line_index: 0};
+    await work.tax(input, line); await work.tax(merchandise, line); assert.equal(calls, 1);
+    await work.tax({...merchandise, account: {id: 3, code: '613200'}}, line); assert.equal(calls, 2);
+    await work.tax({...merchandise, accountDefaultTaxIds: [4]}, line); assert.equal(calls, 3);
+    await work.tax({...merchandise, fiscalMappings: [{id: 1, tax_src_id: 4, tax_dest_id: 5}]}, line); assert.equal(calls, 4);
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+test('Sol resolves one account while extraction and a strong goods tax remain cached', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-continuation-'));
+  try {
+    const source = bill(); source.lines[0].description = fact('Car bought for resale');
+    source.lines[0].vat_rate = fact('17%'); source.taxContext.supplyKind = 'goods';
+    const native = {...context, accounts: [
+      {id: 300, code: '361000', name: 'Inventories of merchandise', account_type: 'asset_current', tax_ids: []},
+      {id: 606, code: '606100', name: 'Purchases of merchandise', account_type: 'expense', tax_ids: []}],
+      taxes: [{id: 4, name: '17% G', company_id: [1], type_tax_use: 'purchase', amount_type: 'percent', amount: 17, price_include: false}]};
+    let extractions = 0, applies = 0; const calls = [];
+    const bridge = async message => {
+      if (message.action === 'context') return structuredClone(native);
+      if (message.action === 'rpc') return [];
+      if (message.action === 'checkpoint') return {saved: true};
+      if (message.action === 'apply') {applies++; assert.equal(message.operations[0].verify[1].expected.tax_ids[0], 4); return {receipts: [{state: 'verified', results: {record: 10}}]};}
+      throw Error('Unexpected bridge action');
+    };
+    const providers = {interpret: async () => {extractions++; return [source];}, evaluate: async (packet, options) => {
+      calls.push(options.node);
+      return answered(packet, (name, q) => Object.hasOwn(q.criteria, 'k_inventory') ? 'k_inventory' :
+        Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS', 'NO_VAT', 'GROSS_NO_DEDUCTION'].includes(k)),
+        options.node === 'invoice.account.parent.v3' ? .5 : .99);
+    }};
+    const request = {tool: 'invoice', folder, documents: [doc]};
+    const first = await run(request, bridge, providers);
+    const blocker = first.items[0].blockers.find(b => b.component === 'account-0');
+    assert.equal(first.items[0].assessment.lines[0].tax_id, 4); assert.equal(applies, 0);
+    writeFileSync(join(folder, 'resolutions.json'), JSON.stringify({[blocker.id]: {
+      action: 'answer', choice: 'account:606100', dependency: blocker.dependency, reviewer: 'sol', because: 'Supported acquisition treatment for purchased merchandise.'}}));
+    const callCount = calls.length;
+    const second = await run(request, bridge, providers);
+    assert.equal(second.items[0].state, 'verified'); assert.equal(extractions, 1); assert.equal(applies, 1);
+    assert.equal(calls.length, callCount, 'No classifier call is needed for unchanged semantic dependencies');
+    assert.equal(second.items[0].assessment.lines[0].account_id, 606);
+    assert.equal(second.items[0].assessment.lines[0].tax_id, 4);
+    assert.equal(second.items[0].assessment.lines[0].account.confidence, null, 'Sol review is not fabricated model confidence');
+    assert.equal(second.items[0].blockers.length, 0);
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+test('deferring the missing delivery date records supported economics without pretending a native due date is verified', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-payment-'));
+  try {
+    const source = bill(); source.facts.payment_terms = fact('Payment on delivery');
+    let extracts = 0, dispatches = 0; const calls = [];
+    const bridge = async message => {
+      if (message.action === 'context') return {...context, taxes: [], paymentTerms: [{id: 1, name: 'Immediate'}]};
+      if (message.action === 'rpc') return [];
+      if (message.action === 'checkpoint') return {saved: true};
+      if (message.action === 'apply') {
+        dispatches++; const operation = message.operations[0];
+        assert.equal(operation.steps[0].args[0].invoice_payment_term_id, false);
+        assert.equal('invoice_date_due' in operation.verify[0].expected, false);
+        return {receipts: [{state: 'verified', results: {record: 10}}]};
+      }
+      throw Error('Unexpected bridge action');
+    };
+    const providers = {interpret: async () => {extracts++; return [source];}, evaluate: async (packet, options) => {
+      calls.push(options.node);
+      return answered(packet, (name, q) => options.node === 'invoice.payment_term.v2' ?
+        name === 'trigger' ? 'external_event' : 'NONE' : Object.hasOwn(q.criteria, 'NO_VAT') ? 'NO_VAT' :
+          Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS'].includes(k)));
+    }};
+    const request = {tool: 'invoice', folder, documents: [doc]};
+    const first = await run(request, bridge, providers);
+    assert.equal(first.items[0].blockers.length, 1);
+    const blocker = first.items[0].blockers[0]; assert.equal(blocker.component, 'payment-fact');
+    writeFileSync(join(folder, 'resolutions.json'), JSON.stringify({[blocker.id]: {
+      action: 'defer', owner: 'client', because: 'Please confirm the delivery date.', dependency: blocker.dependency, reviewer: 'sol'}}));
+    const callCount = calls.length, second = await run(request, bridge, providers);
+    assert.equal(second.items[0].state, 'verified'); assert.equal(dispatches, 1); assert.equal(extracts, 1);
+    assert.equal(calls.length, callCount); assert.equal(second.items[0].blockers[0].state, 'pending');
+    assert.equal(second.items[0].assessment.payment_terms.issues[0].reason, 'payment_event_date_missing');
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
 
 test('generic document routes internally; Sol supplies only originals, and supporting sources are not posted', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'jev-direct-'));

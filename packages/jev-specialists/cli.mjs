@@ -8,6 +8,9 @@ import {createInvoiceStructureInterpreter} from './vendor/invoice_structure.mjs'
 import {paymentEvidence, plausiblePayment} from './vendor/payment_evidence.mjs';
 import {routeDocument} from './document-routing.mjs';
 import {classifyInvoice} from './invoice-classification.mjs';
+import {InvoiceWork} from './invoice-work.mjs';
+import {chooseInvoiceAccount} from './vendor/invoice_account_hierarchy.mjs';
+import {chooseInvoiceTax} from './vendor/invoice_tax_selection.mjs';
 import {numericInput, dateInput} from './vendor/accounting/workflows/values.mjs';
 import {describeInstalledTaxes, describeTaxTags} from './vendor/accounting/workflows/tax_semantics.mjs';
 import {classifyPos} from './vendor/accounting/workflows/pos_classification.mjs';
@@ -130,6 +133,7 @@ export function invoiceOperation({bill, assessment, doc, context, pos = false, p
     partner_id: partner, currency_id: currency[0].id, invoice_date: facts.date.value,
     ...(facts.due ? {invoice_date_due: facts.due.value} : {}), invoice_line_ids: lines.map(line => [0, 0, line])};
   if (paymentTermId !== null) values.invoice_payment_term_id = paymentTermId;
+  if (assessment.payment_terms?.issues?.some(i => i.pending)) values.invoice_payment_term_id = false;
   steps.push({id: 'record', model: 'account.move', method: 'create', args: [values], kwargs: {}});
   steps.push({id: 'posted', model: 'account.move', method: 'action_post', args: [[ref('record')]], kwargs: {}});
   steps.push({id: 'children', model: 'account.move', method: 'read', args: [[ref('record')], ['invoice_line_ids']], kwargs: {}});
@@ -138,6 +142,7 @@ export function invoiceOperation({bill, assessment, doc, context, pos = false, p
     amount_total: numericInput(facts.total.value),
     invoice_line_ids: lines.map((_, i) => ref('children', [0, 'invoice_line_ids', i]))};
   if (paymentTermId !== null) expected.invoice_payment_term_id = paymentTermId;
+  if (values.invoice_payment_term_id === false) expected.invoice_payment_term_id = false;
   if (facts.due) expected.invoice_date_due = facts.due.value;
   if (facts.net) expected.amount_untaxed = numericInput(facts.net.value);
   if (facts.tax) expected.amount_tax = numericInput(facts.tax.value);
@@ -189,7 +194,9 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
               verify: [{model: 'account.move', ids: [existing[0].id], fields: ['ref', 'state', 'amount_total', 'invoice_date'],
                 expected: {ref: existing[0].ref, state: 'posted', amount_total: existing[0].amount_total, invoice_date: existing[0].invoice_date}}]};
             if (!request.prepare_only) await bridge({action: 'apply', operations: [operation]});
-            items.push({source: doc.sourcePath, reference: bill.facts.reference.value, state: 'existing_source_identity_verified',
+            const retainedPath = join(request.folder, 'invoice-item-' + hash([doc.sourceSha256, bill.pages, bill.facts.reference.value]).slice(0, 24) + '.json');
+            const retained = existsSync(retainedPath) ? JSON.parse(readFileSync(retainedPath)) : {};
+            items.push({...retained, source: doc.sourcePath, reference: bill.facts.reference.value, state: 'existing_source_identity_verified',
               record_id: existing[0].id, extraction: bill, remaining: request.tool === 'pos' ? ['native_tender_settlement'] : []});
             continue;
           }
@@ -202,7 +209,10 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
             ...bill.lines.flatMap(line => Object.values(line))].map(f => f?.source?.quote).filter(Boolean);
           const primaryInvoice = {...doc, text: [...new Set(quotes)].join('\n')};
           const start = decisions.history.length;
-          assessment = await classifyInvoice({...context,
+          const work = new InvoiceWork(request, doc, bill, decisions, {
+            chooseAccount: input => chooseInvoiceAccount(input, decisions),
+            chooseTax: input => chooseInvoiceTax(input, decisions)});
+          assessment = await classifyInvoice({...context, work,
             partners: nativeCounterparties(bill, context.partners), facts: bill.facts, lines,
             transaction: {direction: bill.relationship === 'buyer' ? 'purchase' : 'sale', relationshipUnresolved: false},
             primaryInvoice, supportingEvidence: [], invoiceContext: [...bill.context, ...(request.pos_classification ? [{value: JSON.stringify(request.pos_classification),
@@ -218,7 +228,7 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
             if (bill.facts.payment_terms.source?.evidenceKind === 'model_inference')
               throw new Attention('unsupported_source_payment_terms');
             const terms = context.paymentTerms ?? [];
-            const reply = await decisions.ask({state: {source: bill.facts.payment_terms, due: bill.facts.due ?? null,
+            const packet = {state: {source: bill.facts.payment_terms, due: bill.facts.due ?? null,
               terms, definitions: context.paymentTermLines ?? [],
               instructions: 'Classify the payment trigger independently of the installed term. A term computed from invoice date cannot represent delivery, acceptance or another event when its date is absent. Odoo computes all due dates and instalments. Never calculate dates, infer a missing delivery date, or select a term merely to force a printed due date.'},
               questions: {term: question('Which installed payment term exactly represents these source conditions?',
@@ -227,27 +237,41 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
                   invoice_date: 'The printed condition is based on invoice date',
                   printed_due: 'An explicit original due date establishes when payment is due',
                   external_event: 'Delivery, acceptance or another event whose date is not printed',
-                })}}, {node: 'invoice.payment_term.v2'});
-            paymentTermId = terms.find(t => 'term_' + t.id === reply.answers.term.choice)?.id;
-            const trigger = reply.answers.trigger.choice;
+                })}};
+            const beforePayment = decisions.history.length;
+            const reply = await decisions.ask(packet, {node: 'invoice.payment_term.v2'});
+            const answers = work.payment(reply, packet, decisions.history.slice(beforePayment));
+            paymentTermId = terms.find(t => 'term_' + t.id === answers.term.choice)?.id;
+            const trigger = answers.trigger.choice;
             paymentTrigger = trigger;
             if (trigger === 'external_event') throw new Attention('payment_event_date_missing');
             if (trigger === 'printed_due' && !bill.facts.due) throw new Attention('source_payment_due_date_missing');
             if (!['invoice_date', 'printed_due'].includes(trigger)) throw new Attention('source_payment_trigger_unresolved');
             if (!paymentTermId) throw new Attention('source_payment_term_requires_configuration');
-            } catch (error) {termIssues.push({component: 'payment_terms', reason: error.reason ?? error.message});}
+            } catch (error) {
+              const reason = error.reason ?? error.message;
+              const blocker = work.missingPayment(reason);
+              termIssues.push({component: 'payment_terms', reason, pending: blocker.state === 'pending'});
+              // The operator may defer a missing payment fact while recording
+              // supported economics. No native default becomes source evidence.
+              if (blocker.state === 'pending') paymentTermId = null;
+            }
           }
           assessment.payment_terms = {source: bill.facts.payment_terms ?? null, trigger: paymentTrigger,
             native_id: paymentTermId, issues: termIssues};
           assessment.issues.push(...termIssues);
           const scores = decisions.history.slice(start);
-          assessment.needs_attention = Boolean(request.prior_attention) || assessment.issues.length > 0 || scores.some(s => s.attention);
+          assessment.needs_attention = Boolean(request.prior_attention) ||
+            assessment.issues.some(i => !i.pending) || assessment.lines.some(l => l.needs_attention) ||
+            work.blockers.some(b => b.state === 'needs_attention') ||
+            scores.some(s => !s.node.startsWith('invoice.account.') && !s.node.startsWith('invoice.tax.') &&
+              s.node !== 'invoice.payment_term.v2' && s.attention);
           const classified = {source: doc.sourcePath, reference: bill.facts.reference.value,
             classification_complete: true, needs_attention: assessment.needs_attention,
             confidence: scores.length ? Math.min(...scores.map(s => s.minimum ?? 0)) : null,
-            assessment, extraction: bill,
+            assessment, extraction: bill, blockers: work.blockers,
             attention: scores.filter(s => s.attention).map(s => ({node: s.node, minimum: s.minimum, decisions: s.decisions}))};
-          if (!assessment.fully_resolved || termIssues.length) {
+          if (!assessment.fully_resolved || termIssues.some(i => !i.pending)) {
             items.push({...classified, state: 'needs_review', reason: 'classification_has_unresolved_components',
               next: 'Inspect only the listed components; the complete per-line classification is retained.'});
             continue;
@@ -258,6 +282,7 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
           const item = {...classified, state: assessment.needs_attention ? 'needs_review' : 'prepared',
             ...(assessment.needs_attention ? {reason: 'classification_confidence_requires_attention'} : {}),
             remaining: request.tool === 'pos' ? ['native_tender_settlement'] : []};
+          save(join(request.folder, 'invoice-item-' + work.id + '.json'), item);
           if (!request.prepare_only && !assessment.needs_attention) {
             const result = await bridge({action: 'apply', operations: [operation]});
             const receipt = result.receipts[0]; item.state = receipt.state;
@@ -552,23 +577,34 @@ async function documents(request, bridge, decisions, interpret) {
       } else if (!String(document.text ?? '').trim()) throw new Attention('document_source_unreadable');
       routing = await routeDocument(document, context.company, decisions);
       const scores = confidence({kind: routing.answer});
+      const routeId = 'b-route-' + document.id.slice(0, 24), routeDependency = hash([document.sourceSha256, routing]);
+      const resolutionPath = join(request.folder, 'resolutions.json');
+      const routeReview = existsSync(resolutionPath) ? JSON.parse(readFileSync(resolutionPath))[routeId] : null;
+      const routeAccepted = routeReview?.action === 'answer' && routeReview.dependency === routeDependency && routeReview.choice === routing.kind;
+      const routeAttention = scores.attention && !routeAccepted;
+      const routeBlockers = routeAttention ? [{id: routeId, dependency: routeDependency, source: document.sourcePath,
+        component: 'routing', state: 'needs_attention', owner: 'sol', reason: 'document_routing_uncertain',
+        question: 'Confirm this source-supported document workflow from the retained extraction.',
+        choices: [{id: routing.kind, label: routing.kind}], selected: routing.kind,
+        evidence: {text: document.text.slice(0, 1800), structures: document.preparedBills?.map(b => ({kind: b.kind,
+          relationship: b.relationship, reference: b.facts.reference?.value, pages: b.pages}))}}] : [];
       if (routing.kind === 'supporting') {
-        items.push({source: document.sourcePath, state: scores.attention ? 'needs_review' : 'retained_supporting', workflow: routing.kind,
-          needs_attention: scores.attention, ...(scores.attention ? {reason: 'document_routing_requires_attention'} : {}),
+        items.push({source: document.sourcePath, state: routeAttention ? 'needs_review' : 'retained_supporting', workflow: routing.kind,
+          blockers: routeBlockers, needs_attention: routeAttention, ...(routeAttention ? {reason: 'document_routing_requires_attention'} : {}),
           routing, confidence: scores.minimum, remaining: [], ...(document.visualSource ? {extraction: document.visualSource} : {})});
         continue;
       }
       if (routing.kind === 'unrelated') throw new Attention('source_belongs_to_other_company');
       const routed = {...request, tool: routing.kind, documents: [document],
-        prior_attention: Boolean(request.prior_attention) || scores.attention,
+        prior_attention: Boolean(request.prior_attention) || routeAttention,
         supportingDocuments: request.documents.filter(d => d.id !== document.id)};
       const result = routing.kind === 'invoice' ? await invoices(routed, bridge, decisions, interpret, context) :
         routing.kind === 'pos' ? await pos(routed, bridge, decisions, interpret) :
         routing.kind === 'bank' ? await bank(routed, bridge, decisions) : null;
       if (!result) throw new Attention('document_workflow_unresolved');
-      items.push(...result.items.map(item => ({...item, workflow: routing.kind, routing,
+      items.push(...result.items.map(item => ({...item, workflow: routing.kind, routing, blockers: [...(item.blockers ?? []), ...routeBlockers],
         confidence: Math.min(item.confidence ?? 1, scores.minimum ?? 0),
-        ...(scores.attention ? {routing_attention: {reason: 'document_routing_requires_attention', ...scores}, needs_attention: true} : {}),
+        ...(routeAttention ? {routing_attention: {reason: 'document_routing_requires_attention', ...scores}, needs_attention: true} : {}),
         ...(!item.extraction && document.visualSource ? {extraction: document.visualSource} : {})})));
       plans.push(...(result.plan?.operations ?? []));
     } catch (error) {

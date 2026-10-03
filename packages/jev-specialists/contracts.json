@@ -4,7 +4,7 @@
     "command": "eisledger-jev document --source inbox/ORIGINAL.pdf [--source inbox/OTHER.pdf] [--key KEY] [--prepare-only]",
     "inputs": "Original current-manifest paths only. Gemini Flash Lite reads original PDF/image pages first and retains a single extraction for Jev routing and the selected workflow. Sol must not read pages or transcribe invoices first. Native and company context load automatically.",
     "output": "Compact per-source workflow, native state, confidence and exact exception; full classifications and original-page evidence are retained privately.",
-    "attention": "Inspect original pages only for flagged exceptions. Supporting records are retained without posting. Mixed or uncertain routes require explicit segmentation/review, never guessed posting.",
+    "attention": "For an uncertain supported route, confirm its retained workflow blocker after inspecting scoped extraction. Invoice semantic blockers use options/answer/defer. Unsupported/unrelated sources remain precise exceptions.",
     "recovery": "status/resume use the same original source, cached route/extraction/decisions and stable native keys."
   },
   "invoice": {
@@ -13,9 +13,9 @@
     "inputs": "Select current manifest original source paths. The existing Gemini Flash Lite interpreter runs at the invoice root before Jev account/tax classification. Company/request/native chart/tax context load automatically; no OCR, chart or plan needs authoring by Sol.",
     "output": "Compact per-source state/reference/native ID/confidence/reason/next; full extraction, selections, source/native receipts and plans remain at evidence path.",
     "scope": "Invoice and credit-note boundaries, every economic line and explicit discounts. Eligible ordinary native invoice treatment only. Source totals are copied verification anchors, never independently calculated.",
-    "attention": "Low confidence prevents posting but every independent line and payment condition is still classified and retained. Missing or conflicting source/native inputs remain precise exceptions. Generic Odoo operations remain available.",
+    "attention": "Every independent account/tax/payment decision is retained. Use compact blockers and options/answer/defer; semantic continuation is automatic. Original pages are needed only for a specific missing/conflicting/suspect source fact.",
     "confidence": "Minimum of required Jev decisions; policy currently confidence>=0.8 and selected probability>=0.9. Scores are uncalibrated; passed source/native checks remain required. Gemini has no numeric confidence; its complete/issues/page/evidence checks are retained explicitly.",
-    "recovery": "Read status KEY after uncertain execution, then resume KEY only when native status proves the exact outcome. Confirmed blocked native keys require precise corrected generic apply inputs; no repair permutations. Complete sources are not replayed."
+    "recovery": "Use status/resume for uncertain native outcomes; options/answer/defer for semantic blockers. The same work key and original extraction are retained. Sol does not author invoice or native-plan JSON."
   },
   "pos": {
     "summary": "Visually extract and fully classify POS form, tender, economic origin, charges and payment/settlement components; Odoo records supported inputs and reconciliation runs when Sol requests it.",
@@ -50,5 +50,20 @@
     "states": "failed_before_mutation may retry unchanged inputs; uncertain requires exact native receipt and current readback; verified resumes cached original stages; blocked requires a precise correction; changed/missing receipt stays unresolved.",
     "evidence": "Full immutable original sources, provider attempts, cached decisions, pending native plans, receipts and recovery evidence are private. No correspondence, external filing, payment, Docker or PostgreSQL authority.",
     "usage": "Compare Sol input/cached-input/output tokens only; Jev and Gemini usage is diagnostic and excluded from efficiency totals. Include specialist latency in total elapsed time and compare equivalent completed work and exact exceptions. Provider attempts remain logged; unknown diagnostic usage is unknown, never zero."
+  },
+  "continuation": {
+    "summary": "Resolve one retained invoice classification/payment decision and automatically continue; no invoice or operation JSON.",
+    "commands": [
+      "eisledger-jev options KEY BLOCKER [--query TEXT]",
+      "eisledger-jev answer KEY BLOCKER --choice ID --because REASON",
+      "eisledger-jev defer KEY BLOCKER --owner client --because QUESTION",
+      "eisledger-jev audit KEY --output internal/AUDIT.json --assessment SCOPE"
+    ],
+    "account": "options returns the source-scoped economic line and installed eligible account choices. Narrow by meaningful native labels/codes. Answer the exact account handle using evidence-backed accounting judgment. Retained source facts and independent tax decisions are reused.",
+    "tax": "A changed supply meaning, account tax defaults or native tax configuration invalidates dependent tax selection. Unchanged tax dependencies preserve the existing decision. Never replace a goods tax with a service default merely because an account was reviewed.",
+    "payment": "Answer a weak term/trigger choice from its retained source quotation. Defer only an identified missing client payment-event/due-date fact. Supported invoice economics can be recorded with no asserted source-exact due date; the client question and unverified native due date remain explicit.",
+    "recovery": "Answer/defer automatically continue only the affected source with cached extraction and decisions. An uncertain native outcome stops semantic continuation until exact status/readback recovery. Sol decisions are attributed separately; provider confidence is never fabricated.",
+    "audit": "After all current sources are completed delegated invoices/supports, audit archives originals and assembles retained facts, selected native receipts, actual delegated page coverage and pending client questions. Sol supplies scope assessment, not source/audit JSON. Unsupported/incomplete sources still require precise ordinary audit decisions.",
+    "limits": "First continuation slice covers invoice account/tax/payment decisions and confirmation of an uncertain supported document route. Arbitrary missing source fields, POS component exceptions and native rejection corrections remain explicit gaps."
   }
 }
