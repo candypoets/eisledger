@@ -57,9 +57,12 @@ def report(campaign):
     for route in ('hybrid', 'solo'):
         folder = campaign / 'grandroute' / route
         manifest = read(folder / 'manifest.json')
+        if len(manifest['stages']) < 2 or manifest['stages'][1]['status'] != 'execution_completed':
+            rows.append({'route': route, 'status': 'invoice_stage_not_completed',
+                'last_stage': manifest['stages'][-1], 'sol_tokens': None,
+                'usage_complete': False, 'invoices': None})
+            continue
         stage = manifest['stages'][1]
-        if stage['status'] != 'execution_completed':
-            raise ValueError('Invoice stage is incomplete')
         directory = folder / stage['job_directory']
         usage = read(directory / 'usage.json')
         items = list(command_items(directory / 'codex-account-events.jsonl'))
@@ -69,7 +72,7 @@ def report(campaign):
             for name in ('document', 'invoice', 'options', 'answer', 'defer', 'audit', 'status', 'resume'):
                 if 'eisledger-jev ' + name + ' ' in command:
                     calls[name] += 1
-        row = {'route': route, 'source_commit': read(campaign / 'campaign.json')['source_commit'],
+        row = {'route': route, 'status': 'execution_completed', 'source_commit': read(campaign / 'campaign.json')['source_commit'],
             'elapsed_seconds': stage['elapsed_seconds'], 'sol_tokens': usage['known_usage'],
             'usage_complete': usage['usage_complete'], 'sol_image_views': usage.get('image_views'),
             'specialist_commands': dict(calls),
@@ -100,7 +103,17 @@ def report(campaign):
             audit_path = folder / 'workspace/internal' / stage['job_id'] / 'source-audit.json'
             if audit_path.exists():
                 audit = read(audit_path)
-                row['final_audit'] = {'path': str(audit_path.relative_to(campaign)),
+                helper_hashes = []
+                for item in items:
+                    if 'eisledger-jev audit ' not in item.get('command', ''): continue
+                    for line in item.get('aggregated_output', '').splitlines():
+                        try: response = json.loads(line)
+                        except ValueError: continue
+                        if isinstance(response, dict) and response.get('audit', {}).get('sha256'):
+                            helper_hashes.append(response['audit']['sha256'])
+                import hashlib
+                row['final_audit'] = {'matches_helper_hash': hashlib.sha256(audit_path.read_bytes()).hexdigest() in helper_hashes,
+                    'path': str(audit_path.relative_to(campaign)),
                     'personal_reviewed_pages': [d.get('reviewed_pages', []) for d in audit['documents']],
                     'unreviewed_pages': [d.get('unreviewed_pages', []) for d in audit['documents']],
                     'qualification': 'Inspect trace for audit edits; helper execution alone does not establish payload-free completion.'}
@@ -109,7 +122,9 @@ def report(campaign):
         return [{k: invoice[k] for k in ('ref', 'move_type', 'state', 'invoice_date',
             'amount_untaxed', 'amount_tax', 'amount_total')} for invoice in row['invoices']]
     return {'token_scope': 'Sol only; Jev/Gemini excluded', 'latency_scope': 'Includes specialists',
-        'source_anchor_signatures_equal': source_signature(rows[0]) == source_signature(rows[1]),
+        'comparison_complete': all(r['status'] == 'execution_completed' for r in rows),
+        'source_anchor_signatures_equal': (source_signature(rows[0]) == source_signature(rows[1]))
+            if all(r['status'] == 'execution_completed' for r in rows) else None,
         'equivalence_limit': 'Equal source anchors do not prove identical account/tax treatments or precise exceptions. Review those separately.',
         'routes': rows}
 
@@ -123,5 +138,6 @@ if __name__ == '__main__':
     path = args.campaign / 'continuation-report.json'
     save(path, value)
     print(json.dumps({'report': str(path), 'source_anchor_signatures_equal': value['source_anchor_signatures_equal'],
-        'routes': [{k: r[k] for k in ('route', 'elapsed_seconds', 'sol_tokens', 'usage_complete',
-                   'sol_image_views', 'specialist_commands')} for r in value['routes']]}))
+        'comparison_complete': value['comparison_complete'],
+        'routes': [{k: r[k] for k in ('route', 'status', 'elapsed_seconds', 'sol_tokens', 'usage_complete',
+                   'sol_image_views', 'specialist_commands') if k in r} for r in value['routes']]}))

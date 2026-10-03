@@ -191,3 +191,17 @@ Sol attribution, without increasing the score or re-extracting the document.
 The helper excludes inferred due dates from native accounting inputs and copies
 source audits to an explicitly supplied native fiscal archive folder. These are
 input/evidence boundaries, not extra classifier repair attempts.
+
+GrandRoute continuation validation on source `f9ca9aa` completed the two-invoice
+hybrid stage in 361.971 seconds. Sol used 87,609 uncached input tokens, 1,428,480
+cached input tokens and 5,933 output tokens; Jev/Gemini consumption is excluded.
+The original four sources were passed directly to document treatment, with four
+extraction attempts, five semantic answers and one client-fact deferral. Both
+invoices posted; the missing sale delivery date remains a client question.
+Original account confidence stayed 0.58/0.71 beside Sol review attribution; tax
+confidence remained 0.99/0.93. There were zero Sol original-image views or source
+text reads, no generic invoice posting payloads, and the final audit matched the
+helper's returned hash. The same-version solo attempt timed out in onboarding
+with repeated model-discovery request timeouts and never reached invoices. This
+trial establishes the delegation/recovery behavior, not a matched efficiency win.
+Retained evidence: `runtime/jev-invoices-228420a61a26/continuation-report.json`.
