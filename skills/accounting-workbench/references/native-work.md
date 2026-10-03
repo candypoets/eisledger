@@ -37,6 +37,9 @@ Use exact `workbench-help TOPIC --field /request/FIELD` for missing contract det
 ordinary full topic help remains available. No classifier or automatic treatment runs.
 
 - Apply source-bound batches with stable idempotency keys and `--save` receipts.
+  For call recovery use `receipts --pending --save NEW_FILE`: full private
+  history retained, bounded unresolved native calls displayed. Proven local
+  zeroRPC failures are counted separately; unresolved reviews remain visible.
   Saved apply output gives exact native IDs and uncompared native outputs; source
   fields already verified by Odoo are not repeated. The full saved file is unchanged.
   For another exact value use `inspect --saved FILE --field POINTER`; optionally

@@ -2677,3 +2677,70 @@ Never treat byte reduction or offline replay as a model speed win.
 All four exact campaign-owned Odoo/PostgreSQL services stopped after capture;
 state and worker/receipt/source/native artifacts remain. Ownership receipt
 `runtime/goal-grandroute-decide-final-stop.json`. Other worktrees/services unchanged.
+
+
+### Follow-up: bounded native candidate and pending-call views
+
+Implemented from the completed failed GrandRoute trace, not scenario constants:
+`inspect --candidates ... --save NEW_PRIVATE_JSON` saves the entire unchanged
+native response before returning native columns/rows with bounded display size.
+Actual order, ranks, rates, monetary representations, tax/repartition/link values
+are copied unchanged; missing fields, native unknown/coverage flags and display
+truncation are distinct. Full query provenance/metadata stays behind hash-bound
+exact saved pointers. Oversized/novel responses request precise detail instead
+of dumping a monolithic fallback or clipping financial cells. Explicit --field
+retains the native shape; the legacy query-file API remains. Existing destination
+is rejected before another RPC. Direction-only chart prefixes are explicitly
+not treatment ranks; guidance targets source names/selected IDs.
+
+`receipts --pending --save NEW_PRIVATE_JSON [--limit N --after N]` saves full
+current metadata and returns every selected unreviewed/unresolved native call.
+Explicit unresolved reviews, missing/stale verification and unreadable/changed
+review evidence stay pending. Successful history and proven zeroRPC failures
+remain retained (local failures separately counted). No retry, classifier,
+calculation or synthesized resolution. Precise corrected/not-applicable reviews
+continue to require existing durable audit/native-readback guards. Canonical
+archive categories are now in bounded decide help and zeroRPC diagnostics.
+No ledger/accounting/report implementation or evidence acceptance rule changed.
+
+Read-only retained GrandRoute packaging audit
+`runtime/goal-bounded-views-retained-dbce42f3b8b31e45/report.json`:
+
+| Native candidate selection | Full compact bytes | Bounded view bytes |
+| --- | ---: | ---: |
+| Email2 selected BMW | 13,442 | 9,828 |
+| Email2 selected sale | 13,790 | 10,130 |
+| Email2 broad purchase | 37,540 | 11,620 |
+| Email3 broad purchase | 51,233 | 11,607 |
+| Email3 receipt metadata | 38,857 | 1,008 |
+
+Candidate table cells/order were compared directly with each original native
+row; exact source paths/hashes remain. Pending view retains exactly the same
+unresolved PDF-call ID, counts10proven local noRPC failures and drops no pending
+native outcome. Zero model/RPC calls. Bytes are not tokens; these are promising
+context-packaging measurements, **not** a treatment-time or correctness win.
+The prior53m04case used9ad86ff; it did not use this follow-up milestone.
+
+Focused projection/recovery/admission tests passed. A full-suite check initially
+found the expanded skill exceeded its8KiB inline guidance bound (8,987B), which
+would force extra policy/skill reads. Removed duplicated guidance, preserved
+boundaries and exact operation contracts; final skill7,304B and validates.
+Final full suite: **2,148passed**,79.18s, one existing Starlette/httpx warning;
+`runtime/goal-bounded-views-final-full-tests.log`. Tests cover unchanged financial
+cells, rank/order, nonuniform records, display/native coverage, oversized/novel
+shape, exact hash-pinned detail, stale/missing corrections, unresolved outcomes,
+zeroRPC local guards and CLI save/readback behavior in temporary workspaces.
+
+Next executable speed work remains **early retained source/treatment judgments**
+and final native scope/outcome deltas: current late text completion still authors
+27KB and reselects facts. Do not infer classifications or automatically reuse
+readiness. Let Sol retain each evidence-backed judgment while deciding/applying,
+then select the pinned judgment at completion and explicitly amend changed
+status/coverage/ambiguity. Preserve failed attempts without another classifier.
+Combine that with bounded native source/field contracts and already-decided
+invoice/bank relationship batches. Native report readiness must prevent redundant
+unsupported export probes while keeping precise internal gaps and supported
+preparation. Verify real mutation/source/alias/readiness requirements before
+another candidate-first diagnostic; only a completed equivalent pair can prove
+the threefold target. Whole-case model rerun pending; no unmonitored worker or
+active campaign was launched for this read-only follow-up.

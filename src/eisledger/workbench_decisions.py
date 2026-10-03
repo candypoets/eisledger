@@ -194,7 +194,7 @@ def compile_decisions(text, bundle, template, previous=None):
                     if not re.fullmatch(r'[a-z_]+/(?:[0-9]{4}|undated)(?:/[0-9]{4}-[0-9]{2})?', archive):
                         raise WorkCommandError('Archive uses explicit CATEGORY/NATIVE_YEAR[/PERIOD]; unknown year uses undated')
                     if archive.split('/')[0] not in INTAKE_ARCHIVE_POLICY['categories']:
-                        raise WorkCommandError('Select an actual canonical archive category')
+                        raise WorkCommandError('Select a canonical archive category: ' + ', '.join(INTAKE_ARCHIVE_POLICY['categories']))
                     basename = PurePosixPath(template['source_inventory'][sid - 1]['path']).name
                     facts = {'assessment': item['assessment']}
                     for field, handle in item['fact']:

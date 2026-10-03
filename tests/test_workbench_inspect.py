@@ -179,7 +179,7 @@ def test_candidate_flags_use_existing_native_context_without_json_or_source_read
         def execute_kw(self,*args):calls.append(args);return {'ranked_candidates':[],'unknown':True}
     monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:Client())
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--candidates','purchase','--partner-name','Actual Source Party',
-        '--tax-ids','17','19','--limit','10'])
+        '--tax-ids','17','19','--limit','10','--save','internal/candidate-flags.json'])
     odoo_cli.main();value=json.loads(capsys.readouterr().out)
     assert 'sources' not in value and len(calls)==1
     assert calls[0][2]==[{'candidate_context':{'direction':'purchase','partner_name':'Actual Source Party',

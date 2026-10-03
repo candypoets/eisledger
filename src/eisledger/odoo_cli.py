@@ -329,7 +329,11 @@ def _main() -> None:
                         help='Indent single JSON responses; batch receipts remain JSONL')
     subcommands = parser.add_subparsers(dest="command", required=True)
     subcommands.add_parser("context", help="Show the verified tenant company context")
-    subcommands.add_parser("receipts", help="List this job's call outcomes and agent-attributed reviews; no RPC")
+    receipts = subcommands.add_parser("receipts", help="Inspect call outcomes; --pending retains full history and shows unresolved native calls; no RPC")
+    receipts.add_argument('--pending', action='store_true')
+    receipts.add_argument('--save', type=Path)
+    receipts.add_argument('--limit', type=int, default=20)
+    receipts.add_argument('--after', type=int, default=0)
     disposition = subcommands.add_parser("receipt-review", help="Record a failed-call disposition backed by a private audit file; no retry")
     disposition.add_argument("receipt_id")
     disposition.add_argument("--outcome", choices=('corrected', 'unresolved', 'not-applicable'), required=True)
@@ -663,11 +667,25 @@ def _main() -> None:
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
         if not job.is_dir():
             parser.error('Receipt inspection requires an existing job directory')
+        if args.command == 'receipts':
+            if args.pending and not args.save or not args.pending and (args.save or args.limit != 20 or args.after):
+                parser.error('Use receipts --pending --save NEW_PRIVATE_JSON [--limit N --after N], or receipts for full legacy history')
+            if not 1 <= args.limit <= 100 or args.after < 0:
+                parser.error('Pending receipt view requires limit1..100 and nonnegative after')
+            if args.save:
+                from .workbench_artifacts import private_path
+                if private_path(workspace, args.save).exists():
+                    raise FileExistsError('Receipt snapshot exists; inspect its pinned fields or select a new path')
         try:
             result = (summaries(job, workspace) if args.command == 'receipts' else
                       review(job, workspace, args.receipt_id, args.outcome, args.audit, args.verified_by))
         except (ValueError, OSError, KeyError, TypeError):
             parser.error('Invalid receipt review or unreadable audit; inspect job receipts and supply an in-workspace audit and verification receipt')
+        if args.command == 'receipts' and args.pending:
+            from .workbench_artifacts import save_private
+            from .workbench_views import pending_view
+            reference = save_private(workspace, args.save, {'receipts': result})
+            result = pending_view(result, reference, args.limit, args.after)
         _print_json(result, args.pretty)
         return
     if args.command in {'inspect', 'apply', 'settle', 'status'}:
@@ -740,6 +758,11 @@ def _main() -> None:
                     parser.error('Use limit 1..100 and nonnegative after')
                 query = read_json_file(args.query_file, dict) if args.query_file else {}
                 if args.candidates:
+                    if not args.save:
+                        parser.error('Candidate flags require --save NEW_PRIVATE_JSON; exact full evidence is retained before printing a bounded view')
+                    from .workbench_artifacts import private_path
+                    if private_path(workspace, args.save).exists():
+                        raise FileExistsError('Candidate evidence destination exists; inspect pinned fields or select a new path before another native read')
                     context = {'direction': args.candidates}
                     for name in ('partner_name', 'account_name', 'partner_ids', 'account_ids', 'tax_ids'):
                         value = getattr(args, name)
@@ -790,6 +813,9 @@ def _main() -> None:
             else:
                 result = ({'settlement': reference, **settlement_brief(result)} if args.command in {'settle','status'}
                           else {**result, 'saved': reference})
+                if args.command == 'inspect' and args.candidates and not args.field:
+                    from .workbench_views import candidate_view
+                    result = candidate_view(result, reference, args.limit)
         _print_json(select_fields(result, getattr(args, 'field', None)), args.pretty)
         return
     if args.command in {"search-read", "search_read"}:

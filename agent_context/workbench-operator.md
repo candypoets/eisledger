@@ -20,6 +20,14 @@ for canonical categories, unknown dates and payroll periods. Metadata stays priv
 
 ## Inspect and decide
 
+Target candidate lookup to the source partner/account or selected native IDs.
+`inspect --candidates ... --save NEW_FILE` retains full native observations and
+returns bounded native columns/rows with exact saved pointers; native coverage
+and display truncation are different. Read omitted exact fields locally, rather
+than another broad lookup. `receipts --pending --save NEW_FILE` shows all selected
+unreviewed/unresolved native calls, not successful history. A smaller view is
+never absence, proof of accounting completion, or permission to retry.
+
 The wrapper already verified the tenant context. `eisledger-odoo inspect` gives
 bounded current company/configuration, open ledger/bank records, native matching
 hints, ranked historical candidates, source hashes/excerpts and draft blockers.

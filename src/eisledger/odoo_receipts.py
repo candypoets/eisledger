@@ -178,5 +178,5 @@ def feedback(job: Path, workspace: Path, *, exclude_current_local_check=False) -
         return []
     return ['Unreviewed failed/uncertain Odoo calls: ' + ', '.join(pending[:40])
             + (f' (and {len(pending) - 40} more)' if len(pending) > 40 else '')
-            + '. Use eisledger-odoo receipts and receipt-review; read back uncertain outcomes before retrying. '
+            + '. Use eisledger-odoo receipts --pending --save NEW_PRIVATE_JSON and receipt-review; read back uncertain outcomes before retrying. '
               'Record corrected, not-applicable or unresolved with an audit reference; carry genuine blockers into the final result.']

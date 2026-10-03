@@ -17,10 +17,11 @@ TOPICS = {
     'candidates': {
         'command': 'eisledger-odoo inspect --candidates purchase|sale --limit 10 --save internal/CANDIDATES.json',
         'selectors': '--partner-name NAME, --account-name NAME, --partner-ids ID ID, --account-ids ID ID, --tax-ids ID ID; omit unused selectors. Names <=160 chars, positive actual IDs <=20/selector, limit1..20.',
-        'semantics': 'Existing JEV ranked native tenant history, signed tax repartitions and selected-tax mappings. No query JSON/source dump or treatment inference; candidates remain alternatives. Full private response/hash, exact --field inspection, unknown/truncation disclosed. Other mapping contexts retain query-file API.'},
+        'semantics': 'Target relevant partner/account names or selected IDs; direction alone returns chart prefixes, not ranked treatment. Existing JEV native history/ranks, tax fields and selected-tax mappings remain alternatives. --save is required: full native response/hash, bounded columns/rows view, native coverage separate from display truncation. Exact --field keeps native shape; inspect --saved FILE --sha256 HASH --field POINTER reads omitted detail locally. No source dump, treatment inference or retry. Other mapping contexts retain query-file API.'},
     'decide': {
         'command': 'eisledger-odoo decide --prepare --settlement internal/SETTLEMENT.json --receipts internal/WORK/receipts.json --output internal/JOB/finish-input; then decide BUNDLE - --output internal/JOB/finish',
         'request': {
+            'archive_categories': INTAKE_ARCHIVE_POLICY['categories'],
             'document': 'document ID[,ID] --archive CATEGORY/NATIVE_YEAR[/PERIOD] --disposition TEXT --assessment TEXT --pages 1,2|none [--unreadable 3] [--fact NAME SOURCE_HANDLE]; actual original basename, source excerpts/hashes and verified native links are helper-owned',
             'scope': 'scope S1[,S2] --state preparing|needs_input|prepared|unsupported|not_applicable --assessment TEXT [--blocker EXCEPTION_KEY] [--purpose draft|original|correction] [--correction-reference TEXT] [--trigger current_draft|closed_period|client_requested|payroll_due|historical_check]; every returned native scope required, native blockers always retained',
             'exception': 'exception KEY --owner client|professional_review|internal_configuration|internal_capability|internal_helper --message TEXT [--source ID] [--evidence PATH]; repeat source/evidence as needed. Define once and select with scope --blocker KEY',
