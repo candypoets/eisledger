@@ -2540,3 +2540,31 @@ GrandRoute replay `runtime/goal-decide-retained-8ae8c7b4158c951d`:18sources,
 unmapped_account/unmapped_tax_tag codes remain available to existing annual
 partial-result checks; exact details remain hash-bound. Candidate source must be
 frozen anew before replay; no frozen active worker input is edited.
+
+
+### Corrected GrandRoute admission and remaining measured volume
+
+Active corrected campaign `runtime/goal-workloads-d05e59fb4d863520`, baseline
+f7ca4d0, candidate9ad86ff, same medium effort/pinned worker image and original
+fixturedbf2df25ea9ad20676fc3927534a9e18d93f9f68f4b8a4f13c17f7337b2c6d87.
+Native scope/reason compatibility corrected before this fresh admission. First
+reference intake returned99.548s; final accounting comparison pending. Only
+GrandRoute is admitted. This is not yet a speed/completion claim.
+
+Deeper prior candidate audit `runtime/goal-decide-prior-command-volume.json`:
+mail2 completion commands36,925B, mail3 completion43,723B; native read commands
+4,371B/8,556B; work mutation/match commands14,269B/21,560B. Measured returned
+outputs814,934B across the case. Largest individual recurring outputs include
+receipts40,447B/29,957B/25,758B, initial JEV purchase/sale context38,532B/36,201B,
+and all-token source selections21,882B/14,099B/13,317B. Generic category labels
+are heuristic; command/output bytes are actual, not token attribution.
+
+Native thread maxima show prior reasoning output14,886 of69,402total output
+(remaining output54,516). Unattributed wall time still includes generation/queue/
+serialization; this is not a measured reasoning-duration claim. The large authored
+shell/audit/result surface remains a useful speed target. Next iteration should
+also expose pending-only receipt disposition and genuinely compact candidate
+rows with pinned exact details, rather than only a nicer input syntax returning
+the same broad native payload. Preserve every ambiguity/outcome/provenance and
+zero-RPC correction distinction. Do not change this frozen candidate or confuse
+these future proposals with implemented/measured savings.
