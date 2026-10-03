@@ -2427,3 +2427,32 @@ freeze are running outside worker inputs. No other scenario restarted; no model
 savings/completion/equivalence claim yet. Next executable action: inspect each
 new stage trace/profile/usage and frozen receipts, then candidate native work
 command adoption and final source/treatment/reconciliation/report comparison.
+
+GrandRoute text-tool campaign audit (2026-10-03): candidate returned all3emails
+in2,693.154s/44m53 with14,734,883input/14,272,128cached/462,755uncached/
+69,402output (distinct-thread maxima);327shell items,100parent model tool calls.
+It used work28times and detected Python request writers fell to0, but large
+source-audit/reply/result JSON blocks remain (email2:18.4/15.6KB;
+email3:23.7/16.3KB). Returned command bytes814,934. Six local work syntax/source/
+readback errors plus one existing-directory rejection; no local ledger dispatch
+or classification retry. Native timing profiles are complete for all3candidate
+threads: tool interval union201.336s, recorded compaction0, native task windows
+2,639.896s; remaining2,438.560s is unattributed, not reasoning time. Request peak
+240,241input. Private timing retained runtime/goal-grandroute-text-native-timing.json.
+
+Native evidence shows12posted invoices/20bank rows/16marked reconciled,
+12bank-to-invoice graphs/17partials, openbank2/4/10/14. Five drafts,0immutable
+filing versions/artifacts; Q1missing final registration and native preparation
+gaps remain. The no-reference purchase contract needs actual source/receipt
+adjudication, not a fabricated invoice reference. Candidate schema handoff is
+not independent supported-work/evidence equivalence. Reference final email timed
+out; total6,697.697s/111m38 and finalthread usage incomplete. No2.49x/3x speed or
+token win can be claimed. Observer transport timeout did not remove candidate
+canonical native usage/timing or synchronously frozen evidence. No mutation replay.
+
+Next reviewable plan is product/GRANDROUTE_EFFICIENCY_PLAN.md. Prioritize one durable
+explicit decision record plus non-JSON audit/result completion; issue exact source
+handles instead of operator-calculated offsets; expose bounded candidate/field
+inspection and compact native deltas. Use existing JEV/native guards/compilers;
+no new accountant/service/default passes. Validate offline before paying for
+another complete model case. GrandRoute remains the sole active scenario scope.
