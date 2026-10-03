@@ -1,0 +1,126 @@
+{
+  "purpose": "Real Sol orchestration with real Gemini/Jev and read-only mocked Odoo; fast fixture iteration",
+  "token_scope": "Sol only; Jev/Gemini excluded. Cached input is reported separately. Specialist latency is included in wall time.",
+  "configuration": {
+    "prepare_only_workers_default": 4,
+    "prepare_only_workers_range": [
+      1,
+      8
+    ],
+    "native_execution": "Sequential",
+    "native_context": "Shared once per preparation batch; independent mutable source views",
+    "source_scores": "Separate source histories; original confidence survives Sol review",
+    "continuation_reply": "Affected source plus batch counts; no invoice JSON authored by Sol"
+  },
+  "tests": {
+    "python_targeted": 43,
+    "javascript": 27,
+    "agent_context_validation": "passed"
+  },
+  "fresh_concurrent_cases": [
+    {
+      "case": "grandroute",
+      "source_count": 13,
+      "extraction_attempts": 13,
+      "states": {
+        "needs_review": 7,
+        "prepared": 6
+      },
+      "elapsed_seconds": 444.09,
+      "sol_tokens": {
+        "input_tokens": 1012885,
+        "cached_input_tokens": 876032,
+        "output_tokens": 7489,
+        "uncached_input_tokens": 136853
+      },
+      "tool_output_bytes": 171606,
+      "image_views": 0,
+      "original_text_commands": 0,
+      "generic_apply_commands": 0,
+      "specialist_commands": {
+        "document": 1,
+        "status": 3,
+        "resume": 1,
+        "help": 1,
+        "options": 22,
+        "answer": 11,
+        "defer": 2
+      },
+      "continuations": 13,
+      "injected_read_failure": true,
+      "same_key_recovery": "status/resume observed",
+      "source_fingerprints_unchanged": true,
+      "artifact": "runtime/jev-fast-f81c7b889151/grandroute/job/round-1-report.json"
+    },
+    {
+      "case": "pos",
+      "source_count": 6,
+      "extraction_attempts": 6,
+      "states": {
+        "needs_review": 6
+      },
+      "elapsed_seconds": 136.388,
+      "sol_tokens": {
+        "input_tokens": 359758,
+        "cached_input_tokens": 311040,
+        "output_tokens": 2356,
+        "uncached_input_tokens": 48718
+      },
+      "tool_output_bytes": 41509,
+      "image_views": 0,
+      "original_text_commands": 0,
+      "generic_apply_commands": 0,
+      "specialist_commands": {
+        "help": 1,
+        "pos": 1,
+        "status": 2,
+        "resume": 1
+      },
+      "continuations": 0,
+      "injected_read_failure": true,
+      "same_key_recovery": "status/resume observed",
+      "source_fingerprints_unchanged": true,
+      "artifact": "runtime/jev-fast-f81c7b889151/pos/job/round-1-report.json"
+    }
+  ],
+  "additional_complete_pos_sales": {
+    "source_count": 2,
+    "extraction_attempts": 2,
+    "classification_complete": 2,
+    "states": {
+      "needs_review": 2
+    },
+    "remaining": "POS confidence review after Sol resolved invoice tax choices",
+    "original_scores": [
+      0.6,
+      0.46
+    ],
+    "image_views": 0,
+    "elapsed_seconds": 166.294,
+    "sol_tokens": {
+      "input_tokens": 485986,
+      "cached_input_tokens": 443520,
+      "output_tokens": 2441,
+      "uncached_input_tokens": 42466
+    },
+    "artifact": "runtime/jev-fast-ad9ca3302c90/pos-sales/job/round-1-report.json"
+  },
+  "limits": [
+    "Mocked Odoo does not calculate, post, reconcile or produce verified receipts.",
+    "POS extraction/components and non-invoice POS review continuation remain explicit gaps.",
+    "Concurrent preparation is demonstrated; total Sol latency/token efficiency did not improve in this GrandRoute round.",
+    "Changed extraction decisions and unresolved outcomes prevent a matched efficiency comparison; no hybrid-versus-solo win is claimed."
+  ],
+  "previous_sequential_grandroute": {
+    "source_count": 13,
+    "states": {
+      "prepared": 8,
+      "needs_review": 5
+    },
+    "elapsed_seconds": 418.705,
+    "sol_uncached_input_tokens": 86087,
+    "sol_output_tokens": 6325,
+    "tool_output_bytes": 358394,
+    "artifact": "runtime/jev-fast-489126901d87/grandroute/job/round-1-report.json"
+  }
+}

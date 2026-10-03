@@ -13,6 +13,7 @@ from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -494,12 +495,24 @@ def invoke(request, backend, runner=None):
                 child.wait(timeout=5)
 
 
-def brief(result, folder, workspace):
+def provider_score(value):
+    """Project retained provider scores, never source facts or Sol approval."""
+    if type(value) in (int, float): return value if math.isfinite(value) else None
+    if isinstance(value, dict): return provider_score(value.get('minimum'))
+    if isinstance(value, list) and value:
+        scores = [provider_score(v) for v in value]
+        return min(scores) if all(v is not None for v in scores) else None
+    return None
+
+
+def brief(result, folder, workspace, *, source=None):
     result_path = folder / ('result-' + hashlib.sha256((folder / 'result.json').read_bytes()).hexdigest()[:24] + '.json')
     if not result_path.exists():
         result_path = folder / 'result.json'
+    selected = [row for row in result.get('items', []) if source is None or row.get('source') == source]
     return {'state': result['state'], 'items': [{k: row[k] for k in (
-        'source', 'workflow', 'reference', 'state', 'record_id', 'bank_id', 'reason', 'confidence', 'classification_complete', 'needs_attention', 'next', 'remaining') if k in row} |
+        'source', 'workflow', 'reference', 'state', 'record_id', 'bank_id', 'reason', 'classification_complete', 'needs_attention', 'next', 'remaining') if k in row} |
+        {'confidence': provider_score(row.get('confidence'))} |
         ({'issues': (row.get('issues') or row.get('assessment', {}).get('issues', []))[:8]}
          if row.get('issues') or row.get('assessment', {}).get('issues') else {}) |
         ({'attention': row['attention'][:8]} if row.get('attention') and not row.get('blockers') else {}) |
@@ -510,7 +523,12 @@ def brief(result, folder, workspace):
             'line_count': len(row['assessment'].get('lines', [])),
             'payment_terms': {k: v for k, v in (row['assessment'].get('payment_terms') or {}).items()
                               if k in ('trigger', 'native_id', 'issues', 'due_date_handling')}}} if row.get('assessment') else {})
-        for row in result.get('items', [])],
+        for row in selected],
+        **({'preparation_workers': result['preparation_workers']} if 'preparation_workers' in result else {}),
+        **({'response_scope': 'affected_source', 'updated_source': source,
+            'batch': {'item_count': len(result.get('items', [])),
+                'states': {state: sum(row['state'] == state for row in result.get('items', []))
+                           for state in sorted({row['state'] for row in result.get('items', [])})}}} if source else {}),
         'evidence': str(result_path.relative_to(workspace)),
         'specialist_review': {'path': str(result_path.relative_to(workspace)),
                              'sha256': hashlib.sha256(result_path.read_bytes()).hexdigest()},
@@ -523,7 +541,7 @@ def brief(result, folder, workspace):
                          'detail': 'Exact full backlog in saved evidence; current Odoo state is authoritative'}}
            if 'remaining_bank_ids' in result else {}),
         'blockers': [{k: b[k] for k in ('id', 'reference', 'component', 'state', 'owner', 'reason', 'question', 'selected', 'deferrable') if k in b}
-                     for b in blockers(result)],
+                     for b in blockers({'items': selected})],
         'continuation': 'Use options KEY BLOCKER [--query TEXT], then answer KEY BLOCKER --choice ID --because REASON; continuation is automatic. Defer missing client facts with defer KEY BLOCKER --owner client --because QUESTION.',
         'confidence_semantics': 'Provider scores, not calibrated correctness or professional approval; Sol decisions retain original scores and separate attribution'}
 
@@ -682,7 +700,7 @@ def resolve_decision(client, workspace, key, blocker_id, *, choice=None, because
         if not matches:
             previous = resolutions.get(blocker_id)
             if previous and previous.get('choice') == choice and previous['because'] == because and previous.get('owner') == owner:
-                return brief(old, folder, workspace)
+                return brief(old, folder, workspace, source=previous.get('source'))
             raise ValueError('Blocker is no longer active; inspect the current compact result')
         if len(matches) != 1:
             raise ValueError('Ambiguous blocker')
@@ -702,7 +720,7 @@ def resolve_decision(client, workspace, key, blocker_id, *, choice=None, because
             return {'state': 'needs_recovery', 'key': key, 'native_recovery': recovery}
         bound_sources([{'sources': [{'reference': d['sourcePath'], 'sha256': d['sourceSha256']}]} for d in request['documents']], workspace)
         revision = len(list(folder.glob('continuation-*.json'))) + 1
-        resolution = {'action': action, 'choice': choice, 'owner': owner, 'because': because,
+        resolution = {'action': action, 'choice': choice, 'owner': owner, 'because': because, 'source': blocker['source'],
                       'dependency': blocker['dependency'], 'reviewer': 'sol', 'recorded_at_ns': time.time_ns()}
         save(folder / f'continuation-{revision:04d}.json', {'before': old, 'blocker': blocker, 'resolution': resolution})
         resolutions[blocker_id] = resolution
@@ -722,19 +740,24 @@ def resolve_decision(client, workspace, key, blocker_id, *, choice=None, because
             save_result(folder, result)
             save(folder / 'state.json', {**state, 'state': 'needs_recovery' if backend.pending else 'completed'})
             if not backend.pending: save(folder / 'continuation-active.json', None)
-            return brief(result, folder, workspace)
+            return brief(result, folder, workspace, source=blocker['source'])
         except Exception:
             save(folder / 'state.json', {**state, 'state': 'needs_recovery' if backend.pending or backend.operations else 'failed_before_mutation'})
             raise
 
 
 def execute(client, workspace, job, command, references=(), *, prepare_only=False, journal_id=None,
-            limit=20, key=None, runner=None):
+            limit=20, key=None, runner=None, workers=None):
     workspace = workspace.resolve()
     if command not in {'document', 'invoice', 'pos', 'bank', 'reconcile'}:
         raise ValueError('Unknown specialist')
     if not 1 <= limit <= 100:
         raise ValueError('Limit must be 1..100')
+    if workers is not None:
+        if isinstance(workers, bool) or not isinstance(workers, int) or not 1 <= workers <= 8:
+            raise ValueError('Preparation workers must be 1..8')
+        if workers > 1 and (not prepare_only or command not in {'document', 'invoice', 'pos'}):
+            raise ValueError('Concurrent workers require document/invoice/POS prepare-only')
     documents = source_documents(workspace, job, references)
     if command != 'reconcile' and not documents:
         raise ValueError('Select at least one current source')
@@ -745,6 +768,8 @@ def execute(client, workspace, job, command, references=(), *, prepare_only=Fals
                'preparationContext': job_value.get('preparation_context'),
                'simulation_mode': job_value['tenant'].get('simulation_mode') is True,
                'tenant': job_value['tenant']['id'], 'database': job_value['tenant']['odoo_database']}
+    if workers is not None:
+        request['workers'] = workers
     identity = digest({**request, 'documents': [{k: d[k] for k in ('id', 'sourceSha256', 'sourcePath')}
                                              for d in documents]})
     key = key or ('reconcile-' + str(time.time_ns()) if command == 'reconcile' else 'tool-' + identity[:32])
@@ -826,6 +851,7 @@ def main():
         tool.add_argument('--source', action='append', default=[])
         tool.add_argument('--key')
         tool.add_argument('--prepare-only', action='store_true')
+        tool.add_argument('--workers', type=int, help='1..8 preparation workers; document/invoice/POS prepare-only defaults to 4')
         tool.add_argument('--journal-id', type=int)
         tool.add_argument('--limit', type=int, default=20)
     for command in ('status', 'resume'):
@@ -867,7 +893,7 @@ def main():
                 result = status(client, workspace, args.key, resume=args.command == 'resume')
             else:
                 result = execute(client, workspace, job, args.command, args.source, key=args.key, prepare_only=args.prepare_only,
-                    journal_id=args.journal_id, limit=args.limit)
+                    journal_id=args.journal_id, limit=args.limit, workers=args.workers)
         receipt.event('succeeded')
         print(json.dumps(result, ensure_ascii=False))
     except Exception as exc:

@@ -14,7 +14,21 @@ Batch current originals, including supporting records. Paths come from the trust
 manifest. Gemini extracts once; internal routing runs the complete applicable
 workflow. Native company/chart/tax/partner context loads automatically. Known
 workflows also have `invoice`, `pos`, `bank`, `reconcile` entry points. Read
-`eisledger-jev help TOPIC` only for the contract needed by a real gap.
+`eisledger-jev help TOPIC` only for the contract needed by a real gap. Invoice question/answer contracts use `help continuation`; `options` is a command, not a help topic.
+
+For preparation, submit the entire independent packet in one invocation:
+
+```
+eisledger-jev document --prepare-only --workers 4 --key PACKET_KEY --source inbox/FIRST.pdf --source inbox/SECOND.pdf
+```
+
+Preparation defaults to four concurrent sources (adjust `--workers` from 1 to 8).
+Each source retains separate scores, blockers, cached decisions and prepared inputs.
+One weak or unreadable source does not stop the others. Native configuration loads
+once, native request/reply exchanges stay serialized, and the combined plan retains
+every source. Keep one active invocation per tenant; do not launch competing CLI
+processes. Use scoped answer/defer for exceptions. Commands that execute native
+writes remain sequential; preparation does not post or verify ledger records.
 
 Accept source-bound `verified` receipts as completed line/tax/total checks. Do not
 repeat their Odoo reads, reclassify successful sources, or compare every line to
@@ -34,7 +48,7 @@ Choose the treatment using supplied facts, installed native knowledge/configurat
 and comparable source-backed precedents. Ordinary accounting judgment belongs to
 Sol; ask the client only for missing facts. An answer automatically continues the
 same source. Other sources, original extraction and unaffected classifications
-remain retained. Changing account meaning/defaults can invalidate dependent tax
+remain retained. Continuation replies contain only the affected source and batch counts; the saved evidence remains complete. Merge that update into your working assessment instead of rereading the batch. Changing account meaning/defaults can invalidate dependent tax
 selection; a different account with unchanged tax dependencies does not replace a
 strong tax decision. Sol review retains original confidence and separate attribution. A resolved decision may still show its original low score; the recorded Sol review explains why it can proceed. `options` exposes original confidence and chosen probability, with missing scores left null.
 Do not reconstruct invoice JSON or switch to generic posting for a supported

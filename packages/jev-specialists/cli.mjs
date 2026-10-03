@@ -18,6 +18,7 @@ import {classifyPosRoute} from './vendor/accounting/workflows/pos_routes.mjs';
 import {mapPosComponents} from './pos-components.mjs';
 import {mapPosOperation} from './vendor/accounting/workflows/pos_operation_inputs.mjs';
 import {executePosException} from './vendor/accounting/workflows/pos_exception_executor.mjs';
+import {transactionPool, semaphore} from './vendor/accounting/workflows/concurrency.mjs';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const rid = value => Array.isArray(value) ? value[0] : value;
@@ -322,15 +323,15 @@ async function invoices(request, bridge, decisions, interpret, preparedContext =
     decisions: decisions.history, plan: {operations: plans}, external_authority: false};
 }
 
-async function pos(request, bridge, decisions, interpret) {
-  const context = await nativeContext(bridge), items = [];
+async function pos(request, bridge, decisions, interpret, preparedContext = null) {
+  const context = preparedContext ?? await nativeContext(bridge), items = [];
   for (const original of request.documents) {
+    const start = decisions.history.length;
     let classification = null, route = null, extraction = null, input = null;
     const rpc = (model, method, args, kwargs = {}) => bridge({action: 'pos_rpc', model, method, args, kwargs,
       source_hash: original.sourceSha256});
     const persist = (name, value) => save(join(request.folder, original.id + '-' + name), value);
     try {
-      const start = decisions.history.length;
       const cache = join(request.folder, 'visual-source-' + original.id + '.json');
       const visual = original.visualSource ? {source: original.visualSource, documents: original.preparedBills} :
         existsSync(cache) ? JSON.parse(readFileSync(cache)) : await interpret({document: original,
@@ -383,6 +384,7 @@ async function pos(request, bridge, decisions, interpret) {
       if (mapped.issues?.length) {
         items.push({source: document.sourcePath, state: 'needs_review', route, classification, input, extraction,
           classification_complete: true, needs_attention: true, issues: mapped.issues,
+          confidence: decisions.history.length > start ? Math.min(...decisions.history.slice(start).map(s => s.minimum ?? 0)) : null,
           reason: 'pos_classification_has_unresolved_components', next: 'Review only the retained component exceptions.'});
         continue;
       }
@@ -411,7 +413,8 @@ async function pos(request, bridge, decisions, interpret) {
         remaining: native.reconciliationRequests.length ? ['eisledger-jev reconcile'] : [],
         next: native.reconciliationRequests.length ? 'Reconcile after the related sources are recorded.' : null});
     } catch (error) {items.push({source: original.sourcePath, state: 'needs_review', reason: error.reason ?? error.message,
-      classification, route, extraction, input, classification_complete: Boolean(input), confidence: error.detail,
+      classification, route, extraction, input, classification_complete: Boolean(input),
+      confidence: decisions.history.length > start ? Math.min(...decisions.history.slice(start).map(s => s.minimum ?? 0)) : null,
       next: 'Inspect only the identified POS component and exact prerequisites; supported sources continue.'});}
   }
   return {state: items.some(i => ['needs_review', 'blocked'].includes(i.state)) ? 'partial' : 'completed',
@@ -572,8 +575,8 @@ async function reconcile(request, bridge, decisions) {
     decisions: decisions.history, native_backlog_authoritative: true};
 }
 
-async function documents(request, bridge, decisions, interpret) {
-  const context = await nativeContext(bridge), items = [], plans = [];
+async function documents(request, bridge, decisions, interpret, preparedContext = null) {
+  const context = preparedContext ?? await nativeContext(bridge), items = [], plans = [];
   for (const original of request.documents) {
     let routing = null, document = original;
     try {
@@ -611,9 +614,9 @@ async function documents(request, bridge, decisions, interpret) {
       if (routing.kind === 'unrelated') throw new Attention('source_belongs_to_other_company');
       const routed = {...request, tool: routing.kind, documents: [document],
         prior_attention: Boolean(request.prior_attention) || routeAttention,
-        supportingDocuments: request.documents.filter(d => d.id !== document.id)};
+        supportingDocuments: request.supportingDocuments ?? request.documents.filter(d => d.id !== document.id)};
       const result = routing.kind === 'invoice' ? await invoices(routed, bridge, decisions, interpret, context) :
-        routing.kind === 'pos' ? await pos(routed, bridge, decisions, interpret) :
+        routing.kind === 'pos' ? await pos(routed, bridge, decisions, interpret, context) :
         routing.kind === 'bank' ? await bank(routed, bridge, decisions) : null;
       if (!result) throw new Attention('document_workflow_unresolved');
       items.push(...result.items.map(item => ({...item, workflow: routing.kind, routing, blockers: [...(item.blockers ?? []), ...routeBlockers],
@@ -633,21 +636,73 @@ async function documents(request, bridge, decisions, interpret) {
 }
 
 export async function run(request, bridge, {evaluate, interpret} = {}) {
-  let evaluator, interpreter;
+  const preparable = ['document', 'invoice', 'pos'].includes(request.tool);
+  const workers = request.workers ?? (request.prepare_only && preparable ? 4 : 1);
+  if (!Number.isInteger(workers) || workers < 1 || workers > 8)
+    throw new Error('Preparation workers must be 1..8');
+  if (workers > 1 && (!request.prepare_only || !['document', 'invoice', 'pos'].includes(request.tool)))
+    throw new Error('Concurrent workers require document/invoice/POS prepare-only');
+  let evaluatorPromise, interpreter;
   evaluate ??= async (packet, options) => {
-    const {jevEvaluator} = await import('./vendor/jev.mjs');
-    if (!evaluator) {
+    evaluatorPromise ??= (async () => {
+      const {jevEvaluator} = await import('./vendor/jev.mjs');
       const parent = join(request.folder, 'provider'); mkdirSync(parent, {recursive: true, mode: 0o700});
       const out = mkdtempSync(join(parent, 'invocation-'));
-      evaluator = await jevEvaluator({out, maxCalls: 256, maxTotalCalls: 256, maxTotalReserved: 2,
+      return jevEvaluator({out, maxCalls: 256, maxTotalCalls: 256, maxTotalReserved: 2,
         retryPolicy: {maxRetries: 1}});
-    }
-    return evaluator.ask(packet, options);
+    })();
+    return (await evaluatorPromise).ask(packet, options);
   };
   interpret ??= input => {
     interpreter ??= createInvoiceStructureInterpreter({out: join(request.folder, 'extraction')});
     return interpreter(input);
   };
+  // The JSONL native bridge has no response IDs. Serialize exchanges and merge
+  // source checkpoints under that same lock so one source cannot erase another.
+  const native = bridge, limited = semaphore(1), operations = new Map();
+  bridge = payload => limited(async () => {
+    if (payload.action === 'checkpoint') {
+      for (const operation of payload.plan.operations) operations.set(operation.key, operation);
+      payload = {...payload, plan: {operations: [...operations.values()]}};
+    }
+    return native(payload);
+  });
+  if (workers > 1 && request.documents.length > 1) {
+    const context = await nativeContext(bridge), pending = new Map(), provider = evaluate;
+    evaluate = (packet, options) => {
+      const key = hash({packet, node: options.node});
+      if (!pending.has(key)) {
+        const promise = Promise.resolve().then(() => provider(packet, options));
+        pending.set(key, promise);
+        promise.finally(() => pending.delete(key)).catch(() => {});
+      }
+      return pending.get(key);
+    };
+    const results = await transactionPool(request.documents, workers, async document => {
+      const child = {...request, documents: [document],
+        supportingDocuments: request.supportingDocuments ?? request.documents.filter(d => d.id !== document.id)};
+      // Each source owns its history and mutable native-context view. Extractor
+      // and provider clients/budgets are shared, not classifications or scores.
+      const decisions = createDecisions(child, evaluate), local = structuredClone(context);
+      return request.tool === 'document' ? documents(child, bridge, decisions, interpret, local) :
+        request.tool === 'invoice' ? invoices(child, bridge, decisions, interpret, local) :
+        pos(child, bridge, decisions, interpret, local);
+    });
+    const items = results.flatMap(result => result.items);
+    for (const result of results) for (const operation of result.plan?.operations ?? [])
+      operations.set(operation.key, operation);
+    const order = new Map(request.documents.map((document, index) => [document.sourcePath, index]));
+    const plan = {operations: [...operations.values()].sort((a, b) =>
+      (order.get(a.sources?.[0]?.reference) ?? 0) - (order.get(b.sources?.[0]?.reference) ?? 0))};
+    // Stable input order in the final result/checkpoint, regardless of latency.
+    if (plan.operations.length) {
+      operations.clear();
+      await bridge({action: 'checkpoint', plan});
+    }
+    return {state: items.some(i => ['needs_review', 'blocked'].includes(i.state)) ? 'partial' : 'completed',
+      items, decisions: results.flatMap(result => result.decisions ?? []), plan,
+      preparation_workers: Math.min(workers, request.documents.length), external_authority: false};
+  }
   const decisions = createDecisions(request, evaluate);
   if (request.tool === 'document') return documents(request, bridge, decisions, interpret);
   if (request.tool === 'invoice') return invoices(request, bridge, decisions, interpret);

@@ -68,6 +68,29 @@ def test_source_paths_hashes_and_page_evidence_are_bound(tmp_path):
         source_documents(workspace, job, ['inbox/source.pdf'])
 
 
+def test_preparation_workers_are_bound_to_cached_request_and_cannot_enable_parallel_execution(tmp_path):
+    workspace, job, _, _ = fixture(tmp_path)
+    for workers in (0, 9, True, 1.5):
+        with pytest.raises(ValueError, match='workers'):
+            execute(None, workspace, job, 'invoice', ['inbox/source.pdf'], prepare_only=True, workers=workers)
+    with pytest.raises(ValueError, match='prepare-only'):
+        execute(None, workspace, job, 'invoice', ['inbox/source.pdf'], workers=2)
+    requests = []
+    def runner(request, backend):
+        requests.append(request)
+        return {'state': 'completed', 'items': [], 'preparation_workers': 2}
+    first = execute(None, workspace, job, 'invoice', ['inbox/source.pdf'], key='parallel',
+                    prepare_only=True, workers=2, runner=runner)
+    assert first['preparation_workers'] == 2
+    assert requests[0]['workers'] == 2
+    execute(None, workspace, job, 'invoice', ['inbox/source.pdf'], key='parallel',
+            prepare_only=True, workers=2, runner=runner)
+    assert len(requests) == 1
+    with pytest.raises(ValueError, match='different inputs'):
+        execute(None, workspace, job, 'invoice', ['inbox/source.pdf'], key='parallel',
+                prepare_only=True, workers=4, runner=runner)
+
+
 def test_completed_tool_is_idempotent_and_changed_key_input_is_rejected(tmp_path):
     workspace, job, source, sha = fixture(tmp_path)
     count = []
@@ -256,7 +279,10 @@ def test_component_answer_continues_only_affected_source_and_preserves_immutable
     result = resolve_decision(Native(), workspace, 'stable', 'b-account', choice='account:606100',
         because='Supported purchased merchandise acquisition.', runner=continuation)
     assert len(calls) == 1 and result['state'] == 'completed'
-    assert result['items'][0]['record_id'] == 99 and result['items'][1]['record_id'] == 17
+    assert result['items'][0]['record_id'] == 17 and len(result['items']) == 1
+    assert result['response_scope'] == 'affected_source' and result['batch']['states'] == {'verified': 2}
+    saved = json.loads((workspace / 'internal/jev-specialists/stable/result.json').read_text())
+    assert [item['record_id'] for item in saved['items']] == [99, 17]
     assert (workspace / reference['path']).read_bytes() == original
     assert hashlib.sha256(original).hexdigest() == reference['sha256']
     assert result == resolve_decision(Native(), workspace, 'stable', 'b-account', choice='account:606100',
@@ -281,6 +307,31 @@ def test_options_are_local_and_invalid_or_changed_source_decisions_do_not_contin
     with pytest.raises(ValueError, match='SHA-256'):
         resolve_decision(Native(), workspace, 'stable', 'b-account', choice='account:606100', because='Supported', runner=blocked_runner)
     assert not (workspace / 'internal/jev-specialists/stable/resolutions.json').exists()
+
+
+def test_continuation_does_not_resend_large_unaffected_batch(tmp_path):
+    workspace, job, _, _ = fixture(tmp_path)
+    def large_batch(request, backend):
+        result = blocked_runner(request, backend)
+        if result['state'] == 'partial':
+            result['items'][:0] = [{'source': f'inbox/retained-{i}.pdf', 'state': 'verified',
+                'assessment': {'lines': [{'line_index': j, 'confidence': .99} for j in range(100)]}}
+                for i in range(30)]
+        return result
+    execute(Native(), workspace, job, 'invoice', ['inbox/source.pdf'], key='stable', runner=large_batch)
+    result = resolve_decision(Native(), workspace, 'stable', 'b-account', choice='account:606100',
+        because='Supported purchased merchandise acquisition.', runner=large_batch)
+    assert len(result['items']) == 1 and result['batch']['item_count'] == 32
+    assert len(json.dumps(result)) < 2000
+    saved = json.loads((workspace / 'internal/jev-specialists/stable/result.json').read_text())
+    assert len(saved['items']) == 32 and len(saved['items'][0]['assessment']['lines']) == 100
+
+
+def test_compact_scores_remain_numeric_or_unknown_without_exposing_score_packets():
+    from eisledger.jev_specialists import provider_score
+    assert provider_score([{'minimum': .58, 'decisions': ['retained privately']}, {'minimum': .99}]) == .58
+    assert provider_score([{'minimum': .58}, {'minimum': None}]) is None
+    assert provider_score({'printed_amount': 117}) is None
 
 
 def test_unknown_native_outcome_prevents_semantic_answer_and_provider_retry(tmp_path):

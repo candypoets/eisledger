@@ -142,6 +142,55 @@ const answered = (packet, choose, score = .99) => ({answers: Object.fromEntries(
   return [name, {choice, confidence: score, probabilities: {[choice]: .99}}];
 }))});
 
+test('bounded preparation isolates scores and failures, serializes native exchange, and retains every source plan', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'jev-concurrent-'));
+  try {
+    const originals = ['strong-first', 'weak-second', 'broken-third', 'strong-fourth'].map((label, index) =>
+      ({...doc, id: String(index + 1).repeat(64), sourceSha256: String(index + 1).repeat(64), sourcePath: 'inbox/' + label + '.pdf'}));
+    let active = 0, peak = 0, started = 0, release, nativeActive = 0, contextReads = 0;
+    const barrier = new Promise(resolve => {release = resolve;});
+    const checkpoints = [];
+    const result = await run({tool: 'invoice', folder, documents: originals, prepare_only: true, workers: 2}, async message => {
+      assert.equal(++nativeActive, 1, 'Uncorrelated native request/reply exchanges must never overlap');
+      try {
+        await Promise.resolve();
+        if (message.action === 'context') {contextReads++; return {...context, taxes: []};}
+        if (message.action === 'rpc') return [];
+        if (message.action === 'checkpoint') {checkpoints.push(structuredClone(message.plan)); return {saved: true};}
+        throw Error('Preparation must never apply');
+      } finally {nativeActive--;}
+    }, {interpret: async ({document}) => {
+      active++; peak = Math.max(peak, active);
+      if (++started === 2) release();
+      try {
+        await barrier;
+        if (document.sourcePath.includes('broken')) throw Error('One bad extractor source');
+        const source = bill(); source.facts.reference = fact(document.sourcePath);
+        source.lines[0].description = fact(document.sourcePath.includes('weak') ? 'Weak service' : 'Strong service');
+        return [source];
+      } finally {active--;}
+    }, evaluate: async (packet, options) => answered(packet, (name, q) =>
+      Object.hasOwn(q.criteria, 'NO_VAT') ? 'NO_VAT' : Object.keys(q.criteria).find(k => !['NONE', 'AMBIGUOUS'].includes(k)),
+      options.node.startsWith('invoice.account.') && JSON.stringify(packet).includes('Weak service') ? .5 : .99)});
+    assert.equal(peak, 2); assert.equal(contextReads, 1); assert.equal(result.preparation_workers, 2);
+    assert.deepEqual(result.items.map(item => item.source), originals.map(item => item.sourcePath));
+    assert.deepEqual(result.items.map(item => item.state), ['prepared', 'needs_review', 'needs_review', 'prepared']);
+    assert.deepEqual([result.items[0].confidence, result.items[1].confidence, result.items[3].confidence], [.99, .5, .99]);
+    assert.equal(result.items[2].reason, 'One bad extractor source');
+    assert.equal(result.plan.operations.length, 3, 'Weak-confidence supported inputs retain their plan, gated from execution');
+    assert.deepEqual(checkpoints.at(-1), result.plan);
+    assert.deepEqual(result.plan.operations.map(operation => operation.sources[0].reference),
+      [originals[0], originals[1], originals[3]].map(document => document.sourcePath));
+    for (let i = 1; i < checkpoints.length; i++) assert.ok(checkpoints[i].operations.length >= checkpoints[i - 1].operations.length);
+  } finally {rmSync(folder, {recursive: true, force: true});}
+});
+
+test('concurrent preparation cannot silently enable parallel native execution', async () => {
+  for (const request of [{tool: 'invoice', workers: 2}, {tool: 'reconcile', workers: 2, prepare_only: true},
+    {tool: 'invoice', workers: 9, prepare_only: true}])
+    await assert.rejects(run(request, async () => {throw Error('Must reject before native access');}), /workers/);
+});
+
 test('tax continuation invalidates changes to supply meaning, native defaults and fiscal mappings', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'jev-dependencies-'));
   try {
@@ -336,7 +385,7 @@ test('POS sale extracts once and classifies tender and economic origin before in
       if (message.action === 'checkpoint') return {saved: true};
       throw Error('Prepare-only POS must not mutate');
     }, {interpret: async input => {extractions++; assert.equal(input.mode, 'document'); return {
-      documents: [bill()], source: {text: 'Tenant individual cash sale of services', pages: [1], complete: true, issues: [], components: []}};},
+      documents: [{...bill(), kind: 'sales_receipt'}], source: {text: 'Tenant individual cash sale of services', pages: [1], complete: true, issues: [], components: []}};},
       evaluate: async (packet, options) => answered(packet, (name, q) => {
         if (options.node === 'pos_source_and_tender') return {form: 'sale', tender: 'cash', economicOrigin: 'service', tenderEvidence: doc.id}[name];
         if (options.node === 'pos_branch_route') return name === 'branch' ? 'sale' : doc.id;
@@ -348,6 +397,7 @@ test('POS sale extracts once and classifies tender and economic origin before in
     assert.equal(result.items[0].pos_classification.tender.choice, 'cash');
     assert.equal(result.items[0].pos_classification.economicOrigin.choice, 'service');
     assert.equal(result.items[0].assessment.lines[0].account_id, 601);
+    assert.equal(typeof result.items[0].confidence, 'number');
     assert.deepEqual(result.items[0].remaining, ['native_tender_settlement']);
   } finally {rmSync(folder, {recursive: true, force: true});}
 });
