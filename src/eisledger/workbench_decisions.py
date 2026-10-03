@@ -66,7 +66,18 @@ def prepare(job, workspace, settlement, receipts, destination):
         # Native reason codes can repeat for different mapping/account gaps.
         # Unique mechanical handles retain each original message/reason in the
         # bundle and selected full settlement, never hide a distinct blocker.
-        case['blockers'] = [{'code': 'native_' + name, 'message': blockers[name]['message']} for name in names]
+        groups = {}
+        for name in names: groups.setdefault(blockers[name]['code'], []).append(name)
+        case['blockers'] = []
+        for code, members in groups.items():
+            if len(members) == 1:
+                message = blockers[members[0]]['message']
+            else:
+                message = json.dumps({'native_gap_handles':members,
+                    'full_native_evidence':settlement_ref,
+                    'distinct_gap_count':len(members),
+                    'exact_details':'Selected bundle/native_blockers and original native settlement; every gap retained and explicitly owned.'},ensure_ascii=False)
+            case['blockers'].append({'code':code,'message':message})
         scopes['S' + str(i)] = {k: deepcopy(case[k]) for k in ('kind', 'date_from', 'date_to', 'scope')}
         scopes['S' + str(i)]['native_blockers'] = names
     outcomes = {'O' + str(i): row for i, row in enumerate(template.get('unverified_receipts', []), 1)}

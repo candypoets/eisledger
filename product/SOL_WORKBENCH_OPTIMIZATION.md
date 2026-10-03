@@ -2517,3 +2517,26 @@ supported postings, native reconciliation graphs, all affected report scopes,
 artifacts, native errors and exception ownership before declaring improvement.
 Target15minutes/threefold reduction is still unproven. No timing/call-count claim
 may waive supported work, source judgments, review limits or native artifacts.
+
+
+### Pre-admission native blocker compatibility correction
+
+Campaign `runtime/goal-workloads-ea997b4d5a91b882` was stopped before candidate
+admission. The reference's first intake completed (106.571s); its second stage
+was stopped incomplete, with exact worker logs/native snapshot preserved. This
+is an abandoned experiment, never a faster/completed accounting result. The
+review found that downstream annual-partial checks consume original native reason
+codes. Unique handle codes would lose that compatibility even though every full
+gap remained in evidence. Preserve original reason codes, group same-code report
+blockers by explicit gap handles, and retain every distinct original gap/owner
+in the bundle/audit. No native inputs/accounting decisions/ledger change was
+needed. Exact ownership stop receipt: `runtime/goal-decide-compatibility-stop.json`.
+A read-only stop capture initially needed the acceptance import path; completed
+capture with that explicit path, without replaying mutations.
+
+Focused native-code/decision/help regressions:55passed (0.66s). Corrected retained
+GrandRoute replay `runtime/goal-decide-retained-8ae8c7b4158c951d`:18sources,
+52verified links,5scopes,27precise native gaps,0.154s packaging. Original native
+unmapped_account/unmapped_tax_tag codes remain available to existing annual
+partial-result checks; exact details remain hash-bound. Candidate source must be
+frozen anew before replay; no frozen active worker input is edited.

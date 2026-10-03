@@ -144,6 +144,7 @@ def test_distinct_native_gaps_with_same_reason_are_all_retained(tmp_path):
     text=COMMANDS.replace('native N1 ','native N1,N2 ')
     final=compose(job,root,bundle['bundle']['path'],text.encode(),'internal/mapping-finish')
     result=json.loads((root/final['handoff']['result_path']).read_text())
-    assert [b['code'] for b in result['filing_preparations'][0]['blockers'][:2]]==['native_N1','native_N2']
+    assert result['filing_preparations'][0]['blockers'][0]['code']=='unmapped_account'
+    assert json.loads(result['filing_preparations'][0]['blockers'][0]['message'])['native_gap_handles']==['N1','N2']
     audit=json.loads((root/final['audit']['path']).read_text())
     assert {json.loads(e['native_blocker']['message'])['account_id'] for e in audit['exceptions'] if 'native_blocker' in e}=={1,2}
