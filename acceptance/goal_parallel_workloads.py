@@ -351,6 +351,24 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
     return stage
 
 
+def route_usage(folder, stages):
+    """Merge CLI completion with all retained native thread maxima, including compaction.
+
+    Workers may keep native sessions in their container and export only the
+    per-job benchmark traces. Never assume the host Codex sessions directory
+    contains those counters. Repeated copies are deduplicated by thread/item.
+    """
+    folder = Path(folder)
+    events = [folder / s['job_directory'] / 'codex-events.jsonl' for s in stages]
+    events = [p for p in events if p.exists()]
+    if not events:
+        return None
+    traces = list((folder / 'codex/sessions').rglob('*.jsonl'))
+    for stage in stages:
+        traces.extend((folder / stage['job_directory'] / 'benchmark-native-traces').glob('*.jsonl'))
+    return summarize(events, rollout_counters=rollout_summary(traces) if traces else None)
+
+
 def route_run(campaign,fixture,route,source_root,addon_root,image,clock,timeout,starting_states,effort='medium'):
     folder,meta,manifest=initialize_route(campaign,fixture,route,source_root,addon_root,image,effort)
     before=json.loads((folder/'before.json').read_text())
@@ -370,11 +388,9 @@ def route_run(campaign,fixture,route,source_root,addon_root,image,clock,timeout,
         freeze_stage_evidence(folder,stage)
         if stage['status']!='execution_completed':
             break  # Preserve uncertain writes; no automatic replay or next email.
-    events=[folder/s['job_directory']/'codex-events.jsonl' for s in manifest['stages']]
-    rollouts=list((folder/'codex/sessions').rglob('*.jsonl'))
-    if any(p.exists() for p in events):
-        save(folder/'usage.json',summarize([p for p in events if p.exists()],
-             rollout_counters=rollout_summary(rollouts) if rollouts else None))
+    usage = route_usage(folder, manifest['stages'])
+    if usage is not None:
+        save(folder/'usage.json', usage)
     manifest.update(status='execution_completed' if len(manifest['stages'])==len(fixture['mails']) and
                     all(s['status']=='execution_completed' for s in manifest['stages']) else 'failed_incomplete',
         processing_elapsed_seconds=round(sum(s['elapsed_seconds'] for s in manifest['stages']),3),

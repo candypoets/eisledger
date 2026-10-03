@@ -2568,3 +2568,112 @@ rows with pinned exact details, rather than only a nicer input syntax returning
 the same broad native payload. Preserve every ambiguity/outcome/provenance and
 zero-RPC correction distinction. Do not change this frozen candidate or confuse
 these future proposals with implemented/measured savings.
+
+
+### GrandRoute text-completion iteration: completed, speed claim rejected
+
+Campaign `runtime/goal-workloads-d05e59fb4d863520` returned all three original
+emails on both routes. Frozen reference f7ca4d0 / candidate9ad86ff, same medium
+effort, worker image, fixture, effective clock, candidate native addons and
+identical fresh starting-state readbacks. No deployment or client database.
+The selected helper was exercised, but this iteration is **not a demonstrated
+quality-preserving improvement** and misses the threefold target.
+
+| Observation | Reference | Text-completion candidate |
+| --- | ---: | ---: |
+| Whole-case wall time | 4,847.371s / 80m47s | 3,184.028s / 53m04s |
+| Email1 / email2 / email3 seconds | 99.548 / 1,259.314 / 3,488.509 | 146.581 / 1,360.571 / 1,676.876 |
+| Observed distinct-thread maximum input | 13,347,749 | 11,284,872 |
+| Cached input | 12,541,824 | 10,794,112 |
+| Uncached input | 805,925 | 490,760 |
+| Output | 79,386 | 63,222 |
+| Native model tool calls / shell items | 99 / 332 | 81 / 360 |
+| Posted records / invoices | 37 / 13 | 34 / 11 |
+| Bank rows / native cleared flags | 20 / 18 | 20 / 14 |
+| Bank-to-invoice graphs / native partials | 13 / 14 | 11 / 12 |
+| Open bank IDs | 10,14 | 2,3,4,10,14,19 |
+| Periodic VAT / annual accounts / annual VAT drafts | 4 / 1 / 1 | 3 / 1 / 1 |
+| Immutable filing versions / registered native artifacts | 0 / 0 | 0 / 0 |
+| Pending failed/uncertain call reviews | 0 | 1 |
+
+Route-level original canonical reference usage missed exported compaction counters
+although its final-stage usage captured them. Original observations remain intact.
+Read-only `usage-observed-audit.json` merges maxima by the same distinct thread,
+not sums of cumulative snapshots: extra248,897input /12,288cached /5,607output.
+The harness now reads per-job exported native traces as well as host sessions.
+Temporary regression covers duplicates, descending snapshots, distinct threads
+and incomplete CLI completion. 28focused telemetry/admission tests passed.
+Exact full measurement/evidence hashes: `runtime/goal-grandroute-decide-completed-audit.json`.
+
+Both routes fail semantic/evidence admission. The candidate retains property and
+notary recognition/payment suspense while the reference posted them provisionally;
+a legitimate private purchase has no printed invoice reference on either route.
+Do not fabricate that reference or force record counts. Q1 is represented as
+not-applicable on source grounds despite a native affected draft, so mechanical
+scope admission fails; native filing configuration/source completeness needs
+precise adjudication. Reference annual-VAT partial blocker evidence also fails
+its native reason gate. Candidate source17/18 links use exact-hash archived source
+paths while the mechanical auditor requires the original inbox path: retain
+both proven paths and adjudicate alias provenance, never rewrite recorded receipts
+or remove the guard simply for a faster claim. Candidate PDF call
+`c15ecc142a0b40e48b0fd365284214a6` (`lu.vat.declaration.action_generate_pdf`) is
+explicitly reviewed unresolved, with durable audit; native configuration is
+missing, not a successful artifact or a reason to retry blindly. Raw exception
+rows by owner: reference client4/configuration2/capability1/review1/helper1;
+candidate client4/configuration30/capability3/review3/helper4. Counts include
+separate native gaps/outcomes, not that many independently adjudicated issues.
+
+Email2 regressed: 4,568,561input versus3,378,987, 181shell versus135, and
+1,360.571s versus1,259.314s while fewer invoices were posted. Whole-case observed
+wall is also worse than the prior ineligible44m53candidate. No valid isolated
+savings percentage or speedup can be claimed from these incomplete/non-equivalent
+results. Keep this as a failed optimization experiment.
+
+Measured mechanisms surviving nicer syntax:
+- Candidate JEV candidate context returned65,228B in email2 and51,377B in email3.
+  Its unfiltered purchase saved response is116,164B including broad fiscal
+  mappings and many linked taxes. Direction-only discovery starts from chart
+  prefixes instead of relevant partner history. Exact targeted selectors are
+  available but the current default still floods the model.
+- Candidate source-read shell items43/25 versus reference18/20. Explicit literal
+  handles help exact inputs but optional completion facts should reuse already
+  retained source selections, rather than re-extract every known identifier.
+- Candidate three final-email decide preparations returned47,618B before the
+  completion command, which still authored27,442B. Email2 decide commands22,178B.
+  Late-only assembly did not retain treatment judgments during work. A source
+  decision checkpoint must exist when Sol establishes treatment, then finish
+  should link those decisions and only new native scope/outcome deltas.
+- One failed final category (`supplier_invoices`/`customer_invoices`) was rejected
+  with zeroRPC, then corrected by deterministic edits to the retained text into
+  a new directory; no second classifier. Put canonical categories in the bounded
+  completion contract/local diagnostic rather than forcing another skill read.
+- Full receipts output33,987B was read in the final email. A pending-only view
+  should retain every unreviewed/unresolved native outcome, visible local zeroRPC
+  distinctions and exact recovery handles without emitting successful history.
+- Candidate recorded tool intervals150.782s across all emails, native task
+  windows3,131.844s, unattributed2,981.062s, no compaction. Largest request228,625.
+  Tool latency alone is not the dominant measured interval; unattributed time
+  includes generation/queue/context/serialization, never call it reasoning time.
+
+Reference third-email environment anomaly: native task starts579.527s after
+worker admission; extraction manifest appears398.838s after admission with
+15of18OCR failure warnings, versus healthy retained prior preparation. Embedded
+text/images remain available. Native task includes237.909s compaction. Read-only
+resource observations found noOOM or pid-limit exhaustion; root cause unknown.
+Record phase/startup costs and source-channel outcomes on future runs before
+attributing a wall-time change to helper work. Do not suppress OCR/quality to
+make preparation faster.
+
+Next executable iteration is general bounded candidate/pending-receipt views,
+exact saved-detail handles and better local contracts, then retained treatment
+checkpoints before ledger work. Preserve native financial fields without
+calculating/normalizing them; preserve rank, alternatives, unknown/coverage and
+all full private originals. Verify projections against this retained GrandRoute
+trace and focused temporary tests before paying for another whole-case model
+run. Prefer a candidate-first diagnostic with unchanged original inputs; only
+admit a full paired speed comparison after completion/evidence is credible.
+Never treat byte reduction or offline replay as a model speed win.
+
+All four exact campaign-owned Odoo/PostgreSQL services stopped after capture;
+state and worker/receipt/source/native artifacts remain. Ownership receipt
+`runtime/goal-grandroute-decide-final-stop.json`. Other worktrees/services unchanged.

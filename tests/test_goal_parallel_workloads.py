@@ -13,6 +13,35 @@ sys.path.insert(0,str(ACCEPTANCE))
 from goal_parallel_workloads import checked_sources, stage_job, metadata_snapshot, route_run
 
 
+def test_route_usage_retains_exported_compaction_maxima_without_double_counting(tmp_path):
+    from goal_parallel_workloads import route_usage
+    def save_rows(path, rows):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(''.join(json.dumps(row) + '\n' for row in rows))
+    def cli(thread, counts):
+        return [{'type':'thread.started', 'thread_id':thread}, {'type':'turn.started'},
+                {'type':'turn.completed', 'usage':counts}]
+    small = {'input_tokens':10, 'cached_input_tokens':5, 'output_tokens':2}
+    big = {'input_tokens':100, 'cached_input_tokens':60, 'output_tokens':20}
+    maximum = {'input_tokens':150, 'cached_input_tokens':80, 'output_tokens':30}
+    native = [{'type':'session_meta', 'payload':{'id':'thread-a'}},
+              {'type':'token_usage_record', 'payload':{'thread_token_usage':big}},
+              {'type':'token_usage_record', 'payload':{'thread_token_usage':maximum}},
+              {'type':'token_usage_record', 'payload':{'thread_token_usage':big}}]
+    save_rows(tmp_path/'job-01/codex-events.jsonl', cli('thread-a', small))
+    save_rows(tmp_path/'job-01/benchmark-native-traces/0.jsonl', native)
+    save_rows(tmp_path/'codex/sessions/duplicate.jsonl', native)
+    save_rows(tmp_path/'job-02/codex-events.jsonl', cli('thread-b', small))
+    result = route_usage(tmp_path, [{'job_directory':'job-01'}, {'job_directory':'job-02'}])
+    assert result['threads']['thread-a'] == maximum
+    assert result['thread_count'] == 2 and result['usage_complete']
+    assert result['known_usage'] == {'input_tokens':160, 'cached_input_tokens':85,
+                                    'output_tokens':32, 'uncached_input_tokens':75}
+    save_rows(tmp_path/'job-02/codex-events.jsonl', cli('thread-b', small)[:-1])
+    result = route_usage(tmp_path, [{'job_directory':'job-01'}, {'job_directory':'job-02'}])
+    assert not result['usage_complete'] and result['incomplete_threads'] == ['thread-b']
+
+
 def source_mail(tmp_path):
     raw=tmp_path/'raw.eml';raw.write_bytes(b'Historical test transport\r\n')
     content=b'issued source bytes'
