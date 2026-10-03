@@ -82,37 +82,19 @@ ordinary full topic help remains available. No classifier or automatic treatment
   Prepared native-work metadata supplies exact artifact-check argv. Preserve its
   full `inspection.json`; `workbench-help audit --field /preview_review` gives
   the actual review acknowledgment shape and requires explicit viewed coverage.
-- Build `source-audit --template --receipts SELECTED_FILES --output TEMPLATE`.
-  Supply explicit source decisions via `source-audit DECISIONS --template-file
-  TEMPLATE --output AUDIT`; exact contract is in audit help. Template retains
-  bounded source text and selected verified native readbacks, not judgments.
-  Decide every source's archive/disposition/pages and facts.assessment; add exact
-  facts beyond retained excerpts using `$source_excerpt`/`$native_fields`. Write
-  each distinct treatment/comparison once. Retain source-linked exceptions with
-  client, internal configuration/capability and professional-review owners.
-  Account for every input: processed/native links, duplicate/existing record,
-  excluded/reason or unresolved/exact missing fact. Canonical archive rules remain
-  in the archive reference below. Complete the audit after actual source/native/
-  preview review; `review_limits.preview_review` acknowledges exact views. For
-  earlier checkpoints use `--previous` deltas, not unchanged plan rewrites.
-- Finish with `result-scaffold SETTLEMENT --output SCAFFOLD --decisions-output
-  DECISIONS`, then `result-compose SCAFFOLD DECISIONS --output RESULT`.
-  Result help covers exact summary/state/blocker/check types and references.
-  Explicit shared defaults/check evidence avoid repetition; each scope selects
-  differences and actual native references. Optional `blocker_catalog` writes
-  each precise code/message once; each case explicitly selects catalog names or
-  inline blockers. It never infers affected scopes. Every judgment remains Sol's.
-  Reuse retained source/native comparisons, settlement and inspection evidence.
-  Passed checks need evidence; omitted checks remain unknown. Unverified external
-  history, missing inputs, internal gaps and professional review stay distinct.
-  Draft purpose stays preparing; do not assert prepared/expert approval/submission
-  without required evidence. Write one concise business reply and summary pointing
-  to the complete audit; preserve every precise client question and material limit.
-  Successful compose already validates its checksum-bound handoff. Repeat checks
-  only after changed evidence/result or a concrete issue; never reprint all artifacts.
-  Scaffold returns the exact compact decision contract beside the template.
-  Reply body may select a private UTF8 text file with `{"$text":"internal/reply.txt"}`;
-  this preserves authored line breaks without JSON escaping or retyping.
+- Finish with `decide --prepare --settlement SAVED --receipts SELECTED_FILES
+  --output NEW_DIR`. Its inventory enumerates every source/scope, native blocker
+  and blocked receipt; review exactly what applies. `workbench-help decide
+  --field /request` gives text grammar. Supply document/source assessment and
+  actual page coverage, each native scope/state/check, explicit owner-tagged
+  exceptions, actual review limits, native blocker dispositions and plaintext
+  reply file. The helper reuses source excerpts/readbacks/hashes, archives exact
+  originals and assembles validated audit/result JSON. Sol writes each judgment
+  once. Native blockers remain; omitted checks unknown, passed needs selected
+  evidence. All affected scopes require assessment. No JSON/Python audit writer.
+  Pinned --previous/--previous-sha256 supports explicit same-bundle deltas.
+  Novel external evidence/payroll-package/correction shapes use the existing full
+  result API; its public help exposes precise contracts without code inspection.
 
 For uncertain mutation, `status --key KEY` and native readback precede retry; never
 change keys or replay blindly. `status --deliver` recovers existing exports without

@@ -53,7 +53,7 @@ One blocked source does not prevent other supported operations; no classifier,
 automatic fallback, accounting defaults or retry is introduced.
 
 Generic `apply` remains available for supported custom signatures; select its
-exact public contract for that concrete gap. `--copy-line`/`--copy-span` on work
+exact public contract for that concrete gap. `--copy FIELD RETURNED_HANDLE` on work (or advanced `--copy-line`/`--copy-span`)
 copy exact text handles through existing source selectors. Check stable source
 identifiers before creation. Read back every intended business record, related
 lines, native amounts, tax/account inputs and state; successful dispatch alone
@@ -96,13 +96,17 @@ Use native validation/readiness/capability diagnostics, not an invented clearanc
 
 ## Finish once
 
-Run `result-scaffold internal/settlement.json --output internal/result.json`.
-It registers every native artifact and exact scope, initializes checks as unknown,
-and makes no readiness judgments. Edit that existing file using your source/native
-audit: overall status, consolidated reply, per-period assessment/blockers/checks,
-summary actions/missing_information/risks/record references and payroll references.
-Do not recreate the artifact list or print the full result. For work without
-settlement, supply `{"reports":[]}` and add applicable non-settlement packages.
+Use `decide --prepare --settlement internal/settlement.json --receipts
+SELECTED_NATIVE_FILES --output internal/JOB/finish-input`, then its returned
+`decide BUNDLE - --output NEW_DIR` with quoted text commands. Read bounded
+`workbench-help decide --field /request` once. The helper inventories all current
+sources/native scopes, joins source hashes and native receipts, retains original
+artifacts and builds audit/result JSON. Supply explicit document decisions, actual
+pages, scope state/assessment, exception ownership, checks and review limits once.
+Native blockers cannot be dropped; all scopes require assessment. Use a plain
+reply file. No audit/result Python writer or repeated treatment/history payload.
+Use pinned `--previous --previous-sha256` for explicit same-bundle deltas.
+Novel correction/external/payroll-package fields retain the full result API.
 
 Assign blockers to the right owner: client absent/conflicting fact; unfinished
 agent work to complete; internal configuration/capability gap to diagnose;
@@ -125,7 +129,7 @@ remaining client questions. Keep technical IDs, commands, diagnostics and review
 instructions private. Do not ask the client to review payroll calculations or
 invent platform handoff/delivery links. Simulation provenance remains visible.
 
-Run `result-check internal/result.json` for the built-in contract/evidence checks.
+Successful decide already validates the handoff; use result-check only after changes or precise issues.
 Correct precise failures on existing work, without broad reruns. Its small
 `handoff` is the final model response when the runtime requests file handoff.
 The runtime still validates the full result and exact source/native identifiers.

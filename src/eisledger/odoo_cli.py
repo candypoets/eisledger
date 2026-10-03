@@ -259,9 +259,12 @@ def _run_with_diagnostics():
     try:
         _main()
     except WorkCommandError as error:
-        print(json.dumps({'error': 'invalid_work_command', 'reason': str(error)[:768],
+        command = next((arg for arg in sys.argv[1:] if arg != '--pretty'), None)
+        topic = 'decide' if command == 'decide' else 'work'
+        print(json.dumps({'error': 'invalid_decision_command' if topic == 'decide' else 'invalid_work_command', 'reason': str(error)[:768],
             'ledger_dispatch': 'not_called', 'retried': False,
-            'help_argv': ['eisledger-odoo', 'workbench-help', 'work']},
+            'help_argv': ['eisledger-odoo', 'workbench-help', topic],
+            'correction': 'Retain failed input; correct only the explicit local issue into a new unused output directory.'},
             ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
         raise SystemExit(2) from None
     except SourceSelectorSyntaxError as error:
@@ -348,9 +351,16 @@ def _main() -> None:
     inspect.add_argument('--saved',type=Path,help='Exact local private JSON evidence fields; requires --field, no RPC')
     inspect.add_argument('--sha256',help='Optional exact saved evidence SHA-256; requires --saved')
     inspect.add_argument('--tokens', action='store_true', help='Include exact token handles for selected source lines; default returns compact exact text')
+    inspect.add_argument('--literal', help='Return all bounded exact literal occurrences and copy handles; requires --source')
     inspect.add_argument('--prepare', action='store_true', help='Bounded current-work projection including useful source excerpts and trusted request/clock; no mutations')
     inspect.add_argument('--preparation', help='Native model with inspect_preparation; each selected ID gets its own singleton diagnostic call')
     inspect.add_argument('--ids', type=int, nargs='+', help='Actual selected IDs for native preparation diagnostics')
+    inspect.add_argument('--candidates', choices=('purchase', 'sale'), help='Ranked native candidates; no query JSON or source payload')
+    inspect.add_argument('--partner-name')
+    inspect.add_argument('--account-name')
+    inspect.add_argument('--partner-ids', type=int, nargs='+')
+    inspect.add_argument('--account-ids', type=int, nargs='+')
+    inspect.add_argument('--tax-ids', type=int, nargs='+')
     apply = subcommands.add_parser('apply', help='Source-bound declarative native operation batches with idempotent readback receipts')
     apply.add_argument('plan', type=Path)
     apply.add_argument('--save', type=Path)
@@ -391,6 +401,15 @@ def _main() -> None:
     compose.add_argument('scaffold', type=Path)
     compose.add_argument('decisions', type=Path)
     compose.add_argument('--output', type=Path, required=True)
+    decide = subcommands.add_parser('decide', help='Retain text judgments once and assemble source audit/native scope result; no RPC')
+    decide.add_argument('bundle', type=Path, nargs='?')
+    decide.add_argument('commands', type=Path, nargs='?')
+    decide.add_argument('--prepare', action='store_true')
+    decide.add_argument('--settlement', type=Path)
+    decide.add_argument('--receipts', type=Path, nargs='*', default=[])
+    decide.add_argument('--previous', type=Path)
+    decide.add_argument('--previous-sha256')
+    decide.add_argument('--output', type=Path, required=True)
     selected = subcommands.add_parser('reconcile-items', help='Execute source-selected ledger items with JEV native relationship/readback guards; no classification or arithmetic')
     selected.add_argument('selection', type=Path)
     selected.add_argument('--save',type=Path,help='Retain exact native receipts privately; print compact outcome')
@@ -479,6 +498,33 @@ def _main() -> None:
     args = parser.parse_args()
     route_stdin(args, parser, Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')),
                 getattr(sys.stdin, 'buffer', sys.stdin))
+    if args.command == 'decide':
+        from .workbench_decisions import prepare, compose
+        from .workbench_commands import MAX_INPUT_BYTES
+        job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
+        workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
+        if args.prepare:
+            if not args.settlement or args.bundle or args.commands or args.previous or args.previous_sha256:
+                parser.error('Prepare requires --settlement and explicit --receipts; no decision input')
+            result = prepare(job, workspace, args.settlement, args.receipts, args.output)
+        else:
+            if not args.bundle or not args.commands or args.settlement or args.receipts or args.previous_sha256 and not args.previous:
+                parser.error('Compose requires BUNDLE COMMANDS|-; preparation flags are separate')
+            if str(args.commands) == '-':
+                stream = getattr(sys.stdin, 'buffer', sys.stdin)
+                payload = stream.read(MAX_INPUT_BYTES + 1)
+                if isinstance(payload, str): payload = payload.encode('utf-8')
+            else:
+                with args.commands.open('rb') as stream: payload = stream.read(MAX_INPUT_BYTES + 1)
+            result = compose(job, workspace, args.bundle, payload, args.output,
+                previous=args.previous, previous_sha256=args.previous_sha256)
+            from .odoo_receipts import feedback
+            issues = feedback(job, workspace, exclude_current_local_check=True)
+            if issues:
+                result.pop('handoff', None); result.update(valid=False, issues=issues)
+        _print_json(result, args.pretty)
+        if result.get('valid') is False: raise SystemExit(1)
+        return
     if args.command == 'work':
         from .workbench_commands import MAX_INPUT_BYTES, run_commands
         if str(args.commands) == '-':
@@ -628,10 +674,14 @@ def _main() -> None:
         from .accounting_workbench import MODEL, bound_sources, document_manifest, deliver_settlement, select_fields, validate_operations
         job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
-        if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation,args.saved))>1:
+        if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation,args.saved,args.candidates))>1:
             parser.error('Select one native query, source text or retained facts projection')
+        if args.command=='inspect' and any((args.partner_name,args.account_name,args.partner_ids,args.account_ids,args.tax_ids)) and not args.candidates:
+            parser.error('Candidate selector flags require --candidates purchase|sale')
         if args.command=='inspect' and args.sha256 and not args.saved:
             parser.error('--sha256 requires --saved')
+        if args.command=='inspect' and args.literal and (not args.source or args.tokens):
+            parser.error('--literal requires --source, separate from --tokens')
         if args.command=='inspect' and args.saved:
             if args.save or args.ids:parser.error('Saved inspection reads exact fields without output copy or native IDs')
             from .workbench_inspect import saved_projection
@@ -665,7 +715,11 @@ def _main() -> None:
             _print_json(result,args.pretty)
             return
         if args.command == 'inspect' and args.source:
-            result = describe(_source_catalog(), args.source, args.first, args.limit, tokens=args.tokens)
+            if args.literal:
+                from .source_identifiers import literal_occurrences
+                result = literal_occurrences(_source_catalog(), args.source, args.literal, args.first, args.limit)
+            else:
+                result = describe(_source_catalog(), args.source, args.first, args.limit, tokens=args.tokens)
         else:
             if args.command == 'apply':
                 if args.save:
@@ -685,6 +739,13 @@ def _main() -> None:
                 if not 1 <= args.limit <= 100 or args.after < 0:
                     parser.error('Use limit 1..100 and nonnegative after')
                 query = read_json_file(args.query_file, dict) if args.query_file else {}
+                if args.candidates:
+                    context = {'direction': args.candidates}
+                    for name in ('partner_name', 'account_name', 'partner_ids', 'account_ids', 'tax_ids'):
+                        value = getattr(args, name)
+                        if value is not None: context[name] = value
+                    if args.tax_ids: context['mapping_selection'] = {'scope': 'selected_taxes'}
+                    query = {'candidate_context': context}
                 query.setdefault('limit', args.limit)
                 query.setdefault('after', args.after)
             client = _recorded_client(timeout=120) if args.command == 'settle' or getattr(args, 'deliver', False) else _recorded_client()

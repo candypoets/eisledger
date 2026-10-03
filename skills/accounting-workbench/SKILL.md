@@ -86,6 +86,20 @@ serve source audit directly. Specialized legacy JSON commands remain available
 for custom signatures/audit/result: quoted heredoc `- --input-save` retains bytes.
 Inspect exact missing fields; uncertain mutations require status/native readback.
 
+For native completion prefer `decide --prepare --settlement SAVED --receipts
+SELECTED_FILES --output NEW_DIR`, then its returned text compose argv. Read
+`workbench-help decide --field /request` once. Supply actual source dispositions,
+page coverage, scope assessments/checks, native blocker ownership and exceptions
+once; helper assembles immutable audit/result envelopes and native IDs/hashes.
+Every affected scope must be assessed; no native blocker is silently dropped.
+A plain UTF8 reply file avoids JSON escaping. Pinned decision deltas reuse
+unchanged judgments; changed bundles need new assessment. Inspect exact source
+literals with `inspect --source ID --literal 'EXACT SOURCE VALUE'`; select the
+returned occurrence explicitly via `work --copy FIELD HANDLE`, no offset counting.
+Ranked native queries use `inspect --candidates purchase|sale --partner-name NAME
+--tax-ids ID ... --limit 10 --save FILE`; omit unused selectors. Reuse saved
+readbacks and contracts; select missing fields rather than broad catalogs.
+
 Retain job-specific immutable audit/result files and the full consolidated reply.
 Account for every input and supported unaffected work. Distinguish client facts,
 professional review and internal configuration/capability gaps. Successful compose

@@ -1,0 +1,149 @@
+"""Text completion must preserve the existing evidence and readiness boundary."""
+import hashlib
+import json
+import sys
+import pytest
+
+from eisledger.workbench_decisions import prepare, compose
+from eisledger.workbench_commands import WorkCommandError, compile_commands
+from eisledger.source_identifiers import snapshot_sources, save_catalog
+
+
+def fixture(tmp_path, blocked=False):
+    workspace=tmp_path/'workspace';(workspace/'inbox').mkdir(parents=True);(workspace/'internal').mkdir()
+    job=tmp_path/'job';(job/'document-extraction').mkdir(parents=True)
+    raw=b'Original native test source';(workspace/'inbox/invoice.pdf').write_bytes(raw)
+    source={'source_path':'inbox/invoice.pdf','sha256':hashlib.sha256(raw).hexdigest(),
+            'embedded_text_path':'invoice.txt','page_count':2,'status':'partial','warnings':['Review page 2']}
+    (job/'document-extraction/invoice.txt').write_text('Invoice 000123/26\nMutually exclusive fees: 50 or 80\n')
+    (job/'document-extraction.json').write_text(json.dumps({'attachments':[source]}))
+    (job/'job.json').write_text(json.dumps({'message':{'message_id':'<fixture>'}}))
+    save_catalog(snapshot_sources(job/'document-extraction.json',workspace),job)
+    receipt={'key':'invoice-v1','state':'verified','request_sha256':'b'*64,
+        'sources':[{'reference':source['source_path'],'sha256':source['sha256']}],
+        'readbacks':[{'model':'account.move','records':[{'id':7,'ref':'000123/26','state':'posted'}]}]}
+    rows=[receipt]
+    if blocked:rows.append({**receipt,'key':'invoice-blocked','state':'blocked','blockers':[{'reason':'ambiguous_source'}]})
+    (workspace/'internal/receipts.json').write_text(json.dumps({'receipts':rows}))
+    settlement={'reports':[{'kind':'vat','model':'lu.vat.declaration','record_id':1,
+        'scope':{'period_start':'2026-01-01','period_end':'2026-03-31','filing_frequency':'quarterly'},
+        'blockers':[{'reason':'missing_native_configuration','owner':'configuration'}]}]}
+    (workspace/'internal/settlement.json').write_text(json.dumps(settlement))
+    (workspace/'internal/reply.txt').write_text('Please confirm which of the two source fees applies.\nOther supported work is retained.\n')
+    bundle=prepare(job,workspace,'internal/settlement.json',['internal/receipts.json'],'internal/prepared')
+    return job,workspace,bundle
+
+
+COMMANDS='''document 1 --archive purchase_invoices/2026 --disposition needs_review --assessment 'Invoice posted; conflicting printed fees preserved for review' --pages 1 --unreadable 2 --fact reference s1-embedded:L1:T2
+native N1 --owner internal_configuration --message 'Native report configuration missing, internal work remains'
+exception fees --owner client --source 1 --message 'Which printed fee applies: 50 or 80?'
+scope S1 --state preparing --assessment 'Native Q1 draft retained with actual configuration blocker' --blocker fees
+check S1 period_confirmed passed --evidence internal/settlement.json
+note comparison 'No independent amounts calculated; original native posting read back'
+review 'Source page 1 reviewed, page 2 unreadable; no artifact previews available, professional review not performed'
+action 'Posted supported invoice through native Odoo'
+missing 'Which of the two printed fees applies?'
+risk 'Internal native configuration prevents report preparation'
+status needs_client_input
+reply --subject 'Source fee clarification' --body internal/reply.txt
+'''
+
+
+def test_full_text_completion_reuses_sources_receipts_all_scopes_and_unknown_checks(tmp_path):
+    job,root,bundle=fixture(tmp_path)
+    result=compose(job,root,bundle['bundle']['path'],COMMANDS.encode(),'internal/finish')
+    assert result['valid'] and result['sources']==1 and result['scopes']==1
+    audit=json.loads((root/result['audit']['path']).read_text());doc=audit['documents'][0]
+    assert doc['facts']['reference']['value']=='000123/26'
+    assert doc['native_receipts'][0]['readback_records']==[{'model':'account.move','ids':[7]}]
+    assert doc['reviewed_pages']==[1] and doc['unreadable_pages']==[2]
+    assert (root/doc['archive_path']).read_bytes()==(root/'inbox/invoice.pdf').read_bytes()
+    final=json.loads((root/result['handoff']['result_path']).read_text());case=final['filing_preparations'][0]
+    assert case['state']=='preparing' and len(case['blockers'])==2
+    assert len(case['checks'])==7 and sum(c['status']=='unknown' for c in case['checks'])==6
+    assert final['reply']['body']==(root/'internal/reply.txt').read_text()
+    assert final['summary']['odoo_records'][0]['reference']=='000123/26'
+    assert result['exception_counts']['client']==1 and result['exception_counts']['internal_configuration']==1
+    assert hashlib.sha256((root/result['decisions']['path']).read_bytes()).hexdigest()==result['decisions']['sha256']
+
+
+@pytest.mark.parametrize('change', ['source','receipt','settlement','scaffold','missing_source','missing_scope','missing_native_owner','invented_pass','unreviewed_page','wrong_source_handle','duplicate_status','traversal','bad_archive','missing_review'])
+def test_rejected_completion_dispatches_nothing_and_archives_nothing(tmp_path,change):
+    job,root,bundle=fixture(tmp_path);text=COMMANDS
+    if change=='source':(root/'inbox/invoice.pdf').write_bytes(b'Changed source')
+    if change=='receipt':(root/'internal/receipts.json').write_text('{}')
+    if change=='settlement':(root/'internal/settlement.json').write_text('{}')
+    if change=='scaffold':(root/'internal/prepared/scaffold-scoped.json').write_text('{}')
+    if change=='missing_source':text='\n'.join(l for l in text.splitlines() if not l.startswith('document'))
+    if change=='missing_scope':text='\n'.join(l for l in text.splitlines() if not l.startswith('scope'))
+    if change=='missing_native_owner':text='\n'.join(l for l in text.splitlines() if not l.startswith('native'))
+    if change=='missing_review':text='\n'.join(l for l in text.splitlines() if not l.startswith('review'))
+    if change=='invented_pass':text=text.replace('passed --evidence internal/settlement.json','passed')
+    if change=='unreviewed_page':text=text.replace('--pages 1','--pages 3')
+    if change=='wrong_source_handle':text=text.replace('s1-embedded:L1:T2','s2-embedded:L1:T2')
+    if change=='duplicate_status':text+='status needs_client_input\n'
+    if change=='traversal':text+='exception invalid --owner internal_helper --message test --evidence ../secret\n'
+    if change=='bad_archive':text=text.replace('purchase_invoices/2026','guessed/2026')
+    with pytest.raises(WorkCommandError):compose(job,root,bundle['bundle']['path'],text.encode(),'internal/failure')
+    assert not (root/'archive').exists()
+    failure=json.loads((root/'internal/failure/failure.json').read_text())
+    assert failure['ledger_dispatch']=='not_called' and failure['retried'] is False
+    assert (root/'internal/failure/commands.txt').read_bytes()==text.encode()
+
+
+def test_blocked_native_receipt_requires_exception_and_cannot_become_verified_reference(tmp_path):
+    job,root,bundle=fixture(tmp_path,blocked=True)
+    assert bundle['outcomes']['O1']['key']=='invoice-blocked'
+    with pytest.raises(WorkCommandError,match='outcomes'):
+        compose(job,root,bundle['bundle']['path'],COMMANDS.encode(),'internal/missing-outcome')
+    text=COMMANDS+'outcome O1 --exception fees\n'
+    final=compose(job,root,bundle['bundle']['path'],text.encode(),'internal/resolved')
+    audit=json.loads((root/final['audit']['path']).read_text())
+    assert audit['exceptions'][-1]['native_outcome']['receipt']['state']=='blocked'
+    result=json.loads((root/final['handoff']['result_path']).read_text())
+    assert len(result['summary']['odoo_records'])==1
+
+
+def test_pinned_delta_changes_only_explicit_judgment_preserves_receipts_and_lineage(tmp_path):
+    job,root,bundle=fixture(tmp_path)
+    first=compose(job,root,bundle['bundle']['path'],COMMANDS.encode(),'internal/first')
+    second=compose(job,root,bundle['bundle']['path'],b"note extra 'Additional explicit comparison'\n",'internal/second',
+        previous=first['decisions']['path'],previous_sha256=first['decisions']['sha256'])
+    checkpoint=json.loads((root/second['decisions']['path']).read_text())
+    assert checkpoint['previous']==first['decisions'] and len(checkpoint['decisions']['notes'])==2
+    assert checkpoint['decisions']['exceptions']['fees']['owner']=='client'
+    with pytest.raises(WorkCommandError,match='checksum'):
+        compose(job,root,bundle['bundle']['path'],b'review changed\n','internal/stale',
+            previous=first['decisions']['path'],previous_sha256='0'*64)
+
+
+def test_cli_completion_has_no_native_client_or_repeat_validation(tmp_path,monkeypatch,capsys):
+    from eisledger import odoo_cli
+    job,root,bundle=fixture(tmp_path)
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(root))
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda *a,**k:pytest.fail('Local completion cannot call Odoo'))
+    (root/'internal/commands.txt').write_text(COMMANDS)
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','decide',bundle['bundle']['path'],str(root/'internal/commands.txt'),'--output','internal/final'])
+    odoo_cli.main();result=json.loads(capsys.readouterr().out)
+    assert result['valid'] and result['handoff']
+
+
+def test_work_copy_exposes_existing_exact_handle_without_offset_arithmetic():
+    manifest=[{'source_id':1,'source_path':'inbox/source.pdf','sha256':'a'*64}]
+    recipe=compile_commands('record exact --source 1 --model res.partner --create --copy name s1-embedded:L1:T2',manifest)['records'][0]
+    assert recipe['values']['name']=={'$source':'s1-embedded:L1:T2'}
+
+
+def test_distinct_native_gaps_with_same_reason_are_all_retained(tmp_path):
+    job,root,bundle=fixture(tmp_path)
+    data=json.loads((root/'internal/settlement.json').read_text())
+    data['reports'][0]['blockers']=[{'reason':'unmapped_account','account_id':1},{'reason':'unmapped_account','account_id':2}]
+    (root/'internal/settlement.json').write_text(json.dumps(data))
+    bundle=prepare(job,root,'internal/settlement.json',['internal/receipts.json'],'internal/reprepared')
+    assert len(bundle['native_blockers'])==2
+    text=COMMANDS.replace('native N1 ','native N1,N2 ')
+    final=compose(job,root,bundle['bundle']['path'],text.encode(),'internal/mapping-finish')
+    result=json.loads((root/final['handoff']['result_path']).read_text())
+    assert [b['code'] for b in result['filing_preparations'][0]['blockers'][:2]]==['native_N1','native_N2']
+    audit=json.loads((root/final['audit']['path']).read_text())
+    assert {json.loads(e['native_blocker']['message'])['account_id'] for e in audit['exceptions'] if 'native_blocker' in e}=={1,2}

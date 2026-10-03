@@ -14,6 +14,27 @@ INTAKE_ARCHIVE_POLICY = {
     'detail':'skills/luxembourg-accounting/references/evidence-archive.md contains document-boundary, authority, allocation and detailed naming rules; load the relevant section for those cases.'}
 
 TOPICS = {
+    'candidates': {
+        'command': 'eisledger-odoo inspect --candidates purchase|sale --limit 10 --save internal/CANDIDATES.json',
+        'selectors': '--partner-name NAME, --account-name NAME, --partner-ids ID ID, --account-ids ID ID, --tax-ids ID ID; omit unused selectors. Names <=160 chars, positive actual IDs <=20/selector, limit1..20.',
+        'semantics': 'Existing JEV ranked native tenant history, signed tax repartitions and selected-tax mappings. No query JSON/source dump or treatment inference; candidates remain alternatives. Full private response/hash, exact --field inspection, unknown/truncation disclosed. Other mapping contexts retain query-file API.'},
+    'decide': {
+        'command': 'eisledger-odoo decide --prepare --settlement internal/SETTLEMENT.json --receipts internal/WORK/receipts.json --output internal/JOB/finish-input; then decide BUNDLE - --output internal/JOB/finish',
+        'request': {
+            'document': 'document ID[,ID] --archive CATEGORY/NATIVE_YEAR[/PERIOD] --disposition TEXT --assessment TEXT --pages 1,2|none [--unreadable 3] [--fact NAME SOURCE_HANDLE]; actual original basename, source excerpts/hashes and verified native links are helper-owned',
+            'scope': 'scope S1[,S2] --state preparing|needs_input|prepared|unsupported|not_applicable --assessment TEXT [--blocker EXCEPTION_KEY] [--purpose draft|original|correction] [--correction-reference TEXT] [--trigger current_draft|closed_period|client_requested|payroll_due|historical_check]; every returned native scope required, native blockers always retained',
+            'exception': 'exception KEY --owner client|professional_review|internal_configuration|internal_capability|internal_helper --message TEXT [--source ID] [--evidence PATH]; repeat source/evidence as needed. Define once and select with scope --blocker KEY',
+            'native': 'native N1[,N2] --owner OWNER --message TEXT; explicitly assess/own every returned native blocker, original native evidence retained',
+            'outcome': 'outcome O1[,O2] --exception KEY; every blocked receipt needs a selected owner-tagged exception; no retry or verified-reference conversion',
+            'check': 'check S1[,S2] CODE passed|blocked|unknown [--evidence PATH] [--artifact BASENAME_STEM]; seven existing check codes, omitted=unknown, passed requires explicitly selected evidence',
+            'prose': 'note KEY TEXT; review TEXT (actual limits, mandatory); action TEXT; missing TEXT (real client fact); risk TEXT; status STATUS; reply --subject TEXT --body internal/AUTHORED_REPLY.txt (mandatory plain UTF8 text)',
+            'preview': 'preview --inspection internal/INSPECTION/inspection.json --findings TEXT --path ACTUALLY_VIEWED_PREVIEW; repeat --path, no implicit visual review',
+            'payroll': 'payroll-case ACTUAL_ID; payroll-issue ACTUAL_CASE_ID ACTUAL_ISSUE_ID. Novel review package/correction/external evidence shapes use existing full result API',
+            'syntax': 'One command per line, shell quoting, never executed. Quoted text heredoc, no Python or JSON authoring. Distinct source/scope handles can share explicitly identical decisions; no inferred grouping. All required judgments must be explicit.',
+        },
+        'delta': 'decide SAME_BUNDLE - --previous internal/PREVIOUS/decisions.json --previous-sha256 EXACT_SHA --output NEW_DIR. Explicit replacements of named decisions, append distinct action/risk/missing items. No implicit exception clearing. Changed source/settlement bundle requires new explicit assessment.',
+        'guards': 'Pinned same-job source inventory, settlement/scaffold/receipt hashes, every input and native scope, owner-tagged native blockers/blocked receipts, original native readbacks, exact originals and artifacts. Pending native call reviews still block handoff; local syntax error is zero RPC with no classifier retry.',
+        'result': 'Private exact commands.txt, decisions.json, generated audit-plan/result-decisions, full audit.json/result.json. Compact validated handoff plus counts/hash references; runtime independently checks semantic/support completion. No automatic readiness, calculations or correspondence.'},
     'work': {
         'command': "eisledger-odoo work - --output internal/JOB/work-01 <<'WORK'\nCOMMAND_LINES\nWORK",
         'request': {
@@ -22,7 +43,7 @@ TOPICS = {
             'record': 'record KEY --source ID --model MODEL --create|--ids ID,ID [FIELD_FLAGS] [--action PUBLIC_NATIVE_METHOD]; any actual native model, no artificial allowlist',
             'child': 'child --field RELATION_FIELD --model MODEL [FIELD_FLAGS]; follows its explicit create record; exact child/cardinality readback',
             'match': 'match KEY --source ID --source ID --bank ID --counterpart ID --items ID,ID --account ID --partner ID --full|--partial; existing JEV structural/relationship/native reconciliation guards',
-            'field_flags': '--text FIELD TEXT, --number FIELD SOURCE_LITERAL, --id FIELD ID, --boolean FIELD true|false, --many FIELD ID,ID|none, --copy-line FIELD TEXT_ID LINE, --copy-span FIELD TEXT_ID LINE START END, --read FIELD; repeat flags for distinct fields',
+            'field_flags': '--text FIELD TEXT, --number FIELD SOURCE_LITERAL, --id FIELD ID, --boolean FIELD true|false, --many FIELD ID,ID|none, --copy FIELD RETURNED_SOURCE_HANDLE, --copy-line FIELD TEXT_ID LINE, --copy-span FIELD TEXT_ID LINE START END, --read FIELD; repeat flags for distinct fields',
             'comparisons': '--expect-text|--expect-number|--expect-id|--expect-boolean FIELD VALUE; selected explicit final/native source comparisons, no calculated expectations',
             'sources': 'Repeat --source with actual current manifest ordinals; helper retains path/hash. Prior source: --evidence RETAINED_PATH SHA256. Inspect identity/treatment before selecting create.',
             'syntax': 'One command per line, shell-style quoting, parsed never executed; quoted heredoc prevents shell expansion. No JSON/Python writer. One records/invoices batch or one bank batch per invocation. Bank IDs must already be inspected, never inferred.',
@@ -140,9 +161,11 @@ TOPICS = {
         'scope':'Selected items on the same reconcilable account/currency/partner. Partial native outcomes are preserved when require_full=false. A helper-shape mismatch does not establish a native capability gap; generic native APIs remain available.',
         'recovery':'status --key KEY, compare native selection intent and current record readbacks. Never rerun uncertain reconciliation blindly.'},
     'inspect': {
+        'candidate_flags': 'inspect --candidates purchase|sale; selector flags: workbench-help candidates.',
+        'literal_copy': "inspect --source TEXT_ID --literal 'EXACT VALUE'; returns every bounded occurrence handle, no trim or implicit selection. work --copy FIELD HANDLE.",
         'command': 'eisledger-odoo inspect [--query-file FILE] [--field /JSON/POINTER] [--save internal/inspection.json]',
         'source_command': 'eisledger-odoo inspect --source SOURCE_TEXT_ID --first 1 --limit 20',
-        'source_output':'Exact numbered lines and continuation. Add --tokens only for the small selection needing token handles; source-text retains legacy token output.',
+        'source_output':'Exact numbered lines/continuation. --tokens adds exact token handles; source-text keeps legacy output.',
         'prepare':'eisledger-odoo inspect --prepare --save internal/initial-inspect.json. One native current-work projection plus source-ID keyed exact excerpts, warnings, hashes and trusted request/clock. First 40 lines per selected document, 16KB text budget, truncation/continuation explicit. Read additional channels/pages when needed; review every relevant original page.',
         'prepare_contract':'Includes bounded exact native_account_field_contract names/types for basic account fields and PCN-like names, including explicit absence. Never invent localization prefixes. Request/manifest metadata already present: read raw files only for concrete omitted/truncated fields, extra channels or validation needs.',
         'prepare_output_keys':['current_request','trusted_preparation_context','source_texts','source_texts_has_more','source_selection','native_account_field_contract'],

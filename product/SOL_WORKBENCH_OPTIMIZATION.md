@@ -2456,3 +2456,64 @@ handles instead of operator-calculated offsets; expose bounded candidate/field
 inspection and compact native deltas. Use existing JEV/native guards/compilers;
 no new accountant/service/default passes. Validate offline before paying for
 another complete model case. GrandRoute remains the sole active scenario scope.
+
+
+## 2026-10-03 — GrandRoute text completion milestone
+
+Implemented the approved `GRANDROUTE_EFFICIENCY_PLAN.md` priority1–2 and bounded
+candidate inspection. `decide --prepare` inventories the current job, explicitly
+selected native receipts and saved settlement. Text `decide` records source/page/
+archive judgments, scope assessments/checks, owner-tagged exceptions, native
+blocker dispositions, reply text and summary once. Existing audit/template/result
+compilers still enforce source hashes, original archives, native readbacks and
+artifacts. Every affected native scope requires an explicit judgment; original
+native blockers cannot be omitted. Distinct native gaps sharing a reason code
+receive mechanical unique handles with original messages/provenance retained.
+Mixed blocked/verified receipts retain blocked outcomes and require an explicit
+exception; only actual verified receipts enter verified native references. Same
+bundle deltas require the exact prior decision hash. Local failure retains exact
+input/private failure state, makes zero RPC and gives operation-specific help;
+no classifier retry or speculative mutation. Novel external/payroll-package shapes
+retain the existing full result API and authority boundary.
+
+`work --copy FIELD HANDLE` accepts existing exact source token handles. Exact
+literal inspection issues occurrence handles for multi-token values, retains
+all duplicates and original whitespace, and never selects an ambiguous match.
+`inspect --candidates purchase|sale` with name/actual-ID flags maps to existing
+JEV ranked native context and selected-tax mappings without query JSON/source
+payloads. Operator skill/runtime/public contracts guide these paths without
+code inspection; no second accountant/service/scheduler was added.
+
+Validation: 2,141 tests passed (114.78s, one existing Starlette/httpx warning),
+then 151 focused tests passed (1.33s) after compact native-blocker projection,
+correct operation-specific error help and retained-replay grouping. Public help
+stays below8KB; native bootstrap below4KB. Skill validation passed.
+Dedicated fresh native state `runtime/goal-native-8a808fdcae1cc5c1` verified the
+existing4invoices/4matches and an additional source-literal text invoice/payment/
+native relationship. Fixed-point settlement retained8drafts/23artifacts through
+text completion, all unknown checks remained unknown. Exact owned Odoo/Pg
+services stopped; state/evidence preserved. Initial native fixture attempt in
+`goal-native-f0dc37971911c54b` reached existing4invoice regression then failed on
+a missing extraction status in the added test fixture; corrected fixture and
+replayed in fresh state. No real client database or deployment.
+
+Offline retained GrandRoute packaging replay:
+`runtime/goal-decide-retained-1e8760095a490135/summary.json` and
+`runtime/goal-decide-retained-grandroute-grouped.log`:18actualsources,52verified
+source/native joins versus32selected previously, all5native scopes,27distinct
+native blockers, unchanged authored reply/original source coverage. Compact text
+21,104B versus36,119B old source/result decision files (about42%fewer bytes),
+helper runtime0.161s. Full unchanged old assessments/checks remain selected
+private evidence; new omitted checks unknown. This is **packaging validation**,
+not a new accounting adjudication, token saving or model speed win. Never use
+this replay as a semantic oracle. Initial offline path remapping rejected retained
+container `/run/job` extraction paths; fixed only the new copy's containment paths.
+
+Next experiment: freeze this milestone and replay GrandRoute only with baseline
+f7ca4d0 and candidate at identical medium effort, pinned same worker image,
+source fixture, fresh starting-state checks and candidate addons on both routes.
+The failed70216reference remains ineligible; no111m38denominator. Audit sources,
+supported postings, native reconciliation graphs, all affected report scopes,
+artifacts, native errors and exception ownership before declaring improvement.
+Target15minutes/threefold reduction is still unproven. No timing/call-count claim
+may waive supported work, source judgments, review limits or native artifacts.

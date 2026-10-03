@@ -68,6 +68,7 @@ def _fields(parser):
     for option in ('text', 'number', 'id', 'boolean', 'many', 'expect-text', 'expect-number', 'expect-id', 'expect-boolean'):
         parser.add_argument('--' + option, nargs=2, action='append', default=[])
     parser.add_argument('--copy-line', nargs=3, action='append', default=[])
+    parser.add_argument('--copy', nargs=2, action='append', default=[])
     parser.add_argument('--copy-span', nargs=5, action='append', default=[])
     parser.add_argument('--read', action='append', default=[])
 
@@ -155,6 +156,8 @@ def _inputs(args, values=None, expected=None):
             _put(expected, field, converters[option](value))
     for field, text, line in args.copy_line:
         _put(values, field, {'$source': {'text': text, 'line': _positive(line)}})
+    for field, handle in args.copy:
+        _put(values, field, {'$source': handle})
     for field, text, line, start, end in args.copy_span:
         if not start.isdecimal() or not end.isdecimal() or int(end) <= int(start):
             raise WorkCommandError('Copy span uses explicit zero-based start and exclusive end')

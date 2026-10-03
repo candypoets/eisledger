@@ -17,6 +17,8 @@ from goal_native_regression import run as existing_regression
 from eisledger.accounting_workbench import MODEL, deliver_settlement
 from eisledger.workbench_artifacts import save_private
 from eisledger.workbench_commands import WorkCommandError, run_commands
+from eisledger.workbench_decisions import prepare, compose
+from eisledger.source_identifiers import snapshot_sources, save_catalog
 from eisledger.odoo import OdooProvisioningError
 
 
@@ -49,7 +51,8 @@ def main():
                        if r['account_type'] == 'expense' and r['code'].startswith('61'))
         bank = search('account.journal', [('type', '=', 'bank')], ['name'])[0]['id']
         partner = search('res.partner', [('name', '=', 'Source Party 2')], ['name'])[0]['id']
-        source = state / 'commands-source.txt'
+        (state / 'inbox').mkdir(exist_ok=True)
+        source = state / 'inbox/commands-source.txt'
         source.write_text('DISPOSABLE TEST ONLY. Additional supplier invoice COMMAND-001 dated 2026-08-15, '
             'recognition 2026-08-15; exact one service line quantity1 unit price100, printed net100 VAT17 gross117. '
             'Exact bank payment 2026-08-15 amount -117 for COMMAND-001 to Source Party 2. '
@@ -57,7 +60,12 @@ def main():
         job = state / 'commands-job'
         job.mkdir()
         (job / 'document-extraction.json').write_text(json.dumps({'attachments': [{
-            'source_path': 'commands-source.txt', 'sha256': hashlib.sha256(source.read_bytes()).hexdigest()}]}))
+            'source_path': 'inbox/commands-source.txt', 'sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
+            'page_count':1, 'status':'processed', 'embedded_text_path':'commands.txt'}]}))
+        (job / 'document-extraction').mkdir()
+        (job / 'document-extraction/commands.txt').write_bytes(source.read_bytes())
+        (job / 'job.json').write_text(json.dumps({'message':{'message_id':'<disposable-commands-regression>'}}))
+        save_catalog(snapshot_sources(job / 'document-extraction.json', state), job)
         def work(text, role):
             return run_commands(text.encode(), job, state, 'internal/commands-' + role, lambda: client, lambda v: v)
         result = work(f'invoice commands:invoice-v1 --source 1 --type in_invoice --partner {partner} '
@@ -109,10 +117,29 @@ def main():
         assert [(r['kind'], r['record_id'], r.get('version_id')) for r in first['reports']] == [
             (r['kind'], r['record_id'], r.get('version_id')) for r in second['reports']]
         assert all(not r.get('recomputed') for r in second['reports'])
+        bundle = prepare(job, state, 'internal/commands-settlement.json',
+            ['internal/commands-invoice/receipts.json','internal/commands-bank/receipts.json','internal/commands-match/receipts.json'],
+            'internal/commands-completion-input')
+        (state / 'internal/commands-reply.txt').write_text('Disposable native work retained for review. No external filing or payment.\n')
+        commands = ["document 1 --archive purchase_invoices/2026 --disposition processed --assessment 'Native source invoice posted, payment matched and read back against exact source literals' --pages 1",
+            "review 'Source reviewed; native artifact field/layout evidence retained by the regression. No visual or expert review claimed'",
+            "status bookkeeping_in_progress", "action 'Native invoice, bank link, fixed-point settlement and artifacts verified'",
+            "reply --subject 'Disposable regression' --body internal/commands-reply.txt"]
+        for key in bundle['native_blockers']:
+            commands.append(f"native {key} --owner internal_configuration --message 'Actual disposable native blocker retained; no filing readiness asserted'")
+        for key in bundle['scopes']:
+            commands.append(f"scope {key} --state preparing --assessment 'Native draft/artifacts retained with actual blockers; readiness checks await operator review'")
+        finish = compose(job, state, bundle['bundle']['path'], ('\n'.join(commands)+'\n').encode(),
+            'internal/commands-completion')
+        assert finish['valid'] and finish['scopes'] == len(first['reports'])
+        final = json.loads((state / finish['handoff']['result_path']).read_text())
+        assert sum(len(c['artifacts']) for c in final['filing_preparations']) == sum(len(r.get('delivered_artifacts', [])) for r in first['reports'])
+        assert all(c['status'] == 'unknown' for case in final['filing_preparations'] for c in case['checks'])
         summary = {'status': 'passed', 'state': str(state), 'invoice_id': invoice, 'bank_id': bank_id,
             'native_partial_links': len(links), 'native_readback_and_sources': True, 'invalid_zero_rpc': True,
             'settlement_fixed_point': True, 'report_drafts': len(first['reports']),
             'artifact_count': sum(len(r.get('delivered_artifacts', [])) for r in first['reports']),
+            'text_completion_all_scopes_and_artifacts': True, 'completion_handoff':finish['handoff'],
             'model_speed_saving': 'not_measured'}
         save_private(state, 'internal/commands-regression.json', summary)
         print(json.dumps(summary), flush=True)

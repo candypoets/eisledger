@@ -171,6 +171,24 @@ def test_native_diagnostics_always_use_actual_singleton_ids(tmp_path,monkeypatch
     assert len(calls)==2
 
 
+def test_candidate_flags_use_existing_native_context_without_json_or_source_read(tmp_path,monkeypatch,capsys):
+    job=tmp_path/'job';job.mkdir()
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(tmp_path))
+    calls=[]
+    class Client:
+        def execute_kw(self,*args):calls.append(args);return {'ranked_candidates':[],'unknown':True}
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:Client())
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--candidates','purchase','--partner-name','Actual Source Party',
+        '--tax-ids','17','19','--limit','10'])
+    odoo_cli.main();value=json.loads(capsys.readouterr().out)
+    assert 'sources' not in value and len(calls)==1
+    assert calls[0][2]==[{'candidate_context':{'direction':'purchase','partner_name':'Actual Source Party',
+        'tax_ids':[17,19],'mapping_selection':{'scope':'selected_taxes'}},'limit':10,'after':0}]
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--partner-name','Actual Source Party'])
+    with pytest.raises(SystemExit):odoo_cli.main()
+    assert len(calls)==1
+
+
 def test_prepare_cli_returns_request_native_state_and_actual_field_contract_even_without_text(tmp_path,monkeypatch,capsys):
     job=tmp_path/'job';job.mkdir();workspace=tmp_path/'workspace';workspace.mkdir()
     (job/'document-extraction.json').write_text('{"attachments":[]}')

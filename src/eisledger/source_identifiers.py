@@ -98,6 +98,9 @@ def select(snapshot: dict, spec: dict | str) -> str:
     # Returned token handles avoid making the model count character offsets.
     # Span references remain available for identifiers containing spaces/symbols.
     if isinstance(spec, str):
+        literal = re.fullmatch(r'([^:]+):L([1-9][0-9]*):C([0-9]+)-([1-9][0-9]*)', spec)
+        if literal:
+            return select(snapshot, {'text':literal[1], 'line':int(literal[2]), 'start':int(literal[3]), 'end':int(literal[4])})
         match = re.fullmatch(r"([^:]+):L([1-9][0-9]*):T([1-9][0-9]*)", spec)
         if not match:
             raise SourceSelectorSyntaxError("Invalid source token handle; copy a source-text reference")
@@ -212,6 +215,27 @@ def _exact(value, texts) -> bool:
                    for token in TOKEN.finditer(line))
     pattern = re.compile(r"(?<![\w/-])" + re.escape(value) + r"(?![\w/-])")
     return any(pattern.search(line) for item in texts for line in item["lines"])
+
+
+def literal_occurrences(snapshot, text_id, literal, first=1, count=20):
+    """Issue exact multi-token handles; every actual occurrence stays selectable."""
+    if not isinstance(literal,str) or not literal or len(literal)>256 or literal!=literal.strip():
+        raise ValueError('Select a bounded exact nonblank literal without surrounding whitespace')
+    projection=describe(snapshot,text_id,first,count,tokens=False)
+    occurrences=[];more=False
+    for row in projection['lines']:
+        start=0
+        while True:
+            at=row['text'].find(literal,start)
+            if at<0:break
+            if len(occurrences)==100:more=True;break
+            occurrences.append({'line':row['line'],'value':literal,
+                'reference':{'$source':f'{text_id}:L{row["line"]}:C{at}-{at+len(literal)}'}})
+            start=at+1
+    item=snapshot['texts'][text_id]
+    return {'text':text_id,'source':{k:item[k] for k in ('source_path','source_sha256','channel','page')},
+        'occurrences':occurrences,'occurrences_has_more':more,'lines_has_more':projection['has_more'],
+        'next_first':projection['next_first'], 'semantics':'Exact bytes only; select an occurrence explicitly. No trim, classification or unique-occurrence assumption.'}
 
 
 def check_identifiers(client, snapshot: dict, workspace: Path) -> dict:

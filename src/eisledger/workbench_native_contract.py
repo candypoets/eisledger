@@ -52,16 +52,18 @@ def native_work_contract(workspace, destination, *, source_manifest):
         'settlement': 'native-settlement-01.json', 'status': 'native-status-01.json',
         'inspection': 'native-inspection-01',
         'work': 'native-work-01',
+        'finish': 'finish-input',
     }.items()}
     contract = {
         'schema_version': 1,
         'commands': {
             'work': ['eisledger-odoo', 'work', '-', '--output', paths['work']],
-            'candidate_context': ['eisledger-odoo', 'inspect', '--query-file', paths['query'], '--save', paths['candidates']],
+            'candidate_context': ['eisledger-odoo', 'inspect', '--candidates', 'SELECT_purchase_OR_sale', '--limit', '10', '--save', paths['candidates']],
             'apply_recipes': ['eisledger-odoo', 'apply', paths['records'], '--recipes', '--save', paths['receipts']],
             'settle': ['eisledger-odoo', 'settle', '--save', paths['settlement']],
             'status': ['eisledger-odoo', 'status', '--save', paths['status']],
             'artifact_check': ['eisledger-odoo', 'artifact-check', paths['settlement'], '--output', paths['inspection']],
+            'decide_prepare': ['eisledger-odoo', 'decide', '--prepare', '--settlement', paths['settlement'], '--output', paths['finish']],
         },
         'input_retention': 'Prefer work with quoted text heredoc: invoice/line, record/child or match; helper owns JSON/source hashes/native readbacks. Never write Python plan builders. Uncertain: status --key KEY/native readback; no blind retry.',
         'candidate_query': {
@@ -78,13 +80,12 @@ def native_work_contract(workspace, destination, *, source_manifest):
             'work': ['eisledger-odoo', 'workbench-help', 'work', '--field', '/request'],
             'record_inputs_children': ['eisledger-odoo', 'workbench-help', 'records', '--field', '/request'],
             'bank': ['eisledger-odoo', 'workbench-help', 'bank', 'reconcile', '--field', '/topics/bank/request', '--field', '/topics/reconcile/request_schema'],
-            'source_audit': ['eisledger-odoo', 'workbench-help', 'audit', '--field', '/request', '--field', '/fact_selections', '--field', '/preview_review'],
-            'result': ['eisledger-odoo', 'workbench-help', 'result', '--field', '/decisions_contract'],
+            'completion': ['eisledger-odoo', 'workbench-help', 'decide', '--field', '/request'],
             'generic_apply': ['eisledger-odoo', 'workbench-help', 'apply', '--field', '/request_schema'],
             'coverage': ['eisledger-odoo', 'workbench-help', 'reports', '--field', '/coverage_apply'],
         },
         'settlement': 'Native boundaries own source-bound coverage. After changes settle ensures drafts/artifacts; unchanged fingerprints reuse versions. Retain all evidence/owner blockers; no external authority.',
-        'review': 'Use saved settlement in artifact-check; view previews/flags. audit review_limits.preview_review pins inspection.json/findings/actual coverage. Mechanical checks are not visual/expert review.',
+        'review': 'View artifact-check previews/flags; decide records actual coverage and owner blockers once, assembles audit/result. Include explicit --receipts on decide_prepare. Mechanical checks are not visual/expert review.',
     }
     payload = json.dumps(contract, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
     if len(payload) > MAX_CONTRACT_BYTES:

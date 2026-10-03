@@ -150,7 +150,7 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
             'judgment_owner':'Sol; no automatic readiness or classification'}
 
 
-def audit_template(job, workspace, receipt_paths=()):
+def audit_template(job, workspace, receipt_paths=(), *, retain_unverified=False):
     """Mechanical current-intake inventory; no assessed facts, archive or review."""
     from .source_identifiers import load_catalog
     job=Path(job);root=Path(workspace).resolve()
@@ -161,15 +161,20 @@ def audit_template(job, workspace, receipt_paths=()):
     for text_id,item in catalog['texts'].items():
         if item['lines']:texts.setdefault((item['source_path'],item['source_sha256']),[]).append((text_id,item))
     sources=[{'path':s['source_path'],'sha256':s['sha256']} for s in manifest]
-    by_hash={s['sha256']:[] for s in manifest};evidence=[]
+    by_hash={s['sha256']:[] for s in manifest};evidence=[];unverified=[]
     for name in receipt_paths:
         path=private_path(root,name)
         if not path.is_file() or path.stat().st_size>25*1024*1024:raise ValueError('Missing/oversized selected native receipt')
         raw=path.read_bytes();evidence.append({'path':str(path.relative_to(root)),'sha256':hashlib.sha256(raw).hexdigest()})
         for receipt in native_receipts(json.loads(raw)):
-            if receipt['state']!='verified':raise ValueError('Template selects verified receipts only; retain blocked operations as explicit exceptions')
+            if receipt['state']!='verified':
+                if not retain_unverified:raise ValueError('Template selects verified receipts only; retain blocked operations as explicit exceptions')
+                unverified.append({'evidence':evidence[-1], 'receipt':deepcopy(receipt)})
+                continue
             linked={s['sha256'] for s in receipt['sources']} & set(by_hash)
-            if not linked:raise ValueError('Selected native receipt belongs to no current source; no template created')
+            if not linked:
+                if retain_unverified:continue
+                raise ValueError('Selected native receipt belongs to no current source; no template created')
             selection={'path':str(path.relative_to(root)),'key':receipt['key']}
             for checksum in linked:
                 if selection not in by_hash[checksum]:by_hash[checksum].append(selection)
@@ -187,6 +192,7 @@ def audit_template(job, workspace, receipt_paths=()):
             'reviewed_pages':[],'unreadable_pages':[],'native_receipts':deepcopy(by_hash[source['sha256']])})
     return {'schema_version':1,'source_message_id':message.get('message',{}).get('message_id'),
         'source_inventory':sources,'receipt_evidence':evidence,
+        **({'unverified_receipts':unverified} if retain_unverified else {}),
         'plan':{'documents':documents,'checks':{},'exceptions':[], 'scope_assessment':{},'review_limits':{}},
         'semantics':'Unassessed source text and selected verified receipt links only; Sol supplies every disposition, treatment, actual visual review and owner judgment.'}
 
@@ -223,6 +229,17 @@ def template_plan(decisions, template, job, workspace):
 
 def _selected_facts(value,job,root,source,receipts,cache,catalog_cache):
     """Copy explicitly selected existing facts, never establish their treatment."""
+    if isinstance(value,dict) and '$source_field' in value:
+        from .source_identifiers import load_catalog,select
+        if set(value)!={'$source_field'} or not isinstance(value['$source_field'],str):
+            raise ValueError('Source fact selects one returned exact source token handle')
+        handle=value['$source_field'];text_id=handle.split(':',1)[0]
+        if 'snapshot' not in catalog_cache:catalog_cache['snapshot']=load_catalog(job,root)
+        snapshot=catalog_cache['snapshot'];item=snapshot['texts'].get(text_id)
+        if item is None or (item['source_path'],item['source_sha256'])!=(source['source_path'],source['sha256']):
+            raise ValueError('Selected fact handle must belong to this retained document')
+        return {'value':select(snapshot,handle),'selection':handle,
+            'source_evidence':{'path':source['source_path'],'sha256':source['sha256']}}
     if isinstance(value,dict) and '$source_excerpt' in value:
         spec=value['$source_excerpt']
         if (set(value)!={'$source_excerpt'} or not isinstance(spec,dict) or set(spec)!={'text','first','count'}

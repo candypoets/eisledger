@@ -50,6 +50,20 @@ def test_copy_verbatim_nested_payload_and_preserve_leading_zeros(prepared):
     assert (p.job / source.CATALOG).stat().st_mode & 0o777 == 0o600
 
 
+def test_exact_multitoken_occurrences_are_explicit_preserve_duplicates_and_whitespace(prepared):
+    snapshot=copy.deepcopy(prepared.snapshot)
+    snapshot['texts']['s1-embedded']['lines']=['Name ACME SARL; Name ACME SARL','ACME  SARL']
+    result=source.literal_occurrences(snapshot,'s1-embedded','ACME SARL')
+    assert len(result['occurrences'])==2
+    handles=[row['reference']['$source'] for row in result['occurrences']]
+    assert handles[0]!=handles[1]
+    assert [source.select(snapshot,h) for h in handles]==['ACME SARL','ACME SARL']
+    assert len(source.literal_occurrences(snapshot,'s1-embedded','ACME  SARL')['occurrences'])==1
+    assert not source.literal_occurrences(snapshot,'s1-embedded','acme sarl')['occurrences']
+    with pytest.raises(ValueError):source.literal_occurrences(snapshot,'s1-embedded',' ACME SARL ')
+    assert result['source']['source_sha256']==prepared.digest
+
+
 def test_returned_token_handles_round_trip_without_counting_offsets(prepared):
     listing = source.describe(prepared.snapshot, 's1-embedded', first=2, count=1)
     assert listing['lines'][0]['line'] == 2

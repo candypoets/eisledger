@@ -1,0 +1,320 @@
+"""Retain operator judgments once; assemble existing audit/result contracts.
+
+No RPC, classification, calculation, inferred ownership, readiness or review.
+All scopes come from the selected native settlement, all sources from this job.
+"""
+from copy import deepcopy
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import re
+import shlex
+
+from .contracts import CHECKS, Evidence
+from .filing_preparation import verified_bytes
+from .workbench_artifacts import private_path, save_private, result_scaffold, result_compose
+from .workbench_audit import audit_template, template_plan, source_audit
+from .workbench_commands import _Parser, _positive, MAX_INPUT_BYTES, WorkCommandError
+from .workbench_help import INTAKE_ARCHIVE_POLICY
+from .workbench_receipts import native_receipts
+
+
+OWNERS = ('client', 'professional_review', 'internal_configuration', 'internal_capability', 'internal_helper')
+
+
+def _load(root, name, checksum=None):
+    path = private_path(root, name)
+    if not path.is_file() or path.stat().st_size > 25 * 1024 * 1024:
+        raise ValueError('Missing/oversized private decision evidence')
+    raw = path.read_bytes()
+    sha = hashlib.sha256(raw).hexdigest()
+    if checksum is not None and sha != checksum:
+        raise ValueError('Decision evidence checksum changed')
+    return json.loads(raw), {'path': str(path.relative_to(root)), 'sha256': sha}
+
+
+def prepare(job, workspace, settlement, receipts, destination):
+    root = Path(workspace).resolve(); job = Path(job)
+    # Only explicitly selected files, no recursive event-history scan.
+    native, settlement_ref = _load(root, settlement)
+    template = audit_template(job, root, receipts, retain_unverified=True)
+    folder = private_path(root, destination)
+    folder.mkdir(parents=True, mode=0o700, exist_ok=False)
+    template_ref = save_private(root, folder / 'inventory.json', template)
+    scaffold_info = result_scaffold(native, root, folder / 'scaffold.json')
+    scaffold, _ = _load(root, scaffold_info['scaffold']['path'])
+    verified = []
+    for evidence in template['receipt_evidence']:
+        data, _ = _load(root, evidence['path'], evidence['sha256'])
+        for receipt in native_receipts(data):
+            if receipt['state'] == 'verified':
+                # Retain unchanged verified native receipts, not synthetic successes.
+                if any(r['key'] == receipt['key'] for r in verified):
+                    old = next(r for r in verified if r['key'] == receipt['key'])
+                    if old != receipt: raise ValueError('Conflicting observations for a selected native key')
+                else: verified.append(receipt)
+    verified_ref = save_private(root, folder / 'verified-receipts.json', {'receipts': verified}) if verified else None
+    scopes = {}; blockers = {}; by_blocker = {}
+    for i, case in enumerate(scaffold['filing_preparations'], 1):
+        names = []
+        for blocker in case['blockers']:
+            signature = json.dumps(blocker, sort_keys=True)
+            if signature not in by_blocker:
+                name = 'N' + str(len(blockers) + 1); by_blocker[signature] = name
+                blockers[name] = deepcopy(blocker)
+            if by_blocker[signature] not in names: names.append(by_blocker[signature])
+        # Native reason codes can repeat for different mapping/account gaps.
+        # Unique mechanical handles retain each original message/reason in the
+        # bundle and selected full settlement, never hide a distinct blocker.
+        case['blockers'] = [{'code': 'native_' + name, 'message': blockers[name]['message']} for name in names]
+        scopes['S' + str(i)] = {k: deepcopy(case[k]) for k in ('kind', 'date_from', 'date_to', 'scope')}
+        scopes['S' + str(i)]['native_blockers'] = names
+    outcomes = {'O' + str(i): row for i, row in enumerate(template.get('unverified_receipts', []), 1)}
+    scoped_scaffold = save_private(root, folder / 'scaffold-scoped.json', scaffold)
+    bundle = {'schema_version': 1, 'template': template_ref, 'scaffold': scoped_scaffold,
+              'settlement': settlement_ref, 'verified_receipts': verified_ref, 'scopes': scopes,
+              'native_blockers': blockers, 'outcomes': outcomes}
+    reference = save_private(root, folder / 'bundle.json', bundle)
+    return {'bundle': reference,
+        'documents': [{'id': d['source_id'], 'path': template['source_inventory'][d['source_id'] - 1]['path'],
+                       'verified_keys': [r['key'] for r in d['native_receipts']]} for d in template['plan']['documents']],
+        'scopes': scopes, 'native_blockers': {key:{'code':value['code'],
+            'detail':value['message'][:320], 'truncated':len(value['message'])>320,
+            'exact_pointer':'/native_blockers/'+key} for key,value in blockers.items()},
+        'outcomes': {k: {'key': v['receipt']['key'], 'state': v['receipt']['state'], 'evidence': v['evidence']} for k, v in outcomes.items()},
+        'compose_argv': ['eisledger-odoo', 'decide', reference['path'], '-', '--output', str(folder.relative_to(root)) + '-finish'],
+        'help_argv': ['eisledger-odoo', 'workbench-help', 'decide'],
+        'semantics': 'Sol supplies each source/scope judgment, actual coverage and exception ownership. Unknown checks stay unknown; all native blockers retained. No RPC or accounting calculation.'}
+
+
+def _names(value):
+    names = value.split(',')
+    if not names or len(names) != len(set(names)) or any(not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', n) for n in names):
+        raise WorkCommandError('Select distinct comma-separated handles')
+    return names
+
+
+def _pages(value):
+    return [] if value == 'none' else [_positive(i) for i in value.split(',')]
+
+
+def _parser(kind):
+    p = _Parser(prog=kind, add_help=False, allow_abbrev=False)
+    if kind in {'document', 'scope', 'exception', 'native', 'outcome', 'check', 'note'}: p.add_argument('key')
+    if kind == 'document':
+        p.add_argument('--archive', required=True, help='CATEGORY/NATIVE_YEAR[/PERIOD], helper preserves original basename')
+        p.add_argument('--disposition', required=True)
+        p.add_argument('--assessment', required=True)
+        p.add_argument('--pages', required=True, type=_pages)
+        p.add_argument('--unreadable', type=_pages, default=[])
+        p.add_argument('--fact', nargs=2, action='append', default=[])
+    elif kind == 'scope':
+        p.add_argument('--state', required=True, choices=('preparing', 'needs_input', 'prepared', 'unsupported', 'not_applicable'))
+        p.add_argument('--assessment', required=True)
+        p.add_argument('--blocker', action='append', default=[])
+        p.add_argument('--purpose', choices=('original', 'draft', 'correction'), default='draft')
+        p.add_argument('--correction-reference')
+        p.add_argument('--trigger', choices=('closed_period', 'client_requested', 'payroll_due', 'historical_check', 'current_draft'))
+    elif kind in {'exception', 'native'}:
+        p.add_argument('--owner', required=True, choices=OWNERS)
+        p.add_argument('--message', required=True)
+        if kind == 'exception':
+            p.add_argument('--source', type=_positive, action='append', default=[])
+            p.add_argument('--evidence', action='append', default=[])
+    elif kind == 'outcome': p.add_argument('--exception', required=True)
+    elif kind == 'check':
+        p.add_argument('code', choices=sorted(CHECKS))
+        p.add_argument('status', choices=('passed', 'blocked', 'unknown'))
+        p.add_argument('--evidence', action='append', default=[])
+        p.add_argument('--artifact', action='append', default=[])
+    elif kind == 'note': p.add_argument('text')
+    elif kind == 'review': p.add_argument('text')
+    elif kind == 'status': p.add_argument('value')
+    elif kind == 'reply':
+        p.add_argument('--subject', required=True); p.add_argument('--body', required=True)
+    elif kind in {'action', 'missing', 'risk'}: p.add_argument('text')
+    elif kind == 'payroll-case': p.add_argument('id', type=_positive)
+    elif kind == 'payroll-issue':
+        p.add_argument('case', type=_positive); p.add_argument('id', type=_positive)
+    elif kind == 'preview':
+        p.add_argument('--inspection', required=True); p.add_argument('--findings', required=True)
+        p.add_argument('--path', action='append', default=[])
+    else: raise WorkCommandError('Use document/scope/exception/native/outcome/check/note/review/status/reply/action/missing/risk/preview/payroll-case/payroll-issue')
+    return p
+
+
+def compile_decisions(text, bundle, template, previous=None):
+    """Explicit records or pinned deltas; neither semantic defaults nor LLM repair."""
+    result = deepcopy(previous) if previous else {'documents': {}, 'scopes': {}, 'exceptions': {},
+        'native': {}, 'outcomes': {}, 'checks': {}, 'notes': {}, 'review': None, 'status': None,
+        'reply': None, 'actions': [], 'missing': [], 'risks': [], 'payroll_cases': [], 'payroll_issues': []}
+    seen = set()
+    for line_no, line in enumerate(text.splitlines(), 1):
+        try:
+            tokens = shlex.split(line, comments=True)
+            if not tokens: continue
+            kind = tokens.pop(0); parser = _parser(kind)
+            # Do not let argparse silently choose a repeated singleton value.
+            repeatable = {o for a in parser._actions if a.__class__.__name__ == '_AppendAction' for o in a.option_strings}
+            flags = [t.split('=', 1)[0] for t in tokens if t.startswith('--')]
+            if any(flags.count(f) > 1 and f not in repeatable for f in flags): raise WorkCommandError('Repeated singleton flag')
+            a = parser.parse_args(tokens); item = vars(a)
+            key = item.pop('key', None)
+            if kind in {'action', 'missing', 'risk', 'payroll-case', 'payroll-issue'}:
+                target = {'action': 'actions', 'missing': 'missing', 'risk': 'risks', 'payroll-case': 'payroll_cases', 'payroll-issue': 'payroll_issues'}[kind]
+                value = item['text'] if 'text' in item else item['id'] if kind == 'payroll-case' else {'case_id': item['case'], 'issue_id': item['id']}
+                if value not in result[target]: result[target].append(value)
+                continue
+            if kind in {'review', 'status', 'reply', 'preview'}:
+                identity = (kind, '')
+                if identity in seen: raise WorkCommandError('Repeated decision; use a pinned delta')
+                seen.add(identity)
+                result[kind] = item.get('text', item.get('value', item))
+                continue
+            names = _names(key)
+            for name in names:
+                identity = (kind, name, item.get('code'))
+                if identity in seen: raise WorkCommandError('Repeated decision; use a pinned delta')
+                seen.add(identity)
+                if kind == 'document':
+                    sid = _positive(name)
+                    if sid > len(template['source_inventory']): raise WorkCommandError('Unknown current source ID')
+                    archive = item['archive']
+                    if not re.fullmatch(r'[a-z_]+/(?:[0-9]{4}|undated)(?:/[0-9]{4}-[0-9]{2})?', archive):
+                        raise WorkCommandError('Archive uses explicit CATEGORY/NATIVE_YEAR[/PERIOD]; unknown year uses undated')
+                    if archive.split('/')[0] not in INTAKE_ARCHIVE_POLICY['categories']:
+                        raise WorkCommandError('Select an actual canonical archive category')
+                    basename = PurePosixPath(template['source_inventory'][sid - 1]['path']).name
+                    facts = {'assessment': item['assessment']}
+                    for field, handle in item['fact']:
+                        if field in facts: raise WorkCommandError('Duplicate fact field')
+                        facts[field] = {'$source_field': handle}
+                    result['documents'][name] = {'source_id': sid, 'archive_path': f'archive/{archive}/{sid:03d}-{basename}',
+                        'disposition': item['disposition'], 'facts': facts, 'reviewed_pages': item['pages'], 'unreadable_pages': item['unreadable']}
+                elif kind in {'scope', 'check'}:
+                    if name not in bundle['scopes']: raise WorkCommandError('Unknown native scope handle')
+                    if kind == 'scope': result['scopes'][name] = deepcopy(item)
+                    else: result['checks'].setdefault(name, {})[item['code']] = {k: deepcopy(v) for k, v in item.items() if k != 'code'}
+                elif kind == 'native':
+                    if name not in bundle['native_blockers']: raise WorkCommandError('Unknown native blocker handle')
+                    result['native'][name] = deepcopy(item)
+                elif kind == 'outcome':
+                    if name not in bundle['outcomes']: raise WorkCommandError('Unknown retained outcome handle')
+                    result['outcomes'][name] = item['exception']
+                elif kind == 'exception':
+                    if any(s > len(template['source_inventory']) for s in item['source']): raise WorkCommandError('Unknown exception source')
+                    result['exceptions'][name] = deepcopy(item)
+                elif kind == 'note': result['notes'][name] = item['text']
+        except (ValueError, WorkCommandError) as error:
+            raise WorkCommandError(f'Line {line_no} ({line.split()[0] if line.split() else "empty"}): {str(error)[:512]}') from None
+    for name, required in (('documents', {str(i) for i in range(1, len(template['source_inventory']) + 1)}),
+                           ('scopes', set(bundle['scopes'])), ('native', set(bundle['native_blockers'])), ('outcomes', set(bundle['outcomes']))):
+        if set(result[name]) != required: raise WorkCommandError('Explicit decisions missing for ' + name + ': ' + ','.join(sorted(required - set(result[name]))))
+    if not result['review'] or not result['status'] or not result['reply']: raise WorkCommandError('Supply review limits, status and authored reply')
+    for exception in result['outcomes'].values():
+        if exception not in result['exceptions']: raise WorkCommandError('Every blocked outcome needs an explicit owner-tagged exception')
+    return result
+
+
+def compose(job, workspace, bundle_name, payload, destination, *, previous=None, previous_sha256=None):
+    root = Path(workspace).resolve(); folder = private_path(root, destination)
+    folder.mkdir(parents=True, mode=0o700, exist_ok=False)
+    if not isinstance(payload, bytes) or len(payload) > MAX_INPUT_BYTES or b'\0' in payload:
+        raise WorkCommandError('Bounded UTF8 decision commands required (maximum 4MiB, no NUL)')
+    commands = folder / 'commands.txt'
+    with commands.open('xb') as output:
+        output.write(payload); output.flush()
+        import os
+        os.fsync(output.fileno())
+    commands.chmod(0o600)
+    phase = 'local_validation'
+    try:
+        bundle, bundle_ref = _load(root, bundle_name)
+        for name in ('template', 'scaffold', 'settlement', 'verified_receipts'):
+            if bundle.get(name): verified_bytes(root, Evidence(**bundle[name]))
+        template, _ = _load(root, bundle['template']['path'], bundle['template']['sha256'])
+        scaffold, _ = _load(root, bundle['scaffold']['path'], bundle['scaffold']['sha256'])
+        old = None; old_ref = None
+        if previous:
+            if not previous_sha256: raise WorkCommandError('Pinned delta requires --previous-sha256')
+            checkpoint, old_ref = _load(root, previous, previous_sha256)
+            if checkpoint['bundle'] != bundle_ref: raise WorkCommandError('Previous decision belongs to a different source/settlement bundle')
+            old = checkpoint['decisions']
+        decisions = compile_decisions(payload.decode('utf-8'), bundle, template, old)
+        command_ref = {'path': str(commands.relative_to(root)), 'sha256': hashlib.sha256(payload).hexdigest()}
+        checkpoint = save_private(root, folder / 'decisions.json', {'bundle': bundle_ref, 'commands': command_ref,
+            'previous': old_ref, 'decisions': decisions})
+        # One full decision record, hash-bound references in both audit and result.
+        exceptions = []
+        catalog = {}
+        for key, value in decisions['exceptions'].items():
+            catalog[key] = {'code': key, 'message': value['message']}
+            exceptions.append({'code': key, 'owner': value['owner'], 'source_ids': value['source'],
+                'reason': value['message'], 'evidence': [_exception_evidence(root,p) for p in value['evidence']]})
+        for key, value in decisions['native'].items():
+            blocker = bundle['native_blockers'][key]
+            exceptions.append({'code': key, 'owner': value['owner'], 'reason': value['message'],
+                'native_blocker': blocker, 'evidence': bundle['settlement']})
+        for key, exception in decisions['outcomes'].items():
+            exceptions.append({'code': key, 'exception': exception, 'owner': decisions['exceptions'][exception]['owner'],
+                'native_outcome': bundle['outcomes'][key]})
+        audit_decisions = {'documents': list(decisions['documents'].values()),
+            'checks': {'operator_decisions': checkpoint}, 'exceptions': exceptions,
+            'scope_assessment': {'operator_decisions': checkpoint, 'scopes': list(bundle['scopes'])},
+            'review_limits': {'operator_decisions': checkpoint, 'limits': decisions['review']}}
+        if decisions.get('preview'):
+            preview = decisions['preview']; audit_decisions['review_limits']['preview_review'] = {
+                'inspection': preview['inspection'], 'findings': preview['findings'], 'reviewed_preview_paths': preview['path']}
+        audit_plan = template_plan(audit_decisions, bundle['template']['path'], job, root)
+        result_decisions = {'status': decisions['status'], 'reply': {'subject': decisions['reply']['subject'],
+            'body': {'$text': decisions['reply']['body']}}, 'blocker_catalog': catalog,
+            'summary': {'actions': decisions['actions'] + ['Source audit: ' + str((folder / 'audit.json').relative_to(root)) + '; operator decisions: ' + checkpoint['path']],
+                'missing_information': decisions['missing'], 'risks': decisions['risks'],
+                'odoo_records': {'$draft_refs': True, '$readback_refs': [bundle['verified_receipts']['path']] if bundle['verified_receipts'] else []},
+                'payroll_case_ids': decisions['payroll_cases'], 'payroll_client_document_issues': decisions['payroll_issues'],
+                'payroll_review_packages': [], 'odoo_context': {}}, 'cases': []}
+        for key, identity in bundle['scopes'].items():
+            chosen = decisions['scopes'][key]; checks = {}
+            for code, check in decisions['checks'].get(key, {}).items():
+                checks[code] = {'status': check['status'], 'evidence':
+                    [{'$evidence': p} for p in check['evidence']] + ([{'$case_artifacts': check['artifact']}] if check['artifact'] else [])}
+                if check['status'] == 'passed' and not checks[code]['evidence']: raise WorkCommandError('Passed check requires explicitly selected evidence')
+            blockers = deepcopy(next(c['blockers'] for c in scaffold['filing_preparations']
+                if (c['kind'], c['date_from'], c['date_to']) == (identity['kind'], identity['date_from'], identity['date_to'])))
+            blockers += chosen['blocker']
+            case = {k: identity[k] for k in ('kind', 'date_from', 'date_to')}
+            case.update(state=chosen['state'], assessment=chosen['assessment'], blockers=blockers,
+                        checks=checks, purpose=chosen['purpose'], correction_reference=chosen['correction_reference'])
+            if chosen['trigger']: case['trigger'] = chosen['trigger']
+            result_decisions['cases'].append(case)
+        save_private(root, folder / 'audit-plan.json', audit_plan)
+        save_private(root, folder / 'result-decisions.json', result_decisions)
+        # Existing full native/artifact/schema validation before copying originals.
+        checked = result_compose(scaffold, result_decisions, root, folder / 'result.json')
+        if not checked.get('valid'): raise WorkCommandError('Result validation failed: ' + str(checked.get('issues'))[:512])
+        phase = 'source_audit'
+        audit = source_audit(audit_plan, job, root, folder / 'audit.json', operator_plan=checkpoint['path'])
+        return {**checked, 'audit': audit['audit'], 'decisions': checkpoint,
+            'sources': audit['documents'], 'scopes': len(bundle['scopes']),
+            'exception_counts': {owner: sum(1 for e in exceptions if e['owner'] == owner) for owner in OWNERS},
+            'unreviewed_source_ids': audit['unreviewed_or_unknown_source_coverage']}
+    except Exception as error:
+        save_private(root, folder / 'failure.json', {'phase': phase, 'ledger_dispatch': 'not_called', 'retried': False})
+        if isinstance(error, (ValueError, KeyError, TypeError, UnicodeError)):
+            raise WorkCommandError(str(error)[:768]) from None
+        raise
+
+
+def _exception_evidence(root, name):
+    reference=Evidence(path=name,sha256='0'*64)
+    path=root/reference.path
+    # verified_bytes checks canonical containment/symlinks before opening bytes.
+    current=root
+    for part in PurePosixPath(reference.path).parts:
+        current=current/part
+        if current.is_symlink():raise WorkCommandError('Symlink exception evidence forbidden')
+    if not path.is_file() or path.stat().st_size>25*1024*1024:
+        raise WorkCommandError('Missing/oversized exception evidence')
+    reference=Evidence(path=name,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+    verified_bytes(root,reference)
+    return reference.model_dump()

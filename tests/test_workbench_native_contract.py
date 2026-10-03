@@ -23,7 +23,7 @@ def test_bounded_exact_argv_and_manifest_selection_do_not_write_or_query(tmp_pat
         'eisledger-odoo', 'apply', 'internal/job_a/native-work/native-records-01.json',
         '--recipes', '--save', 'internal/job_a/native-work/native-receipts-01.json']
     assert value['commands']['candidate_context'] == [
-        'eisledger-odoo', 'inspect', '--query-file', 'internal/job_a/native-work/native-query-01.json',
+        'eisledger-odoo', 'inspect', '--candidates', 'SELECT_purchase_OR_sale', '--limit', '10',
         '--save', 'internal/job_a/native-work/native-candidates-01.json']
     assert value['commands']['artifact_check'] == [
         'eisledger-odoo', 'artifact-check',
@@ -57,8 +57,7 @@ def test_unedited_template_cannot_compile_or_guess_record_ids(tmp_path):
 def test_exact_help_selections_fit_realistic_bootstrap_job_path(tmp_path):
     value = contract(tmp_path, 'internal/job_12345678901234567890/bootstrap/native-work')
     assert len(json.dumps(value, ensure_ascii=False).encode()) <= MAX_CONTRACT_BYTES
-    assert value['help']['source_audit'][-6:] == [
-        '--field', '/request', '--field', '/fact_selections', '--field', '/preview_review']
+    assert value['help']['completion'] == ['eisledger-odoo', 'workbench-help', 'decide', '--field', '/request']
     assert value['help']['generic_apply'][-2:] == ['--field', '/request_schema']
     assert value['help']['coverage'][-2:] == ['--field', '/coverage_apply']
     preview = select_fields(help_contract('audit'), ['/preview_review'])['/preview_review']
