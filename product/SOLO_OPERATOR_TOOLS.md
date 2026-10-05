@@ -307,6 +307,46 @@ source test passed in a 38-test targeted rerun. The export/excerpt follow-up
 passed 47 tests in 1.30 seconds, and the archive-provenance grader follow-up passed
 65 tests in 0.32 seconds. Overlapping suites are not summed as unique coverage.
 
+### Closer review of the missing posting and report friction
+
+The held invoice is `NOT-2026-3391`. Sol explicitly requested `--draft`, despite
+four supported lines, verified native totals and the bank statement naming the
+same invoice with the same stated EUR 36.064,00 payment. It suspected a duplicated
+transcription charge in the fee descriptions; there was no native posting failure
+or attempted `action_post` for that bill. This is an overblocking operator decision:
+the supplier-charge question should remain a separate exception while supported
+invoice recognition and payment matching proceed without changing the printed
+amounts. No frozen ledger or source was changed by this review.
+
+Original workspace checkpoint timestamps split the document run at the first
+settlement: the reference spent 416.246 seconds before it and 474.685 afterwards;
+the candidate spent 570.298 before it and 927.984 afterwards. Thus 453.299 of the
+607.351 extra seconds occurred after the first settlement. Recorded native RPC
+duration sums were only 24.073 versus 56.208 seconds across the whole job. Command
+events lack item timestamps, so individual model-thinking/help-navigation delays
+cannot be separated exactly; the checkpoint intervals still establish substantial
+workflow overhead beyond native operation time.
+
+The candidate ran 75 shell commands after first settlement versus 48 previously.
+It prepared three completion bundles, settled four times explicitly, discovered
+annual-VAT mapping needs late, searched addon files, downloaded an official field
+list through Python after `curl` failed, and recovered two working-PDF export
+collisions. The broad instruction to open generated PDFs in
+`skills/odoo-accounting/references/completing-work.md` also led to rendering and
+viewing 14 pages of provisional reports; a first rendering script failed because
+`fitz` was absent. Q4 was already present in the first settlement, yet received a
+later coverage write and another settlement. Current-scope surprise explains
+the onboarding correction, not most of this document-email overhead.
+
+Final command writing is not the source of the increased time: the last bundle
+to command interval was 163.670 seconds versus 174.374 for the reference's initial
+completion, and command text was 12,805 versus 15,145 bytes. The main improvement
+targets are retaining native results even when export is partial, returning one
+consistent recoverable completion checkpoint, providing annual mapping context
+up front, and distinguishing provisional working-copy checks from complete filing
+artifact review. Retained runtime `close-run-audit.json` pins the source, receipts,
+commands and native readback used here; semantic certification remains separate.
+
 ## Validation
 
 Focused offline tests exercise typed filters, literal/type fidelity, native
