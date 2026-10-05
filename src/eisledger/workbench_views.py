@@ -21,6 +21,42 @@ def _pointer(parent, key):
     return parent + '/' + str(key).replace('~', '~0').replace('/', '~1')
 
 
+def saved_rows(value, reference, pointer, *, limit=20, after=0, columns=None):
+    """Page exact saved arrays, preserving full cells and explicit omissions."""
+    if not isinstance(value, list): raise ValueError('Saved --rows requires an array pointer')
+    if type(limit) is not int or not 1 <= limit <= 100 or type(after) is not int or after < 0:
+        raise ValueError('Saved rows require limit 1..100 and nonnegative after')
+    if columns is not None and (not columns or len(columns) > 100 or any(not isinstance(c, str) or not c for c in columns)
+                                or len(set(columns)) != len(columns)):
+        raise ValueError('Select distinct literal column names')
+    selected = value[after:after + limit]
+    if columns and any(not isinstance(row, dict) or any(c not in row for c in columns) for row in selected):
+        raise ValueError('Selected columns must exist in every selected row; inspect exact row pointers')
+    full_columns = list(dict.fromkeys(c for row in selected if isinstance(row, dict) for c in row))
+    view = {'pointer': pointer, 'observed_count': len(value), 'after': after,
+            'columns': columns, 'omitted_columns': [c for c in full_columns if columns and c not in columns],
+            'rows': [], 'displayed_count': 0, 'has_more': after < len(value), 'next_after': after if after < len(value) else None}
+    result = {'evidence': deepcopy(reference), 'array_view': view,
+              'semantics': 'Exact local saved cells in native order. Display coverage is separate from native coverage/freshness; no RPC, treatment or accounting calculation.'}
+    for index, row in enumerate(selected, after):
+        cell = {c: deepcopy(row[c]) for c in columns} if columns else deepcopy(row)
+        previous = deepcopy(view)
+        view['rows'].append(cell); view['displayed_count'] += 1
+        view['has_more'] = index + 1 < len(value)
+        view['next_after'] = index + 1 if view['has_more'] else None
+        if len(json.dumps(result, ensure_ascii=False).encode()) > MAX_PUBLIC_BYTES - 1024:
+            view.clear(); view.update(previous)
+            view['stopped_at_pointer'] = _pointer(pointer, index)
+            view['stop_reason'] = 'row_exceeds_remaining_display_budget'
+            # A single oversized row needs explicit columns/exact fields, not
+            # a cursor that loops at the same row without delivering any cells.
+            if not view['rows']: view['next_after'] = None
+            break
+    if len(json.dumps(result, ensure_ascii=False).encode()) > MAX_PUBLIC_BYTES:
+        raise ValueError('Column inventory exceeds display budget; select exact row fields')
+    return result
+
+
 def _candidate_node(value, pointer, limit):
     if isinstance(value, dict):
         result = {}

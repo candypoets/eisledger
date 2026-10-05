@@ -85,7 +85,7 @@ def native_work_contract(workspace, destination, *, source_manifest):
             'coverage': ['eisledger-odoo', 'workbench-help', 'reports', '--field', '/coverage_apply'],
         },
         'settlement': 'Native boundaries own source-bound coverage. After changes settle ensures drafts/artifacts; unchanged fingerprints reuse versions. Retain all evidence/owner blockers; no external authority.',
-        'review': 'View artifact-check previews/flags; decide records actual coverage and owner blockers once, assembles audit/result. Include explicit --receipts on decide_prepare. Mechanical checks are not visual/expert review.',
+        'review': 'Provisional: add --working to artifact_check. Complete packages: view previews/flags. decide records actual coverage/owners once; --receipts on decide_prepare. Mechanical checks are not visual/expert review.',
     }
     payload = json.dumps(contract, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
     if len(payload) > MAX_CONTRACT_BYTES:

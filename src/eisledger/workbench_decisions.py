@@ -121,14 +121,17 @@ def _parser(kind):
         p.add_argument('--fact', nargs=2, action='append', default=[])
     elif kind == 'scope':
         p.add_argument('--state', required=True, choices=('preparing', 'needs_input', 'prepared', 'unsupported', 'not_applicable'))
-        p.add_argument('--assessment', required=True)
+        assessment = p.add_mutually_exclusive_group(required=True)
+        assessment.add_argument('--assessment')
+        assessment.add_argument('--assessment-exception', help='Reuse a recorded exception reason')
         p.add_argument('--blocker', action='append', default=[])
         p.add_argument('--purpose', choices=('original', 'draft', 'correction'), default='draft')
         p.add_argument('--correction-reference')
         p.add_argument('--trigger', choices=('closed_period', 'client_requested', 'payroll_due', 'historical_check', 'current_draft'))
     elif kind in {'exception', 'native'}:
-        p.add_argument('--owner', required=True, choices=OWNERS)
-        p.add_argument('--message', required=True)
+        p.add_argument('--owner', required=kind == 'exception', choices=OWNERS)
+        p.add_argument('--message', required=kind == 'exception')
+        if kind == 'native': p.add_argument('--exception', help='Reuse recorded owner and reason; separate from owner/message')
         if kind == 'exception':
             p.add_argument('--source', type=_positive, action='append', default=[])
             p.add_argument('--evidence', action='append', default=[])
@@ -143,7 +146,9 @@ def _parser(kind):
     elif kind == 'status': p.add_argument('value')
     elif kind == 'reply':
         p.add_argument('--subject', required=True); p.add_argument('--body', required=True)
-    elif kind in {'action', 'missing', 'risk'}: p.add_argument('text')
+    elif kind in {'action', 'missing', 'risk'}:
+        p.add_argument('text', nargs='?')
+        p.add_argument('--exception', help='Reuse the exact recorded reason in this explicitly selected summary list')
     elif kind == 'payroll-case': p.add_argument('id', type=_positive)
     elif kind == 'payroll-issue':
         p.add_argument('case', type=_positive); p.add_argument('id', type=_positive)
@@ -176,7 +181,12 @@ def compile_decisions(text, bundle, template, previous=None, *, complete=True):
             key = item.pop('key', None)
             if kind in {'action', 'missing', 'risk', 'payroll-case', 'payroll-issue'}:
                 target = {'action': 'actions', 'missing': 'missing', 'risk': 'risks', 'payroll-case': 'payroll_cases', 'payroll-issue': 'payroll_issues'}[kind]
-                value = item['text'] if 'text' in item else item['id'] if kind == 'payroll-case' else {'case_id': item['case'], 'issue_id': item['id']}
+                if kind in {'action', 'missing', 'risk'}:
+                    if bool(item['text']) == bool(item['exception']):
+                        raise WorkCommandError('Supply text or --exception, exactly one')
+                    value = {'exception': item['exception']} if item['exception'] else item['text']
+                else:
+                    value = item['id'] if kind == 'payroll-case' else {'case_id': item['case'], 'issue_id': item['id']}
                 if value not in result[target]: result[target].append(value)
                 continue
             if kind in {'review', 'status', 'reply', 'preview'}:
@@ -212,6 +222,12 @@ def compile_decisions(text, bundle, template, previous=None, *, complete=True):
                     else: result['checks'].setdefault(name, {})[item['code']] = {k: deepcopy(v) for k, v in item.items() if k != 'code'}
                 elif kind == 'native':
                     if name not in bundle['native_blockers']: raise WorkCommandError('Unknown native blocker handle')
+                    if item.get('exception'):
+                        if item.get('owner') or item.get('message'): raise WorkCommandError('Native --exception is separate from owner/message')
+                        item = {'exception': item['exception']}
+                    else:
+                        if not item['owner'] or not item['message']: raise WorkCommandError('Native blocker needs owner/message or --exception')
+                        item = {'owner': item['owner'], 'message': item['message']}
                     result['native'][name] = deepcopy(item)
                 elif kind == 'outcome':
                     if name not in bundle['outcomes']: raise WorkCommandError('Unknown retained outcome handle')
@@ -222,6 +238,11 @@ def compile_decisions(text, bundle, template, previous=None, *, complete=True):
                 elif kind == 'note': result['notes'][name] = item['text']
         except (ValueError, WorkCommandError) as error:
             raise WorkCommandError(f'Line {line_no} ({line.split()[0] if line.split() else "empty"}): {str(error)[:512]}') from None
+    references = [v['exception'] for key in ('actions', 'missing', 'risks') for v in result[key] if isinstance(v, dict)]
+    references += [v['exception'] for v in result['native'].values() if 'exception' in v]
+    references += [v['assessment_exception'] for v in result['scopes'].values() if v.get('assessment_exception')]
+    if any(key not in result['exceptions'] for key in references):
+        raise WorkCommandError('Unknown recorded exception reference')
     if not complete:
         return result
     for name, required in (('documents', {str(i) for i in range(1, len(template['source_inventory']) + 1)}),
@@ -273,6 +294,7 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
             exceptions.append({'code': key, 'owner': value['owner'], 'source_ids': value['source'],
                 'reason': value['message'], 'evidence': [_exception_evidence(root,p) for p in value['evidence']]})
         for key, value in decisions['native'].items():
+            if 'exception' in value: value = decisions['exceptions'][value['exception']]
             blocker = bundle['native_blockers'][key]
             exceptions.append({'code': key, 'owner': value['owner'], 'reason': value['message'],
                 'native_blocker': blocker, 'evidence': bundle['settlement']})
@@ -289,8 +311,8 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
         audit_plan = template_plan(audit_decisions, bundle['template']['path'], job, root)
         result_decisions = {'status': decisions['status'], 'reply': {'subject': decisions['reply']['subject'],
             'body': {'$text': decisions['reply']['body']}}, 'blocker_catalog': catalog,
-            'summary': {'actions': decisions['actions'] + ['Source audit: ' + str((folder / 'audit.json').relative_to(root)) + '; operator decisions: ' + checkpoint['path']],
-                'missing_information': decisions['missing'], 'risks': decisions['risks'],
+            'summary': {'actions': _summary_reasons(decisions, 'actions') + ['Source audit: ' + str((folder / 'audit.json').relative_to(root)) + '; operator decisions: ' + checkpoint['path']],
+                'missing_information': _summary_reasons(decisions, 'missing'), 'risks': _summary_reasons(decisions, 'risks'),
                 'odoo_records': {'$draft_refs': True, '$readback_refs': [bundle['verified_receipts']['path']] if bundle['verified_receipts'] else []},
                 'payroll_case_ids': decisions['payroll_cases'], 'payroll_client_document_issues': decisions['payroll_issues'],
                 'payroll_review_packages': [], 'odoo_context': {}}, 'cases': []}
@@ -304,7 +326,8 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
                 if (c['kind'], c['date_from'], c['date_to']) == (identity['kind'], identity['date_from'], identity['date_to'])))
             blockers += chosen['blocker']
             case = {k: identity[k] for k in ('kind', 'date_from', 'date_to')}
-            case.update(state=chosen['state'], assessment=chosen['assessment'], blockers=blockers,
+            assessment = decisions['exceptions'][chosen['assessment_exception']]['message'] if chosen.get('assessment_exception') else chosen['assessment']
+            case.update(state=chosen['state'], assessment=assessment, blockers=blockers,
                         checks=checks, purpose=chosen['purpose'], correction_reference=chosen['correction_reference'])
             if chosen['trigger']: case['trigger'] = chosen['trigger']
             result_decisions['cases'].append(case)
@@ -324,6 +347,11 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
         if isinstance(error, (ValueError, KeyError, TypeError, UnicodeError)):
             raise WorkCommandError(str(error)[:768]) from None
         raise
+
+
+def _summary_reasons(decisions, kind):
+    return [decisions['exceptions'][value['exception']]['message'] if isinstance(value, dict) else value
+            for value in decisions[kind]]
 
 
 def _exception_evidence(root, name):

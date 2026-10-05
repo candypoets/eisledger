@@ -418,6 +418,8 @@ def _main() -> None:
     inspect.add_argument('--save', type=Path)
     inspect.add_argument('--facts', type=Path, help='Inspect a retained source-audit checkpoint locally; exact --field reads its full JSON without dumping it')
     inspect.add_argument('--saved',type=Path,help='Exact local private JSON evidence fields; requires --field, no RPC')
+    inspect.add_argument('--rows', action='store_true', help='Page one exact saved array with full cells and explicit display coverage')
+    inspect.add_argument('--columns', nargs='+', help='Literal saved row column names; requires --saved --rows')
     inspect.add_argument('--sha256',help='Optional exact saved evidence SHA-256; requires --saved')
     inspect.add_argument('--tokens', action='store_true', help='Include exact token handles for selected source lines; default returns compact exact text')
     inspect.add_argument('--literal', help='Return all bounded exact literal occurrences and copy handles; requires --source')
@@ -478,6 +480,9 @@ def _main() -> None:
     artifacts = subcommands.add_parser('artifact-check', help='Check immutable artifact fields/pages against native snapshots; prepare visual previews')
     artifacts.add_argument('settlement', type=Path)
     artifacts.add_argument('--output', type=Path, required=True, help='New private inspection directory')
+    artifacts.add_argument('--working', action='store_true', help='Verify provisional snapshots, hashes and PDF parsing locally; no visual previews or readiness claim')
+    artifacts.add_argument('--company', help='Exact expected company label for --working snapshot comparison')
+    artifacts.add_argument('--currency', help='Exact expected currency label for --working snapshot comparison')
     scaffold = subcommands.add_parser('result-scaffold', help='Build complete artifact metadata and unknown readiness checks, without accounting judgments')
     scaffold.add_argument('settlement', type=Path)
     scaffold.add_argument('--output', type=Path, required=True)
@@ -760,7 +765,12 @@ def _main() -> None:
         from .workbench_artifacts import artifact_check, result_scaffold, result_check, result_compose
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
         if args.command == 'artifact-check':
-            result = artifact_check(read_json_file(args.settlement, dict), workspace, args.output)
+            if args.working:
+                from .workbench_working_drafts import working_draft_check
+                result = working_draft_check(args.settlement, workspace, args.output, company=args.company, currency=args.currency)
+            else:
+                if args.company or args.currency: parser.error('--company/--currency require --working')
+                result = artifact_check(read_json_file(args.settlement, dict), workspace, args.output)
         elif args.command == 'result-scaffold':
             result = result_scaffold(read_json_file(args.settlement, dict), workspace, args.output)
             if args.decisions_output:
@@ -841,12 +851,15 @@ def _main() -> None:
             parser.error('--candidate-section requires --candidates and is separate from exact --field')
         if args.command=='inspect' and args.sha256 and not args.saved:
             parser.error('--sha256 requires --saved')
+        if args.command=='inspect' and (args.rows and not args.saved or args.columns and not (args.saved and args.rows)):
+            parser.error('--rows requires --saved; --columns requires --saved --rows')
         if args.command=='inspect' and args.literal and (not args.source or args.tokens):
             parser.error('--literal requires --source, separate from --tokens')
         if args.command=='inspect' and args.saved:
             if args.save or args.ids:parser.error('Saved inspection reads exact fields without output copy or native IDs')
             from .workbench_inspect import saved_projection
-            _print_json(saved_projection(workspace,args.saved,args.field,args.sha256),args.pretty)
+            _print_json(saved_projection(workspace,args.saved,args.field,args.sha256,
+                        rows=args.rows,limit=args.limit,after=args.after,columns=args.columns),args.pretty)
             return
         if args.command=='inspect' and args.ids and not args.preparation:
             parser.error('--ids requires --preparation MODEL')

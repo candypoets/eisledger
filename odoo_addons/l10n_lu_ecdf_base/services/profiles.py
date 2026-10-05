@@ -49,7 +49,10 @@ def field_context(form, year, *, search=None, field_ids=None, limit=20, after=0)
             key = key.strip()
             if key in profile['fields']:
                 labels.setdefault(key, []).append({'line': index, 'text': line})
-    rows = [{'field': key, 'type': kind, 'official_labels': labels.get(key, [])}
+    rows = [{'field': key, 'type': kind, 'official_labels': labels.get(key, []),
+             'computed_total': key in profile['formulas'],
+             'annual_mapping_allowed': kind in {'N', 'I'} and key not in profile['formulas'],
+             'formula_inputs': [operand for _, operand in profile['formulas'].get(key, [])]}
             for key, kind in sorted(profile['fields'].items())
             if (field_ids is None or key in field_ids) and (search is None or
                 any(search.casefold() in row['text'].casefold() for row in labels.get(key, [])))]

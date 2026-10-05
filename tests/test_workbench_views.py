@@ -14,6 +14,44 @@ from eisledger.workbench_views import candidate_view, pending_view
 REF = {'path':'internal/native.json', 'sha256':'a' * 64}
 
 
+def test_saved_arrays_page_exact_cells_and_explicit_columns_without_native_query(tmp_path, monkeypatch, capsys):
+    (tmp_path / 'internal').mkdir()
+    rows = [{'id': i, 'ref': '000'+str(i), 'amount': '0.123456789', 'active': False, 'notes': 'x'*2000} for i in range(30)]
+    path = tmp_path / 'internal/page.json'; path.write_text(json.dumps({'records': rows, 'has_more': False}))
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    first = saved_projection(tmp_path, 'internal/page.json', ['/records'], sha, rows=True, limit=3)
+    assert first['array_view']['rows'] == rows[:3] and first['array_view']['next_after'] == 3
+    second = saved_projection(tmp_path, 'internal/page.json', ['/records'], sha, rows=True, after=3, limit=2, columns=['id', 'amount', 'active'])
+    assert second['array_view']['rows'] == [{k:r[k] for k in ['id','amount','active']} for r in rows[3:5]]
+    assert second['array_view']['omitted_columns'] == ['ref', 'notes']
+    assert json.loads(path.read_text())['has_more'] is False and first['array_view']['has_more']
+    monkeypatch.setenv('EISLEDGER_WORKSPACE',str(tmp_path))
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:pytest.fail('Saved rows must not dispatch'))
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--saved','internal/page.json','--sha256',sha,'--field','/records','--rows','--columns','id','ref','--limit','2','--after','29'])
+    odoo_cli.main();view=json.loads(capsys.readouterr().out)['array_view']
+    assert view['rows'] == [{'id':29,'ref':'00029'}] and not view['has_more'] and view['next_after'] is None
+
+
+def test_saved_array_byte_budget_never_clips_cells_or_loops_on_oversized_row(tmp_path):
+    from eisledger.workbench_views import saved_rows
+    rows = [{'id':1,'value':'x'*5000},{'id':2,'value':'y'*5000},{'id':3,'value':'z'*10000}]
+    result = saved_rows(rows, REF, '/records', limit=20)
+    view=result['array_view']
+    assert view['rows']==rows[:2] and view['next_after']==2 and view['has_more']
+    huge=saved_rows([{'id':1,'value':'x'*20000}],REF,'/records')['array_view']
+    assert huge['rows']==[] and huge['has_more'] and huge['next_after'] is None
+    assert huge['stopped_at_pointer']=='/records/0'
+    small=saved_rows([{'id':1,'value':'x'*20000}],REF,'/records',columns=['id'])
+    assert small['array_view']['rows']==[{'id':1}] and small['array_view']['omitted_columns']==['value']
+
+
+@pytest.mark.parametrize('options', [{'limit':0}, {'after':-1}, {'columns':['absent']}, {'columns':['id','id']}])
+def test_invalid_saved_array_selections_are_local_failures(tmp_path, options):
+    (tmp_path/'internal').mkdir();p=tmp_path/'internal/rows.json';p.write_text('{"records":[{"id":1}]}')
+    with pytest.raises(ValueError):saved_projection(tmp_path,'internal/rows.json',['/records'],rows=True,**options)
+    with pytest.raises(ValueError,match='hash'):saved_projection(tmp_path,'internal/rows.json',['/records'],'0'*64,rows=True)
+
+
 def candidate():
     return {'candidate_context':{
         'company_id':7, 'selection':{'direction':'purchase','tax_ids':[23]},

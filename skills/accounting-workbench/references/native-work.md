@@ -76,6 +76,12 @@ needed native field once with `--save FILE --field /records/0/EXACT_SUBFIELD`.
 Full page/query/hash remain private; coverage/blockers stay visible. Inspect
 other exact saved pointers locally, rather than print/rg a whole minified file or
 repeat the RPC. Retained observations do not establish current native freshness.
+For saved arrays, use `inspect --saved FILE --sha256 HASH --field /records --rows
+--columns id ref state --limit 20 --after 0`. Select actual literal column names
+and follow the returned `array_view.next_after` while `has_more`. This cursor is
+an offset into the retained array, separate from the native ID cursor or native
+`has_more`. Full cells are never clipped; omitted columns and stopped row pointers
+remain explicit. A row too large to display needs narrower columns/exact fields.
 Review selected tax active/price_include and signed reporting ancestry: matching
 rates or names do not prove the reporting category. Preserve literal net/unit/gross
 source distinctions; no discount inference, arithmetic or trial posting to decide.
@@ -157,6 +163,9 @@ TEXT --pages 1,2|none` commands used at completion. Partial source inventories
 are allowed here; the output names remaining sources and makes no readiness
 claim. Add facts only for an uncovered source field. Record source exceptions,
 notes and actions when established, without predicting native outcomes.
+Use another pinned record checkpoint when a new exception becomes established
+during native work. A source checkpoint can include the exact retained native
+receipt as exception evidence; it still cannot carry scope/readiness judgments.
 
 For subsequent changes, use `--previous PATH --previous-sha256 SHA` with a new
 immutable output directory. Final `decide BUNDLE COMMANDS` accepts that pinned
@@ -165,3 +174,32 @@ checks, review limits and reply. Changed intake/source/text/selected evidence
 rejects reuse. Scope judgments from a prior settlement are never transferred by
 a source checkpoint. Early archive paths and authority `work --archive` use the
 same original basename and source ordinal; no filename/hash reconstruction.
+
+Record an exception's owner, reason and sources once, then select its named
+reference where that exact reason applies:
+
+```text
+exception INPUT --owner client --source 1 --message 'Provide the missing contract date'
+exception CONFIG --owner internal_configuration --message 'Native report configuration needs completion'
+missing --exception INPUT
+risk --exception CONFIG
+native N1,N2 --exception CONFIG
+scope S1 --state needs_input --assessment-exception INPUT --blocker INPUT
+```
+
+Native/scope selections belong to final `decide BUNDLE`; early `decide --record`
+stores exceptions and summaries only. `--assessment-exception` supplies the exact
+reason, not a readiness decision: choose state/trigger/checks independently.
+Client questions should select client-owned reasons; keep internal gaps separate.
+The reply stays an authored UTF8 file. Unknown references fail locally; references
+retain pinned lineage and do not silently clear blockers.
+
+For provisional working copies, use `artifact-check SETTLEMENT --working
+--company 'EXACT NATIVE COMPANY LABEL' --currency EUR --output NEW_DIR`. It checks
+file hashes against native draft metadata, snapshot kind/scope and row inventory,
+selected company/currency and PDF parsing without rendering or RPC. Without those
+identity selections, company/currency comparisons remain unassessed. Its full
+inspection preserves every scope, native blocker and export gap; bounded output
+has exact pointers. No PDF financial-cell/layout, source treatment, freshness or
+visual review is established. Complete statutory packages keep the ordinary
+`artifact-check` and actual visual-review workflow.

@@ -58,7 +58,11 @@ Inspect installed annual labels and current mapping gaps directly with
 `eisledger-odoo annual-context ACTUAL_RECORD_ID --search 'literal label'` or
 `--fields ACTUAL_FIELD_ID ...`. The singleton native `mapping_context` method
 returns the selected year/form profile and official fieldlist hashes, exact
-labels, current mappings and unresolved gaps. Use `--limit`/`--after` for more
+labels, `computed_total`, `annual_mapping_allowed`, exact `formula_inputs`, current
+mappings and unresolved gaps. These flags expose the native numeric-destination
+guard; a computed total cannot receive an annual source contribution. Formula
+inputs identify installed dependencies without choosing a leaf or tax treatment.
+Use `--limit`/`--after` for more
 labels. This is read-only; Sol still chooses account/tag treatment from source
 evidence. No filesystem search, external fieldlist download or Python writer is
 needed for supported installed years. Unsupported profiles stay configuration gaps.

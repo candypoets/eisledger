@@ -105,7 +105,7 @@ def runtime_capabilities():
             'Use the public adapter for a genuinely missing company fact. If its executable is absent, the module entrypoint uses the same adapter; do not alternate transports after an observed service outage.'}}
 
 
-def saved_projection(workspace,path,pointers,expected_hash=None):
+def saved_projection(workspace,path,pointers,expected_hash=None, *, rows=False, limit=20, after=0, columns=None):
     """Exact bounded private JSON fields, no RPC or native-origin inference."""
     from .workbench_artifacts import private_path
     from .odoo_evidence import read_json_file
@@ -129,6 +129,11 @@ def saved_projection(workspace,path,pointers,expected_hash=None):
     if stable!=content:
         raise ValueError('Saved evidence changed during inspection')
     selected=select_fields(value,pointers)
+    if rows:
+        if len(pointers) != 1: raise ValueError('Saved rows require one exact array --field')
+        from .workbench_views import saved_rows
+        return saved_rows(selected[pointers[0]], {'path':str(target.relative_to(workspace.resolve())), 'sha256':actual},
+                          pointers[0], limit=limit, after=after, columns=columns)
     if len(json.dumps(selected,ensure_ascii=False).encode())>8192:
         # Explain the largest selected container without exposing its values.
         largest = max(selected, key=lambda pointer: len(json.dumps(selected[pointer], ensure_ascii=False).encode()))

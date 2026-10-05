@@ -33,6 +33,20 @@ def test_installed_context_keeps_exact_labels_year_hashes_and_pagination(service
     assert result['classification_owner'] == 'operator' and result['read_only']
 
 
+def test_native_mapping_constraints_expose_total_dependencies_without_selecting_treatment(services):
+    profiles = services[2]
+    result = profiles.field_context('TVA_DECA', 2026, field_ids=['129', '771', '002', '204'])
+    fields = {row['field']: row for row in result['fields']}
+    assert fields['129']['computed_total'] and not fields['129']['annual_mapping_allowed']
+    assert '771' in fields['129']['formula_inputs']
+    assert fields['771']['annual_mapping_allowed'] and not fields['771']['computed_total']
+    assert fields['002']['annual_mapping_allowed']
+    profile = profiles.load_profile('TVA_DECA', 2026)
+    for key, row in fields.items():
+        assert row['annual_mapping_allowed'] == (profile['fields'][key] in {'N', 'I'} and key not in profile['formulas'])
+        assert row['formula_inputs'] == [key for _, key in profile['formulas'].get(key, [])]
+
+
 @pytest.mark.parametrize('options', [{'year': 2027}, {'field_ids': ['999999']}, {'field_ids': [['bad']]},
     {'field_ids': ['002', '002']}, {'limit': 0}, {'after': -1}, {'search': ''}])
 def test_unknown_profile_fields_and_invalid_coverage_do_not_infer_mapping(services, options):

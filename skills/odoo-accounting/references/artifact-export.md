@@ -43,3 +43,12 @@ Register each file in `filing_preparations[].artifacts` with its workspace-relat
 path, exact hash, role, generator and immutable Odoo reference. Readiness still
 depends on the preparation checks. The orchestrator publishes registered artifacts;
 do not invent a vault URL or claim successful delivery from a local file alone.
+
+Provisional working copies use `eisledger-odoo artifact-check SETTLEMENT --working
+--output NEW_PRIVATE_DIR`, optionally selecting exact `--company`/`--currency`.
+This pins the settlement, verifies snapshot/PDF hashes and native kind/scope/row
+inventory, and parses the PDF page inventory. Full inspection retains native
+blockers/export failures; missing identity comparisons and visual review stay
+unassessed. It does not establish PDF financial-cell correctness, layout review,
+source treatment, current freshness or statutory readiness. Use this local helper
+instead of rebuilding checksum and snapshot loops in shell/Python.

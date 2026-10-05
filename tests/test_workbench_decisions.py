@@ -134,6 +134,45 @@ def test_work_copy_exposes_existing_exact_handle_without_offset_arithmetic():
     assert recipe['values']['name']=={'$source':'s1-embedded:L1:T2'}
 
 
+def test_recorded_exception_reuses_owner_reason_and_summary_without_rewriting(tmp_path):
+    from eisledger.workbench_decision_record import record
+    job, root, bundle = fixture(tmp_path)
+    early = record(job, root, (COMMANDS.splitlines()[0] + "\nexception fees --owner client --source 1 --message 'Which printed fee applies: 50 or 80?'\nexception config --owner internal_configuration --message 'Native configuration remains unresolved'\n").encode(), 'internal/early')
+    assert early['recorded_exception_keys'] == ['fees', 'config']
+    text = '\n'.join(line for line in COMMANDS.splitlines() if not line.startswith(('document ', 'exception ')))
+    text = text.replace("native N1 --owner internal_configuration --message 'Native report configuration missing, internal work remains'", 'native N1 --exception config')
+    text = text.replace("--assessment 'Native Q1 draft retained with actual configuration blocker'", '--assessment-exception config')
+    text = text.replace("missing 'Which of the two printed fees applies?'", 'missing --exception fees')
+    text = text.replace("risk 'Internal native configuration prevents report preparation'", 'risk --exception config')
+    result = compose(job, root, bundle['bundle']['path'], text.encode(), 'internal/reuse',
+                     previous=early['decisions']['path'], previous_sha256=early['decisions']['sha256'])
+    final = json.loads((root / result['handoff']['result_path']).read_text())
+    assert final['summary']['missing_information'] == ['Which printed fee applies: 50 or 80?']
+    assert final['summary']['risks'] == ['Native configuration remains unresolved']
+    case = final['filing_preparations'][0]
+    assert case['assessment'] == 'Native configuration remains unresolved' and case['state'] == 'preparing'
+    assert sum(c['status'] == 'unknown' for c in case['checks']) == 6
+    audit = json.loads((root / result['audit']['path']).read_text())
+    native = next(e for e in audit['exceptions'] if e['code'] == 'N1')
+    assert native['owner'] == 'internal_configuration' and native['reason'] == 'Native configuration remains unresolved'
+    checkpoint = json.loads((root / result['decisions']['path']).read_text())
+    assert checkpoint['decisions']['native']['N1'] == {'exception': 'config'}
+    assert checkpoint['decisions']['missing'] == [{'exception': 'fees'}]
+
+
+@pytest.mark.parametrize('extra', ['missing --exception unknown', "missing text --exception fees",
+    "native N1 --exception fees --owner client --message conflict", 'scope S1 --state preparing --assessment-exception unknown'])
+def test_exception_references_are_explicit_and_cannot_infer_missing_decisions(tmp_path, extra):
+    job, root, bundle = fixture(tmp_path)
+    lines = COMMANDS.splitlines()
+    # Replace the existing selected record rather than duplicate a singleton.
+    prefix = extra.split()[0] + ' '
+    text = '\n'.join(l for l in lines if not l.startswith(prefix)) + '\n' + extra + '\n'
+    with pytest.raises(WorkCommandError):
+        compose(job, root, bundle['bundle']['path'], text.encode(), 'internal/rejected')
+    assert not (root / 'archive').exists()
+
+
 def test_distinct_native_gaps_with_same_reason_are_all_retained(tmp_path):
     job,root,bundle=fixture(tmp_path)
     data=json.loads((root/'internal/settlement.json').read_text())

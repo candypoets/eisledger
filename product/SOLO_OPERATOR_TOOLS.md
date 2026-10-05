@@ -429,6 +429,41 @@ changed skills passed their validators and the runtime skill budget check.
 
 ## Validation
 
+### Follow-up tools after the measured replay
+
+Four bounded extensions address the remaining observed friction:
+
+- `decide --record` retains established exceptions during work and returns their
+  keys. Final native dispositions select `--exception KEY`, scope assessments
+  may select `--assessment-exception KEY`, and explicitly selected
+  action/missing/risk entries can reuse the same reason. Owner/reason remain
+  operator-authored and pinned; state/checks are independently explicit. Unknown
+  references and conflicting owner/message selections fail before ledger access.
+- `artifact-check SETTLEMENT --working --output NEW_DIR` checks provisional
+  snapshot/PDF hashes, native scope and row inventory, and PDF parsing locally.
+  Optional company/currency selections compare exact labels. Full evidence
+  preserves blockers and delivery errors; visual review, source treatment and
+  statutory readiness remain unassessed. Ordinary complete-package checks retain
+  their existing behavior.
+- `annual-context` exposes `computed_total`, `annual_mapping_allowed` and exact
+  formula input IDs from the installed native profile. These mirror the existing
+  annual numeric-destination guard, preventing selection of a computed total
+  without choosing a source classification or performing worker calculations.
+- `inspect --saved FILE --field ARRAY --rows --columns NAME ... --limit 20
+  --after 0` pages retained arrays with unchanged full cells, hash references,
+  explicit omitted columns and display cursors. A single oversized row reports
+  its exact pointer instead of clipping cells or returning a looping cursor.
+  Native query completeness/freshness remains separate from display coverage.
+
+The full startup skill remains within its existing 8KiB budget; details are routed
+through public help and the existing native-work reference. Validation passed
+221 CLI/completion tests and a separate 257-test guidance/native-contract/generator
+selection. Both skills passed their validators. An offline check of the replay's
+12 actual native working artifacts, copied into a temporary workspace with hashes
+unchanged, passed all six scopes in 0.045 seconds with zero RPC. This tests the
+helper's mechanical work, not its effect on Sol's latency or accounting precision.
+No new agent run, native provisioning or deployment was performed for this follow-up.
+
 Focused offline tests exercise typed filters, literal/type fidelity, native
 pagination/context, large saved fields and exact local retrieval, missing-field
 blockers, private-file/hash preservation, mixed-domain rejection, compact CLI
