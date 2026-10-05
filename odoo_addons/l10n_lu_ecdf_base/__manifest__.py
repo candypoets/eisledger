@@ -1,7 +1,7 @@
 {
     "external_dependencies": {"python": ["xmlschema"]},
     "name": "Luxembourg eCDF Base",
-    "version": "17.0.6.0.7",
+    "version": "17.0.6.0.8",
     "category": "Accounting/Localizations",
     "summary": "Shared eCDF envelope and company configuration",
     "author": "Eisledger",

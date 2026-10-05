@@ -14,10 +14,8 @@ from eisledger.vault_gateway import (
     VaultGatewaySettings,
     create_vault_app,
 )
-from eisledger.vault_summary import (
-    build_financial_summary,
-    read_summary_metadata,
-)
+from eisledger.vault_summary import read_summary_metadata
+from native_financial_summary import build_financial_summary
 
 STAMP = "2026-09-06T10:00:00+00:00"
 KEY = "2024-07-01_2025-06-30"
@@ -385,6 +383,11 @@ def test_summary_two_tenant_sessions_cannot_select_each_others_snapshot(tmp_path
 
     native_periods = {}
     class Source:
+        def read_summary(self, tenant, document_years):
+            result = build_financial_summary(self.read(tenant), {"payslips": [], "extraction_complete": True}, STAMP,
+                                             document_years=document_years)
+            return {**result, "provider": "eisledger.accounting.financial.summary", "company_id": 1}
+
         def read(self, tenant):
             ledger = ledger_fixture()
             first, last = native_periods[tenant["id"]]
@@ -450,6 +453,11 @@ def test_summary_publication_authenticated_api_and_exact_index_selection(
     )
 
     class Source:
+        def read_summary(self, tenant, document_years):
+            result = build_financial_summary(self.read(tenant), {"payslips": [], "extraction_complete": True}, STAMP,
+                                             document_years=document_years)
+            return {**result, "provider": "eisledger.accounting.financial.summary", "company_id": 1}
+
         def read(self, tenant):
             return ledger_fixture()
 

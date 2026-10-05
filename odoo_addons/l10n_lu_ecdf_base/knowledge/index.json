@@ -122,6 +122,22 @@
           ]
         }
       }
+    },
+    {
+      "id": "financial-overview",
+      "title": "Native financial overview totals and coverage",
+      "scope": "Recorded posted balances and finalized payroll; no completeness or filing claims.",
+      "documents": [
+        "knowledge/financial-overview.md"
+      ],
+      "models": {
+        "eisledger.accounting.financial.summary": {
+          "fields": [],
+          "methods": [
+            "generate"
+          ]
+        }
+      }
     }
   ]
 }

@@ -80,7 +80,7 @@ def test_odoo_projection_reads_recorded_authority_document_references(
             return object()
 
     class FakeOdooClient:
-        def __init__(self, credentials):
+        def __init__(self, credentials, timeout=15):
             assert credentials is not None
 
         def execute_kw(self, model, method, args, kwargs=None):

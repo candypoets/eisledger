@@ -1,6 +1,6 @@
 from copy import deepcopy
 
-from eisledger.vault_summary import build_financial_summary
+from native_financial_summary import build_financial_summary
 from eisledger import vault_ui
 from test_vault_summary import ledger_fixture, STAMP
 

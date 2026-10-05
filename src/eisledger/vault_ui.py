@@ -1282,6 +1282,7 @@ def _financial_value(metric: dict[str, Any], employee_count: bool, currency: Any
 
 
 _FINANCIAL_REASONS = {
+    "odoo_financial_summary_unavailable": "The financial overview is not available yet.",
     "financial_periods_missing": "The company’s financial period dates are not on file yet.",
     "company_currency_missing": "The company currency is not available.",
     "company_scope_missing_or_ambiguous": "The company for these figures has not been established.",

@@ -27,7 +27,7 @@ from .vault_payroll import (
     build_payroll_view,
 )
 from .vault_summary import (
-    build_financial_summary,
+    project_financial_summary,
     read_summary_metadata,
 )
 from .workspace import WorkspaceManager
@@ -109,7 +109,7 @@ class OdooLedgerProjectionSource:
     def __init__(self, settings: Settings):
         self.settings = settings
 
-    def read(self, tenant: dict[str, Any]) -> dict[str, Any]:
+    def _client(self, tenant: dict[str, Any]) -> OdooClient:
         credentials = OdooCredentials.from_file(
             self.settings.data_root
             / "secrets"
@@ -119,7 +119,17 @@ class OdooLedgerProjectionSource:
             expected_tenant_id=tenant["id"],
             expected_database=tenant["odoo_database"],
         )
-        client = OdooClient(credentials)
+        return OdooClient(credentials, timeout=120)
+
+    def read_summary(self, tenant: dict[str, Any], document_years: list[int]) -> dict | None:
+        client = self._client(tenant)
+        if not client.execute_kw("ir.model", "search_count", [[["model", "=", "eisledger.accounting.financial.summary"]]]):
+            return None
+        return client.execute_kw("eisledger.accounting.financial.summary", "generate", [],
+                                 {"document_years": sorted(set(document_years))})
+
+    def read(self, tenant: dict[str, Any]) -> dict[str, Any]:
+        client = self._client(tenant)
         account_count = client.execute_kw("account.account", "search_count", [[]])
         if account_count > 10000:
             raise ValueError("Ledger account projection exceeds the safe bound")
@@ -248,10 +258,10 @@ class VaultProjectionBuilder:
         generated_at = utcnow()
         payroll_view = build_payroll_view(payroll_raw, documents, generated_at)
         profile = company_profile(workspace, tenant, ledger)
-        summary = build_financial_summary(
-            ledger, payroll_raw, generated_at,
-            document_years=[item["year"] for item in documents if type(item.get("year")) is int],
-        )
+        read_summary = getattr(self.source, "read_summary", None)
+        native_summary = (read_summary(tenant, [item["year"] for item in documents if type(item.get("year")) is int])
+                          if callable(read_summary) else ledger.get("financial_summary"))
+        summary = project_financial_summary(native_summary, generated_at)
         view_payloads = self._payloads(
             tenant,
             latest_job,

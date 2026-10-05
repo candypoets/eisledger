@@ -1,5 +1,25 @@
 # Financial-year summary API — version 1
 
+## Native calculation ownership
+
+`eisledger.accounting.financial.summary.generate(document_years=None)` computes
+financial overview totals and currency rounding inside the installed Odoo addon.
+The application calls this method during publication, after selecting document
+browsing years, and displays the response without summing entries or payroll results.
+Sol uses `eisledger-odoo summary --year 2024 --save internal/financial-overview.json`;
+exact `--field` selections and saved-output inspection avoid repeated queries or
+large output. The installed `financial-overview` knowledge topic documents its scope.
+No agent calculation scripts or custom request JSON are required.
+
+The native method is read-only, uses normal operator record rules, requires exactly
+one tenant company and returns `provider: eisledger.accounting.financial.summary`.
+All source reads happen inside Odoo and only the compact summary crosses the RPC
+boundary. An installation lacking this model publishes an unavailable overview with
+`odoo_financial_summary_unavailable`; there is no application calculation fallback.
+A native error or malformed response preserves the previous publication. Installing
+this capability requires updating `l10n_lu_ecdf_base` to `17.0.6.0.8`.
+
+
 ## Historical browsing compatibility
 
 Vault publication now recognizes both category-first archive paths and the original
@@ -179,8 +199,8 @@ is rewritten by this change.
 
 ## Payroll coverage and limitations
 
-The existing read-only extraction now also supplies company IDs and immutable
-`lu_snapshot` internally. Summary validates snapshot dates and employer currency
+The native method reads company IDs and immutable `lu_snapshot` within Odoo.
+Summary validates snapshot dates and employer currency
 against the selected period and company; snapshots are never sent to the client.
 Corrections use the engine's signed-history convention. Cancelled slips are excluded.
 Straddling periods/cutoffs are not prorated. Missing/invalid amounts or ambiguous

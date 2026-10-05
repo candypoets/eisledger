@@ -182,6 +182,8 @@ After ledger changes use eisledger-odoo settle --current to ensure affected VAT 
 accounts drafts from native configuration and posted activity. Inspect settlement
 readiness, artifacts and precise blockers; complete remaining supported work and
 settle again only if its inputs changed. Odoo owns every calculation and artifact.
+Use eisledger-odoo summary --year YEAR for native financial overview totals and coverage;
+select --field or save and reuse the output. Never assemble scripts or sum ledger lines.
 Before final acceptance the runtime refreshes native drafts, including the current
 working period, again and exports
 supported working copies to the client ledger. Assess every observed report scope,

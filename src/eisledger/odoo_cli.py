@@ -24,6 +24,7 @@ from .source_identifiers import SourceSelectorSyntaxError, describe, has_sources
 
 CLI_EXAMPLES = {
     'context': 'eisledger-odoo context',
+    'summary': 'eisledger-odoo summary --year 2024 --save internal/financial-overview.json\nOdoo owns totals and rounding. --year selects a returned period by its start year; no agent calculations.',
     'receipts': 'eisledger-odoo receipts',
     'receipt-review': 'eisledger-odoo receipt-review FAILED_ID --outcome corrected --audit internal/call-review.md --verified-by READBACK_ID',
     'source-text': 'eisledger-odoo source-text\neisledger-odoo source-text s1-embedded --first 1 --count 20',
@@ -433,6 +434,10 @@ def _main() -> None:
     intake.add_argument('decisions', type=Path, nargs='?')
     intake.add_argument('--prepare', action='store_true')
     intake.add_argument('--output', type=Path, required=True, help='New private preparation directory or composed result file')
+    summary = subcommands.add_parser('summary', help='Native Odoo financial overview, totals and coverage; read-only, no calculation scripts')
+    summary.add_argument('--year', type=int, help='Select periods by start year (not calendar relabelling)')
+    summary.add_argument('--field', action='append', help='Select exact JSON Pointers from the native output')
+    summary.add_argument('--save', type=Path, help='Retain the complete native overview privately')
     settle = subcommands.add_parser('settle', help='Ensure affected native drafts, calculate changed inputs and deliver artifacts')
     settle.add_argument('--field', action='append')
     settle.add_argument('--current', action='store_true', help='Include current provisional periods; does not establish obligations or nil activity')
@@ -995,8 +1000,18 @@ def _main() -> None:
                              "use call eisledger.lu.payroll.case inspect --args-json '[[ID]]' --full")
         except (ValueError, OSError, KeyError) as exc:
             parser.error(str(exc) if isinstance(exc, ValueError) else "Source text could not be read; no RPC made")
-    client = _recorded_client()
-    if args.command == "context":
+    client = _recorded_client(timeout=120) if args.command == "summary" else _recorded_client()
+    if args.command == "summary":
+        from .accounting_workbench import select_fields
+        from .workbench_artifacts import save_private
+        result = client.execute_kw("eisledger.accounting.financial.summary", "generate", [], {})
+        reference = save_private(Path(os.environ.get("EISLEDGER_WORKSPACE", "/workspace")), args.save, result) if args.save else None
+        if args.year is not None:
+            result = {**result, "periods": [p for p in result["periods"] if p["date_from"][:4] == str(args.year)]}
+        result = select_fields(result, args.field)
+        if reference is not None:
+            result = {**result, "saved": reference}
+    elif args.command == "context":
         result = client.company_context()
     elif args.command == "export-xml":
         result = export_xml(client, args.version_id, args.destination)
