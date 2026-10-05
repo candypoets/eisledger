@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .util import normalize_email
+from .stripe_sandbox import StripeSandboxSettings
 
 
 _AUTHSERV_ID = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62})(?:\.[a-z0-9](?:[a-z0-9-]{0,62}))*$")
@@ -66,6 +67,7 @@ class Settings:
     vault_session_hours: int = 8
     vault_grant_minutes: int = 5
     vault_resend_cooldown_seconds: int = 60
+    stripe_sandbox: StripeSandboxSettings | None = field(default=None, repr=False)
 
     @property
     def database_path(self) -> Path:
@@ -205,6 +207,9 @@ class Settings:
             if value.strip()
         )
         settings = cls(
+            stripe_sandbox=StripeSandboxSettings.from_env(
+                simulation_mode=os.getenv("EISLEDGER_SIMULATION_MODE", "0") == "1"
+            ),
             ecdf_allocator_database=Path(os.environ["EISLEDGER_ECDF_ALLOCATOR_DATABASE"])
             if os.getenv("EISLEDGER_ECDF_ALLOCATOR_DATABASE") else None,
             ecdf_allocator_url=(os.getenv("EISLEDGER_ECDF_ALLOCATOR_URL") or "").rstrip("/") or None,

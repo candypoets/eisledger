@@ -1,0 +1,167 @@
+"""Server-side sandbox configuration and a read-only Stripe connection check.
+
+This module does not create Checkout sessions, process payments, or grant access.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import stat
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+
+@dataclass(frozen=True)
+class SandboxPrice:
+    price_id: str
+    product_id: str
+    unit_amount: int
+    recurring: bool = False
+
+
+# Commercial constants describe service prices, not accounting calculations.
+SERVICES = {
+    "ledger_support": ("LEDGER_SUPPORT", 9900, True),
+    "tva_annual": ("TVA_ANNUAL", 10000, False),
+    "year_end": ("YEAR_END", 20000, False),
+    "payroll_employee_month": ("PAYROLL_EMPLOYEE_MONTH", 1500, False),
+}
+
+
+@dataclass(frozen=True)
+class StripeSandboxSettings:
+    account_id: str
+    portal_configuration_id: str
+    prices: dict[str, SandboxPrice]
+    secret_key_file: Path = field(repr=False)
+
+    @classmethod
+    def from_env(cls, *, simulation_mode: bool) -> StripeSandboxSettings | None:
+        mode = os.getenv("EISLEDGER_STRIPE_MODE", "disabled")
+        if mode == "disabled":
+            return None
+        if mode != "sandbox":
+            raise ValueError("EISLEDGER_STRIPE_MODE supports only disabled or sandbox")
+        if not simulation_mode:
+            raise ValueError("Stripe sandbox requires EISLEDGER_SIMULATION_MODE=1")
+
+        def required(suffix: str, prefix: str | None = None) -> str:
+            name = "EISLEDGER_STRIPE_" + suffix
+            value = os.getenv(name, "")
+            if not value:
+                raise ValueError(f"{name} is required in sandbox mode")
+            if prefix and not re.fullmatch(prefix + r"_[A-Za-z0-9]+", value):
+                raise ValueError(f"{name} must contain a valid {prefix} ID")
+            return value
+
+        prices = {
+            service: SandboxPrice(
+                required("PRICE_" + suffix, "price"),
+                required("PRODUCT_" + suffix, "prod"),
+                amount, recurring,
+            )
+            for service, (suffix, amount, recurring) in SERVICES.items()
+        }
+        if len({p.price_id for p in prices.values()}) != len(prices):
+            raise ValueError("Sandbox service Price IDs must be distinct")
+        key_file = Path(required("SECRET_KEY_FILE"))
+        if not key_file.is_absolute():
+            raise ValueError("Stripe secret file must use an absolute server-side path")
+        return cls(required("ACCOUNT_ID", "acct"),
+                   required("PORTAL_CONFIGURATION_ID", "bpc"), prices, key_file)
+
+    def read_key(self) -> str:
+        try:
+            with self.secret_key_file.open("r") as stream:
+                info = os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+                    raise ValueError("Stripe secret file must be a private regular file")
+                key = stream.read(4097).strip()
+        except OSError:
+            raise ValueError("Stripe sandbox secret file is unavailable") from None
+        if not re.fullmatch(r"(?:sk|rk)_test_[A-Za-z0-9]{40,}", key):
+            raise ValueError("Only a complete Stripe sandbox secret key is accepted")
+        return key
+
+
+class StripeReadOnlyClient:
+    def __init__(self, settings: StripeSandboxSettings):
+        self._key = settings.read_key()
+
+    def retrieve(self, path: str) -> dict:
+        # Only predetermined read endpoints are permitted by this connection check.
+        if not re.fullmatch(
+            r"/v1/(?:account|prices/price_[A-Za-z0-9]+|billing_portal/configurations/bpc_[A-Za-z0-9]+)",
+            path,
+        ):
+            raise ValueError("Unsupported sandbox connection-check endpoint")
+        request = Request("https://api.stripe.com" + path,
+                          headers={"Authorization": "Bearer " + self._key}, method="GET")
+        try:
+            with urlopen(request, timeout=15) as response:
+                payload = json.load(response)
+        except HTTPError as exc:
+            raise ValueError(f"Stripe sandbox read failed (HTTP {exc.code})") from None
+        except (URLError, TimeoutError, OSError, ValueError):
+            raise ValueError("Stripe sandbox read could not complete") from None
+        if not isinstance(payload, dict):
+            raise ValueError("Stripe sandbox returned an invalid response")
+        return payload
+
+
+def verify_sandbox(settings: StripeSandboxSettings, client=None) -> dict:
+    client = client or StripeReadOnlyClient(settings)
+    account = client.retrieve("/v1/account")
+    if account.get("id") != settings.account_id:
+        raise ValueError("Stripe credential belongs to a different account or sandbox")
+    for service, expected in settings.prices.items():
+        price = client.retrieve("/v1/prices/" + expected.price_id)
+        checks = {
+            "id": expected.price_id, "product": expected.product_id,
+            "currency": "eur", "unit_amount": expected.unit_amount,
+            "active": True, "livemode": False, "tax_behavior": "exclusive",
+            "type": "recurring" if expected.recurring else "one_time",
+        }
+        if any(price.get(k) != v or type(price.get(k)) is not type(v)
+               for k, v in checks.items()):
+            raise ValueError(f"Stripe sandbox price does not match approved {service} configuration")
+        recurring = price.get("recurring")
+        if expected.recurring:
+            if not isinstance(recurring, dict) or recurring.get("interval") != "year" or recurring.get("interval_count") != 1:
+                raise ValueError("Ledger support must recur once per year")
+        elif recurring is not None:
+            raise ValueError(f"{service} must be a one-time purchase")
+    portal = client.retrieve("/v1/billing_portal/configurations/" + settings.portal_configuration_id)
+    features = portal.get("features", {})
+    if (portal.get("id") != settings.portal_configuration_id
+            or portal.get("active") is not True or portal.get("livemode") is not False
+            or features.get("invoice_history", {}).get("enabled") is not True
+            or features.get("payment_method_update", {}).get("enabled") is not True
+            or features.get("subscription_cancel", {}).get("enabled") is not True
+            or features.get("subscription_cancel", {}).get("mode") != "at_period_end"
+            or features.get("subscription_update", {}).get("enabled") is not False):
+        raise ValueError("Stripe sandbox portal does not match the approved configuration")
+    return {"status": "verified", "mode": "sandbox", "account_id": settings.account_id,
+            "services": list(settings.prices), "portal_configuration_id": settings.portal_configuration_id,
+            "checkout_implemented": False, "webhook_implemented": False}
+
+
+def main() -> int:
+    from .config import Settings
+    try:
+        configured = Settings.from_env().stripe_sandbox
+        if configured is None:
+            raise ValueError("Stripe sandbox is disabled in this process")
+        result = verify_sandbox(configured)
+    except ValueError as exc:
+        print(json.dumps({"status": "not_ready", "reason": str(exc)}))
+        return 1
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

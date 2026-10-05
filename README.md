@@ -403,3 +403,43 @@ uv run pytest
 ## Control-plane warning
 
 The orchestrator mounts the Docker socket and is therefore a privileged component. It binds only to `127.0.0.1` and must not be exposed directly to the internet. Before public ingress, move bootstrap/container operations behind a narrow privileged worker API and add authenticated ingress, rate limiting, quotas, backups, and lifecycle controls.
+
+## Stripe sandbox configuration
+
+Stripe is disabled by default. `Settings.from_env()` accepts `EISLEDGER_STRIPE_MODE=sandbox`
+only when `EISLEDGER_SIMULATION_MODE=1`. `src/eisledger/stripe_sandbox.py` defines the
+actual server-side configuration variables and the `eisledger-stripe-sandbox-check`
+command. The check makes six read-only requests: account identity, four fixed service
+prices, and Customer Portal configuration. It rejects live keys/resources, wrong
+account IDs, changed prices/tax behaviour, non-annual Ledger billing, and changed
+Portal cancellation settings. It does not implement Checkout, webhooks, payments,
+entitlements, or durable paid-service tasks.
+
+On befree, the operator configuration is `/srv/eisledger-test/control/stripe/sandbox.env`
+(mode 0600). The sandbox credential is `/srv/eisledger-test/secrets/stripe/api-key`
+(mode 0400, private parent directory). The configuration contains IDs and the secret
+file path, never the key value. The current key has read-only permissions. Checkout
+implementation will require deliberately granting the implemented sandbox operations.
+Never mount this secret in a tenant workspace, vault frontend, or agent container.
+
+A connection check without deploying or starting services:
+
+```sh
+set -a
+. /srv/eisledger-test/control/stripe/sandbox.env
+set +a
+EISLEDGER_SIMULATION_MODE=1 EISLEDGER_MAIL_MODE=mock \
+  EISLEDGER_MAIL_AUTHENTICATION_MODE=synthetic \
+  python -m eisledger.stripe_sandbox
+```
+
+`compose.stripe-sandbox.yaml` is an opt-in override that passes this configuration
+and a Docker secret only to `orchestrator-test`. Production stays disabled. Validate
+it with `docker compose -f compose.yaml -f compose.stripe-sandbox.yaml config --quiet`
+after loading the operator configuration. Activating changed application code must
+follow the paired deployment rule in AGENTS.md; do not rebuild or deploy only test.
+Once the paired deployment is authorized and other working-tree changes reviewed,
+use `COMPOSE_FILE=compose.yaml:compose.stripe-sandbox.yaml sh scripts/deploy.sh` with
+the operator configuration loaded. Then run `eisledger-stripe-sandbox-check` inside
+`orchestrator-test`. Do not enable live payments or register a webhook until a real
+handler and the required payment-state integration exist and are tested.
