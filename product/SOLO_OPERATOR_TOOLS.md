@@ -79,6 +79,15 @@ Review artifacts and use `decide` to supply classifications, coverage, readiness
 exceptions and a reply once. Helpers join existing evidence and construct JSON.
 Explicit ordinary APIs remain available when an input shape is genuinely novel.
 
+`settle --current --prepare internal/JOB/finish` now retains the native settlement,
+exports each unaffected working draft and prepares the completion bundle from
+the exact current-job receipt index. Blocked receipts remain present; hashes and
+job identity are checked. A partial export preserves the native result and
+reports only the affected delivery failure, without repeating native mutations.
+`annual-context RECORD_ID --search 'label'` supplies the installed year/form's
+official field labels, profile hashes, mapping contract and current gaps through
+Odoo. Sol still selects the classification and supplies the final judgments.
+
 ## Recovery and remaining work
 
 - A malformed typed filter or existing save destination fails before credentials
@@ -346,6 +355,77 @@ consistent recoverable completion checkpoint, providing annual mapping context
 up front, and distinguishing provisional working-copy checks from complete filing
 artifact review. Retained runtime `close-run-audit.json` pins the source, receipts,
 commands and native readback used here; semantic certification remains separate.
+
+### Replay after the posting and completion fixes
+
+Frozen candidate `395b56f` ran the same two-email prefix and seven-document packet
+in a fresh disposable native ledger, campaign `029a75833ec3c51f`. The model,
+reasoning profile, agent image, fixture hash, simulation clock and admitted
+starting snapshot matched the preceding run. Native addons changed, so this is
+an end-to-end diagnostic rather than an isolated interface experiment.
+
+| Document-email measurement | Previous `2a7447392529fe6d` | Current `029a75833ec3c51f` |
+| --- | ---: | ---: |
+| Elapsed seconds | 1,498.282 | 1,016.948 |
+| Sol input tokens, including cached | 7,401,924 | 5,223,334 |
+| Uncached Sol input tokens | 220,100 | 177,702 |
+| Sol output tokens | 33,601 | 22,149 |
+| Shell calls / failed shell items | 184 / 11 | 85 / 8 |
+| Model tool calls | 53 | 43 |
+| Additional image-view calls | 14 | 0 |
+| Posted and paid source-bound invoices | 3 | 4 |
+
+Onboarding took 160.280 seconds versus 396.394, with no correction pass. The
+two-email processing total was 1,177.228 versus 1,894.676 seconds. Document-email
+time fell 32.13%, uncached input 19.26% and output 34.08%. The older fast run
+`d52ed4ea42b003b6` remains faster at 890.931 document-email seconds, but posted
+only two of these four invoices and omitted company address fields. The new run
+does not establish a universal speed or precision winner.
+
+All four expected invoices, including `NOT-2026-3391`, are posted and paid with
+native residual zero and exact verified source/receipt links into the bank
+reconciliation graph. All seven original/archive pairs passed verification;
+20 bank rows and four partial reconciliation links are retained. Strengthened
+fixture-only evaluator assertions now detect a missing, draft, unpaid, unbound
+or unmatched expected invoice. Mechanical audit errors and unreviewed native
+call failures are empty; source semantics and report applicability remain review
+gates. The custom `221000` acquisition account belongs to native group 221 for
+land and buildings; allocation and depreciation inputs remain explicitly open.
+
+Sol used three combined settlement/completion checkpoints, no separate prepare
+call, and six annual-context shell items. Six report scopes produced 12 verified
+JSON/PDF working artifacts; explicit and automatic refresh exports had no errors.
+Eight original source-page images were attached initially, with no deferred
+pages. Zero additional image-view calls means no report-image tool calls here,
+not an absence of source images. Provisional PDF visual review remains unassessed.
+Native financial-summary readback succeeded with partial coverage, and the
+authority specimen retains its exact source hash and simulation provenance.
+
+Time after the first settlement fell from 927.984 to 484.805 seconds, with 33
+following shell items versus 75. Native RPC duration sums stayed similar:
+54.639 seconds across 197 calls versus 56.208 across 171. Native trace timing
+also shows similar tool roundtrip time; most savings lie outside native execution.
+Final command authoring still took 248.833 seconds and 14,523 bytes, so it remains
+a material cost. These intervals do not isolate model reasoning or queue time.
+
+Remaining observed friction is specific: five printed synthetic VAT identifiers
+failed Odoo's local check-digit validation; the agent retained the evidence and
+left rejected native VAT fields empty. A selected annual computed total (`129`)
+was rejected and corrected to leaf `771`; two signed tag `458` mapping gaps remain.
+Several oversized local inspections and authority-input mistakes required
+recovery. Filing identifiers, annual staffing confirmation, period/source
+coverage and property/loan/payroll evidence still prevent completed filings.
+The unchanged fixture preserves the comparison; future fixture revisions should
+use internally valid synthetic identifiers without implying real registration.
+
+Private `completion-comparison-audit.json` pins the measurements, current invoice
+checks, draft hashes, native readbacks and limits. No deployment, external filing
+or third email occurred. Campaign-owned workers and Odoo/PostgreSQL are stopped
+after readback, with state retained. Other worktree services are untouched.
+
+Offline validation for the frozen candidate: 295 focused tests passed in 5.53
+seconds; the final guidance adjustment passed a 37-test targeted rerun. Both
+changed skills passed their validators and the runtime skill budget check.
 
 ## Validation
 
