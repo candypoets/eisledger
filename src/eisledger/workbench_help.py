@@ -237,6 +237,9 @@ TOPICS = {
         'recovery': 'status --key KEY then exact native record readback. Do not change keys or blindly replay uncertain calls.'},
     'settle': {
         'command': 'eisledger-odoo settle --save internal/settlement.json',
+        'prepare': 'Prefer settle --current --prepare internal/JOB/finish-input. Retains native observation before export and returns completion.bundle/scopes/native_blockers/outcomes/compose_argv, with current-job receipts already selected. Optional --save or explicit --receipts FILES. Sol supplies decisions; no readiness or classification inferred.',
+        'receipt_discovery': 'work and saved apply outcomes are indexed by the immutable job input hash, exact private receipt paths and SHA-256. No event-history scan, prior-job selection or blocked-outcome filtering. Changed receipt hashes block preparation; explicit --receipts remains available.',
+        'delivery': 'Per-report export errors remain in the saved settlement and scoped completion blockers, with delivery_state=partial. Native observation and unaffected exports survive; do not repeat native settlement solely for an export problem.',
         'response': 'Compact exact scopes, native fiscal boundaries, immutable versions, readiness/blockers, artifact count and hash-bound private full settlement path.',
         'semantics': 'Native posted activity and filing configuration select VAT periods; native fiscal boundaries select years. Ensure one editable draft per scope; unchanged fingerprint reuses immutable version. Odoo generates every accounting amount/artifact. External authority remains false.',
         'validation_evidence':'Compact state is exact native readback, also retained in full settlement: VAT locally_schema_validated follows native schema validation during settle, so unchanged XML needs no repeated validation batch. Annual locally_validated has only the scope stated by its retained validation report; never infer developer XSD or authority approval. Investigate missing/failed state, changed inputs/XML or specific discrepancy.',
@@ -247,6 +250,13 @@ TOPICS = {
         'response': 'Current native operation states and settlement scopes. Exact keys include verified results/readbacks; ordinary status omits full history.',
         'deliver': 'eisledger-odoo status --deliver --save internal/recovered-settlement.json',
         'failure': 'Native ambiguous scopes or changed artifact bytes are retained as exact internal exceptions. Do not overwrite or bypass them.'},
+    'annual-context': {
+        'command': 'eisledger-odoo annual-context RECORD_ID [--search LABEL | --fields FIELD_ID ...] [--limit 20 --after 0] [--save FILE]',
+        'response': 'Installed year/form profile and official fieldlist hashes, exact bounded labels, current annual_mapping_json and unresolved native gaps. read_only=true; no calculation, mapping choice or field ranking.',
+        'native_method': 'lu.annual.vat.declaration.mapping_context(search=None, field_ids=None, limit=20, after=0) on the selected company singleton.',
+        'operator_work': 'Select account/tag contributions from source classification and native signs. Write annual_mapping_json with ordinary work record --text. No external download or Python writer is needed for supported installed profiles; unsupported years remain configuration gaps.',
+        'paging': 'limit 1..100; after is a field-page offset; reuse form/year/search and follow next_after while has_more.',
+    },
     'call-review':{
         'command':'eisledger-odoo receipts',
         'response':'Bounded private command summaries including RPC counts, failed/uncertain state, proven-zero-RPC local failures and explicit pre-dispatch input blockers. A blocked query is not an empty ledger.',

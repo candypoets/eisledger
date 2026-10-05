@@ -455,10 +455,19 @@ def _main() -> None:
     summary.add_argument('--year', type=int, help='Select periods by start year (not calendar relabelling)')
     summary.add_argument('--field', action='append', help='Select exact JSON Pointers from the native output')
     summary.add_argument('--save', type=Path, help='Retain the complete native overview privately')
+    annual_context = subcommands.add_parser('annual-context', help='Read installed year/form field labels and annual mapping inputs; no calculations or mapping decisions')
+    annual_context.add_argument('record_id', type=int)
+    annual_context.add_argument('--search', help='Literal search in the pinned official field labels')
+    annual_context.add_argument('--fields', nargs='+', help='Explicit annual form field IDs')
+    annual_context.add_argument('--limit', type=int, default=20)
+    annual_context.add_argument('--after', type=int, default=0)
+    annual_context.add_argument('--save', type=Path)
     settle = subcommands.add_parser('settle', help='Ensure affected native drafts, calculate changed inputs and deliver artifacts')
     settle.add_argument('--field', action='append')
     settle.add_argument('--current', action='store_true', help='Include current provisional periods; does not establish obligations or nil activity')
     settle.add_argument('--save', type=Path, help='Retain complete settlement privately; print compact scope receipts')
+    settle.add_argument('--prepare', type=Path, help='Prepare one completion bundle using retained current-job receipts; native result survives partial export')
+    settle.add_argument('--receipts', type=Path, nargs='*', default=None, help='Override current-job receipt discovery with explicit saved files')
     status = subcommands.add_parser('status', help='Compact settlement and mutation status; exact keys include readback receipts')
     status.add_argument('--key', action='append')
     status.add_argument('--limit', type=int, default=40)
@@ -643,6 +652,11 @@ def _main() -> None:
             Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job')),
             Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), args.output,
             _recorded_client, _copy_work_sources)
+        from .workbench_completion import register
+        indexed = register(Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job')),
+                           Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), result['saved'])
+        if indexed['state'] != 'indexed':
+            result['receipt_index'] = indexed
         _print_json(result, args.pretty)
         return
     if args.command == 'workbench-help':
@@ -800,6 +814,21 @@ def _main() -> None:
             result = pending_view(result, reference, args.limit, args.after)
         _print_json(result, args.pretty)
         return
+    if args.command == 'annual-context':
+        if args.record_id <= 0 or not 1 <= args.limit <= 100 or args.after < 0:
+            parser.error('Annual context needs a positive native record ID, --limit 1..100 and --after >= 0')
+        workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
+        if args.save:
+            from .workbench_artifacts import private_path
+            if private_path(workspace, args.save).exists():
+                parser.error('Annual context destination exists; reuse its saved fields or select a new path')
+        result = _recorded_client().execute_kw('lu.annual.vat.declaration', 'mapping_context', [[args.record_id]],
+            {'search': args.search, 'field_ids': args.fields, 'limit': args.limit, 'after': args.after})
+        if args.save:
+            from .workbench_artifacts import save_private
+            result['saved'] = save_private(workspace, args.save, result)
+        _print_json(result, args.pretty)
+        return
     if args.command in {'inspect', 'apply', 'settle', 'status'}:
         from .accounting_workbench import MODEL, bound_sources, document_manifest, deliver_settlement, select_fields, validate_operations
         job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
@@ -887,6 +916,21 @@ def _main() -> None:
                     query = {'candidate_context': context}
                 query.setdefault('limit', args.limit)
                 query.setdefault('after', args.after)
+            if args.command == 'settle' and args.receipts is not None and not args.prepare:
+                parser.error('--receipts belongs to settle --prepare NEW_DIR')
+            if args.command == 'settle' and args.prepare:
+                from .workbench_completion import snapshot
+                from .workbench_artifacts import private_path
+                if private_path(workspace, args.prepare).exists():
+                    parser.error('Completion destination exists; reuse its bundle or choose a new directory')
+                indexed_receipts = snapshot(job, workspace) if args.receipts is None else None
+                selected_receipts = args.receipts if args.receipts is not None else [row['path'] for row in indexed_receipts]
+                if not args.save:
+                    args.save = Path(str(args.prepare) + '-settlement.json')
+            if args.command in {'settle', 'status'} and args.save:
+                from .workbench_artifacts import private_path
+                if private_path(workspace, args.save).exists():
+                    parser.error('Saved destination exists; inspect its pinned result or select a new path')
             client = _recorded_client(timeout=120) if args.command == 'settle' or getattr(args, 'deliver', False) else _recorded_client()
             if args.command == 'apply':
                 result = client.execute_kw(MODEL, 'apply', [operations], {})
@@ -917,19 +961,35 @@ def _main() -> None:
                 if args.deliver:
                     if result['drafts_has_more']:
                         raise ValueError('Draft delivery needs exact scopes; more than 100 native drafts')
-                    result = deliver_settlement(client, {'reports': result['drafts'], 'blockers': [], 'external_authority': False}, workspace)
+                    result = {'reports': result['drafts'], 'blockers': [], 'external_authority': False}
             else:
                 options = {'include_current': True} if args.current else {}
-                result = deliver_settlement(client, client.execute_kw(MODEL, 'settle', [], options), workspace)
+                result = client.execute_kw(MODEL, 'settle', [], options)
+            if args.command == 'settle' or args.command == 'status' and args.deliver:
+                from uuid import uuid4
+                from .workbench_artifacts import save_private
+                from .accounting_workbench import deliver_settlement_partial
+                observation = save_private(workspace, 'internal/native-settlements/' + uuid4().hex + '.json', result)
+                result = deliver_settlement_partial(client, result, workspace)
+                result['native_observation'] = observation
         if getattr(args, 'save', None):
             from .workbench_artifacts import save_private, settlement_brief
             reference = save_private(workspace, args.save, result)
             if args.command=='apply':
                 from .workbench_receipts import saved_apply_brief
+                from .workbench_completion import register
+                register(job, workspace, reference)
                 result=saved_apply_brief(result,operations,reference)
             else:
                 result = ({'settlement': reference, **settlement_brief(result)} if args.command in {'settle','status'}
                           else {**result, 'saved': reference})
+                if args.command == 'settle' and args.prepare:
+                    from .workbench_completion import prepare, snapshot
+                    if indexed_receipts is not None and snapshot(job, workspace) != indexed_receipts:
+                        raise ValueError('Current-job native receipt inventory changed during settlement; retained native result remains available, prepare from verified current evidence')
+                    completion = prepare(job, workspace, reference['path'], selected_receipts, args.prepare)
+                    result = {key: result[key] for key in ('settlement', 'delivery_state', 'export_errors', 'native_observation', 'open_bank_movements')}
+                    result['completion'] = completion
                 if args.command == 'inspect' and args.candidates and not args.field:
                     from .workbench_views import candidate_view
                     sections = args.candidate_section

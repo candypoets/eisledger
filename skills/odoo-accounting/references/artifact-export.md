@@ -37,7 +37,7 @@ payroll. Missing bytes mean the Odoo generation step is unfinished. A missing
 TEST / SIMULATION watermark alone does not block delivery; keep simulation provenance
 in workspace evidence and the handoff instead of modifying an immutable PDF.
 
-Open the exported PDFs, check content and period, and compare printed XML hashes
+For a complete filing package, open exported PDFs, check content and period, and compare printed XML hashes
 where supplied. A byte/signature check is not a semantic or rendering check.
 Register each file in `filing_preparations[].artifacts` with its workspace-relative
 path, exact hash, role, generator and immutable Odoo reference. Readiness still

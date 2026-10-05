@@ -81,6 +81,30 @@ class LuAnnualVatDeclaration(models.Model):
             result.append({'type':form,'year':self.year,'period':snapshot['period'],'fields':{key:snapshot['fields'][key] for key in ('103','104','105')},'source_sha256':version.snapshot_sha256,'xml_sha256':version.xml_sha256,'version_id':version.id})
         return sorted(result,key=lambda item:(item['period'],item['version_id']))
 
+    def mapping_context(self, search=None, field_ids=None, limit=20, after=0):
+        """Expose native mapping gaps and pinned labels without choosing fields."""
+        self.ensure_one()
+        if self.company_id != self.env.company:
+            raise UserError('Select the declaration company before inspection.')
+        from odoo.addons.l10n_lu_ecdf_base.services.profiles import field_context
+        try:
+            context = field_context(self.form_type, self.year, search=search,
+                                    field_ids=field_ids, limit=limit, after=after)
+            mapping = json.loads(self.annual_mapping_json)
+            gaps = json.loads(self.exceptions_json or '[]')
+            context.update(record_id=self.id, company_id=self.company_id.id,
+                mapping={kind: dict(list(mapping.get(kind, {}).items())[:limit]) for kind in ('accounts', 'tags')},
+                mapping_counts={kind: len(mapping.get(kind, {})) for kind in ('accounts', 'tags')},
+                mapping_has_more=any(len(mapping.get(kind, {})) > limit for kind in ('accounts', 'tags')),
+                unresolved=gaps[:limit], unresolved_count=len(gaps), unresolved_has_more=len(gaps) > limit,
+                full_mapping_fields=['annual_mapping_json', 'exceptions_json'],
+                mapping_contract={'accounts': {'actual_native_account_id': {'fields': ['selected_annual_field'],
+                    'sign': 'explicit native contribution sign', 'reason': 'evidenced treatment; empty fields require exclusion reason'}},
+                    'tags': {'actual_signed_reporting_field': {'field': 'selected annual field or null', 'reason': 'evidenced annual reporting classification'}}})
+            return context
+        except (ValueError, KeyError, TypeError) as exc:
+            raise UserError(str(exc)) from exc
+
     def action_set_rcs_deposit_status(self, deposited, reference, sha256):
         """Record an attributed past/present filing fact, never a future election."""
         self.ensure_one()

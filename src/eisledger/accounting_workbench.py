@@ -254,6 +254,20 @@ def deliver_settlement(client, result, workspace):
     return result
 
 
+def deliver_settlement_partial(client, result, workspace):
+    """Keep native outcomes and unaffected exports after a delivery failure."""
+    errors = []
+    for report in result.get('reports', []):
+        try:
+            deliver_settlement(client, {'reports': [report]}, workspace)
+        except (OSError, ValueError, RuntimeError) as exc:
+            errors.append({'model': report['model'], 'record_id': report['record_id'],
+                           'reason': 'native_report_export_failed', 'detail': str(exc)[:1000]})
+    result['export_errors'] = errors
+    result['delivery_state'] = 'partial' if errors else 'delivered'
+    return result
+
+
 def deliver_working_draft(client, report, workspace):
     """Export native provisional bytes without manufacturing a filing version."""
     import base64

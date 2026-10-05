@@ -19,6 +19,14 @@ reuse the existing audit rather than creating another ledger or client report.
 | Payroll | Each affected employee's supported work completed; current case diagnostics and actual generated package inspected; missing employee inputs do not hide completed work for others. |
 | TVA or annual accounts | Exact period and preparation purpose established; supported ledger work complete; applicable generator controls checked; generated files inspected and linked to their immutable versions. |
 
+A supplier-charge query is separate from missing accounting inputs. When invoice
+identity, dates, currency, line amounts and supported treatment are evidenced and
+Odoo verifies the printed totals, complete posting and an evidenced payment match;
+retain any suspected overcharge as a precise review exception. Do not alter the
+printed amounts or suspend supported recognition solely because a fee description
+looks duplicated. If the actual amount or treatment needed for posting is unknown,
+retain that specific blocker and complete unaffected work.
+
 An unresolved item can be properly handled without the underlying task being
 complete. Record both facts; do not turn partial progress into a readiness claim.
 
@@ -152,8 +160,15 @@ an external submission receipt for an original draft. An unknown history stays
 unknown; a requested presentation is not proof of eligibility. Missing eligibility
 or employer-specific inputs must not be guessed to satisfy a generator.
 
-Open generated PDFs and inspect company, period, content, legibility and any
-required simulation marking. Validate XML with the installed generator controls;
+For a complete filing/review package, open generated PDFs and inspect company,
+period, content, legibility and required simulation marking. For automatically
+generated provisional working copies with unresolved readiness, use the native
+scope/snapshot, verified export hashes and delivery diagnostics; visual review
+remains unassessed unless you actually inspect pages. Open such pages for a
+concrete content/layout concern, not as a routine requirement on every turn.
+Retain honest blocked/unknown checks and provisional labels. This does not waive
+artifact inspection when claiming a complete filing package.
+Validate XML with the installed generator controls;
 export immutable XML with the documented exact-byte command, not shell text
 serialization. Follow [Artifact export](artifact-export.md) for rendered PDFs too;
 generation inside Odoo does not put a file in the workspace. Compare exported bytes, stored hashes and PDF-printed hashes where

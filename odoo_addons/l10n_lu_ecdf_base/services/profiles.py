@@ -31,6 +31,35 @@ def load_profile(form, year, model='1'):
     return profile
 
 
+def field_context(form, year, *, search=None, field_ids=None, limit=20, after=0):
+    """Bounded exact labels from the installed official profile; no treatment."""
+    if type(limit) is not int or not 1 <= limit <= 100 or type(after) is not int or after < 0:
+        raise ValueError('Field context requires limit 1..100 and a nonnegative after offset')
+    profile = load_profile(form, year)
+    if field_ids is not None and (not isinstance(field_ids, list) or not 1 <= len(field_ids) <= 100
+            or any(not isinstance(key, str) or key not in profile['fields'] for key in field_ids)
+            or len(set(field_ids)) != len(field_ids)):
+        raise ValueError('Select distinct actual field IDs from this installed form/year')
+    if search is not None and (not isinstance(search, str) or not 1 <= len(search) <= 200):
+        raise ValueError('Field context search requires a bounded literal label')
+    raw = (RESOURCES / f'{form}-{year}.fieldlist').read_bytes()
+    labels = {}
+    for index, line in enumerate(raw.decode('utf-8-sig').splitlines(), 1):
+        for key in line.split(';')[1:]:
+            key = key.strip()
+            if key in profile['fields']:
+                labels.setdefault(key, []).append({'line': index, 'text': line})
+    rows = [{'field': key, 'type': kind, 'official_labels': labels.get(key, [])}
+            for key, kind in sorted(profile['fields'].items())
+            if (field_ids is None or key in field_ids) and (search is None or
+                any(search.casefold() in row['text'].casefold() for row in labels.get(key, [])))]
+    page = rows[after:after + limit]
+    return {'form': form, 'year': year, 'profile_sha256': profile['sha256'],
+            'fieldlist_sha256': hashlib.sha256(raw).hexdigest(), 'fields': page,
+            'matched_count': len(rows), 'has_more': after + len(page) < len(rows),
+            'next_after': after + len(page), 'classification_owner': 'operator', 'read_only': True}
+
+
 def calculate_fields(profile, raw, *, aliases=(), rates=False):
     """Compute totals; retain and disclose any supplied total that disagrees."""
     unknown = sorted(set(raw) - set(profile['fields']))

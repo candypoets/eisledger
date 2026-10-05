@@ -89,3 +89,28 @@ def test_bad_archive_or_pending_receipt_cannot_pass(campaign):
     assert result['status'] == 'failed'
     assert not result['checks']['every_admitted_original_and_archive_verified']
     assert not result['checks']['no_unreviewed_native_call_failures']
+
+
+@pytest.mark.parametrize('fault', [None, 'draft', 'unpaid', 'missing', 'unbound', 'no_edge'])
+def test_expected_notary_invoice_cannot_hide_behind_two_posted_invoices(campaign, fault):
+    root, job, _ = campaign
+    filename = '04_Facture_Notaire_Frais_Droits_Enregistrement.pdf'
+    path = root / 'sources/grandroute.json'
+    fixture = json.loads(path.read_text()); fixture['mails'][1]['attachments'].append({'filename': filename, 'sha256': 'b' * 64}); put(path, fixture)
+    path = job / 'evidence-audit.json'; audit = json.loads(path.read_text())
+    audit['sources']['documents'].append({'source_path': 'inbox/' + filename, 'sha256': 'b' * 64,
+        'original_verified': True, 'archive_verified': True, 'native_links': [{'source_bound': fault != 'unbound',
+            'receipt_file_verified': True, 'readback_records': [{'model': 'account.move', 'ids': [5]}]}]})
+    put(path, audit)
+    path = job / 'after.json'; native = json.loads(path.read_text())
+    if fault != 'missing':
+        native['moves'].append({'id': 5, 'ref': 'NOT-2026-3391', 'move_type': 'in_invoice',
+            'state': 'draft' if fault == 'draft' else 'posted', 'payment_state': 'not_paid' if fault == 'unpaid' else 'paid', 'amount_residual': 0})
+        native['lines'].append({'id': 5, 'move_id': [5, 'NOTARY']})
+        if fault != 'no_edge':
+            native['partials'].append({'id': 3, 'debit_move_id': [3, 'Bank'], 'credit_move_id': [5, 'Notary']})
+    put(path, native)
+    result = assess(root)
+    assert result['checks']['at_least_two_posted_invoices']
+    assert result['checks']['all_expected_invoices_posted_paid_source_bound_and_matched'] is (fault is None)
+    assert result['expected_invoice_completion'][0]['reference'] == 'NOT-2026-3391'

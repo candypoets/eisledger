@@ -9,20 +9,14 @@ import hashlib
 import json
 from pathlib import Path
 
-from .accounting_workbench import MODEL, deliver_settlement
+from .accounting_workbench import MODEL, deliver_settlement_partial
 from .workbench_artifacts import private_path, save_private, settlement_brief
 
 
 def refresh_reports(client, workspace: Path, job_id: str, result: dict) -> tuple[dict, list[dict]]:
     native = client.execute_kw(MODEL, 'settle', [], {'include_current': True})
-    export_errors = []
-    for report in native.get('reports', []):
-        try:
-            deliver_settlement(client, {'reports': [report]}, workspace)
-        except (OSError, ValueError, RuntimeError) as exc:
-            export_errors.append({'model': report['model'], 'record_id': report['record_id'],
-                                  'reason': 'native_report_export_failed', 'detail': str(exc)[:1000]})
-    native['export_errors'] = export_errors
+    deliver_settlement_partial(client, native, workspace)
+    export_errors = native['export_errors']
     # Keep older immutable copies downloadable, but identify which copies were
     # observed in the latest native refresh without deriving financial status.
     from .vault import _write_atomic

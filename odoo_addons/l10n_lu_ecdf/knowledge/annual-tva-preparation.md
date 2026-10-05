@@ -1,6 +1,6 @@
 # Annual TVA exporter using Odoo accounting results
 
-Source `l10n_lu_ecdf` 17.0.10.0.3 retains the restored `lu.annual.vat.declaration` preparation.
+Source `l10n_lu_ecdf` 17.0.10.0.4 retains the restored `lu.annual.vat.declaration` preparation.
 It requires base `account`, `l10n_lu` and `l10n_lu_ecdf_base`; Enterprise
 `account_reports` / `l10n_lu_reports` are not dependencies of this exporter.
 Verify actual serving source and installed database version before use.
@@ -53,6 +53,15 @@ The pinned 2025 fieldlist independently labels “Dépôt effectué” and “ou
 
 Supply `annual_mapping_json` for activity and deduction classifications not
 established by shared annual/periodic tax-tag definitions. Format:
+
+Inspect installed annual labels and current mapping gaps directly with
+`eisledger-odoo annual-context ACTUAL_RECORD_ID --search 'literal label'` or
+`--fields ACTUAL_FIELD_ID ...`. The singleton native `mapping_context` method
+returns the selected year/form profile and official fieldlist hashes, exact
+labels, current mappings and unresolved gaps. Use `--limit`/`--after` for more
+labels. This is read-only; Sol still chooses account/tag treatment from source
+evidence. No filesystem search, external fieldlist download or Python writer is
+needed for supported installed years. Unsupported profiles stay configuration gaps.
 
 ```json
 {

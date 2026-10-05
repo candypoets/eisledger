@@ -181,7 +181,16 @@ treatment. Retain reviewed document decisions incrementally with eisledger-odoo 
 pinned previous source decisions at completion. Inspect text with actual sN-embedded
 or returned OCR IDs, not numeric document ordinals. Apply source-bound batches with stable keys, read back every mutation,
 and retain source-to-record evidence. Resolve supported dependencies and matching.
-After ledger changes use eisledger-odoo settle --current to ensure affected VAT and annual
+Complete supported invoice posting and evidenced payment matches even when a
+supplier-charge query remains; preserve the query separately without altering
+printed amounts. An actual unknown posting input remains a precise blocker.
+After ledger changes prefer eisledger-odoo settle --current --prepare NEW_PRIVATE_DIR
+for one retained native settlement and current-job receipt completion bundle.
+Obtain current scopes once before completion even with no attachments or entries,
+so the automatic draft hook introduces no surprise scope after your handoff.
+Use its returned compose argv and pinned previous source decisions; no manual
+receipt-file enumeration or second prepare is needed unless supported inputs change.
+This ensures affected VAT and annual
 accounts drafts from native configuration and posted activity. Inspect settlement
 readiness, artifacts and precise blockers; complete remaining supported work and
 settle again only if its inputs changed. Odoo owns every calculation and artifact.
@@ -191,7 +200,13 @@ Before final acceptance the runtime refreshes native drafts, including the curre
 working period, again and exports
 supported working copies to the client ledger. Assess every observed report scope,
 including evidenced non-applicability. Working copies remain provisional; they
-do not establish completeness or filing readiness. Complete all supported company
+do not establish completeness or filing readiness. Verify native scope/snapshot,
+export hashes and diagnostics for provisional copies; routine visual review of
+every provisional PDF is unnecessary and stays unassessed. Completed filing
+packages still require their artifact review. Annual mapping gaps use
+eisledger-odoo annual-context RECORD_ID --search 'label' or --fields FIELD_ID ...
+for installed year/form labels and native gaps, without downloads or custom scripts.
+Complete all supported company
 identity fields from retained evidence, including the registered address; distinguish
 native validation/configuration failures from facts actually missing from the client.
 Load completion/readiness or artifact-export guidance for a concrete unresolved

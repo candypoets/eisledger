@@ -19,12 +19,9 @@ Settlement compares fresh native inputs. Inspect every relevant original page;
 extraction is not visual review. Preserve identifiers, conflicting facts and actual
 unreadable/unreviewed coverage. Assess changed request/relevance/configuration.
 
-Choose intake only when no supported mutation is ready and the helper verifies
-empty native ledger/bank/report state. Fill explicit template judgments and use
-returned compose_stdin.argv with quoted JSON, or `intake BUNDLE DECISIONS --output
-internal/JOB/result.json`. It archives originals, retains facts/audit/reply and
-checks native/source identity before a checksum handoff. This lane needs no
-separate scaffolding, empty settlement or full schema read.
+Empty-ledger intake uses returned compose_stdin.argv or
+`intake BUNDLE DECISIONS --output internal/JOB/result.json`; fill explicit judgments
+and reuse its archive/audit/handoff. Existing work or supported mutations use native work.
 
 Reuse returned source/archive/result contracts. Keep `summary.odoo_context={}`;
 runtime attaches verified context from evidence. Unknown fiscal year or legal
@@ -69,8 +66,10 @@ locally. Keep coverage/blockers; saved state is historical.
 
 Proven zeroRPC rejection needs only the precise correction into an unused path.
 Failed/uncertain RPCs require receipt review and native readback before retry.
-Classification uncertainty remains a source/review blocker; no trial mutations,
-repair permutations or another classifier. `receipts --pending --save NEW_FILE`
+Unknown posting inputs remain precise blockers. A supplier-charge query alone
+does not block posting evidenced invoice amounts and matching an evidenced payment;
+preserve the query separately without altering printed amounts.
+`receipts --pending --save NEW_FILE`
 retains full history privately and exposes unresolved calls, including unresolved
 reviews, with explicit source-specific disposition.
 
@@ -78,14 +77,12 @@ Target candidates to source partner/account names or selected actual IDs:
 `inspect --candidates purchase|sale --partner-name NAME --tax-ids ID ... --limit 10
 --save FILE`; omit unused selectors. Tax-only IDs return reporting context;
 `--candidate-section taxes|accounts|partners|history` selects output; repeat as needed.
-Direction alone returns chart prefixes, not treatment ranks. Bounded tables retain
-native cells/order/ranks; displayed and native coverage differ. Saved shape/hash
-is historical evidence. Read omitted fields locally:
-`inspect --saved FILE --sha256 HASH --field POINTER`. Reuse exact saved evidence without broad dumps or new RPC. Use
+Direction alone returns chart prefixes. Read omitted fields locally:
+`inspect --saved FILE --sha256 HASH --field POINTER`. Use
 `inspect --source TEXT_ID --literal 'EXACT SOURCE VALUE'` issues handles for each actual
-occurrence (TEXT_ID is s1-embedded/actual OCR channel, not document ordinal); choose one via `work --copy FIELD HANDLE`. `--copy-line` preserves full
-text including layout whitespace; `--copy-after`, `--copy-between`, `--copy-column`
-select exact source values without offset counting. Keep actual bank descriptions.
+occurrence (TEXT_ID is s1-embedded/actual OCR channel, not document ordinal); choose
+one via `work --copy FIELD HANDLE`. `--copy-line` preserves layout whitespace;
+delimiter/column copies select exact values. Keep actual bank descriptions.
 
 Retain reviewed document treatment with `decide --record - --output NEW_DIR`
 as you work. Use the same document/archive syntax as final decide; no settlement
@@ -93,8 +90,12 @@ is needed. It returns actual archive paths/hashes and remaining source IDs. Reus
 pinned `--previous PATH --previous-sha256 SHA` for deltas and final composition;
 source judgments survive, current native scope/check judgments stay explicit.
 
-For completion prefer `decide --prepare --settlement SAVED --receipts SELECTED_FILES
---output NEW_DIR`, then returned text compose argv. Read decide help `/request` once for canonical categories. Supply actual document dispositions,
+For completion prefer `settle --current --prepare NEW_DIR`.
+Use current settlement before completion even for empty intake; assess its scopes.
+It saves native results before export, retains per-report delivery errors and prepares a bundle from pinned
+current-job receipts. Use returned completion.compose_argv and previous source
+decisions; reprepare only after supported inputs change. Explicit receipt selections
+remain available. Supply actual document dispositions,
 pages, scope judgments/checks, native blocker ownership and exceptions once.
 Every affected scope needs assessment; no native blocker is dropped. Helper owns
 immutable audit/result envelopes, native references/hashes and exact originals.
@@ -104,12 +105,15 @@ joins selected source texts and verified receipt facts. Add `document --fact`
 only for an uncovered field or discrepancy, not to repeat known identifiers.
 Local corrections edit retained commands; they need no new accounting pass.
 
-Retain immutable job evidence and the consolidated reply. Complete unaffected
-supported work. Separate client facts, review and internal gaps. Compose validates
-its handoff; revalidate only changed evidence or a precise issue.
+Separate client facts, review and internal gaps. Compose validates its handoff;
+revalidate only changed evidence or a precise issue.
 Use [completion](../odoo-accounting/references/completing-work.md),
 [artifact export](../odoo-accounting/references/artifact-export.md),
 [archive detail](../luxembourg-accounting/references/evidence-archive.md) or
 [operator method](../../agent_context/workbench-operator.md) for a concrete gap.
-Full schema supports novel payroll/corrections. Complete supported payroll through
-Odoo; human review precedes external filing/payment.
+
+Annual mapping gaps use `annual-context RECORD_ID --search 'label'` or `--fields ID ...`:
+installed year/form labels, mappings and gaps, no download/script. For provisional
+working copies check native scope/snapshot, export hashes and diagnostics; visual
+review stays unassessed unless actually needed/performed. Complete filing packages
+still require artifact inspection.

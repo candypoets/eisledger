@@ -684,7 +684,7 @@ def _codex_prompt(
          "For native records/invoices/bank matches prefer concise work text commands; "
          "the helper owns JSON/source bindings/native readback envelopes. Do not write "
          "Python plan builders. Native candidates use inspect --candidates purchase|sale with selector flags. "
-         "After settle, use decide --prepare --settlement SAVED --receipts FILES, then text decide "
+         "For completion prefer settle --current --prepare NEW_PRIVATE_DIR, then its returned text decide argv "
          "to retain judgments once and assemble audit/result; no JSON completion scripts. "
          "For supported accounting use the workbench skill's work/apply/settle "
          "path and generic native APIs for gaps. For positively verified empty-state "
