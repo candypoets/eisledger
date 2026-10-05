@@ -37,6 +37,8 @@ class Settings:
     odoo_host_data: Path
     workspace_uid: int | None
     workspace_gid: int | None
+    free_usage_budget_usd: str = "1.00"
+    subscription_enforcement: bool = False
     ecdf_allocator_database: Path | None = None
     ecdf_allocator_url: str | None = None
     vault_reader_gid: int | None = None
@@ -205,6 +207,8 @@ class Settings:
             if value.strip()
         )
         settings = cls(
+            free_usage_budget_usd=os.getenv("EISLEDGER_FREE_USAGE_BUDGET_USD", "1.00"),
+            subscription_enforcement=os.getenv("EISLEDGER_SUBSCRIPTION_ENFORCEMENT", "0") == "1",
             ecdf_allocator_database=Path(os.environ["EISLEDGER_ECDF_ALLOCATOR_DATABASE"])
             if os.getenv("EISLEDGER_ECDF_ALLOCATOR_DATABASE") else None,
             ecdf_allocator_url=(os.getenv("EISLEDGER_ECDF_ALLOCATOR_URL") or "").rstrip("/") or None,
