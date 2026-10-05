@@ -118,10 +118,14 @@ def main():
                   image, prior_campaign['clock'], args.timeout_seconds,
                   {'grandroute': read(folder / 'before.json')}, effort=prior['reasoning_effort'])
         candidate = measure(campaign / 'grandroute/candidate')
+        from solo_first_email_assertions import assess
+        assertions = assess(campaign)
+        save(campaign / 'first-document-assertions.json', assertions)
         save(campaign / 'comparison.json', {'reference': baseline, 'candidate': candidate,
             'equivalent_work_verified': False, 'speedup_claim': None,
             'limits': report['comparison_limit']})
         report['status'] = 'execution_finished_audit_required'
+        report['first_document_assertions_passed'] = assertions['assertions_passed']
     except Exception as error:
         report.update(status='controller_failed', error_type=type(error).__name__,
             recovery='Inspect retained private native/worker evidence; do not replay uncertain mutations.')

@@ -35,8 +35,37 @@ capability unknowns and source ambiguities separately. Read more only for a conc
 gap; ordinary inspect remains available. Exact candidate queries omit unrelated
 source payloads; reuse the prepared current-source projection. When supplied,
 `native_work` gives actual job-private commands and safe unfilled recipe inputs.
-Use exact `workbench-help TOPIC --field /request/FIELD` for missing contract details;
-ordinary full topic help remains available. No classifier or automatic treatment runs.
+Use `workbench-help TOPIC --brief` for actual section pointers, then select the
+needed `--field POINTER`. Sections differ by topic; `/request` is not universal
+and the empty pointer, not `/`, selects a whole object. Ordinary full topic help
+remains available. No classifier or automatic treatment runs.
+
+For a specific tax question, pass actual tax IDs without unused partner/account
+selectors; output retains taxes, signed repartitions, reporting ancestry and
+fiscal mappings. `--candidate-section taxes|accounts|partners|history` explicitly
+selects output sections, repeat as needed. The full native observation stays in
+the saved hash-bound file; omitted sections carry exact pointers. Retrieve needed
+unchanged sections locally; refresh relevant native evidence after configuration
+or ledger changes. Narrow output is not proof of complete native coverage.
+
+Exact copying in `work` accepts `--copy-line FIELD TEXT_ID LINE` (full text,
+layout whitespace preserved), `--copy-after FIELD TEXT_ID LINE 'EXACT PREFIX'`,
+`--copy-between FIELD TEXT_ID LINE 'EXACT PREFIX' 'EXACT SUFFIX'`, and
+`--copy-column FIELD TEXT_ID LINE 'EXACT SEPARATOR' ONE_BASED_COLUMN`.
+The latter three select bounded field values; ambiguous/missing delimiters remain
+errors. Do not substitute generic line-number labels for actual bank descriptions.
+Source-copy failures identify the generated input field before any ledger call;
+correct that selection, not the accounting treatment or other batch inputs.
+
+Authority evidence uses help topic `authority`: it advertises the shipped native
+ingest inputs, typed fact fields, provenance and recovery. For text-only work use
+an ordinary document `record --create`, one `child --field fact_ids --model
+eisledger.authority.fact` per explicit fact, and `--action action_record` only
+after choosing to freeze that reviewed projection. Omit Odoo-generated source_key,
+fact digests and value_present; child linkage needs no guessed document IDs.
+The existing `ingest_document(payload)` is an atomic idempotent alternative for
+generic calls. Read the actual consumer's `evidence-contract` before applying
+facts: recording alone does not authenticate the source or apply its facts.
 
 For selected native records, use `records MODEL --fields FIELD ... --where FIELD
 OP TYPE:VALUE`; repeated filters are AND. `workbench-help query --field /request`

@@ -70,6 +70,9 @@ def _fields(parser):
     parser.add_argument('--copy-line', nargs=3, action='append', default=[])
     parser.add_argument('--copy', nargs=2, action='append', default=[])
     parser.add_argument('--copy-span', nargs=5, action='append', default=[])
+    parser.add_argument('--copy-after', nargs=4, action='append', default=[])
+    parser.add_argument('--copy-between', nargs=5, action='append', default=[])
+    parser.add_argument('--copy-column', nargs=5, action='append', default=[])
     parser.add_argument('--read', action='append', default=[])
 
 
@@ -162,6 +165,12 @@ def _inputs(args, values=None, expected=None):
         if not start.isdecimal() or not end.isdecimal() or int(end) <= int(start):
             raise WorkCommandError('Copy span uses explicit zero-based start and exclusive end')
         _put(values, field, {'$source': {'text': text, 'line': _positive(line), 'start': int(start), 'end': int(end)}})
+    for field, text, line, prefix in args.copy_after:
+        _put(values, field, {'$source': {'text': text, 'line': _positive(line), 'after': prefix}})
+    for field, text, line, prefix, suffix in args.copy_between:
+        _put(values, field, {'$source': {'text': text, 'line': _positive(line), 'after': prefix, 'before': suffix}})
+    for field, text, line, separator, column in args.copy_column:
+        _put(values, field, {'$source': {'text': text, 'line': _positive(line), 'separator': separator, 'column': _positive(column)}})
     return values, expected
 
 

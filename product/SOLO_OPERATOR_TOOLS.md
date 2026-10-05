@@ -102,6 +102,43 @@ Explicit ordinary APIs remain available when an input shape is genuinely novel.
   and current relevance/treatment assessment. Hash equality alone is insufficient;
   this branch does not relax current source review requirements.
 
+## GrandRoute interface recovery iteration
+
+The interrupted seven-document email in campaign
+`solo-grandroute-7a87ebbb3dcf50e9` exercised 31 successful typed-filter reads,
+four saved inspections and eight successful text work calls. Thirty-three record
+reads returned 32,182 bytes combined. Six candidate views returned 63,690 bytes,
+including repeated unrelated account/partner sections in tax-specific reads.
+Five help calls guessed missing public pointers; the entrypoint itself advertised
+`/request` as universal even though contracts differ. Two local batches rejected
+exact source copying because layout whitespace was treated as an identifier
+error. The bank recovery replaced sixteen copied descriptions with generic
+line-number labels. These figures describe the stopped prefix, not completed
+token costs or independently certified accounting outcomes.
+
+This iteration keeps one Sol and the same native addons:
+
+- `workbench-help TOPIC --brief` exposes actual section pointers uniformly.
+  Missing public fields return compact errors with recovery argv. The skill uses
+  returned sections rather than guessed names. Known knowledge/key-conflict
+  errors also stay compact without hiding their failed RPC receipts.
+- Full-line copies preserve exact text, including layout whitespace, with a 4KiB
+  bound; identifier/span constraints remain. Text work also exposes existing
+  delimiter/column selectors. Source-copy errors point to the native input field
+  and retain the entire rejected batch before any dispatch.
+- Tax-only candidates show taxes with signed repartitions, report ancestry and
+  fiscal mappings; `--candidate-section` selects additional output sections.
+  Full native response/hash and omitted-section pointers remain available. Saved
+  evidence is historical; refresh after relevant native changes.
+- The authority help topic reads accepted input declarations from the shipped
+  native addon and documents existing `ingest_document`, document/fact recipes,
+  generated identity fields, consumer application and conflict recovery. Native
+  ingestion/projection semantics are unchanged; classifications remain explicit.
+- A private live counter file survives a hard stop. It contains only distinct
+  thread maxima and call counts, not auth, arguments, source content or a resumable
+  session. It is explicitly incomplete and may omit an in-progress response;
+  final workflow/CLI counters still determine completed usage.
+
 ## Validation
 
 Focused offline tests exercise typed filters, literal/type fidelity, native
@@ -112,9 +149,9 @@ contract, bounded view, operator guidance and help tests are included. Every tes
 uses temporary workspaces and mocked Odoo; no live provisioning or posting.
 
 The skill validator checks both changed skills; the runtime guidance test checks
-the complete skill still fits the existing 8KiB startup budget. No deployment or
-new real-Sol benchmark is performed in this branch. Speed/token improvement from
-these specific additions remains to be measured on matched complete outcomes,
+the complete skill still fits the existing 8KiB startup budget. No production
+deployment is performed in this branch. Speed/token improvement from
+these additions is evaluated on a fresh, bounded GrandRoute integration run,
 using the corrected mock first and native integration when native accounting
 outcomes are the subject. The implementation is ready to review without claiming
 a measured new production performance gain.

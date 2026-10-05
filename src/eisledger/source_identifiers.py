@@ -110,6 +110,9 @@ def select(snapshot: dict, spec: dict | str) -> str:
         except (KeyError, IndexError, ValueError):
             raise ValueError("Source token handle is outside retained text") from None
         spec = {"text": match[1], "line": int(match[2]), "start": token.start(), "end": token.end()}
+    # Whole-line text is transcription, not an identifier. Preserve layout bytes
+    # rather than trimming or substituting a description to satisfy ID rules.
+    full_line = isinstance(spec, dict) and set(spec) == {'text', 'line'}
     if isinstance(spec,dict) and set(spec)=={'text','line','separator','column'}:
         if (not isinstance(spec['text'],str) or type(spec['line']) is not int or type(spec['column']) is not int
                 or not 1<=spec['column']<=128 or not isinstance(spec['separator'],str) or not 1<=len(spec['separator'])<=32):
@@ -167,6 +170,10 @@ def select(snapshot: dict, spec: dict | str) -> str:
         value = line[spec["start"]:spec["end"]]
     except (KeyError, TypeError):
         raise ValueError("Unknown source text reference") from None
+    if full_line:
+        if len(value.encode('utf-8')) > 4096 or not value.strip():
+            raise ValueError('Select a nonblank source text line of at most 4KiB')
+        return value
     if len(value) > 256 or not value.strip() or value != value.strip():
         raise ValueError("Select a bounded nonblank identifier without surrounding whitespace")
     return value
@@ -182,6 +189,26 @@ def resolve_sources(value, snapshot: dict):
     if isinstance(value, list):
         return [resolve_sources(v, snapshot) for v in value]
     return value
+
+
+def resolve_work_sources(value, snapshot: dict):
+    """Add bounded field location to local work errors, without source contents."""
+    def walk(node, pointer=''):
+        if isinstance(node, dict):
+            if '$source' in node:
+                try:
+                    return resolve_sources(node, snapshot)
+                except ValueError as error:
+                    # Do not echo selectors, values, operation keys or arguments.
+                    from .workbench_commands import WorkCommandError
+                    location = pointer if len(pointer) <= 200 else '[deep selection]'
+                    raise WorkCommandError(f'Source copy at {location}: {error}') from None
+            return {key: walk(child, pointer + '/' + str(key).replace('~', '~0').replace('/', '~1'))
+                    for key, child in node.items()}
+        if isinstance(node, list):
+            return [walk(child, pointer + '/' + str(index)) for index, child in enumerate(node)]
+        return node
+    return walk(value)
 
 
 def has_sources(value) -> bool:

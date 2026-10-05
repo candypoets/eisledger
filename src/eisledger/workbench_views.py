@@ -9,6 +9,12 @@ import json
 
 MAX_PUBLIC_BYTES = 16 * 1024
 _DETAIL_FIELDS = {'native_query', 'fallback_query', 'fields', 'meaning', 'continuation'}
+CANDIDATE_SECTIONS = {
+    'partners': {'partners'}, 'accounts': {'accounts'}, 'history': {'history'},
+    # Tax rates alone do not establish reporting or fiscal-position meaning.
+    'taxes': {'taxes', 'repartition_field', 'repartitions', 'signed_tags',
+              'reporting', 'fiscal_positions', 'fiscal_mappings', 'fallback'},
+}
 
 
 def _pointer(parent, key):
@@ -47,16 +53,27 @@ def _candidate_node(value, pointer, limit):
     return deepcopy(value)
 
 
-def candidate_view(value, reference, limit=10):
+def candidate_view(value, reference, limit=10, sections=None):
     if type(limit) is not int or not 1 <= limit <= 20:
         raise ValueError('Candidate view limit must be 1..20')
+    if sections is not None and (not sections or any(s not in CANDIDATE_SECTIONS for s in sections)):
+        raise ValueError('Select actual candidate sections: partners, accounts, history, taxes')
     result = {'saved': deepcopy(reference), 'projection': 'bounded_native_candidates',
               'semantics': 'Native order/ranks/cells unchanged. A record_view has_more is display truncation; native has_more/state/coverage remain separate. Inspect the saved hash and exact pointers for omitted detail. No identity, treatment, completeness or freshness inferred.'}
     context = value.get('candidate_context') if isinstance(value, dict) else None
     if not isinstance(context, dict):
         return result | {'projection': 'native_shape_unavailable',
                          'reason': 'Native candidate_context object absent; inspect exact retained response fields.'}
-    result['candidate_context'] = _candidate_node(context, '/candidate_context', limit)
+    displayed = context
+    if sections:
+        keys = {'company_id', 'direction', 'move_type', 'selection', 'observation_sha256'}
+        keys.update(*(CANDIDATE_SECTIONS[s] for s in sections))
+        displayed = {k: v for k, v in context.items() if k in keys}
+        result['selected_sections'] = list(dict.fromkeys(sections))
+        result['missing_selected_sections'] = [s for s in sections if s not in context]
+        result['omitted_sections'] = [{'section': k, 'exact_pointer': _pointer('/candidate_context', k)}
+                                      for k in context if k not in keys]
+    result['candidate_context'] = _candidate_node(displayed, '/candidate_context', limit)
     if len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode()) > MAX_PUBLIC_BYTES:
         # Never fall back to a monolithic payload or clip native financial cells.
         return {k: v for k, v in result.items() if k != 'candidate_context'} | {

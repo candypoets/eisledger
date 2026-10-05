@@ -74,6 +74,11 @@ def _copy_sources(value):
     return resolve_sources(value, _source_catalog()) if has_sources(value) else value
 
 
+def _copy_work_sources(value):
+    from .source_identifiers import resolve_work_sources
+    return resolve_work_sources(value, _source_catalog()) if has_sources(value) else value
+
+
 def _json_array(value: str) -> list[Any]:
     try:
         parsed = json.loads(value)
@@ -279,6 +284,18 @@ def _run_with_diagnostics():
         _print_source_selector_error(error)
         raise SystemExit(2) from None
     except OdooProvisioningError as error:
+        known = {
+            'Unknown or unavailable knowledge topic. Run knowledge without a topic.': {
+                'error': 'unknown_knowledge_topic', 'help_argv': ['eisledger-odoo', 'knowledge'],
+                'recovery': 'Use an actual topic from the native overview; the failed RPC receipt remains.'},
+            'Operation key reused with different source-bound inputs': {
+                'error': 'operation_key_conflict',
+                'recovery': 'Inspect retained request/receipt, status --key ORIGINAL_KEY and actual native state. Preserve the original outcome; changed source-bound inputs require an explicit reviewed revision. Do not replay or rename a key blindly.'},
+        }
+        if str(error).strip() in known:
+            print(json.dumps({**known[str(error).strip()], 'ledger_dispatch': 'rpc_called',
+                              'retried': False}, separators=(',', ':')), file=sys.stderr)
+            raise SystemExit(2) from None
         # Only a known schema error is rewritten. No raw error/arguments/secrets
         # are echoed, and the failed RPC receipt remains failed, without retry.
         invalid = re.fullmatch(r"Invalid field ['\"]([A-Za-z_][A-Za-z0-9_]*)['\"] on model ['\"]([A-Za-z_][A-Za-z0-9_.]*)['\"]\.?", str(error).strip())
@@ -395,6 +412,9 @@ def _main() -> None:
     inspect.add_argument('--partner-ids', type=int, nargs='+')
     inspect.add_argument('--account-ids', type=int, nargs='+')
     inspect.add_argument('--tax-ids', type=int, nargs='+')
+    from .workbench_views import CANDIDATE_SECTIONS
+    inspect.add_argument('--candidate-section', choices=sorted(CANDIDATE_SECTIONS), action='append',
+                         help='Bounded candidate output section; repeat. Taxes includes reporting and fiscal mappings; full native response stays saved')
     apply = subcommands.add_parser('apply', help='Source-bound declarative native operation batches with idempotent readback receipts')
     apply.add_argument('plan', type=Path)
     apply.add_argument('--save', type=Path)
@@ -405,6 +425,7 @@ def _main() -> None:
     from .workbench_help import TOPICS
     helper = subcommands.add_parser('workbench-help', help='Public bounded helper contracts/schemas; no authentication, RPC or code inspection')
     helper.add_argument('topic', nargs='*', help='One or several explicit public topics; no topics returns discovery')
+    helper.add_argument('--brief', action='store_true', help='Compact command and actual section pointers; no contracts or RPC')
     helper.add_argument('--topic', dest='topic_option', choices=sorted(TOPICS), help='Equivalent explicit topic selector')
     helper.add_argument('--field', action='append', help='Exact JSON Pointer selection within the selected public contract; no RPC')
     intake = subcommands.add_parser('intake', help='Bounded native/source inspection and operator-selected empty-ledger intake composition; no accounting judgments or mutations')
@@ -582,11 +603,11 @@ def _main() -> None:
         result = run_commands(payload,
             Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job')),
             Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), args.output,
-            _recorded_client, _copy_sources)
+            _recorded_client, _copy_work_sources)
         _print_json(result, args.pretty)
         return
     if args.command == 'workbench-help':
-        from .workbench_help import help_contract
+        from .workbench_help import help_contract, brief_help
         if args.topic and args.topic_option:
             parser.error('Select one topic, positional or --topic')
         topics=args.topic or ([args.topic_option] if args.topic_option else [])
@@ -594,9 +615,21 @@ def _main() -> None:
             parser.error('Select distinct known public topics; workbench-help lists them')
         from .accounting_workbench import select_fields
         contract = {'topics':{t:help_contract(t) for t in topics}} if len(topics)>1 else help_contract(topics[0] if topics else None)
-        selected = select_fields(contract, args.field)
+        if args.brief and args.field:
+            parser.error('Select --brief discovery or exact --field detail')
+        if args.brief:
+            _print_json(brief_help(topics), args.pretty)
+            return
+        try:
+            selected = select_fields(contract, args.field)
+        except ValueError as error:
+            print(json.dumps({'error': 'invalid_help_field', 'reason': str(error),
+                'ledger_dispatch': 'not_called', 'retried': False,
+                'help_argv': ['eisledger-odoo', 'workbench-help', *topics, '--brief']},
+                ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
+            raise SystemExit(2) from None
         if args.field and len(json.dumps(selected, ensure_ascii=False, separators=(',', ':')).encode()) > 8192:
-            raise ValueError('Selected public fields exceed 8KiB; select narrower actual JSON pointers or one full topic')
+            parser.error('Selected public fields exceed 8KiB; select narrower actual JSON pointers or one full topic')
         _print_json(selected, args.pretty)
         return
     if args.command in {'reconcile-items','match-bank'}:
@@ -736,6 +769,8 @@ def _main() -> None:
             parser.error('Select one native query, source text or retained facts projection')
         if args.command=='inspect' and any((args.partner_name,args.account_name,args.partner_ids,args.account_ids,args.tax_ids)) and not args.candidates:
             parser.error('Candidate selector flags require --candidates purchase|sale')
+        if args.command=='inspect' and args.candidate_section and (not args.candidates or args.field):
+            parser.error('--candidate-section requires --candidates and is separate from exact --field')
         if args.command=='inspect' and args.sha256 and not args.saved:
             parser.error('--sha256 requires --saved')
         if args.command=='inspect' and args.literal and (not args.source or args.tokens):
@@ -855,7 +890,10 @@ def _main() -> None:
                           else {**result, 'saved': reference})
                 if args.command == 'inspect' and args.candidates and not args.field:
                     from .workbench_views import candidate_view
-                    result = candidate_view(result, reference, args.limit)
+                    sections = args.candidate_section
+                    if sections is None and args.tax_ids and not any((args.partner_name, args.account_name, args.partner_ids, args.account_ids)):
+                        sections = ['taxes']
+                    result = candidate_view(result, reference, args.limit, sections)
         _print_json(select_fields(result, getattr(args, 'field', None)), args.pretty)
         return
     if args.command in {"search-read", "search_read"}:

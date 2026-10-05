@@ -235,6 +235,7 @@ def run_workflow(
     session_id = None
     started = time.monotonic()
     private_home = None
+    usage_monitor = None
     auth = None
     original_auth = None
     try:
@@ -253,6 +254,8 @@ def run_workflow(
         original_auth = auth.read_bytes()
         (home / 'auth.json').write_bytes(original_auth)
         (home / 'auth.json').chmod(0o600)
+        from .codex_live_usage import LiveUsageMonitor
+        usage_monitor = LiveUsageMonitor(home, job_dir).start()
         environment = dict(os.environ, CODEX_HOME=str(home),
                            EISLEDGER_JOB_DIR=str(job_dir.resolve()),
                            EISLEDGER_WORKSPACE=str(workspace.resolve()))
@@ -364,6 +367,8 @@ def run_workflow(
         marker.write_text(json.dumps(report, indent=2) + '\n')
         if private_home is not None:
             try:
+                if usage_monitor is not None:
+                    usage_monitor.stop()
                 try:
                     native_traces = list(Path(private_home.name).glob('sessions/**/*.jsonl'))
                     counters = rollout_summary(native_traces)

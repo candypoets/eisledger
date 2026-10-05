@@ -14,10 +14,18 @@ INTAKE_ARCHIVE_POLICY = {
     'detail':'skills/luxembourg-accounting/references/evidence-archive.md contains document-boundary, authority, allocation and detailed naming rules; load the relevant section for those cases.'}
 
 TOPICS = {
+    'authority': {
+        'command': 'eisledger-odoo workbench-help authority; eisledger-odoo evidence-contract CONSUMER_MODEL',
+        'recording': 'Use work record --model eisledger.authority.document --create with actual provenance/classification fields; child --field fact_ids --model eisledger.authority.fact with each explicit typed source fact. Optional --action action_record freezes the reviewed projection in that atomic operation. Helper owns JSON/child IDs/readbacks; Sol owns every classification, fact and effective period.',
+        'native_method': 'eisledger.authority.document.ingest_document(PAYLOAD) is an existing idempotent atomic document/facts method returning the actual document ID. Generic call/apply remains available for this method and novel shapes; payload facts is an array of typed fact objects, not native one-to-many commands.',
+        'generated': 'Never supply source_key, canonical_value_json, fact_digest or value_present. Odoo generates them. Do not send fact document_id in ingest payload: Odoo links facts. Ordinary work child links through fact_ids without guessing IDs.',
+        'identity': 'Preserve the original email Message-ID, original filename/MIME, exact archived path/SHA-256 and observed received_at from current job/transport provenance. Preserve archive bytes before recording. Never use a document digest as an invented source_key. Same native source identity with different semantic inputs is a conflict, not a new source.',
+        'review': 'Recording does not authenticate the issuer or apply facts to consumers. Select classifications/fact keys from the source and the actual consumer evidence-contract; source locator/effective periods remain explicit. Use existing evidence-apply/record_and_apply for supported consumer application, not guessed field bindings.',
+        'recovery': 'Inspect source-bound receipt/status and actual document/facts after failure or uncertain response. The same work operation key with changed inputs is rejected. Preserve original blocked outcome and explicitly reviewed corrected inputs; a changed output directory or key alone is not a safe retry. Recorded evidence is immutable; supported correction uses supersession, never silent edits.'},
     'candidates': {
         'command': 'eisledger-odoo inspect --candidates purchase|sale --limit 10 --save internal/CANDIDATES.json',
         'selectors': '--partner-name NAME, --account-name NAME, --partner-ids ID ID, --account-ids ID ID, --tax-ids ID ID; omit unused selectors. Names <=160 chars, positive actual IDs <=20/selector, limit1..20.',
-        'semantics': 'Target relevant partner/account names or selected IDs; direction alone returns chart prefixes, not ranked treatment. Existing JEV native history/ranks, tax fields and selected-tax mappings remain alternatives. --save is required: full native response/hash, bounded columns/rows view, native coverage separate from display truncation. Exact --field keeps native shape; inspect --saved FILE --sha256 HASH --field POINTER reads omitted detail locally. No source dump, treatment inference or retry. Other mapping contexts retain query-file API.'},
+        'semantics': 'Target relevant partner/account names or selected IDs; direction alone returns chart prefixes, not ranked treatment. --save retains full native response/hash. Tax IDs alone print taxes/reporting/mappings; --candidate-section partners|accounts|history|taxes repeats to select output. Taxes always includes signed tags, report ancestry and fiscal mappings; omission is not empty native data. Bounded columns/rows preserve cells/coverage; saved exact pointers retrieve omitted sections locally. Exact --field retains native shape. Refresh relevant evidence after native changes. No classification or retry; other mapping contexts retain query-file API.'},
     'decide': {
         'command': 'eisledger-odoo decide --prepare --settlement internal/SETTLEMENT.json --receipts internal/WORK/receipts.json --output internal/JOB/finish-input; then decide BUNDLE - --output internal/JOB/finish',
         'request': {
@@ -44,7 +52,8 @@ TOPICS = {
             'record': 'record KEY --source ID --model MODEL --create|--ids ID,ID [FIELD_FLAGS] [--action PUBLIC_NATIVE_METHOD]; any actual native model, no artificial allowlist',
             'child': 'child --field RELATION_FIELD --model MODEL [FIELD_FLAGS]; follows its explicit create record; exact child/cardinality readback',
             'match': 'match KEY --source ID --source ID --bank ID --counterpart ID --items ID,ID --account ID --partner ID --full|--partial; existing JEV structural/relationship/native reconciliation guards',
-            'field_flags': '--text FIELD TEXT, --number FIELD SOURCE_LITERAL, --id FIELD ID, --boolean FIELD true|false, --many FIELD ID,ID|none, --copy FIELD RETURNED_SOURCE_HANDLE, --copy-line FIELD TEXT_ID LINE, --copy-span FIELD TEXT_ID LINE START END, --read FIELD; repeat flags for distinct fields',
+            'field_flags': '--text FIELD TEXT, --number FIELD SOURCE_LITERAL, --id FIELD ID, --boolean FIELD true|false, --many FIELD ID,ID|none, --copy FIELD RETURNED_SOURCE_HANDLE, --copy-line FIELD TEXT_ID LINE (layout whitespace preserved), --copy-span FIELD TEXT_ID LINE START END, --read FIELD; repeat flags for distinct fields',
+            'exact_fields': '--copy-after FIELD TEXT_ID LINE PREFIX; --copy-between FIELD TEXT_ID LINE PREFIX SUFFIX; --copy-column FIELD TEXT_ID LINE SEPARATOR ONE_BASED_COLUMN. Exact literal delimiters must be present and unambiguous; no trimming, offset counting or invented text. Preserve actual bank descriptions.',
             'comparisons': '--expect-text|--expect-number|--expect-id|--expect-boolean FIELD VALUE; selected explicit final/native source comparisons, no calculated expectations',
             'sources': 'Repeat --source with actual current manifest ordinals; helper retains path/hash. Prior source: --evidence RETAINED_PATH SHA256. Inspect identity/treatment before selecting create.',
             'syntax': 'One command per line, shell-style quoting, parsed never executed; quoted heredoc prevents shell expansion. No JSON/Python writer. One records/invoices batch or one bank batch per invocation. Bank IDs must already be inspected, never inferred.',
@@ -317,4 +326,21 @@ def help_contract(topic=None):
     if topic == 'apply':
         value['request_schema'] = transport_contract().operation_schema()
         value['semantics'] = transport_contract().contract()['semantics']
+    if topic == 'authority':
+        from .authority_contract import input_contract
+        value['inputs'] = input_contract()
     return value
+
+
+def brief_help(topics):
+    """Uniform discovery from actual public keys, never guessed aliases."""
+    if not topics:
+        return {'topics': sorted(TOPICS), 'detail_argv': ['eisledger-odoo', 'workbench-help', 'TOPIC', '--brief']}
+    entries = []
+    for topic in topics:
+        contract = help_contract(topic)
+        entries.append({'topic': topic, 'command': contract.get('command', contract.get('scaffold')),
+            'sections': ['/' + key.replace('~', '~0').replace('/', '~1') for key in contract
+                         if key not in {'schema_version', 'topic'}],
+            'detail_argv': ['eisledger-odoo', 'workbench-help', topic, '--field', 'ACTUAL_SECTION_POINTER']})
+    return entries[0] if len(entries) == 1 else {'topics': entries}

@@ -56,11 +56,16 @@ def test_exact_public_help_fields_preserve_actual_contract_without_auth(monkeypa
 def test_missing_public_help_field_returns_bounded_actual_paths_no_payload(monkeypatch,capsys):
     monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:pytest.fail('No RPC'))
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','workbench-help','records','--field','/request/fictional'])
-    with pytest.raises(ValueError) as error:odoo_cli.main()
-    diagnostic=json.loads(str(error.value).split('; diagnostics=')[1])
+    with pytest.raises(SystemExit) as error:odoo_cli.main()
+    assert error.value.code == 2
+    output=capsys.readouterr()
+    response=json.loads(output.err)
+    diagnostic=json.loads(response['reason'].split('; diagnostics=')[1])
     assert diagnostic['parent_pointer']=='/request'
     assert '/request/children' in diagnostic['available_child_pointers']
-    assert len(str(error.value).encode())<=1024 and capsys.readouterr().out==''
+    assert len(response['reason'].encode())<=1024 and output.out==''
+    assert response['ledger_dispatch']=='not_called' and 'Traceback' not in output.err
+    assert response['help_argv']==['eisledger-odoo','workbench-help','records','--brief']
 
 
 def test_oversized_exact_help_projection_is_explicit_not_truncated(monkeypatch,capsys):
@@ -68,8 +73,9 @@ def test_oversized_exact_help_projection_is_explicit_not_truncated(monkeypatch,c
     monkeypatch.setattr(workbench_help,'help_contract',lambda topic:{'large':'sensitive'*2000})
     monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:pytest.fail('No RPC'))
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','workbench-help','records','--field','/large'])
-    with pytest.raises(ValueError,match='exceed 8KiB'):odoo_cli.main()
-    assert capsys.readouterr().out==''
+    with pytest.raises(SystemExit):odoo_cli.main()
+    output=capsys.readouterr()
+    assert output.out=='' and 'exceed 8KiB' in output.err and 'Traceback' not in output.err
 
 
 def test_cli_recipe_preflight_then_native_apply_and_private_receipt(monkeypatch,tmp_path,capsys):

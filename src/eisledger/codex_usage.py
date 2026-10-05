@@ -70,7 +70,7 @@ def summarize(paths, *, rollout_counters=None):
     return result
 
 
-def rollout_summary(paths):
+def rollout_summary(paths, *, tolerate_partial=False):
     """Metadata only: native session counters include tools absent from CLI JSON.
 
     Do not retain arguments, outputs, images or auth in this projection. Completion
@@ -81,7 +81,12 @@ def rollout_summary(paths):
         thread = None
         with path.open() as source:
             for line in source:
-                row = json.loads(line)
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError:
+                    if tolerate_partial and not line.endswith('\n'):
+                        break  # Native writer has not completed its last record.
+                    raise
                 payload = row.get('payload', {})
                 if row.get('type') == 'session_meta':
                     thread = payload.get('id')

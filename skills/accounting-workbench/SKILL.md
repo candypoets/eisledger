@@ -49,14 +49,12 @@ or abbreviation alone. Check active and price_include explicitly. Copy the exact
 printed unit/net/gross input appropriate to that native contract; never substitute
 a total for unit price, infer a discount or repair a tax calculation yourself.
 
-`workbench-help TOPIC --field /request` discloses the exact missing public
-contract without RPC/code reads. Other actual pointers and `/topics/TOPIC/FIELD`
-select narrower fields; missing pointers return actual child paths. Reuse supplied
-contracts. Topics include work, inspect, records, apply, bank/reconcile, reports,
-settle, status, artifacts, decide, audit, result and call-review. Native knowledge
-and exact fields supply unfamiliar treatment/configuration; full native APIs
-remain available. An unavailable transport is an internal limitation, never
-proof of absent company or a new client accounting question.
+`workbench-help TOPIC --brief` lists actual section pointers without RPC; load the
+needed `--field`, reuse supplied contracts. Sections differ by topic. Knowledge
+and targeted fields supply unfamiliar treatment/configuration; full APIs remain
+available. Transport failure is internal, not absent company or client evidence.
+Authority projections use help `authority` and consumer `evidence-contract`;
+Odoo generates source keys and fact digests.
 
 Prefer `work - --output internal/JOB/work-01` with quoted text heredoc. Work help
 documents invoice/line, generic record/child and bank-match syntax. Sol supplies
@@ -82,14 +80,17 @@ reviews remain visible and must carry explicit source-specific disposition.
 
 Target candidates to source partner/account names or selected actual IDs:
 `inspect --candidates purchase|sale --partner-name NAME --tax-ids ID ... --limit 10
---save FILE`; omit unused selectors. Direction alone returns chart prefixes, not
-a treatment rank. Bounded columns/rows preserve native cells, order and ranks;
-native coverage and displayed coverage differ. The full saved native shape/hash
-remains evidence, not current freshness. Read precise omitted fields locally:
+--save FILE`; omit unused selectors. Tax-only IDs return tax/reporting context;
+`--candidate-section taxes|accounts|partners|history` selects output; repeat as needed.
+Direction alone returns chart prefixes, not treatment ranks. Bounded tables retain
+native cells/order/ranks; displayed and native coverage differ. Saved shape/hash
+is historical evidence. Read omitted fields locally:
 `inspect --saved FILE --sha256 HASH --field POINTER`. No broad catalog/source dump
 or new RPC when retained exact evidence answers the question. Literal inspection
 `inspect --source ID --literal 'EXACT SOURCE VALUE'` issues handles for each actual
-occurrence; explicitly choose one via `work --copy FIELD HANDLE`, no offset counting.
+occurrence; choose one via `work --copy FIELD HANDLE`. `--copy-line` preserves full
+text including layout whitespace; `--copy-after`, `--copy-between`, `--copy-column`
+select exact source values without offset counting. Keep actual bank descriptions.
 
 For completion prefer `decide --prepare --settlement SAVED --receipts SELECTED_FILES
 --output NEW_DIR`, then returned text compose argv. Read decide help `/request`
