@@ -300,8 +300,11 @@ def _source_row(doc, path, sha, file_hashes, errors):
     original_verified = bool(sha) and file_hashes.get(path) == sha
     archive_verified = bool(sha) and file_hashes.get(doc.get("archive_path")) == sha
     native_links = doc.get("native_receipts", [])
+    source_paths = {path}
+    if archive_verified:
+        source_paths.add(doc['archive_path'])
     links = [{"key": link.get("key"), "readback_records": deepcopy(link.get("readback_records", [])),
-              "source_bound": any(s.get("sha256") == sha and s.get("reference") == path
+              "source_bound": any(s.get("sha256") == sha and s.get("reference") in source_paths
                                   for s in link.get("sources", [])),
               "receipt_file_verified": _evidence_verified(link.get("evidence"), file_hashes)}
              for link in native_links]

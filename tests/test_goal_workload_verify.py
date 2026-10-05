@@ -68,6 +68,25 @@ def test_observed_completed_counts_do_not_certify_source_semantics_or_equivalenc
     assert output["sources"]["documents"][0]["native_links"][0]["receipt_file_verified"]
 
 
+@pytest.mark.parametrize('fault', [None, 'wrong_path', 'wrong_hash', 'unverified_archive'])
+def test_native_receipt_can_bind_exact_verified_archive_copy(fault):
+    native, kwargs = example()
+    receipt = kwargs['source_audit']['documents'][0]['native_receipts'][0]
+    receipt['sources'][0]['reference'] = 'archive/source.pdf'
+    if fault == 'wrong_path':
+        receipt['sources'][0]['reference'] = 'archive/unrelated.pdf'
+        kwargs['file_hashes']['archive/unrelated.pdf'] = 'd' * 64
+    elif fault == 'wrong_hash':
+        receipt['sources'][0]['sha256'] = 'a' * 64
+    elif fault == 'unverified_archive':
+        kwargs['file_hashes'].pop('archive/source.pdf')
+    output = audit_stage(native, **kwargs)
+    link = output['sources']['documents'][0]['native_links'][0]
+    assert link['source_bound'] is (fault is None)
+    assert bool(output['errors']) is (fault is not None)
+    assert output['performance_comparison_eligible'] is False
+
+
 def annual_example():
     native,kwargs=example()
     native['annual_vat']=[{'id':12,'year':2025,'filing_regime':'quarterly',

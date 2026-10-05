@@ -220,16 +220,92 @@ now match, while a separate semantic applicability gate remains unresolved and
 any existing generated version still requires verified exports. The saved recheck
 has zero report-registration errors; the original benchmark artifacts are retained.
 
-Remaining limits: actual Odoo QWeb rendering needs validation in a disposable
-environment after the addon upgrade; current coverage tests use mocked rendering.
-The existing financial overview still aggregates ledger amounts in application
-code (`vault_summary.py`); migrating those calculations into native Odoo reporting
-remains necessary for full calculation ownership. No additional paid model run,
-deployment, external filing, or mutation of the retained ledger was performed.
+These were the limits at that checkpoint: QWeb rendering had only mocked
+coverage, and the financial overview still aggregated amounts in application
+code. Commit `68668d5` moved the overview calculations into the native Odoo
+`eisledger.accounting.financial.summary.generate` service; the application now
+validates and presents its projection. The later disposable run described below
+also exercises actual QWeb rendering and native summary readback. No deployment
+or external filing was performed.
 The focused offline regression suite passed 344 tests in 24.63 seconds, including
 completion-hook wiring, native savepoint behavior, scope coverage, immutable
 provisional export checks, current/earlier copies, authenticated client downloads,
 company gaps, and report-registration semantics. QWeb rendering itself is mocked.
+
+## Early decisions and provenance: two-email diagnostic
+
+Commit `aa7bb59` adds source-only `decide --record` checkpoints, reuse of pinned
+source decisions at completion, canonical authority archives validated before
+dispatch, and bounded source-selector/argument recovery. No classifications or
+readiness judgments are inferred by these helpers. The operator skill stays
+within the existing 8KiB startup budget.
+
+The fresh GrandRoute campaign `solo-grandroute-2a7447392529fe6d` ran exactly two
+emails (onboarding, then seven PDFs) with real `gpt-6.1-sol` at medium effort and
+fresh disposable native Odoo. Image, evidence, model, effort, clock and initial
+native snapshot match the retained `solo-grandroute-d52ed4ea42b003b6` reference.
+The installed addons differ: automatic working drafts and native financial
+summary are now present. This is a combined diagnostic, not an isolated interface
+comparison or certification of equivalent accounting work.
+
+| Document email measurement | Retained reference | New candidate |
+| --- | ---: | ---: |
+| Elapsed seconds | 890.931 | 1,498.282 |
+| Total input tokens | 3,803,844 | 7,401,924 |
+| Cached input tokens | 3,569,280 | 7,181,824 |
+| Uncached input tokens | 234,564 | 220,100 |
+| Output tokens | 19,157 | 33,601 |
+| Shell calls | 118 | 184 |
+| Failed shell calls | 8 | 11 |
+
+Uncached input decreased 6.17%, while elapsed time increased 68.17% and output
+increased 75.40%. Including onboarding, elapsed time increased from 987.215 to
+1,894.676 seconds and uncached input from 261,420 to 323,867 tokens. The original
+onboarding needed no report work; the candidate needed a correction when the
+automatic completion hook introduced a current-year report scope. These results
+do not establish a speed or overall token-efficiency improvement.
+
+Sol used the early source checkpoint twice, retained all seven documents, and
+imported the pinned checkpoint at completion. It used 36 typed native queries,
+two saved query projections and 11 successful `work` batches; no Python JSON
+request writer was detected. All seven original/archive pairs and the authority
+archive checksum were verified. Company address fields were filled. Native
+readbacks show three posted and paid invoices (BMW purchase/sale plus showroom),
+one notary draft, 20 bank rows and three invoice/bank reconciliation links. The
+reference posted two invoices and left two drafts, so supported-work equivalence
+remains unverified. The showroom uses the fixed-asset account `224110`; allocation
+and other treatment/applicability checks still require source semantic review.
+
+Automatic report work exposed an exporter collision: QWeb may produce a new PDF
+hash for an unchanged JSON snapshot. The candidate retained two final export
+errors and recovered native settlement through the generic API rather than
+claiming successful delivery. Commit `7d4732d` stores each working PDF under its
+own hash and diagnoses out-of-range source excerpts before reading sources or
+dispatching. A separate read-only export check retrieved six existing report
+scopes and 12 real native working artifacts with matching hashes; it did not
+change the active agent workspace or recompute reports. The actual native
+financial-summary service also returned successfully. The fixed exporter has
+not yet been exercised by another full Sol run.
+
+Three original mechanical audit errors were traced to exact verified archive
+references being rejected where the grader expected inbox references. The
+corrected source check accepts only the document's own archive with a matching
+retained hash. Wrong paths, wrong hashes and absent archive evidence still fail.
+The saved source-provenance recheck has no errors; original audit artifacts are
+preserved. All semantic review gates remain unresolved. Both campaign-owned
+workers and Odoo/PostgreSQL containers were stopped after readback; state was
+retained, and other worktree services were untouched.
+
+The next bottleneck is scope discovery and report completion: current scopes
+should be visible before finalization, avoiding a surprise correction on empty
+intake. Final source decisions were reused, but the final command still contained
+13,124 bytes of report/check/exception judgments. Reuse alone does not eliminate
+that report workload. No deployment, external filing or third email occurred.
+
+Offline validation: 597 focused tests passed before the run; the added partial
+source test passed in a 38-test targeted rerun. The export/excerpt follow-up
+passed 47 tests in 1.30 seconds, and the archive-provenance grader follow-up passed
+65 tests in 0.32 seconds. Overlapping suites are not summed as unique coverage.
 
 ## Validation
 
