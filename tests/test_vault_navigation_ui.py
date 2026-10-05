@@ -12,7 +12,7 @@ def test_navigation_names_and_existing_routes():
     assert links['Overview'] == '/vault/app'
     assert links['Accounting'] == '/vault/app/accounting'
     assert links['Review'] == '/vault/app/needs-review'
-    assert list(links) == ['Overview', 'Documents', 'Accounting', 'Review', 'Settings']
+    assert list(links) == ['Overview', 'Documents', 'Accounting', 'Review', 'Settings', 'Subscription · €99/year']
     assert 'The vault' not in links and 'The ledger' not in links
     assert nav.xpath('./a[@aria-current="page"]')[0].text_content() == 'Overview'
 

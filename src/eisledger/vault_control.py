@@ -82,6 +82,20 @@ class VaultControlServer:
 
 def dispatch(vault: VaultService, request: dict[str, Any]) -> dict[str, Any]:
     operation = request.get("operation")
+    if operation == "subscription_status":
+        import hashlib
+        from .contributors import owner_session
+        from .subscription_usage import SubscriptionUsage
+        session = str(request.get('session') or '')
+        with vault.store.connect() as db:
+            owner = owner_session(db, hashlib.sha256(session.encode()).hexdigest())
+        if not owner:
+            return {'ok': False, 'error': 'owner_required'}
+        meter = SubscriptionUsage(vault.store, vault.workspaces,
+                                  vault.settings.free_usage_budget_usd,
+                                  vault.settings.agent_engine,
+                                  vault.settings.subscription_enforcement)
+        return {'ok': True, 'subscription': meter.status(owner['tenant_id'])}
     if operation in {"filing_handoff_context", "filing_handoff_start"}:
         from .filing_handoff import request_handoff
         return request_handoff(vault, str(request.get('session') or ''),

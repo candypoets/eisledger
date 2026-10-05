@@ -26,6 +26,7 @@ from .mail import mock_mail_bytes, parse_inbound
 from .models import AuthenticationEvidence, InboundMail, MockMail
 from .odoo import OdooClient, OdooCredentials, OdooProvisioner
 from .runtime import AgentRuntime, build_runtime
+from .subscription_usage import SubscriptionUsage, notify_admission_block
 from .store import Store
 from .util import new_id, normalize_email, utcnow
 from .vault import VaultService
@@ -67,6 +68,10 @@ class EisledgerService:
             settings.workspace_uid,
             settings.workspace_gid,
             settings.vault_reader_gid,
+        )
+        self.subscription_usage = SubscriptionUsage(
+            self.store, self.workspaces, settings.free_usage_budget_usd,
+            settings.agent_engine, settings.subscription_enforcement,
         )
         self.odoo = OdooProvisioner(settings)
         self.runtime = runtime or build_runtime(
@@ -975,7 +980,18 @@ class EisledgerService:
             job = self.store.get_job(job_id)
             if job["status"] != "queued":
                 return job
-            while not self.store.start_job(job_id):
+            meter = self.subscription_usage
+            meter.reconcile(job['tenant_id'])
+            while True:
+                admission, usage_attempt = meter.claim(job_id)
+                if admission == 'running':
+                    break
+                if admission in {'subscription_required', 'usage_unknown'}:
+                    notify_admission_block(self, job, admission)
+                    return {**self.store.get_job(job_id), 'admission_reason': admission}
+                if admission == 'finished':
+                    return self.store.get_job(job_id)
+
                 job = self.store.get_job(job_id)
                 if job["status"] != "queued":
                     return job
@@ -1009,14 +1025,17 @@ class EisledgerService:
                 }
                 job_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
                 self.workspaces._ownership(job_path)
-                result = self.runtime.run(
-                    job_path,
-                    self.workspaces.host_job_directory(job_id),
-                    self.workspaces.host_workspace(tenant["id"]),
-                    self.odoo.secret_path(tenant["id"], host=True)
-                    if self.settings.odoo_provisioner == "live"
-                    else None,
-                )
+                try:
+                    result = self.runtime.run(
+                        job_path,
+                        self.workspaces.host_job_directory(job_id),
+                        self.workspaces.host_workspace(tenant["id"]),
+                        self.odoo.secret_path(tenant["id"], host=True)
+                        if self.settings.odoo_provisioner == "live"
+                        else None,
+                    )
+                finally:
+                    meter.ingest(usage_attempt)
                 result = _validate_codex_result(result)
                 if has_payroll_references(result):
                     try:

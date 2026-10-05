@@ -596,6 +596,7 @@ NAV_ITEMS = (
     ("/vault/app/accounting", "Accounting", "accounting"),
     ("/vault/app/needs-review", "Review", "needs_review"),
     ("/vault/app/company", "Settings", "company"),
+    ("/vault/app/subscription", "Subscription · €99/year", "subscription"),
 )
 
 CATEGORY_ORDER = (

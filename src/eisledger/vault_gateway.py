@@ -178,6 +178,9 @@ def create_vault_app(
             raise HTTPException(status_code=401, detail="A current magic-link session is required")
         return result
 
+    from .subscription_ui import register_subscription_routes
+    register_subscription_routes(application, control, authorized, settings.contact_email)
+
     def contributor_result(operation: str, session: str | None, **values: str) -> dict:
         authorized(session)
         result = control.call(operation, session=session or "", **values)
