@@ -10,7 +10,7 @@ from .filing_preparation import verified_bytes
 from .workbench_artifacts import artifact_bytes, private_path, save_private
 
 
-def working_draft_check(settlement_path, workspace, destination, *, company=None, currency=None):
+def working_draft_check(settlement_path, workspace, destination, *, company=None, currency=None, report_indices=None):
     root = Path(workspace).resolve()
     path = private_path(root, settlement_path)
     if path.stat().st_size > 25 * 1024 * 1024: raise ValueError('Oversized settlement evidence')
@@ -24,8 +24,14 @@ def working_draft_check(settlement_path, workspace, destination, *, company=None
     folder = private_path(root, destination)
     folder.mkdir(parents=True, mode=0o700, exist_ok=False)
     reports = []
-    for native in settlement['reports']:
+    if report_indices is not None and (not isinstance(report_indices, list)
+            or any(type(i) is not int or not 0 <= i < len(settlement['reports']) for i in report_indices)
+            or len(set(report_indices)) != len(report_indices)):
+        raise ValueError('Select distinct actual native report indices')
+    for native_index, native in enumerate(settlement['reports']):
+        if report_indices is not None and native_index not in report_indices: continue
         row = {k: native.get(k) for k in ('kind', 'model', 'record_id', 'scope')}
+        row['native_report_index'] = native_index
         row.update(issues=[], files=[], visual_review='unassessed', filing_ready=False)
         row['native_blockers'] = native.get('blockers', [])
         row['export_errors'] = [e for e in settlement.get('export_errors', [])
@@ -66,11 +72,12 @@ def working_draft_check(settlement_path, workspace, destination, *, company=None
             pdf_ref, pdf = artifact_bytes(root, pdfs[0])
             if pdf_ref.sha256 != metadata.get('pdf_sha256'):
                 raise ValueError('PDF hash differs from selected native draft metadata')
+            row['files'].append(pdf_ref.model_dump())
             if not pdf.startswith(b'%PDF-'): raise ValueError('Working PDF header invalid')
             parsed = subprocess.run(['pdfinfo', '-'], input=pdf, capture_output=True, timeout=20, check=True)
             pages = re.search(rb'^Pages:\s+(\d+)\s*$', parsed.stdout, re.MULTILINE)
             if not pages or int(pages[1]) < 1: raise ValueError('Working PDF page inventory unavailable')
-            row['pdf_pages'] = int(pages[1]); row['files'].append(pdf_ref.model_dump())
+            row['pdf_pages'] = int(pages[1])
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
             row['issues'].append({'reason': 'working_draft_inspection_gap', 'detail': str(error)[:512]})
         row['mechanical_checks_passed'] = not row['issues'] and not row['export_errors']

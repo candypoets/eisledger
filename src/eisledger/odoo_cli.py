@@ -470,6 +470,8 @@ def _main() -> None:
     settle.add_argument('--save', type=Path, help='Retain complete settlement privately; print compact scope receipts')
     settle.add_argument('--prepare', type=Path, help='Prepare one completion bundle using retained current-job receipts; native result survives partial export')
     settle.add_argument('--receipts', type=Path, nargs='*', default=None, help='Override current-job receipt discovery with explicit saved files')
+    settle.add_argument('--previous', type=Path, help='Current source-only decision checkpoint for completion')
+    settle.add_argument('--previous-sha256', help='Pin the selected source checkpoint exactly')
     status = subcommands.add_parser('status', help='Compact settlement and mutation status; exact keys include readback receipts')
     status.add_argument('--key', action='append')
     status.add_argument('--limit', type=int, default=40)
@@ -622,9 +624,10 @@ def _main() -> None:
             if isinstance(payload, str): payload = payload.encode('utf-8')
             result = record(job, workspace, payload, args.output, previous=args.previous, previous_sha256=args.previous_sha256)
         elif args.prepare:
-            if not args.settlement or args.bundle or args.commands or args.previous or args.previous_sha256:
+            if not args.settlement or args.bundle or args.commands or bool(args.previous) != bool(args.previous_sha256):
                 parser.error('Prepare requires --settlement and explicit --receipts; no decision input')
-            result = prepare(job, workspace, args.settlement, args.receipts, args.output)
+            result = prepare(job, workspace, args.settlement, args.receipts, args.output,
+                             previous=args.previous, previous_sha256=args.previous_sha256)
         else:
             if not args.bundle or not args.commands or args.settlement or args.receipts or args.previous_sha256 and not args.previous:
                 parser.error('Compose requires BUNDLE COMMANDS|-; preparation flags are separate')
@@ -931,6 +934,13 @@ def _main() -> None:
                 query.setdefault('after', args.after)
             if args.command == 'settle' and args.receipts is not None and not args.prepare:
                 parser.error('--receipts belongs to settle --prepare NEW_DIR')
+            if args.command == 'settle' and (args.previous or args.previous_sha256):
+                if not args.prepare or bool(args.previous) != bool(args.previous_sha256):
+                    parser.error('Source checkpoint requires --prepare, --previous and --previous-sha256')
+                from .workbench_completion_view import source_checkpoint
+                from .workbench_audit import audit_template
+                source_checkpoint(job, workspace.resolve(), audit_template(job, workspace, retain_unverified=True),
+                                  args.previous, args.previous_sha256)
             if args.command == 'settle' and args.prepare:
                 from .workbench_completion import snapshot
                 from .workbench_artifacts import private_path
@@ -1000,7 +1010,8 @@ def _main() -> None:
                     from .workbench_completion import prepare, snapshot
                     if indexed_receipts is not None and snapshot(job, workspace) != indexed_receipts:
                         raise ValueError('Current-job native receipt inventory changed during settlement; retained native result remains available, prepare from verified current evidence')
-                    completion = prepare(job, workspace, reference['path'], selected_receipts, args.prepare)
+                    completion = prepare(job, workspace, reference['path'], selected_receipts, args.prepare,
+                                         previous=args.previous, previous_sha256=args.previous_sha256)
                     result = {key: result[key] for key in ('settlement', 'delivery_state', 'export_errors', 'native_observation', 'open_bank_movements')}
                     result['completion'] = completion
                 if args.command == 'inspect' and args.candidates and not args.field:

@@ -135,16 +135,33 @@ source distinctions; no discount inference, arithmetic or trial posting to decid
   Prepared native-work metadata supplies exact artifact-check argv. Preserve its
   full `inspection.json`; `workbench-help audit --field /preview_review` gives
   the actual review acknowledgment shape and requires explicit viewed coverage.
-- Finish with `decide --prepare --settlement SAVED --receipts SELECTED_FILES
-  --output NEW_DIR`. Its inventory enumerates every source/scope, native blocker
-  and blocked receipt; review exactly what applies. `workbench-help decide
-  --field /request` gives text grammar. Supply document/source assessment and
+- Finish with `settle --current --prepare NEW_DIR`. Add `--previous PATH
+  --previous-sha256 SHA` for your current source checkpoint; it validates before
+  native dispatch and carries the exact reference into `completion.compose_argv`.
+  `completion.view` joins every report's native state/calculation flag, scope,
+  blocker handles, draft snapshot metadata, hash-checked files and PDF parser/page
+  results. It names recorded exceptions and counts remaining source/native/scope
+  decisions. Read the returned `command_shapes` and use `compose_argv` directly.
+  Supply document/source assessment and
   actual page coverage, each native scope/state/check, explicit owner-tagged
   exceptions, actual review limits, native blocker dispositions and plaintext
   reply file. The helper reuses source excerpts/readbacks/hashes, archives exact
   originals and assembles validated audit/result JSON. Sol writes each judgment
   once. Native blockers remain; omitted checks unknown, passed needs selected
   evidence. All affected scopes require assessment. No JSON/Python audit writer.
+  Automatic local checks do not set those checks, filing readiness or review.
+  Company/currency comparisons stay unassessed unless explicitly selected.
+  Missing files/parser/export remain precise gaps beside unaffected reports.
+  The report view is bounded to 12KiB/20 reports; `continuation_argv` pages exact
+  saved rows locally. `view.evidence` and `exact_pointers` retrieve missing sources,
+  recorded exceptions or global gaps with `inspect --saved PATH --sha256 SHA
+  --field POINTER`. An oversized row needs exact fields or `--rows --columns`,
+  not financial-cell clipping. Full pinned evidence retains every report/gap.
+  After registered native work or changed intake/files, prepare a fresh bundle;
+  final composition checks local hashes and receipt-index freshness without RPC.
+  This does not monitor independent Odoo writes; refresh native evidence after
+  such changes. Explicit `decide --prepare --settlement SAVED --receipts FILES
+  --output NEW_DIR` remains available with the same source checkpoint flags.
   Pinned --previous/--previous-sha256 supports explicit same-bundle deltas.
   Novel external evidence/payroll-package/correction shapes use the existing full
   result API; its public help exposes precise contracts without code inspection.
@@ -168,7 +185,9 @@ during native work. A source checkpoint can include the exact retained native
 receipt as exception evidence; it still cannot carry scope/readiness judgments.
 
 For subsequent changes, use `--previous PATH --previous-sha256 SHA` with a new
-immutable output directory. Final `decide BUNDLE COMMANDS` accepts that pinned
+immutable output directory. Pass the source checkpoint to completion preparation
+to see its recorded sources/exceptions and receive the pinned finish command.
+Final `decide BUNDLE COMMANDS` also accepts that pinned
 source checkpoint and requires current scope assessments, native blocker owners,
 checks, review limits and reply. Changed intake/source/text/selected evidence
 rejects reuse. Scope judgments from a prior settlement are never transferred by
@@ -194,7 +213,8 @@ Client questions should select client-owned reasons; keep internal gaps separate
 The reply stays an authored UTF8 file. Unknown references fail locally; references
 retain pinned lineage and do not silently clear blockers.
 
-For provisional working copies, use `artifact-check SETTLEMENT --working
+Completion preparation automatically checks provisional working copies locally.
+For a specific gap/change or explicit identity check, use `artifact-check SETTLEMENT --working
 --company 'EXACT NATIVE COMPANY LABEL' --currency EUR --output NEW_DIR`. It checks
 file hashes against native draft metadata, snapshot kind/scope and row inventory,
 selected company/currency and PDF parsing without rendering or RPC. Without those

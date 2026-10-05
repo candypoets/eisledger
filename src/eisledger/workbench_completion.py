@@ -71,9 +71,10 @@ def receipts(job, workspace):
     return [row['path'] for row in snapshot(job, workspace)]
 
 
-def prepare(job, workspace, settlement, selected, destination):
+def prepare(job, workspace, settlement, selected, destination, *, previous=None, previous_sha256=None):
     from .workbench_decisions import prepare as prepare_decisions
-    result = prepare_decisions(job, workspace, settlement, selected, destination)
+    result = prepare_decisions(job, workspace, settlement, selected, destination,
+                               previous=previous, previous_sha256=previous_sha256)
     # Full source/native details stay in the pinned inventory; never replace
     # them with synthetic successful outcomes or a readiness default.
     result['documents'] = [{'id': row['id'], 'verified_key_count': len(row['verified_keys'])}

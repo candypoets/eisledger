@@ -84,6 +84,24 @@ exports each unaffected working draft and prepares the completion bundle from
 the exact current-job receipt index. Blocked receipts remain present; hashes and
 job identity are checked. A partial export preserves the native result and
 reports only the affected delivery failure, without repeating native mutations.
+The same command now returns `completion.view`: scope/blocker handles, native
+state/calculation facts, automatic local provisional snapshot/PDF checks, exact
+files/hashes, recorded source exceptions and outstanding decision counts together.
+Pass `--previous PATH --previous-sha256 SHA` to validate an established source
+checkpoint before native dispatch and carry it into the returned finish argv.
+Actual command shapes accompany that argv; Sol need not discover routine finish
+syntax or rewrite previous document judgments.
+
+The report page is capped at 12KiB/20 whole rows, with exact saved continuation and
+gap pointers. Full evidence remains private and pinned. Mechanical checks do not
+establish visual review, source treatment, completeness, ownership or filing
+readiness. Complete statutory packages retain explicit full artifact-check argv.
+Compose rejects changed inspected files, checkpoint bytes, intake or newly
+registered work locally; independent Odoo writes require explicit evidence refresh.
+These behaviors are tested with temporary workspaces/mock Odoo and real local PDF
+parsing. A new matched GrandRoute agent run is still needed to measure latency and
+token savings; no speed gain is claimed from these helper tests alone.
+
 `annual-context RECORD_ID --search 'label'` supplies the installed year/form's
 official field labels, profile hashes, mapping contract and current gaps through
 Odoo. Sol still selects the classification and supplies the final judgments.
@@ -572,19 +590,26 @@ it does not invent eligibility, staffing or comparative inputs. Regression
 coverage now confirms it survives missing filing calculation-success metadata,
 and that renderer failure preserves the supported JSON balances.
 
-The completion-view proposal is separate from this correction. The existing
-bundle already provides scopes and blocker handles; local artifact inspection,
-native detailed report facts and final command guidance still arrive separately.
+The completion-view improvement is separate from this draft correction. At that
+point the bundle provided scopes and blocker handles; local artifact inspection,
+native detailed report facts and final command guidance arrived separately.
 After the first settlement the measured run made seven help, seven record,
 seven field, two saved-inspection and six `jq` shell items. These 29 of 61 items
 include necessary annual classification/configuration work, so they are not all
-avoidable. Enriching the existing completion view with native calculation state,
-working artifact checks, exact evidence pointers and final delta guidance could
-reduce repeated navigation without choosing accounting judgments or readiness
-for Sol. That interface change is not implemented by the draft correction.
+avoidable. The follow-up interface now joins native calculation state, working
+artifact checks, exact evidence pointers and final delta guidance without choosing
+accounting judgments or readiness for Sol. Its runtime benefit remains unmeasured.
 
 Validation: 419 focused generator, draft-export, source/native coverage,
 completion, CLI help and operator-guidance tests passed in 6.61 seconds. Regression
 fixtures execute the actual addon methods/services with mocked Odoo, including
 the observed annual base fields and deduction adjustments. Syntax and diff checks
 passed. No new live replay, production deployment or external filing was performed.
+
+Completion-view validation: 648 focused completion, evidence, native report,
+CLI, workflow and operator-guidance tests passed in 9.66 seconds. Eighteen new
+completion-view cases cover one-native-call preparation, source-checkpoint deltas,
+pre-dispatch rejection, partial delivery/parser gaps, evidence tampering, new
+registered work, mixed packages, bounded continuation and empty intake/scopes.
+The skill validator and its 8KiB startup delivery check passed. No new agent
+benchmark or deployment was performed for this interface change.

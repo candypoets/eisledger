@@ -33,11 +33,15 @@ def _load(root, name, checksum=None):
     return json.loads(raw), {'path': str(path.relative_to(root)), 'sha256': sha}
 
 
-def prepare(job, workspace, settlement, receipts, destination):
+def prepare(job, workspace, settlement, receipts, destination, *, previous=None, previous_sha256=None):
     root = Path(workspace).resolve(); job = Path(job)
+    from .workbench_completion import _identity, snapshot
+    original_identity, original_receipts = _identity(job), snapshot(job, root)
     # Only explicitly selected files, no recursive event-history scan.
     native, settlement_ref = _load(root, settlement)
     template = audit_template(job, root, receipts, retain_unverified=True)
+    from .workbench_completion_view import source_checkpoint, build, brief
+    prior, prior_ref = source_checkpoint(job, root, template, previous, previous_sha256)
     folder = private_path(root, destination)
     folder.mkdir(parents=True, mode=0o700, exist_ok=False)
     template_ref = save_private(root, folder / 'inventory.json', template)
@@ -85,7 +89,20 @@ def prepare(job, workspace, settlement, receipts, destination):
     bundle = {'schema_version': 1, 'template': template_ref, 'scaffold': scoped_scaffold,
               'settlement': settlement_ref, 'verified_receipts': verified_ref, 'scopes': scopes,
               'native_blockers': blockers, 'outcomes': outcomes}
+    view, view_ref = build(job, root, folder, native, bundle, template, prior, prior_ref)
+    if (view['identity'] != original_identity or view['receipt_index'] != original_receipts
+            or _identity(job) != original_identity or snapshot(job, root) != original_receipts):
+        raise ValueError('Current-job intake or registered native work changed during completion preparation; prepare a fresh bundle')
+    bundle['completion_view'] = view_ref
     reference = save_private(root, folder / 'bundle.json', bundle)
+    argv = ['eisledger-odoo', 'decide', reference['path'], '-', '--output', str(folder.relative_to(root)) + '-finish']
+    if prior_ref:
+        argv += ['--previous', prior_ref['path'], '--previous-sha256', prior_ref['sha256']]
+    from .workbench_help import TOPICS
+    shapes = {key: TOPICS['decide']['request'][key] for key in ('scope', 'exception', 'native', 'outcome', 'check', 'prose', 'syntax')}
+    if view['remaining']['source_ids']:
+        shapes['document'] = TOPICS['decide']['request']['document']
+        shapes['archive_categories'] = TOPICS['decide']['request']['archive_categories']
     return {'bundle': reference,
         'documents': [{'id': d['source_id'], 'path': template['source_inventory'][d['source_id'] - 1]['path'],
                        'verified_keys': [r['key'] for r in d['native_receipts']]} for d in template['plan']['documents']],
@@ -93,7 +110,9 @@ def prepare(job, workspace, settlement, receipts, destination):
             'detail':value['message'][:320], 'truncated':len(value['message'])>320,
             'exact_pointer':'/native_blockers/'+key} for key,value in blockers.items()},
         'outcomes': {k: {'key': v['receipt']['key'], 'state': v['receipt']['state'], 'evidence': v['evidence']} for k, v in outcomes.items()},
-        'compose_argv': ['eisledger-odoo', 'decide', reference['path'], '-', '--output', str(folder.relative_to(root)) + '-finish'],
+        'view': brief(view, view_ref), 'command_shapes': shapes,
+        'status_values': TOPICS['result']['decisions_contract']['status_values'],
+        'compose_argv': argv,
         'help_argv': ['eisledger-odoo', 'workbench-help', 'decide'],
         'semantics': 'Sol supplies each source/scope judgment, actual coverage and exception ownership. Unknown checks stay unknown; all native blockers retained. No RPC or accounting calculation.'}
 
@@ -270,6 +289,9 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
         bundle, bundle_ref = _load(root, bundle_name)
         for name in ('template', 'scaffold', 'settlement', 'verified_receipts'):
             if bundle.get(name): verified_bytes(root, Evidence(**bundle[name]))
+        if bundle.get('completion_view'):
+            from .workbench_completion_view import validate
+            validate(job, root, bundle['completion_view'])
         template, _ = _load(root, bundle['template']['path'], bundle['template']['sha256'])
         scaffold, _ = _load(root, bundle['scaffold']['path'], bundle['scaffold']['sha256'])
         old = None; old_ref = None

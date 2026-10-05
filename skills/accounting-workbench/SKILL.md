@@ -93,27 +93,28 @@ their reason/owner without retyping. See native work for `--exception` syntax.
 
 For completion prefer `settle --current --prepare NEW_DIR`.
 Use current settlement before completion even for empty intake; assess its scopes.
-It retains native results, delivery errors and current-job receipts in a bundle.
-Use completion.compose_argv and pinned source decisions; reprepare after changed
-inputs. Explicit receipt selection remains available. Supply actual source/page,
-scope/check, ownership and exception judgments once.
-Every affected scope needs assessment; no native blocker is dropped. Helper owns
-immutable audit/result envelopes, native references/hashes and exact originals.
-A plain UTF8 reply file avoids JSON escaping. Pinned same-bundle deltas reuse
-unchanged judgments; changed bundles need new assessment. Audit inventory already
+Add pinned `--previous PATH --previous-sha256 SHA` for your source checkpoint.
+`completion.view` joins native scopes/blocker handles, automatic local draft
+checks, files and remaining decisions. Use its exact pointers/continuation for
+omitted detail, `command_shapes` and `compose_argv` to finish. Reprepare after
+changed inputs or registered native work. Supply actual source/page, scope/check,
+ownership and exception judgments once.
+Assess every scope; retain every native blocker. Helper owns audit/result envelopes,
+native references/hashes and exact originals. Author a plain UTF8 reply file.
+Same-bundle deltas reuse judgments; new bundles need assessment. Inventory
 joins selected source texts and verified receipt facts. Add `document --fact`
 only for an uncovered field or discrepancy, not to repeat known identifiers.
 Local corrections edit retained commands; they need no new accounting pass.
 
 Separate client facts, review and internal gaps. Compose validates its handoff;
-revalidate only changed evidence or a precise issue.
+revalidate only a change or precise issue.
 Use [completion](../odoo-accounting/references/completing-work.md),
 [artifact export](../odoo-accounting/references/artifact-export.md),
 [archive detail](../luxembourg-accounting/references/evidence-archive.md) or
 [operator method](../../agent_context/workbench-operator.md) for a concrete gap.
 
 Annual mapping gaps use `annual-context RECORD_ID --search 'label'` or `--fields ID ...`:
-installed labels, computed-total constraints and gaps. For provisional copies use
-`artifact-check SETTLEMENT --working --output NEW_DIR`; inspect returned scopes/gaps.
-Visual review stays unassessed unless performed. Complete filing packages still
-require full artifact inspection.
+installed labels, computed-total constraints and gaps. The completion view checks
+provisional downloads; repeat only for a gap/change or explicit identity comparison.
+Visual/source review and filing readiness stay unassessed. Complete filing packages
+provide full artifact-check argv; inspect them before claiming review.
