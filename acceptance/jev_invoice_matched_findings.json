@@ -1,0 +1,276 @@
+{
+  "decision": "Stop hybrid specialization; Sol alone is the chosen direction per user instruction.",
+  "scope": "Six original GrandRoute fixture documents; two independent fresh trials per route; read-only mock Odoo.",
+  "token_scope": "Sol only; Jev/Gemini excluded; specialist latency included",
+  "campaign": "runtime/jev-fast-752efe7ecc74",
+  "aggregates": [
+    {
+      "route": "skill",
+      "completed_trials": 2,
+      "mean_elapsed_seconds": 163.034,
+      "mean_sol_tokens": {
+        "input_tokens": 524172.5,
+        "cached_input_tokens": 477376,
+        "output_tokens": 3188,
+        "uncached_input_tokens": 46796.5
+      },
+      "precision_errors_per_trial": [
+        2,
+        2
+      ],
+      "states_per_trial": [
+        {
+          "prepared": 4,
+          "needs_review": 2
+        },
+        {
+          "prepared": 5,
+          "needs_review": 1
+        }
+      ],
+      "source_fingerprints_unchanged": true
+    },
+    {
+      "route": "cli",
+      "completed_trials": 2,
+      "mean_elapsed_seconds": 172.876,
+      "mean_sol_tokens": {
+        "input_tokens": 552069,
+        "cached_input_tokens": 508352,
+        "output_tokens": 3111.5,
+        "uncached_input_tokens": 43717
+      },
+      "precision_errors_per_trial": [
+        2,
+        2
+      ],
+      "states_per_trial": [
+        {
+          "prepared": 5,
+          "needs_review": 1
+        },
+        {
+          "prepared": 5,
+          "needs_review": 1
+        }
+      ],
+      "source_fingerprints_unchanged": true
+    },
+    {
+      "route": "solo",
+      "completed_trials": 2,
+      "mean_elapsed_seconds": 200.986,
+      "mean_sol_tokens": {
+        "input_tokens": 696335,
+        "cached_input_tokens": 639744,
+        "output_tokens": 4258,
+        "uncached_input_tokens": 56591
+      },
+      "precision_errors_per_trial": [
+        0,
+        0
+      ],
+      "states_per_trial": [
+        {
+          "prepared": 4,
+          "needs_review": 2
+        },
+        {
+          "prepared": 4,
+          "needs_review": 2
+        }
+      ],
+      "source_fingerprints_unchanged": true
+    }
+  ],
+  "runs": [
+    {
+      "route": "cli",
+      "repeat": 1,
+      "elapsed_seconds": 180.753,
+      "exit_code": 0,
+      "usage_complete": true,
+      "sol_tokens": {
+        "input_tokens": 627678,
+        "cached_input_tokens": 582656,
+        "output_tokens": 3310,
+        "uncached_input_tokens": 45022
+      },
+      "tool_output_bytes": 111542,
+      "initial_image_count": 0,
+      "image_views": 0,
+      "specialist_commands": {
+        "document": 1,
+        "help": 1,
+        "options": 9,
+        "answer": 7,
+        "defer": 1
+      },
+      "precision_errors": 2,
+      "states": {
+        "prepared": 5,
+        "needs_review": 1
+      },
+      "precision": "cli-1/precision.json",
+      "source_fingerprints_unchanged": true
+    },
+    {
+      "route": "cli",
+      "repeat": 2,
+      "elapsed_seconds": 164.999,
+      "exit_code": 0,
+      "usage_complete": true,
+      "sol_tokens": {
+        "input_tokens": 476460,
+        "cached_input_tokens": 434048,
+        "output_tokens": 2913,
+        "uncached_input_tokens": 42412
+      },
+      "tool_output_bytes": 103038,
+      "initial_image_count": 0,
+      "image_views": 0,
+      "specialist_commands": {
+        "help": 1,
+        "document": 1,
+        "options": 8,
+        "answer": 6,
+        "defer": 1
+      },
+      "precision_errors": 2,
+      "states": {
+        "prepared": 5,
+        "needs_review": 1
+      },
+      "precision": "cli-2/precision.json",
+      "source_fingerprints_unchanged": true
+    },
+    {
+      "route": "skill",
+      "repeat": 1,
+      "elapsed_seconds": 161.014,
+      "exit_code": 0,
+      "usage_complete": true,
+      "sol_tokens": {
+        "input_tokens": 459500,
+        "cached_input_tokens": 420352,
+        "output_tokens": 3321,
+        "uncached_input_tokens": 39148
+      },
+      "tool_output_bytes": 89868,
+      "initial_image_count": 0,
+      "image_views": 0,
+      "specialist_commands": {
+        "prepare": 1,
+        "questions": 4,
+        "resolve": 1
+      },
+      "precision_errors": 2,
+      "states": {
+        "prepared": 4,
+        "needs_review": 2
+      },
+      "precision": "skill-1/precision.json",
+      "source_fingerprints_unchanged": true
+    },
+    {
+      "route": "skill",
+      "repeat": 2,
+      "elapsed_seconds": 165.054,
+      "exit_code": 0,
+      "usage_complete": true,
+      "sol_tokens": {
+        "input_tokens": 588845,
+        "cached_input_tokens": 534400,
+        "output_tokens": 3055,
+        "uncached_input_tokens": 54445
+      },
+      "tool_output_bytes": 103669,
+      "initial_image_count": 0,
+      "image_views": 0,
+      "specialist_commands": {
+        "prepare": 1,
+        "questions": 4,
+        "resolve": 1
+      },
+      "precision_errors": 2,
+      "states": {
+        "prepared": 5,
+        "needs_review": 1
+      },
+      "precision": "skill-2/precision.json",
+      "source_fingerprints_unchanged": true
+    },
+    {
+      "route": "solo",
+      "repeat": 1,
+      "elapsed_seconds": 205.566,
+      "exit_code": 0,
+      "usage_complete": true,
+      "sol_tokens": {
+        "input_tokens": 725852,
+        "cached_input_tokens": 669056,
+        "output_tokens": 4470,
+        "uncached_input_tokens": 56796
+      },
+      "tool_output_bytes": 109646,
+      "initial_image_count": 6,
+      "image_views": 0,
+      "specialist_commands": {},
+      "precision_errors": 0,
+      "states": {
+        "prepared": 4,
+        "needs_review": 2
+      },
+      "precision": "solo-1/precision.json",
+      "source_fingerprints_unchanged": true
+    },
+    {
+      "route": "solo",
+      "repeat": 2,
+      "elapsed_seconds": 196.406,
+      "exit_code": 0,
+      "usage_complete": true,
+      "sol_tokens": {
+        "input_tokens": 666818,
+        "cached_input_tokens": 610432,
+        "output_tokens": 4046,
+        "uncached_input_tokens": 56386
+      },
+      "tool_output_bytes": 168456,
+      "initial_image_count": 6,
+      "image_views": 0,
+      "specialist_commands": {},
+      "precision_errors": 0,
+      "states": {
+        "prepared": 4,
+        "needs_review": 2
+      },
+      "precision": "solo-2/precision.json",
+      "source_fingerprints_unchanged": true
+    }
+  ],
+  "observed_specialist_preparation_issues": [
+    "BMW purchase native plan copies gross TTC line amount into a net unit-price input, despite correctly retained printed net unit price.",
+    "BMW sale prepared using inactive native tax without explicit configuration review. No claim that Odoo would reject that tax during posting."
+  ],
+  "source_fact_audit": "Correct source identifiers, dates, parties, roles, currency and source total literals in these trials. Merchandise expense/inventory alternatives allowed because inventory policy is not supplied.",
+  "audit_revision": "Initial audit penalized absent lump-sum unit prices and imposed one inventory policy. Corrected after timed runs; original audit and revision hashes retained privately. No operator input or outcome changed.",
+  "limits": [
+    "Small stochastic sample; compare precision and unresolved work alongside efficiency.",
+    "Fresh specialist caches per route; extraction/classification variability remains a confounder.",
+    "Sol-alone draft JSON is the preparation output; specialists retain equivalent output in code.",
+    "Audit covers bounded source literals, native selections and missing payment event, not full accounting correctness.",
+    "Sol-alone trials encountered unimplemented mock range/model reads; raw latency/token comparisons are exploratory.",
+    "Standard range/SQL selectors and source-text catalog handoff added for future mock tests after this campaign; no claim of real-model validation for those subsequent harness changes.",
+    "Mocked preparation cannot establish posted ledger correctness or legal accuracy."
+  ],
+  "excluded_campaign": {
+    "path": "runtime/jev-fast-d76fbcf8bb84",
+    "reason": "Incomplete legacy mock catalog omitted account tenant ownership and payment-term active fields."
+  },
+  "verification": {
+    "targeted_python_tests": 99,
+    "result": "passed"
+  },
+  "production_changes_this_iteration": false
+}

@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
@@ -78,7 +79,13 @@ class ReadOnlyMock:
             elif operation == 'in': result = value in wanted
             elif operation == 'not in': result = value not in wanted
             elif operation == '>': result = value > wanted
-            elif operation == 'ilike': result = str(wanted).casefold() in str(value).casefold()
+            elif operation == '>=': result = value >= wanted
+            elif operation == '<': result = value < wanted
+            elif operation == '<=': result = value <= wanted
+            elif operation in ('like', 'ilike', '=like', '=ilike'):
+                pattern = str(wanted) if operation.startswith('=') else '%' + str(wanted) + '%'
+                pattern = ''.join('.*' if c == '%' else '.' if c == '_' else re.escape(c) for c in pattern)
+                result = re.fullmatch(pattern, str(value), re.I if 'ilike' in operation else 0) is not None
             else: raise ValueError('Mock domain capability unavailable: ' + operation)
             return result, index + 1
         index, results = 0, []
@@ -105,6 +112,8 @@ class ReadOnlyMock:
             fields = args[1] if len(args) > 1 else kwargs.get('fields')
         else:
             rows = [r for r in definition['rows'] if self.matches(r, args[0] if args else [])]
+            if 'active' in definition['fields'] and kwargs.get('context', {}).get('active_test', True):
+                rows = [r for r in rows if r.get('active', True)]
             if method == 'search_count': return len(rows)
             rows = sorted(rows, key=lambda r: r['id'])
             fields = kwargs.get('fields')
@@ -259,12 +268,17 @@ Customer {tender} payment into {journal} | {reference} | {facts['gross']} | EUR
     return folder
 
 
-def worker(round_number, timeout, fail_once, skill_mode=False):
+def worker(round_number, timeout, fail_once, skill_mode=False, solo=False):
     from eisledger.document_extract import prepare_document_inputs
     from eisledger.codex_usage import summarize, rollout_summary
     workspace, job_dir = Path('/workspace'), Path('/run/job')
     job = json.loads((job_dir / 'job.json').read_text())
     if not (job_dir / 'document-extraction.json').exists(): prepare_document_inputs(job, workspace, job_dir)
+    # Match the ordinary wrapper's source-text handoff; never require Sol to
+    # rebuild the trusted catalog or lose its precise source-reading helpers.
+    if not (job_dir / 'source-text.json').exists():
+        from eisledger.source_identifiers import snapshot_sources, save_catalog
+        save_catalog(snapshot_sources(job_dir / 'document-extraction.json', workspace), job_dir)
     mock = ReadOnlyMock(json.loads(Path('/run/mock/catalog.json').read_text()), fail_once=fail_once)
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args): pass
@@ -307,6 +321,11 @@ TEST / SIMULATION: Odoo is a read-only mock with installed configuration. Scope 
 A single native context read may fail before mutation. Recover the same work ID. Preserve unsupported/source/POS gaps and proceed with unaffected work. Do not chase every provider weakness into generic manual rebuilding. Read other accounting skills only for a concrete question.
 Finish with a short preparation summary, remaining questions and work ID. Save findings to internal/fast-summary-{round_number}.json without transcribing invoice data. Never claim posting or ledger verification.
 '''
+    if solo:
+        prompt = '''Prepare and classify this established tenant's complete current-job invoice packet yourself, using the ordinary accounting skills and eisledger-odoo tools. Read AGENTS.md. Do not invoke Jev, Gemini, another model or a subagent. Prepared originals/images and text are available in /run/job/document-extraction.json; inspect the actual source evidence as needed. Company/intake context is in company/profile.json and company/intake.txt.
+TEST / SIMULATION: Odoo is a read-only mock with installed configuration. This is preparation only: no onboarding, mutation, posting, settlement, report, audit composition or email. Odoo owns all accounting calculations; copy source literals without calculating VAT, totals, dates or allocations. Fully classify every economic line, actual counterparty, purchase/sale direction, installed account and tax treatment, and source payment conditions. Preserve exact missing facts and unsupported configuration; complete unaffected work. Do not invent source facts or identifiers.
+Save the minimal draft classification to internal/solo-preparation.json with {"items":[...]}. Each item has source_id (original SHA-256), state (prepared or needs_review), reason (if unresolved), reference, date (ISO), currency, partner, direction (purchase or sale), total (printed source string), lines (each with line_index, description, quantity and unit_price as source strings or null if absent, account_id and tax_id as installed integer IDs or null), payment_event_missing (boolean), due_date (printed ISO date only, otherwise null), and client_questions (array). Use null for genuinely unsupported selections; retain supported selections on review items. This retained draft is the benchmark's preparation output, not a native plan or posting receipt. Finish with a short counts/exceptions summary. Never claim ledger verification.
+'''
     save(job_dir / ('round-' + str(round_number) + '-prompt.json'), {'prompt': prompt})
     bootstrap = job_dir / 'trace-bootstrap'; bootstrap.mkdir(exist_ok=True)
     (bootstrap / 'sitecustomize.py').write_text('''import json, os, sys
@@ -321,12 +340,17 @@ if os.path.basename(sys.argv[0]) == 'eisledger-jev':
     os.environ['EISLEDGER_FAST_CLI_TRACE'] = str(job_dir / ('round-' + str(round_number) + '-cli-calls.jsonl'))
     events = job_dir / ('round-' + str(round_number) + '-events.jsonl')
     started = time.monotonic()
+    initial_images = ()
+    if solo:
+        manifest = json.loads((job_dir / 'document-extraction.json').read_text())
+        initial_images = [path for row in manifest['attachments'] for path in row.get('initial_image_paths', [])]
+    image_arguments = [arg for path in initial_images for arg in ('--image', path)]
     with events.open('w') as output, (job_dir / ('round-' + str(round_number) + '-stderr.log')).open('w') as errors:
         try:
             completed = subprocess.run(['codex', 'exec', '--cd', str(workspace), '--model', 'gpt-6.1-sol',
                 '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', '--ignore-user-config', '--json',
                 '--output-last-message', str(job_dir / ('round-' + str(round_number) + '-final.txt')),
-                '-c', 'model_reasoning_effort="medium"', '-'], input=prompt, text=True,
+                '-c', 'model_reasoning_effort="medium"', *image_arguments, '-'], input=prompt, text=True,
                 stdout=output, stderr=errors, timeout=timeout)
             code = completed.returncode
         except subprocess.TimeoutExpired: code = 124
@@ -342,6 +366,7 @@ if os.path.basename(sys.argv[0]) == 'eisledger-jev':
     save(job_dir / ('round-' + str(round_number) + '-execution.json'), {'exit_code': code,
         'elapsed_seconds': round(time.monotonic()-started, 3), 'injected_read_failure': fail_once and mock.failed,
         'stream_failures': stream_failures,
+        'initial_image_count': len(initial_images),
         'boundary': 'Read-only mocked Odoo; preparation is not accounting verification or posting'})
 
 
@@ -431,6 +456,7 @@ def run(args):
             'EISLEDGER_MAIL_MODE':'mock','EISLEDGER_SIMULATION_MODE':'1'}
         command = ['python','/opt/acceptance/jev_fast_iteration.py','--worker','--round',str(number),'--timeout',str(args.timeout)]
         if args.skill_mode: command.append('--skill-mode')
+        if args.solo: command.append('--solo')
         if args.fault and number == 1: command.append('--fault')
         container = client.containers.run(args.image, command, entrypoint=[], detach=True,
             name=campaign.name+'-'+name+'-'+str(number), volumes=volumes, environment=env, read_only=True,
@@ -463,7 +489,9 @@ if __name__ == '__main__':
     parser.add_argument('--timeout', type=int, default=600); parser.add_argument('--round', type=int, default=1)
     parser.add_argument('--fault', action='store_true')
     parser.add_argument('--skill-mode', action='store_true', help='Discover Jev skill; delegate current-job originals and answer batches')
+    parser.add_argument('--solo', action='store_true', help='Matched preparation baseline using Sol directly, without specialists')
     args = parser.parse_args()
-    if args.worker: worker(args.round, args.timeout, args.fault, args.skill_mode)
+    if args.solo and args.skill_mode: parser.error('Choose solo or specialist skill, not both')
+    if args.worker: worker(args.round, args.timeout, args.fault, args.skill_mode, args.solo)
     elif args.run: run(args)
     else: parser.error('Explicit --run required for paid real-model tests')
