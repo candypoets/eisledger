@@ -746,6 +746,90 @@ def resolve_decision(client, workspace, key, blocker_id, *, choice=None, because
             raise
 
 
+def merge_continued_sources(before, after, sources):
+    """Replace only affected sources, retaining sibling order and prepared plans."""
+    updated = {source: [i for i in after.get('items', []) if i.get('source') == source] for source in sources}
+    items, seen = [], set()
+    for item in before.get('items', []):
+        source = item.get('source')
+        if source not in updated:
+            items.append(item)
+        elif source not in seen:
+            items.extend(updated[source]); seen.add(source)
+    for source in sources:
+        if source not in seen: items.extend(updated[source])
+    plans = [op for op in before.get('plan', {}).get('operations', [])
+             if not any(s.get('reference') in sources for s in op.get('sources', []))]
+    plans.extend(after.get('plan', {}).get('operations', []))
+    return {**before, **after, 'items': items, 'plan': {'operations': plans},
+            'state': 'partial' if any(i['state'] in {'needs_review', 'blocked'} for i in items) else 'completed'}
+
+
+def resolve_decisions(client, workspace, key, answers, *, runner=None):
+    """Validate a batch before updating it; continue each affected source once."""
+    if not answers or len(answers) > 100:
+        raise ValueError('Supply 1..100 question answers')
+    ids = [answer.get('id') for answer in answers]
+    if any(not isinstance(i, str) for i in ids) or len(set(ids)) != len(ids):
+        raise ValueError('Question IDs must be distinct')
+    workspace = workspace.resolve()
+    with exclusive(workspace):
+        folder = work_folder(workspace, key)
+        request = json.loads((folder / 'request.json').read_text())
+        before = json.loads((folder / 'result.json').read_text())
+        retained = json.loads((folder / 'resolutions.json').read_text()) if (folder / 'resolutions.json').exists() else {}
+        active = {b['id']: b for b in blockers(before) if b['state'] == 'needs_attention'}
+        selected = []
+        for answer in answers:
+            if set(answer) - {'id', 'choice', 'owner', 'because'}:
+                raise ValueError('Answers contain only question ID, choice or client owner, and reason')
+            because, choice, owner = answer.get('because'), answer.get('choice'), answer.get('owner')
+            if not isinstance(because, str) or not because.strip() or len(because) > 4000:
+                raise ValueError('Every answer needs its evidence-backed reason')
+            blocker = active.get(answer['id'])
+            if blocker is None:
+                previous = retained.get(answer['id'], {})
+                if previous.get('because') == because and previous.get('choice') == choice and previous.get('owner') == owner:
+                    continue
+                raise ValueError('Question changed or is no longer active; inspect current questions')
+            if owner is not None:
+                if owner != 'client' or not blocker.get('deferrable') or choice is not None:
+                    raise ValueError('Only an identified missing client payment fact can be deferred')
+            elif choice not in {c['id'] for c in blocker.get('choices', [])}:
+                raise ValueError('Choose an installed candidate; no invented native identifiers')
+            selected.append((blocker, {'action': 'defer' if owner else 'answer', 'choice': choice,
+                'owner': owner, 'because': because, 'source': blocker['source'],
+                'dependency': blocker['dependency'], 'reviewer': 'sol', 'recorded_at_ns': time.time_ns()}))
+        backend = Backend(client, workspace, folder, request)
+        recovery = backend.recover()
+        if recovery['state'] not in {'verified', 'no_uncertain_operations'}:
+            return {'state': 'needs_recovery', 'key': key, 'native_recovery': recovery}
+        bound_sources([{'sources': [{'reference': d['sourcePath'], 'sha256': d['sourceSha256']}]} for d in request['documents']], workspace)
+        if not selected: return brief(before, folder, workspace)
+        sources = list(dict.fromkeys(b['source'] for b, _ in selected))
+        revision = max((int(p.stem.split('-')[1]) for p in folder.glob('continuation-[0-9]*.json')), default=0) + 1
+        save(folder / f'continuation-{revision:04d}.json', {'before': before,
+            'blockers': [b for b, _ in selected], 'resolutions': [r for _, r in selected]})
+        retained.update({b['id']: r for b, r in selected})
+        save(folder / 'resolutions.json', retained)
+        save(folder / 'continuation-active.json', {'sources': sources, 'before': before})
+        state = json.loads((folder / 'state.json').read_text())
+        save(folder / 'state.json', {**state, 'state': 'running'})
+        try:
+            selected_request = {**request, 'documents': [d for d in request['documents'] if d['sourcePath'] in sources]}
+            after = invoke(selected_request, backend, runner)
+            result = merge_continued_sources(before, after, sources)
+            if backend.pending: result['state'] = 'needs_recovery'
+            save_result(folder, result)
+            save(folder / 'plan.json', result['plan'])
+            save(folder / 'state.json', {**state, 'state': 'needs_recovery' if backend.pending else 'completed'})
+            if not backend.pending: save(folder / 'continuation-active.json', None)
+            return brief(result, folder, workspace)
+        except Exception:
+            save(folder / 'state.json', {**state, 'state': 'needs_recovery' if backend.pending or backend.operations else 'failed_before_mutation'})
+            raise
+
+
 def execute(client, workspace, job, command, references=(), *, prepare_only=False, journal_id=None,
             limit=20, key=None, runner=None, workers=None):
     workspace = workspace.resolve()
@@ -826,11 +910,12 @@ def status(client, workspace, key, *, resume=False, runner=None):
             backend.operations = json.loads((folder / 'native-receipts.json').read_text()).get('receipts', []) if (folder / 'native-receipts.json').exists() else []
             active_path = folder / 'continuation-active.json'
             active = json.loads(active_path.read_text()) if active_path.exists() else None
-            selected_request = {**request, 'documents': [d for d in request['documents'] if d['sourcePath'] == active['source']]} if active else request
+            sources = active.get('sources', [active.get('source')]) if active else []
+            selected_request = {**request, 'documents': [d for d in request['documents'] if d['sourcePath'] in sources]} if active else request
             completed = invoke(selected_request, backend, runner)
             if active:
-                completed['items'] = [i for i in active['before'].get('items', []) if i.get('source') != active['source']] + completed.get('items', [])
-                completed['state'] = 'partial' if any(i['state'] in {'needs_review', 'blocked'} for i in completed['items']) else 'completed'
+                completed = merge_continued_sources(active['before'], completed, sources)
+                save(folder / 'plan.json', completed['plan'])
             if backend.pending:
                 completed['state'] = 'needs_recovery'
             save_result(folder, completed)
@@ -846,6 +931,20 @@ def main():
     sub = parser.add_subparsers(dest='command', required=True)
     help_parser = sub.add_parser('help', help='Compact public contracts, without RPC')
     help_parser.add_argument('topic', nargs='?', choices=['document', 'invoice', 'pos', 'bank', 'reconcile', 'recovery', 'continuation'])
+    prepare = sub.add_parser('prepare', help='Prepare current job originals without reading them in Sol')
+    prepare.add_argument('--scope', choices=['current-job'], default='current-job')
+    prepare.add_argument('--source-id', action='append', default=[])
+    prepare.add_argument('--workers', type=int, default=4)
+    questions_parser = sub.add_parser('questions', help='Self-contained retained questions; no RPC')
+    questions_parser.add_argument('key'); questions_parser.add_argument('--offset', type=int, default=0)
+    questions_parser.add_argument('--limit', type=int, default=8)
+    questions_parser.add_argument('--question'); questions_parser.add_argument('--query'); questions_parser.add_argument('--quote')
+    resolve = sub.add_parser('resolve', help='Answer a batch and continue each affected source once')
+    resolve.add_argument('key')
+    resolve.add_argument('--answer', nargs=3, action='append', default=[], metavar=('QUESTION_ID', 'CHOICE_ID', 'REASON'))
+    resolve.add_argument('--defer', nargs=2, action='append', default=[], metavar=('QUESTION_ID', 'CLIENT_QUESTION'))
+    recover = sub.add_parser('recover', help='Inspect and safely resume exact cached work')
+    recover.add_argument('key')
     for command in ('document', 'invoice', 'pos', 'bank', 'reconcile'):
         tool = sub.add_parser(command)
         tool.add_argument('--source', action='append', default=[])
@@ -883,9 +982,20 @@ def main():
                                 fiscal_folder=args.fiscal_folder, archives=args.archive)
         elif args.command == 'options':
             result = options(workspace, args.key, args.blocker, args.query, args.quote)
+        elif args.command == 'questions':
+            from .jev_workflow import questions
+            result = questions(workspace, args.key, offset=args.offset, limit=args.limit,
+                               question_id=args.question, query=args.query, quotation=args.quote)
         else:
             client = _recorded_client(timeout=120)
-            if args.command in {'answer', 'defer'}:
+            if args.command in {'prepare', 'resolve', 'recover'}:
+                from .jev_workflow import prepare_current, resolve_current, recover_current, cli_answers
+                if args.command == 'prepare':
+                    result = prepare_current(client, workspace, job, source_ids=args.source_id, workers=args.workers)
+                elif args.command == 'resolve':
+                    result = resolve_current(client, workspace, args.key, cli_answers(args.answer, args.defer))
+                else: result = recover_current(client, workspace, args.key)
+            elif args.command in {'answer', 'defer'}:
                 result = resolve_decision(client, workspace, args.key, args.blocker, because=args.because,
                     choice=args.choice if args.command == 'answer' else None,
                     owner=args.owner if args.command == 'defer' else None)

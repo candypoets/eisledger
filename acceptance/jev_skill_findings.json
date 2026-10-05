@@ -1,0 +1,191 @@
+{
+  "purpose": "Discoverable Codex skill plus existing CLI, no MCP server; real Sol delegates extraction/classification and batches precise review choices",
+  "token_scope": "Sol only; Jev/Gemini excluded. Specialist latency included in wall time.",
+  "boundary": "Read-only mocked Odoo; prepare-only. No posting, reconciliation or ledger correctness demonstrated.",
+  "interface": {
+    "prepare": "Current-job originals selected by code; no manifest/paths/IDs authored by Sol",
+    "source_ids": "Original SHA-256 scoped to tenant/current job; occurrence path recorded separately",
+    "questions": "Bounded pages, shared retained context and quotation handles, installed native choices",
+    "resolve": "Repeatable question/choice/reason CLI flags; validate batch first, continue each affected source once",
+    "recover": "Same work ID and exact native outcome checks before cached resumption",
+    "confidence": "Original uncalibrated provider scores preserved; Sol review separately attributed",
+    "skill": "skills/jev-document-treatment/SKILL.md; installed into tenant CODEX_HOME when specialist profile enabled",
+    "mcp_added": false
+  },
+  "interrupted_grandroute_round": {
+    "artifact": "runtime/jev-fast-03da5ff744da/grandroute/job/round-1-report.json",
+    "reason": "Sol selected model at capacity; event stream failed during recovered preparation",
+    "exit_code": 1,
+    "elapsed_seconds": 64.195,
+    "known_sol_tokens_lower_bound": {
+      "input_tokens": 153110,
+      "cached_input_tokens": 131456,
+      "output_tokens": 514,
+      "uncached_input_tokens": 21654
+    },
+    "usage_complete": false,
+    "specialist_commands": {
+      "prepare": 1,
+      "recover": 1
+    },
+    "same_work_id_recovery": true
+  },
+  "completed_runs": [
+    {
+      "case": "grandroute",
+      "round": 2,
+      "artifact": "runtime/jev-fast-03da5ff744da/grandroute/job/round-2-report.json",
+      "exit_code": 0,
+      "elapsed_seconds": 265.677,
+      "source_count": 13,
+      "extraction_attempts": 15,
+      "states": {
+        "prepared": 8,
+        "needs_review": 5
+      },
+      "classification_complete": 11,
+      "original_scores": [
+        0.35,
+        0.19,
+        0.55,
+        0.63,
+        0.85,
+        0.58,
+        0.99,
+        0.94,
+        0.9,
+        0.97,
+        0.34,
+        0.71,
+        0.62
+      ],
+      "remaining_reasons": {
+        "unsupported_source_reference": 1,
+        "classification_has_unresolved_components": 3,
+        "native_tax_price_basis_mismatch": 1
+      },
+      "sol_tokens": {
+        "input_tokens": 1278685,
+        "cached_input_tokens": 1196288,
+        "output_tokens": 5132,
+        "uncached_input_tokens": 82397
+      },
+      "usage_complete": true,
+      "specialist_commands": {
+        "prepare": 1,
+        "questions": 7,
+        "recover": 1,
+        "resolve": 1,
+        "--help": 1,
+        "help": 1,
+        "status": 2
+      },
+      "continuations": 1,
+      "tool_output_bytes": 176209,
+      "image_views": 0,
+      "original_text_commands": 0,
+      "generic_apply_commands": 0,
+      "source_fingerprints_unchanged": true,
+      "resume_of": "grandroute round 1; retained extraction and classification caches reused",
+      "batch_answers": 22,
+      "affected_sources_in_single_batch": 9,
+      "known_elapsed_seconds_including_interrupted_round": 329.872,
+      "extraction_attempts_note": "15 cumulative attempts for 13 originals; interrupted in-flight work retried",
+      "remaining_components": "Unsupported source reference; three margin-tax native representations; one native tax price-basis mismatch. Missing payment dates deferred separately."
+    },
+    {
+      "case": "pos-sales",
+      "round": 1,
+      "artifact": "runtime/jev-fast-03da5ff744da/pos-sales/job/round-1-report.json",
+      "exit_code": 0,
+      "elapsed_seconds": 101.451,
+      "source_count": 2,
+      "extraction_attempts": 2,
+      "states": {
+        "needs_review": 2
+      },
+      "classification_complete": 2,
+      "original_scores": [
+        0.65,
+        0.55
+      ],
+      "remaining_reasons": {
+        "classification_confidence_requires_attention": 2
+      },
+      "sol_tokens": {
+        "input_tokens": 204382,
+        "cached_input_tokens": 188800,
+        "output_tokens": 1512,
+        "uncached_input_tokens": 15582
+      },
+      "usage_complete": true,
+      "specialist_commands": {
+        "prepare": 1,
+        "recover": 1,
+        "resolve": 1,
+        "questions": 1
+      },
+      "continuations": 1,
+      "tool_output_bytes": 26548,
+      "image_views": 0,
+      "original_text_commands": 0,
+      "generic_apply_commands": 0,
+      "source_fingerprints_unchanged": true,
+      "synthetic_sources": true,
+      "batch_answers": 2,
+      "affected_sources_in_single_batch": 2,
+      "same_work_id_recovery": true,
+      "remaining_components": "POS confidence review is an explicit unsupported semantic-continuation gap; invoice tax choices reviewed."
+    },
+    {
+      "case": "pos-sales",
+      "round": 2,
+      "artifact": "runtime/jev-fast-03da5ff744da/pos-sales/job/round-2-report.json",
+      "exit_code": 0,
+      "elapsed_seconds": 54.723,
+      "source_count": 2,
+      "extraction_attempts": 2,
+      "states": {
+        "needs_review": 2
+      },
+      "classification_complete": 2,
+      "original_scores": [
+        0.65,
+        0.55
+      ],
+      "remaining_reasons": {
+        "classification_confidence_requires_attention": 2
+      },
+      "sol_tokens": {
+        "input_tokens": 102357,
+        "cached_input_tokens": 83200,
+        "output_tokens": 1047,
+        "uncached_input_tokens": 19157
+      },
+      "usage_complete": true,
+      "specialist_commands": {
+        "prepare": 1
+      },
+      "continuations": 1,
+      "tool_output_bytes": 16236,
+      "image_views": 0,
+      "original_text_commands": 0,
+      "generic_apply_commands": 0,
+      "source_fingerprints_unchanged": true,
+      "cache_scope": "Warm rerun of same retained work; validates completed-partial state and no polling, not a fresh benchmark"
+    }
+  ],
+  "verification": {
+    "python_targeted": 83,
+    "javascript": 27,
+    "agent_context_validation": "passed",
+    "skill_validation": "passed"
+  },
+  "limits": [
+    "GrandRoute total token usage is incomplete due to capacity interruption; resumed round alone is not a fresh or matched efficiency comparison.",
+    "One batch reduces semantic continuation handoffs, but GrandRoute raw tool output bytes did not improve versus previous concurrent run.",
+    "Final skill/state clarification and single-question source projection landed after GrandRoute; subsequent warm POS rerun used prepare only without polling.",
+    "POS semantic review remains unsupported; confidence is not inflated to force completion.",
+    "No hybrid-versus-solo efficiency win established."
+  ]
+}

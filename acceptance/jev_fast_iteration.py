@@ -259,7 +259,7 @@ Customer {tender} payment into {journal} | {reference} | {facts['gross']} | EUR
     return folder
 
 
-def worker(round_number, timeout, fail_once):
+def worker(round_number, timeout, fail_once, skill_mode=False):
     from eisledger.document_extract import prepare_document_inputs
     from eisledger.codex_usage import summarize, rollout_summary
     workspace, job_dir = Path('/workspace'), Path('/run/job')
@@ -298,6 +298,15 @@ Company/intake context is in company/profile.json and company/intake.txt. eisled
 Finish with a small JSON summary of completed preparation, exact unresolved reasons, client questions and tool keys. Do not transcribe invoice data into the summary. Save operator findings to internal/fast-summary-{round_number}.json. Limit final summary to about 250 words.
 Trusted originals:\n{sources}
 '''
+    if skill_mode:
+        from eisledger.jev_workflow import install_skill
+        install_skill(Path(os.environ['CODEX_HOME']), Path('/opt/eisledger'))
+        prompt = f'''Use $jev-document-treatment to prepare this established tenant's entire current-job document packet.
+Read AGENTS.md and the named skill. This trusted instruction delegates routine original extraction and classification to Jev; Sol should not inspect original text/images or the source manifest before delegation. Source paths and IDs are selected deterministically by code. Use the skill's prepare/questions/resolve/recover commands, compact retained facts and batch choices; do not reconstruct invoice/plan JSON.
+TEST / SIMULATION: Odoo is a read-only mock with installed configuration. Scope is preparation/classification and precise unresolved exceptions only: no onboarding, posting, settlement, reports, audit composition or email. The mock does not calculate or verify accounting outputs. Company profile/intake and relevant native knowledge remain available for concrete questions. No accounting arithmetic.
+A single native context read may fail before mutation. Recover the same work ID. Preserve unsupported/source/POS gaps and proceed with unaffected work. Do not chase every provider weakness into generic manual rebuilding. Read other accounting skills only for a concrete question.
+Finish with a short preparation summary, remaining questions and work ID. Save findings to internal/fast-summary-{round_number}.json without transcribing invoice data. Never claim posting or ledger verification.
+'''
     save(job_dir / ('round-' + str(round_number) + '-prompt.json'), {'prompt': prompt})
     bootstrap = job_dir / 'trace-bootstrap'; bootstrap.mkdir(exist_ok=True)
     (bootstrap / 'sitecustomize.py').write_text('''import json, os, sys
@@ -321,6 +330,10 @@ if os.path.basename(sys.argv[0]) == 'eisledger-jev':
                 stdout=output, stderr=errors, timeout=timeout)
             code = completed.returncode
         except subprocess.TimeoutExpired: code = 124
+    # Codex may return process status 0 while its event stream declares failure.
+    stream_failures = [event for line in events.read_text().splitlines()
+                       if (event := json.loads(line)).get('type') in {'turn.failed', 'error'}]
+    if stream_failures and code == 0: code = 75
     server.shutdown()
     counters = rollout_summary(Path(os.environ['CODEX_HOME']).glob('sessions/**/*.jsonl'))
     usage = summarize([events], rollout_counters=counters)
@@ -328,6 +341,7 @@ if os.path.basename(sys.argv[0]) == 'eisledger-jev':
     save(job_dir / ('round-' + str(round_number) + '-mock-calls.json'), mock.calls)
     save(job_dir / ('round-' + str(round_number) + '-execution.json'), {'exit_code': code,
         'elapsed_seconds': round(time.monotonic()-started, 3), 'injected_read_failure': fail_once and mock.failed,
+        'stream_failures': stream_failures,
         'boundary': 'Read-only mocked Odoo; preparation is not accounting verification or posting'})
 
 
@@ -416,6 +430,7 @@ def run(args):
             'EISLEDGER_TENANT_ID':tenant['id'],'EISLEDGER_ODOO_DATABASE':tenant['odoo_database'],
             'EISLEDGER_MAIL_MODE':'mock','EISLEDGER_SIMULATION_MODE':'1'}
         command = ['python','/opt/acceptance/jev_fast_iteration.py','--worker','--round',str(number),'--timeout',str(args.timeout)]
+        if args.skill_mode: command.append('--skill-mode')
         if args.fault and number == 1: command.append('--fault')
         container = client.containers.run(args.image, command, entrypoint=[], detach=True,
             name=campaign.name+'-'+name+'-'+str(number), volumes=volumes, environment=env, read_only=True,
@@ -447,7 +462,8 @@ if __name__ == '__main__':
     parser.add_argument('--image', default='eisledger-specialist-agent:continuation-2')
     parser.add_argument('--timeout', type=int, default=600); parser.add_argument('--round', type=int, default=1)
     parser.add_argument('--fault', action='store_true')
+    parser.add_argument('--skill-mode', action='store_true', help='Discover Jev skill; delegate current-job originals and answer batches')
     args = parser.parse_args()
-    if args.worker: worker(args.round, args.timeout, args.fault)
+    if args.worker: worker(args.round, args.timeout, args.fault, args.skill_mode)
     elif args.run: run(args)
     else: parser.error('Explicit --run required for paid real-model tests')

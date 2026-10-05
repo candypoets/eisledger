@@ -4,6 +4,12 @@ Sol coordinates the tenant, establishes company context, resolves precise except
 and assesses readiness. Gemini reads originals; Jev classifies; code owns retained
 work, native inputs and evidence assembly; Odoo calculates and verifies.
 
+For current-job preparation, use the installed `jev-document-treatment` skill and
+`eisledger-jev prepare`. It selects source IDs automatically and returns bounded,
+self-contained question pages. `resolve KEY --answer ID CHOICE REASON` accepts
+repeatable answers, continuing each affected source once. Preparation is read-only;
+the execution and audit methods below retain their existing scope.
+
 Pass originals before reading their pages or transcribing them:
 
 ```

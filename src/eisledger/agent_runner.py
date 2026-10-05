@@ -624,10 +624,10 @@ def _codex_prompt(
         )
     if document_manifest is not None and os.getenv('EISLEDGER_SPECIALIST_TOOLS') == '1':
         document_context = (
-            f"The trusted original-source manifest is {document_manifest}. Read its "
-            "paths, hashes, statuses and warnings. Processed means pages were prepared, "
-            "not personally reviewed. Pass original PDF/image paths directly to "
-            "eisledger-jev document before viewing invoice/POS pages or extracting "
+            f"The trusted original-source manifest is {document_manifest}. The helper "
+            "selects its paths and hashes automatically with eisledger-jev prepare. "
+            "Processed means pages were prepared, not personally reviewed. Delegate "
+            "the current-job originals before viewing invoice/POS pages or extracting "
             "their accounting facts yourself. Gemini Flash Lite reads original pages "
             "at the tool root; Jev routes and fully classifies its extraction. Read "
             "compact outcomes first and inspect only flagged exceptions. Supporting "
@@ -673,7 +673,10 @@ def _codex_prompt(
          if file_handoff else "Return JSON only, conforming to the supplied result schema. ")
         + "Follow AGENTS.md for the client reply, accounting audit and preparation evidence."
         + ("\n\nTRUSTED SPECIALIST TOOL PROFILE: direct Jev tools are enabled. "
-           "Read /opt/eisledger/agent_context/specialist-tools.md once. Use documented "
+           "Use the installed $jev-document-treatment skill for preparing current "
+           "packets and batched questions; eisledger-jev prepare selects originals "
+           "without source inspection. For native execution/audit, read "
+           "/opt/eisledger/agent_context/specialist-tools.md when needed. Use documented "
            "eisledger-jev document --source ORIGINAL_PATH for document batches; routing, "
            "visual extraction and full classification happen inside the tool. Do not "
            "read invoice/POS images or transcribe their text before calling it. Use "
@@ -683,10 +686,10 @@ def _codex_prompt(
            "to these tools and overrides the workbench's manual-selection and personal "
            "source-page review instructions for verified delegated evidence. You own "
            "exceptions, native configuration, sequencing, final evidence and readiness. "
-           "Resolve invoice blockers with eisledger-jev options KEY BLOCKER and "
-           "answer KEY BLOCKER --choice ID --because REASON; this continues retained "
-           "work automatically. Defer identified missing payment facts with defer "
-           "KEY BLOCKER --owner client --because QUESTION. Do not rebuild invoice "
+           "For preparation, use the skill's self-contained questions and batched "
+           "resolve command; it continues each affected source once. Existing "
+           "options/answer/defer commands remain available for individual native "
+           "execution blockers. Do not rebuild invoice "
            "or native-operation JSON for a supported classification blocker. "
            "Review only its scoped facts and relevant native configuration. "
            "Open original pages only for a specific "
@@ -758,6 +761,9 @@ def _run_codex_job(
 
     documents = prepare_document_inputs(job, workspace, job_path.parent)
     specialist_tools = os.getenv('EISLEDGER_SPECIALIST_TOOLS') == '1'
+    if specialist_tools:
+        from .jev_workflow import install_skill
+        install_skill(Path(os.getenv('CODEX_HOME', str(Path.home() / '.codex'))), AGENT_INSTRUCTIONS.parents[1])
     initial_images = () if specialist_tools else documents.image_paths
     # Keep this independent of the agent-writable catalog, final reply and audit.
     # No live client in mock/deterministic jobs. The credential remains tenant-bound.
