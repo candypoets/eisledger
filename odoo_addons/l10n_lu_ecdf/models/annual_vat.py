@@ -4,7 +4,7 @@ import re
 from datetime import date
 from odoo import api, fields, models
 from odoo.exceptions import UserError
-from odoo.addons.l10n_lu_ecdf.services.annual_tva import build_annual_tva_xml, build_simplified_tva_xml, rcs_deposit_choice
+from odoo.addons.l10n_lu_ecdf.services.annual_tva import annual_numeric_fields, simplified_numeric_fields, build_annual_tva_xml, build_simplified_tva_xml, rcs_deposit_choice
 from odoo.addons.l10n_lu_ecdf.services.annual_ledger import derive_annual_fields
 from odoo.addons.l10n_lu_ecdf_base.services.ecdf import build_file_reference
 
@@ -174,6 +174,63 @@ class LuAnnualVatDeclaration(models.Model):
             super(LuAnnualVatDeclaration, self).write({'exceptions_json':json.dumps([{'kind':'computation','detail':str(exc)}]),'preparation_state':'needs_review'})
         return self.preparation_state != 'needs_review'
 
+    def _annual_field_inputs(self):
+        """Use the same evidenced additive inputs for drafts and filing output."""
+        raw = json.loads(self.field_values_json)
+        adjustments = json.loads(self.adjustment_fields_json)
+        evidence = json.loads(self.source_evidence_json)
+        if not isinstance(raw, dict) or not isinstance(adjustments, dict):
+            raise ValueError('Annual numeric inputs and adjustments must be JSON objects')
+        if not isinstance(evidence, list) or any(not isinstance(e, dict)
+                or not isinstance(e.get('reference'), str) or not e['reference'].strip()
+                or not isinstance(e.get('sha256'), str) or not re.fullmatch(r'[0-9a-f]{64}', e['sha256']) for e in evidence):
+            raise ValueError('Annual source references and SHA-256 digests are required')
+        if adjustments and not evidence:
+            raise ValueError('Annual adjustment inputs require external source evidence')
+        from odoo.addons.l10n_lu_ecdf_base.services.profiles import money
+        for key, value in adjustments.items():
+            raw[key] = str(money(raw.get(key, 0)) + money(value))
+        return raw, adjustments, evidence
+
+    def working_draft_values(self):
+        """Calculate provisional figures without a filing reference or election.
+
+        Ledger fields must already come from native action_compute. Never
+        refresh accounting inputs, infer source completeness or allocate an
+        external reference while inspecting a working draft.
+        """
+        self.ensure_one()
+        if self.company_id != self.env.company:
+            raise UserError('Select the declaration company before preparation.')
+        if self.source_mode == 'ledger' and not self.ledger_snapshot_json:
+            raise ValueError('Native annual ledger calculation is unavailable')
+        raw, adjustments, evidence = self._annual_field_inputs()
+        if self.source_mode != 'ledger' and not evidence:
+            raise ValueError('Annual source references and SHA-256 digests are required')
+        expenses = json.loads(self.expense_rows_json)
+        if not isinstance(expenses, list):
+            raise ValueError('Annual expense rows must be a JSON array')
+        if self.form_type == 'TVA_DECA':
+            values, rounding, expenses = annual_numeric_fields(self.year, raw, expenses)
+        elif self.form_type == 'TVA_DECAS':
+            if (self.filing_regime != 'annual_only' or self.periodic_version_ids
+                    or json.loads(self.periodic_snapshots_json) or expenses
+                    or json.loads(self.text_fields_json) or json.loads(self.choice_fields_json)):
+                raise ValueError('Simplified annual form has separate fields and no standard annex/periodic reconciliation')
+            values, rounding = simplified_numeric_fields(self.year, raw)
+        else:
+            raise ValueError('Unsupported annual TVA form')
+        from odoo.addons.l10n_lu_ecdf_base.services.profiles import load_profile
+        profile = load_profile(self.form_type, self.year)
+        displayed = set(raw) | set(profile['formulas']) | {key for key, value in values.items() if value}
+        return {'fields': {key: str(value) for key, value in values.items() if key in displayed},
+                'profile_sha256': profile['sha256'], 'source_evidence': evidence,
+                'adjustment_fields': adjustments, 'expense_rows': expenses,
+                'text_fields': json.loads(self.text_fields_json), 'choices': json.loads(self.choice_fields_json),
+                'rounding_adjustments': rounding, 'issues': json.loads(self.exceptions_json or '[]'),
+                'ledger_sha256': hashlib.sha256(self.ledger_snapshot_json.encode()).hexdigest() if self.ledger_snapshot_json else None,
+                'filing_ready': False, 'completeness': 'unassessed'}
+
     def action_prepare(self):
         self.ensure_one()
         if self.company_id != self.env.company:
@@ -183,21 +240,13 @@ class LuAnnualVatDeclaration(models.Model):
         company=self.company_id
         identifiers={'MatrNbr':company.l10n_lu_ecdf_matricule or '', 'RCSNbr':company.company_registry or 'NE','VATNbr':(company.vat or 'NE').removeprefix('LU')}
         try:
-            evidence=json.loads(self.source_evidence_json)
-            if any(not e.get('reference') or not re.fullmatch(r'[0-9a-f]{64}',e.get('sha256','')) for e in evidence):
-                raise ValueError('Annual source references and SHA-256 digests are required')
+            raw, adjustments, evidence = self._annual_field_inputs()
             if self.source_mode=='ledger':
                 evidence=evidence+[{'reference':'odoo-ledger-snapshot','sha256':hashlib.sha256(self.ledger_snapshot_json.encode()).hexdigest()}]
             if not evidence:
                 raise ValueError('Annual source references and SHA-256 digests are required')
-            raw=json.loads(self.field_values_json)
-            adjustments=json.loads(self.adjustment_fields_json)
-            if adjustments and not json.loads(self.source_evidence_json):
-                raise ValueError('Annual adjustment inputs require external source evidence')
             # Adjustments are explicitly additive and remain separately evidenced.
             from odoo.addons.l10n_lu_ecdf_base.services.profiles import money
-            for key,value in adjustments.items():
-                raw[key]=str(money(raw.get(key,0))+money(value))
             periods=self._periodic_sources() if self.periodic_version_ids else json.loads(self.periodic_snapshots_json)
             reference=company._lu_reference_for(self,{'year':self.year,'form':self.form_type,
                 'regime':self.filing_regime,'fields':raw,'periods':periods,'identifiers':identifiers,

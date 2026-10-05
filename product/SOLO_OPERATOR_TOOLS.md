@@ -545,3 +545,46 @@ checks do not establish those classifications or comprehensive reporting precisi
 Private `completion-comparison-audit.json`, native readbacks and artifact checks
 retain the exact evidence and limits. Campaign-owned services are stopped after
 readback with disposable state preserved; other worktree services are untouched.
+
+### Annual VAT provisional export correction
+
+The follow-up fixes the plugin gap found in `e856372e5fc6c4bb`. An annual
+`action_prepare` can retain native ledger figures and then raise while allocating
+a filing reference. Its previous success flag was set only after the entire
+preparation returned, leaving the working export empty. Settlement now uses
+retained native ledger computation to request `working_draft_values` from the
+annual addon, independently of filing readiness.
+
+Draft and filing output share the same evidenced additive-input routine and
+native annual/simplified arithmetic functions. The draft includes supported
+numeric fields and totals, profile/ledger hashes, source references, adjustments,
+expense annex inputs, existing choices and calculation gaps. It never elects
+unknown filing facts, refreshes ledger inputs or allocates a reference. Open-year
+working scopes remain provisional; filing period, identification, reconciliation
+and deposit-status controls remain enforced on the filing path. Unsupported
+inputs or absent native computation produce precise gaps rather than stale
+figures. A fingerprint revision invalidates previously cached empty working
+exports on the next settlement.
+
+Year-end already exports an independent native comparative trial balance when
+statutory preparation is blocked. That fallback remains explicitly incomplete;
+it does not invent eligibility, staffing or comparative inputs. Regression
+coverage now confirms it survives missing filing calculation-success metadata,
+and that renderer failure preserves the supported JSON balances.
+
+The completion-view proposal is separate from this correction. The existing
+bundle already provides scopes and blocker handles; local artifact inspection,
+native detailed report facts and final command guidance still arrive separately.
+After the first settlement the measured run made seven help, seven record,
+seven field, two saved-inspection and six `jq` shell items. These 29 of 61 items
+include necessary annual classification/configuration work, so they are not all
+avoidable. Enriching the existing completion view with native calculation state,
+working artifact checks, exact evidence pointers and final delta guidance could
+reduce repeated navigation without choosing accounting judgments or readiness
+for Sol. That interface change is not implemented by the draft correction.
+
+Validation: 419 focused generator, draft-export, source/native coverage,
+completion, CLI help and operator-guidance tests passed in 6.61 seconds. Regression
+fixtures execute the actual addon methods/services with mocked Odoo, including
+the observed annual base fields and deduction adjustments. Syntax and diff checks
+passed. No new live replay, production deployment or external filing was performed.

@@ -161,7 +161,7 @@ def test_one_export_failure_does_not_hide_other_supported_drafts(tmp_path):
     assert list(tmp_path.glob('reports/**/*.pdf'))
 
 
-def native_working_draft(kind='vat', calculated=True, renderer_failure=False):
+def native_working_draft(kind='vat', calculated=True, renderer_failure=False, annual_report=None):
     tree = ast.parse((ROOT / 'odoo_addons/l10n_lu_ecdf_base/models/accounting_workbench.py').read_text())
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'AccountingWorkbench')
     method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == '_retain_working_draft')
@@ -182,11 +182,14 @@ def native_working_draft(kind='vat', calculated=True, renderer_failure=False):
         calculation_trace_json='{"native":true}', ecdf_field_values=Row(sorted=lambda _: [
             Row(field_id='103', description='Native output', amount='3570.00')]),
         _profile_inputs=lambda: ([{'code': '342', 'name': 'Native balance', 'current': '18500.00', 'previous': '0.00'}], False, False))
+    if annual_report is not None:
+        report = annual_report
     def render(*args):
         if renderer_failure: raise ValueError('Renderer unavailable')
         return b'%PDF-1.4\nnative render test output', 'pdf'
     attachments = Attachments()
     env = {'lu.vat.declaration': Row(browse=lambda _: report), 'lu.annual.accounts': Row(browse=lambda _: report),
+           'lu.annual.vat.declaration': Row(browse=lambda _: report),
            'eisledger.accounting.draft': Row(search=lambda *a, **k: Singleton([tracker])),
            'ir.attachment': attachments, 'ir.actions.report': Row(_render_qweb_pdf=render)}
     class Env(dict): pass
@@ -195,6 +198,7 @@ def native_working_draft(kind='vat', calculated=True, renderer_failure=False):
     outcome, _ = example(); outcome.pop('working_draft')
     outcome['kind'] = kind; outcome['working_calculation_succeeded'] = calculated
     if kind == 'year_end': outcome['model'] = 'lu.annual.accounts'
+    if kind == 'annual_vat': outcome['model'] = 'lu.annual.vat.declaration'
     namespace['_retain_working_draft'](wb, outcome)
     return outcome, tracker, attachments, lambda: namespace['_retain_working_draft'](wb, outcome)
 
@@ -218,6 +222,14 @@ def test_native_year_end_working_copy_is_explicitly_trial_balance_and_survives_p
     assert len(attachments.rows) == 1 and not outcome['working_draft'].get('pdf_attachment_id')
     assert outcome['working_draft']['render_blocker']['reason'] == 'native_working_pdf_unavailable'
     assert snapshot['blockers']
+
+
+def test_year_end_balances_survive_blocked_filing_without_a_calculation_success_flag():
+    outcome, _, attachments, _ = native_working_draft(kind='year_end', calculated=False)
+    snapshot = json.loads(base64.b64decode(attachments.rows[0].datas))
+    assert snapshot['rows'][0]['current'] == '18500.00'
+    assert 'trial balance' in snapshot['basis']
+    assert snapshot['blockers'] and not snapshot['filing_ready']
 
 
 def test_native_template_and_client_pages_expose_provisional_status_without_readiness_claim():

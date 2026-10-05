@@ -904,7 +904,8 @@ class AccountingWorkbench(models.AbstractModel):
                 domain = [('key', 'in', ['l10n_lu_ecdf.allocator_mode', 'l10n_lu_ecdf.allocator_url',
                                         'l10n_lu_ecdf.allocator_token'])]
             configuration[name] = model.search_read(domain, ['write_date'], order='id')
-        return digest({'moves': moves.read(['state', 'date', 'write_date'], load=False),
+        return digest({'working_draft_revision': 2,
+            'moves': moves.read(['state', 'date', 'write_date'], load=False),
             'lines': lines.read(['write_date'], load=False), 'inputs': inputs,
             'company': company.read([f for f, definition in company._fields.items()
                 if definition.store and definition.type not in {'binary', 'one2many', 'many2many'}], load=False),
@@ -1052,10 +1053,19 @@ class AccountingWorkbench(models.AbstractModel):
                 snapshot.update(basis='Native annual comparative trial balance; statutory statements remain incomplete', rows=[
                     {'code': row['code'], 'label': row['name'], 'current': row['current'],
                      'previous': row['previous']} for row in accounts])
-            elif outcome['kind'] == 'annual_vat' and outcome.get('working_calculation_succeeded') and report.ledger_snapshot_json:
+            elif outcome['kind'] == 'annual_vat' and report.ledger_snapshot_json:
+                # Filing preparation can fail after native ledger computation.
+                # Calculate evidenced adjustments/totals through the addon, not
+                # through an allocator-dependent filing version or the worker.
+                calculate = getattr(report, 'working_draft_values', None)
+                if not callable(calculate):
+                    raise UserError('Native annual draft calculation is unavailable; update the annual TVA addon')
+                calculation = calculate()
                 snapshot.update(basis='Native partial annual TVA calculation', rows=[
                     {'code': key, 'label': 'Annual TVA field', 'current': str(value), 'previous': ''}
-                    for key, value in sorted(json.loads(report.field_values_json or '{}').items())])
+                    for key, value in sorted(calculation['fields'].items())])
+                snapshot['native_calculation'] = {key: value for key, value in calculation.items() if key != 'fields'}
+                outcome['working_calculation_succeeded'] = True
         except (UserError, ValueError, KeyError, TypeError) as exc:
             snapshot['blockers'].append({'owner': 'review', 'reason': str(exc)[:1500],
                                          'model': outcome['model'], 'record_id': report.id})

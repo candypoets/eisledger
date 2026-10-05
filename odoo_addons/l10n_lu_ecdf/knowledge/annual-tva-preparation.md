@@ -87,6 +87,16 @@ Call `action_compute` to refresh posted ledger inputs and mappings, or
 `ledger_snapshot_json` records source item IDs, amounts, recognition eligibility,
 mappings and contributions. Only the selected company and year are read.
 
+`working_draft_values` inspects the retained native calculation and produces
+provisional figures using the same additive evidenced adjustments, expense
+annex totals and pinned arithmetic profile as filing preparation. It does not
+refresh ledger inputs, allocate an eCDF reference, choose deposit status or
+require the calendar year to have closed. Settlement exports these supported
+figures even when filing preparation fails after calculation. Calculation gaps,
+profile/source hashes and supplementary inputs remain in the working snapshot;
+completeness and filing readiness remain unestablished. A failed calculation
+without a native ledger snapshot must not reuse old annual figures.
+
 ## Supplementary information
 
 Use additive `adjustment_fields_json` for information absent from mapped Odoo
@@ -101,7 +111,8 @@ Use `text_fields_json`, `expense_rows_json` (rows 411/412/413), and
 unsupported structures fail explicitly. Standard full-calendar-year TVA_DECA and
 separate TVA_DECAS profiles are available for 2023–2026. TVA_DECAS is annual-only
 and does not accept standard-form choices, text, expense tables or periodic
-reconciliation. Future period ends and partial-year returns remain unsupported.
+reconciliation. Future period ends and partial-year returns remain unsupported
+for filing packages; a full-year provisional working scope may remain open.
 Do not claim universal annex or client-regime coverage.
 
 ## Reconciliation and immutable review package

@@ -116,6 +116,44 @@ def rcs_deposit_choice(deposited):
     return {'998': 1, '999': 0} if deposited else {'998': 0, '999': 1}
 
 
+def annual_numeric_fields(year, fields, expense_rows=()):
+    """Native annual arithmetic, independent of filing transport/readiness."""
+    fields = dict(fields)
+    for key, value in {'233': 1, '234': 1, '235': 31, '236': 12}.items():
+        if key in fields and money(fields[key]) != value:
+            raise ValueError('Only full calendar-year annual periods are supported')
+        fields[key] = value
+    if len(expense_rows) > 42:
+        raise ValueError('Official annual expense annex permits at most 42 rows')
+    rows = []
+    for row in expense_rows:
+        if set(row) != {'411', '412', '413'} or not isinstance(row['411'], str) or not row['411'].strip():
+            raise ValueError('Expense table rows require description 411 and amounts 412/413')
+        rows.append({'411': row['411'], '412': str(money(row['412'])), '413': str(money(row['413']))})
+    for total, source in (('414', '412'), ('415', '413')):
+        amount = money(sum((Decimal(row[source]) for row in rows), Decimal(0)))
+        if total in fields and money(fields[total]) != amount:
+            raise ValueError('Expense table total mismatch: ' + total)
+        fields[total] = amount
+    values, adjustments = annual_fields(year, fields)
+    return values, adjustments, rows
+
+
+def simplified_numeric_fields(year, fields):
+    profile = load_profile('TVA_DECAS', year)
+    raw = dict(fields)
+    for key, value in {'233': 1, '234': 1, '235': 31, '236': 12}.items():
+        if key in raw and money(raw[key]) != value:
+            raise ValueError('Only full calendar-year simplified returns supported')
+        raw[key] = value
+    require_tax_amounts(profile, raw)
+    values, adjustments = calculate_fields(profile, raw, rates=False)
+    errors = validate_fields(profile, values)
+    if errors:
+        raise ValueError('; '.join(errors))
+    return values, adjustments
+
+
 def build_annual_tva_xml(*, file_reference, interface, agent, declarer, year, fields, regime, periodic=(), language='FR', text_fields=None, expense_rows=(), choices=None, as_of=None):
     if language not in {'FR','DE','EN'}:
         raise ValueError('Unsupported language')
@@ -130,26 +168,9 @@ def build_annual_tva_xml(*, file_reference, interface, agent, declarer, year, fi
     for key,value in choices.items():
         if profile['fields'].get(key) != 'C' or type(value) is not int or value not in (0,1):
             raise ValueError('Invalid annual choice '+str(key))
-    fields=dict(fields)
-    for key,value in {'233':1,'234':1,'235':31,'236':12}.items():
-        if key in fields and money(fields[key]) != value:
-            raise ValueError('Only full calendar-year annual periods are supported')
-        fields[key]=value
     if date(year,12,31) > (date.fromisoformat(as_of) if as_of else date.today()):
         raise ValueError('Annual period end must not be in the future')
-    if len(expense_rows)>42:
-        raise ValueError('Official annual expense annex permits at most 42 rows')
-    rows=[]
-    for row in expense_rows:
-        if set(row) != {'411','412','413'} or not isinstance(row['411'],str) or not row['411'].strip():
-            raise ValueError('Expense table rows require description 411 and amounts 412/413')
-        rows.append({'411':row['411'],'412':str(money(row['412'])),'413':str(money(row['413']))})
-    for total,source in (('414','412'),('415','413')):
-        amount=money(sum((Decimal(row[source]) for row in rows),Decimal(0)))
-        if total in fields and money(fields[total]) != amount:
-            raise ValueError('Expense table total mismatch: '+total)
-        fields[total]=amount
-    values, adjustments = annual_fields(year, fields)
+    values, adjustments, rows = annual_numeric_fields(year, fields, expense_rows)
     reconciliation = reconcile_periodic(year, values, periodic, regime)
     root, parent = build_envelope(file_reference=file_reference, interface=interface, agent=agent, declarer=declarer)
     tag = lambda n:f'{{{ECDF_NAMESPACE}}}{n}'
@@ -188,18 +209,9 @@ def build_annual_tva_xml(*, file_reference, interface, agent, declarer, year, fi
 
 def build_simplified_tva_xml(*,file_reference,interface,agent,declarer,year,fields,language='FR',as_of=None):
     profile=load_profile('TVA_DECAS',year)
-    raw=dict(fields)
-    for key,value in {'233':1,'234':1,'235':31,'236':12}.items():
-        if key in raw and money(raw[key]) != value:
-            raise ValueError('Only full calendar-year simplified returns supported')
-        raw[key]=value
     if date(year,12,31) > (date.fromisoformat(as_of) if as_of else date.today()):
         raise ValueError('Annual period end must not be in the future')
-    require_tax_amounts(profile, raw)
-    values,adjustments=calculate_fields(profile,raw,rates=False)
-    errors=validate_fields(profile,values)
-    if errors:
-        raise ValueError('; '.join(errors))
+    values,adjustments=simplified_numeric_fields(year,fields)
     if language not in {'FR','DE','EN'}:
         raise ValueError('Unsupported language')
     root,parent=build_envelope(file_reference=file_reference,interface=interface,agent=agent,declarer=declarer)
