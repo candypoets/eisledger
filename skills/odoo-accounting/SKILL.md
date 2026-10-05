@@ -47,8 +47,13 @@ Inspect required fields, relations, selections and help. Do not transfer selecti
 between similar models. Keep the small discovered contract with the existing
 working evidence and reuse it; refresh after a version change or contract error.
 Use `records MODEL --fields FIELD ...` for bounded record pages; follow `next_after`
-with `--after` while `has_more` is true. Read actual returned IDs with
-`call MODEL read --args-json '[[ID],["field"]]'`, not a standalone `read` command. Method signatures
+with `--after` while `has_more` is true. Select actual IDs without JSON using
+`--where id in ids:17,18`, or source references with `--where ref = text:VALUE`.
+Repeat filters as AND; `workbench-help query --field /request` documents typed
+values, complex domains and explicit inactive-record context. For large native
+fields use `--save FILE --field POINTER`, then read other saved hash-bound pointers
+locally. Generic `call MODEL read --args-json '[[ID],["field"]]'` remains available.
+Method signatures
 come from installed knowledge/source, not field metadata; do not probe guessed
 method-name variants. Inspect installed modules through
 `ir.module.module` when a topic or capability is absent. Read the Luxembourg skill

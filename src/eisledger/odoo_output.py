@@ -100,7 +100,7 @@ def payroll_view(result):
     return output
 
 
-def records_page(client, model, fields, domain, limit=40, after=0):
+def records_page(client, model, fields, domain, limit=40, after=0, *, include_inactive=False):
     """Keyset pagination; never silently call an incomplete page the full set."""
     if not fields or not 1 <= limit <= 100 or after < 0:
         raise ValueError('Select fields, a limit from 1 to 100, and a nonnegative --after ID')
@@ -115,8 +115,10 @@ def records_page(client, model, fields, domain, limit=40, after=0):
             'scope':'Native metadata checked; original record query never dispatched. No fields substituted, retry, completeness or accounting-capability inference.',
             'hint':'Choose actual supported names explicitly; fields MODEL --match TEXT exposes other native names. This is an invalid query input, not a client missing fact.'}
     page_domain = ['&', ['id', '>', after], *domain] if domain else [['id', '>', after]]
-    rows = client.execute_kw(model, 'search_read', [page_domain],
-                            {'fields': fields, 'order': 'id asc', 'limit': limit + 1})
+    kwargs = {'fields': fields, 'order': 'id asc', 'limit': limit + 1}
+    if include_inactive:
+        kwargs['context'] = {'active_test': False}
+    rows = client.execute_kw(model, 'search_read', [page_domain], kwargs)
     if (not isinstance(rows, list) or len(rows) > limit + 1 or
             any(type(row.get('id')) is not int for row in rows) or
             any(row['id'] <= after for row in rows) or

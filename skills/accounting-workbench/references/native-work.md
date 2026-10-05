@@ -11,8 +11,10 @@ mapping/configuration/capability gaps. Future periodic snapshots are draft
 readiness limits. Native `action_prepare` performs computation; do not recompute
 independently or request client documents for internal capability gaps.
 
-For account/tax discovery, `inspect --query-file QUERY --save internal/candidates.json`
-accepts `{"candidate_context":{"direction":"purchase","partner_name":"SOURCE_NAME"},"limit":10}`.
+For ordinary account/tax discovery prefer `inspect --candidates purchase
+--partner-name 'SOURCE NAME' --tax-ids ACTUAL_ID --limit 10 --save internal/candidates.json`;
+omit unused selectors. This requires no JSON writer. Advanced native selectors use
+`inspect --query-file QUERY --save FILE`, e.g. explicit fiscal-position scope.
 Select purchase/sale direction from source facts; use actual partner/account/tax IDs
 when known, or a bounded partner/account name. Optional matching `move_type` selects
 invoice/refund repartitions. This returns actual native fields, posted invoice votes,
@@ -35,6 +37,18 @@ source payloads; reuse the prepared current-source projection. When supplied,
 `native_work` gives actual job-private commands and safe unfilled recipe inputs.
 Use exact `workbench-help TOPIC --field /request/FIELD` for missing contract details;
 ordinary full topic help remains available. No classifier or automatic treatment runs.
+
+For selected native records, use `records MODEL --fields FIELD ... --where FIELD
+OP TYPE:VALUE`; repeated filters are AND. `workbench-help query --field /request`
+gives explicit text/integer/number/boolean/ID literals, complex-domain fallback,
+continuation and inactive-record context. For large native snapshots, select the
+needed native field once with `--save FILE --field /records/0/EXACT_SUBFIELD`.
+Full page/query/hash remain private; coverage/blockers stay visible. Inspect
+other exact saved pointers locally, rather than print/rg a whole minified file or
+repeat the RPC. Retained observations do not establish current native freshness.
+Review selected tax active/price_include and signed reporting ancestry: matching
+rates or names do not prove the reporting category. Preserve literal net/unit/gross
+source distinctions; no discount inference, arithmetic or trial posting to decide.
 
 - Apply source-bound batches with stable idempotency keys and `--save` receipts.
   For call recovery use `receipts --pending --save NEW_FILE`: full private

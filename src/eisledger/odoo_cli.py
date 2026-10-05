@@ -46,8 +46,13 @@ CLI_EXAMPLES = {
                     '--kwargs-json \'{"fields":["name"],"limit":10}\'\n'
                     'Returns the raw Odoo list. Prefer records for explicit continuation metadata.'),
     'records': ('eisledger-odoo records account.account --fields code name account_type '
-                '--domain-json \'[["code","=like","62%"]]\' --limit 40\n'
-                'Returns {records,count,has_more,next_after}; pass --after NEXT_AFTER with the same domain.'),
+                '--where code =like text:62% --limit 40\n'
+                'eisledger-odoo records account.move --fields ref state amount_total '
+                '--where id in ids:17,18 --save internal/moves.json --field /records\n'
+                '--where FIELD OP TYPE:VALUE repeats as AND; types: text, int, number, bool, ids. '
+                'Quote values/operators containing spaces. Complex domains retain --domain-json/--domain-file.\n'
+                'Returns {records,count,has_more,next_after}; pass --after NEXT_AFTER with the same domain and context. '
+                '--include-inactive explicitly sets native active_test=false.'),
     'evidence-apply': ('eisledger-odoo evidence-apply --evidence 7 --model res.company --write 1 '
                        '--values-file internal/company-values.json --receipt internal/company-apply-01.jsonl\n'
                        'Values file: JSON object. Odoo records evidence and writes values atomically; never auto-retry.'),
@@ -321,8 +326,33 @@ def main() -> None:
         receipt.output.close()
 
 
+class _ArgumentParser(argparse.ArgumentParser):
+    """Concise local diagnostics without confusing later RPCs with preflight."""
+
+    def error(self, message, *, ledger_dispatch=None):
+        receipt = CURRENT.get()
+        parsing = not getattr(self, 'arguments_parsed', False)
+        dispatched = ledger_dispatch or ('not_called' if parsing or receipt is not None and not receipt.rpc_started
+                      else 'dispatched' if receipt is not None else 'unknown')
+        # Unknown argument values can include whole private documents/JSON.
+        if message.startswith('unrecognized arguments:'):
+            options = re.findall(r'(?<!\S)--[A-Za-z][A-Za-z0-9-]*', message)
+            message = 'unrecognized arguments' + (': ' + ' '.join(options) if options else '')
+        message = re.sub(r"invalid (int|float) value: .*", r'requires a valid \1 literal', message)
+        message = re.sub(r"invalid choice: .*? \(choose from .*", 'unknown choice; consult command help', message)
+        command = getattr(self, 'selected_command', None)
+        if not command:
+            first = next((arg for arg in sys.argv[1:] if arg != '--pretty'), None)
+            command = first if first in getattr(self, 'commands', {}) else None
+        help_argv = ['eisledger-odoo', *([command] if command else []), '--help']
+        print(json.dumps({'error': 'invalid_cli_input', 'reason': message[:512],
+                          'ledger_dispatch': dispatched, 'retried': False,
+                          'help_argv': help_argv}, ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
+        raise SystemExit(2)
+
+
 def _main() -> None:
-    parser = argparse.ArgumentParser(
+    parser = _ArgumentParser(
         description="Call the Odoo database bound to this Eisledger tenant"
     )
     parser.add_argument('--pretty', action='store_true',
@@ -460,8 +490,13 @@ def _main() -> None:
     records.add_argument('model')
     records.add_argument('--fields', nargs='+', required=True)
     domain = records.add_mutually_exclusive_group()
-    domain.add_argument('--domain-json', type=_json_array, default=[])
+    domain.add_argument('--domain-json', type=_json_array)
     domain.add_argument('--domain-file', type=Path)
+    records.add_argument('--where', nargs=3, action='append', metavar=('FIELD', 'OP', 'TYPE:VALUE'),
+                         help='Explicit typed literal filter; repeat as AND, separate from JSON domains')
+    records.add_argument('--include-inactive', action='store_true', help='Explicit native context active_test=false')
+    records.add_argument('--save', type=Path, help='Retain full native page in a new private file before selecting output')
+    records.add_argument('--field', action='append', help='With --save, print an exact JSON Pointer plus saved hash/page coverage')
     records.add_argument('--limit', type=int, default=40, help='Page size, 1–100; default 40')
     records.add_argument('--after', type=int, default=0, help='Previous next_after ID; keep the same domain')
     evidence = subcommands.add_parser("evidence-apply",
@@ -499,7 +534,12 @@ def _main() -> None:
     for name in STDIN_ARGUMENTS:
         subcommands.choices[name].add_argument('--input-save', type=Path,
             help="With JSON input '-', retain exact stdin object bytes at a new private internal/ path before ordinary dispatch; no overwrite or retry")
+    parser.commands = subcommands.choices
+    for target in set(subcommands.choices.values()):
+        target.commands = subcommands.choices
     args = parser.parse_args()
+    parser.arguments_parsed = True
+    parser.selected_command = args.command
     route_stdin(args, parser, Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')),
                 getattr(sys.stdin, 'buffer', sys.stdin))
     if args.command == 'decide':
@@ -835,13 +875,30 @@ def _main() -> None:
                 (args.section is not None and (not args.document or args.section < 1))):
             parser.error('Use knowledge TOPIC --full, or --document RESOURCE [--section NUMBER]')
     if args.command == 'records':
+        def query_error(message):
+            parser.error(message, ledger_dispatch='not_called')
         if not 1 <= args.limit <= 100 or args.after < 0:
-            parser.error('Use --limit 1..100 and a nonnegative --after ID')
+            query_error('Use --limit 1..100 and a nonnegative --after ID')
+        if args.where and (args.domain_json is not None or args.domain_file):
+            query_error('Use repeated --where filters or one explicit JSON domain, not both')
+        if args.field and not args.save:
+            query_error('Record --field selection requires --save to retain the full native evidence')
+        if any(pointer and not pointer.startswith('/') for pointer in args.field or []):
+            query_error('Record output fields must be exact JSON Pointers')
+        from .odoo_query_inputs import native_filters
         try:
+            typed_domain = native_filters(args.where)
+        except ValueError as error:
+            query_error(str(error))
+        try:
+            if args.save:
+                from .workbench_artifacts import private_path
+                if private_path(Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), args.save).exists():
+                    query_error('Record evidence destination exists; inspect its saved hash/fields or choose a new path')
             args.domain_json = _copy_sources(read_json_file(args.domain_file, list)
-                if args.domain_file else args.domain_json)
+                if args.domain_file else typed_domain if args.where else args.domain_json or [])
         except (ValueError, OSError, KeyError):
-            parser.error('Record query domain unavailable or invalid; no RPC made')
+            query_error('Record query domain or private destination unavailable or invalid; no RPC made')
 
     if args.command == "evidence-apply":
         try:
@@ -923,10 +980,29 @@ def _main() -> None:
         except ValueError as error:
             parser.error(str(error))
     elif args.command == 'records':
-        result = records_page(client, args.model, args.fields, args.domain_json, args.limit, args.after)
+        result = records_page(client, args.model, args.fields, args.domain_json, args.limit, args.after,
+                              include_inactive=args.include_inactive)
         receipt=CURRENT.get()
         if result.get('query_executed') is False and receipt is not None:
             receipt.event('preflight_blocked',target_model=args.model,target_method='search_read',reason='requested_native_fields_unavailable')
+        if args.save:
+            from .workbench_artifacts import save_private
+            from .accounting_workbench import select_fields
+            result['query'] = {'model': args.model, 'fields': args.fields, 'domain': args.domain_json,
+                               'limit': args.limit, 'after': args.after,
+                               'context': {'active_test': False} if args.include_inactive else {}}
+            reference = save_private(Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), args.save, result)
+            coverage = {key: result[key] for key in ('model', 'state', 'query_executed', 'blocker',
+                        'supported_requested_fields', 'count', 'has_more', 'next_after', 'scope') if key in result}
+            try:
+                selected = select_fields(result, args.field)
+            except ValueError as error:
+                print(json.dumps({'error': 'invalid_saved_field', 'reason': str(error)[:1024],
+                    'ledger_dispatch': 'dispatched', 'retried': False, 'saved': reference, **coverage,
+                    'recovery': 'Read exact pointers from this saved page with inspect --saved --sha256; do not repeat the native query.'},
+                    ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
+                raise SystemExit(2) from None
+            result = {**selected, 'saved': reference, **coverage}
     elif args.command == "evidence-contract":
         result = client.execute_kw("eisledger.authority.document", "describe_application", [args.model], {})
     else:

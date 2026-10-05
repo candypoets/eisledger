@@ -44,6 +44,10 @@ preparation/classifier. Inspect actual candidates before selecting parties,
 accounts or taxes. Idempotent source-bound batches require native readbacks and
 reconciliation relationships. Settlement ensures all affected native scopes and
 reuses unchanged fingerprints/versions. No new mail does not establish a no-op.
+Choose taxes by installed reporting tags/ancestry and source treatment, not rate
+or abbreviation alone. Check active and price_include explicitly. Copy the exact
+printed unit/net/gross input appropriate to that native contract; never substitute
+a total for unit price, infer a discount or repair a tax calculation yourself.
 
 `workbench-help TOPIC --field /request` discloses the exact missing public
 contract without RPC/code reads. Other actual pointers and `/topics/TOPIC/FIELD`
@@ -61,6 +65,12 @@ readback envelopes and retained commands/receipts. No Python writer or routine
 JSON assembly. Batch independent decided records or matches; inspect returned
 invoice IDs before selecting bank items. Specialized legacy JSON commands remain
 for custom signatures: quoted heredoc `- --input-save` retains exact bytes.
+Read with `records MODEL --fields FIELD ... --where FIELD OP TYPE:VALUE`; repeat
+filters as AND, e.g. `--where partner_id = int:17 --where reconciled = bool:false`.
+Text, number and IDs use `text:VALUE`, `number:VALUE`, `ids:17,18`; IDs are observed,
+not inferred. `--include-inactive` explicitly exposes archived native candidates.
+For large fields use `--save FILE --field POINTER`, then inspect the saved hash
+locally. Keep returned page coverage/blockers; saved state is historical.
 
 A local rejection proven zeroRPC needs only the precise text correction into an
 unused output path. Failed/uncertain RPCs require receipt review and native

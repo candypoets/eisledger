@@ -1,0 +1,293 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-05",
+  "implementation_base": "7f240e1",
+  "branch": "worktree/solo-tools",
+  "read_only_audit": true,
+  "scope": "Engineering findings and retained semantic conclusions across solo audit series; not a fresh re-review/certification of every source page or ledger treatment.",
+  "boundary": "No live Odoo, deployment, model call, accounting calculation, external action or source/audit edits.",
+  "inventory_counts": {
+    "goal_root_audits": 22,
+    "goal_semantic_reviews": 18,
+    "matched_hybrid_findings": 1
+  },
+  "findings_document": "product/SOLO_OPERATOR_TOOLS.md",
+  "implemented": [
+    "Typed native read filters; explicit inactive context; saved native pages with exact output fields and retained coverage/blockers",
+    "Compact CLI input diagnostics with command-specific help, value suppression and zero-RPC/dispatched distinction",
+    "Solo skill/ref guidance for exact net/unit/gross literals, native tax active/price_include/reporting ancestry, generic read tools and local saved recovery"
+  ],
+  "existing_foundation": [
+    "Work text compiler and native/source-bound receipt/readback envelopes",
+    "Decide text judgments and mechanical audit/completion assembly",
+    "Bounded scoped native candidates, mapping/report provenance, immutable saved inspection",
+    "One complete startup skill and bounded current/prior context; Odoo settlement/artifact verification"
+  ],
+  "remaining": [
+    "Matched real-Sol efficiency/precision comparison on corrected mocks",
+    "Model-owned structured report-input validation and source/configuration-bound payroll case delta views",
+    "Immutable original-view lineage before any reuse that omits fresh original-page review"
+  ],
+  "speed_claim": "No new speed/token claim; historical runs with different supported outcomes or profiles are not equivalent completed comparisons.",
+  "sources": [
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-completed-reference-efficiency-audit.json",
+      "sha256": "30801cba7c67ee1a6dba9cb82f59b6a5d137bac7f47130e72a780ac46e2022c5",
+      "bytes": 113141
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-consulting-candidate-opening-audit.json",
+      "sha256": "001b85bcfd7e769d988853708c48e1bc97bfdc6f4b53b08d45ba317a75d2770f",
+      "bytes": 13529
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-direct-cignite-audit.json",
+      "sha256": "2430b106dbfd18c6704edbd186b66d3ec9f51e579e4320dd88f96b0cbf4f960a",
+      "bytes": 76687
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-direct-grandroute-candidate-early-audit.json",
+      "sha256": "e5efed5239954616b75cc5502843af00f1448a706b06a81749920dae75a52391",
+      "bytes": 243949
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-direct-grandroute-candidate-final-audit.json",
+      "sha256": "b00bc5b1c287e5e1dfea67412000b0831b2f1bd6b8cf4e6cb4ef9ecaf0a51fbb",
+      "bytes": 415040
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-direct-grandroute-early-audit.json",
+      "sha256": "8192a7207ef2146b4ec6c68692ba0f90d006c8e0d3a69fe9cc5f7ba9d1983582",
+      "bytes": 15215
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-direct-grandroute-reference-final-audit.json",
+      "sha256": "a76ff60f8b0b31bae18d1b1175072d815d3a456a207cc6987209c73a64146d6c",
+      "bytes": 265499
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-direct-grandroute-treatment-audit.json",
+      "sha256": "119296532f254ee1af0f227edf8eeb77295fb6cde2c2f5532bd0be1401a62fc7",
+      "bytes": 44087
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-direct-saas-audit.json",
+      "sha256": "838d26d0965eaaafbe9334154f76de877d399d9d52874a0155f79f9a6b2d99fe",
+      "bytes": 80976
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-full-year-consulting-reference-final-audit.json",
+      "sha256": "7e4eedc5c99107bb59339c54af1fd4fcf300aa1dbb5ebd2e51e2f23e1f57c82f",
+      "bytes": 926782
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-full-year-international-reference-final-audit.json",
+      "sha256": "a6cd6c0b15d79e12a3d3e827a6700774da90305343e3f7af01d33cdddd21a216",
+      "bytes": 923044
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-full-year-payroll-reference-final-audit.json",
+      "sha256": "54933913ec7e44357f68d318d72581453dc986cac58cbb1979800f7552b99fbb",
+      "bytes": 689231
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-full-year-reference-foundation-audit.json",
+      "sha256": "c14a32535f5da9d2a2cc83c5624798304411de38a9b71682c92a57f5fb92ad03",
+      "bytes": 409256
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-full-year-reference-q1-audit.json",
+      "sha256": "281add5fcb4c2d48c99bc98d632ac2070743b40cc1065675de09775c96f72ba9",
+      "bytes": 324747
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-grandroute-decide-completed-audit.json",
+      "sha256": "ec25d95e6b0c087364c743658ce37a85646147ee932abd4a755c6b0d043a70cb",
+      "bytes": 139827
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-grandroute-final-efficiency-audit.json",
+      "sha256": "0ad3d27a63bb94fc3e7ae195ea38096935cb1adadda2b253b1a5b889c6d189cf",
+      "bytes": 66342
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-latest-cignite-final-audit.json",
+      "sha256": "0fe7420570b6636efc354e1d236bbc621a4e0b26a47383ba52944ca29e897334",
+      "bytes": 54117
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-latest-grandroute-early-audit.json",
+      "sha256": "e357c2757a28199eaa820fa4477ff27b58ed498ef374c1401b98c581726e7304",
+      "bytes": 31296
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-latest-grandroute-final-audit.json",
+      "sha256": "3d863825cd23eca4a9b7f766a42744d4a2d011905ed27d88a3ebf48e58dd9c89",
+      "bytes": 67096
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-latest-saas-audit.json",
+      "sha256": "f944b4e912ff4751ca137938eab1c7a3f184a4b3f49685b6cb0f0b2916d07065",
+      "bytes": 35908
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-native-mapping-projection-audit.json",
+      "sha256": "4d2762dfe854dde7028455a831d4d45e7e03c35e6c44bcf7d2ee47bb8200022e",
+      "bytes": 26581
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/goal-source-review-reuse-audit.json",
+      "sha256": "a33622689766a1fdcd2201ae644e1ea57a36922ca44c58928785095f681dcc87",
+      "bytes": 70053
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/cignite/acceptance-judgments.json",
+      "sha256": "feb1ad6f2a8f936e75e3a34c133d537d5f996286982d7aa3795d8551490fe426",
+      "bytes": 3820
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/cignite/candidate-stage-01-review.json",
+      "sha256": "356d9f093d9e871297e28c34d7ca1189fead85c9599f2845e4b7aed34ed7caac",
+      "bytes": 5897
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/cignite/candidate-stage-02-review.json",
+      "sha256": "885d05887c795e41b63f0dea2525c7cd5af68c26f22c931e6d2084c10af11c97",
+      "bytes": 12986
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/cignite/candidate-stage-03-review.json",
+      "sha256": "a3eac37db64f7384f798122e6d565db5173ae9807a44f2ba23b20dfab24cf514",
+      "bytes": 13183
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/cignite/candidate-stage-04-review.json",
+      "sha256": "23c82e2de242411f2033226cf63af2e2e101960fbd046327efdb9dd50fec50ba",
+      "bytes": 14988
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/cignite/full-route-comparison-review.json",
+      "sha256": "49139e5d7dc33419fda2a24c530ce7b3a4a6b9e12e998b4d3a4b2b9fa447499e",
+      "bytes": 4627
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/cignite/intake-runtime-capability-review-899f111b.json",
+      "sha256": "37b0a4bc94b7698bb5fe03889c233649fd797d01b65f632e95444ac3c08c2fc4",
+      "bytes": 30821
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/cignite/reference-stage-01-review.json",
+      "sha256": "ef2180ec7f944de16654146930475074d51e516b21eba884c4f54991b62719dc",
+      "bytes": 2633
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/cignite/reference-stage-02-review.json",
+      "sha256": "ec9043116a890e956739f34073aebff4125a6afb4ba6719a89aed4ca1856a36e",
+      "bytes": 2278
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/cignite/reference-stage-03-review.json",
+      "sha256": "6351dad38ee80ff355b1bcc9880dbb5a965a7332b07a0658f8df055bcdaf2116",
+      "bytes": 3629
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/cignite/reference-stage-04-review.json",
+      "sha256": "f935d3566f4998b68e352bb1e3041693742b7f5ae5bcd133b50dbc8fdd0cefaa",
+      "bytes": 4751
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/saas/acceptance-judgments.json",
+      "sha256": "2b36d68c94b26bc69b8a3a14967088af2daa5b371800cda6e73afacf88bb9ac3",
+      "bytes": 8437
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/saas/candidate-stage-01-review.json",
+      "sha256": "7e300d61b73c4aac35bfd26d500fdc1d1e6a7964cca8f5cc3080ad3893f15745",
+      "bytes": 2383
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/saas/candidate-stage-02-review.json",
+      "sha256": "198a757d824194f52d2efcc57261235a6f5d58b1513997594da71ecd2645e903",
+      "bytes": 2430
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/saas/full-route-comparison-review.json",
+      "sha256": "451cee854f2d5a5c399ebc147ffe446d4b996b4dade25992c5875548004efa94",
+      "bytes": 58602
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/saas/reference-stage-01-review.json",
+      "sha256": "a219cd55e0b67a4689a164326f86884a2b619b3f8c900d857872e52c78d2bd55",
+      "bytes": 2268
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/saas/reference-stage-02-review.json",
+      "sha256": "d671f31b63ec2ff7d3f93a2654d00344e3da79f28e555470bc69e6e9f4c5c04f",
+      "bytes": 3727
+    },
+    {
+      "source_worktree": "worktree-goal",
+      "path": "runtime/parallel-source-semantic-audit/saas/reference-stage-03-review.json",
+      "sha256": "815a517c60722064fcae52596ccffa765dfc4ea763e4bdf8f2dfd35776c1f3f3",
+      "bytes": 11043
+    },
+    {
+      "source_worktree": "worktree-specialist-tools",
+      "path": "acceptance/jev_invoice_matched_findings.json",
+      "sha256": "936306a48c50d9a7b852e555178cc9a69b4f09815f40ea3e699df80e6915f533",
+      "bytes": 8210
+    }
+  ],
+  "validation": {
+    "kind": "Focused offline temporary-workspace/mock-Odoo tests; no live database or new model run",
+    "tests_passed": 270,
+    "elapsed_seconds": 2.6,
+    "command": "PYTHONPATH=src python -m pytest tests/test_odoo_query_inputs.py tests/test_odoo_cli.py tests/test_odoo_cli_tools.py tests/test_odoo_cli_call_validation.py tests/test_odoo_compact_tools.py tests/test_odoo_receipts.py tests/test_workbench_commands.py tests/test_workbench_help.py tests/test_operator_guidance.py tests/test_workbench_inspect.py tests/test_workbench_views.py tests/test_workbench_native_contract.py",
+    "skill_validation": [
+      "accounting-workbench: valid",
+      "odoo-accounting: valid"
+    ],
+    "workbench_skill_bytes": 8115,
+    "workbench_skill_startup_limit_bytes": 8192,
+    "diff_check": "passed"
+  }
+}

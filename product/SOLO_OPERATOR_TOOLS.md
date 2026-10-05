@@ -1,0 +1,120 @@
+# Solo accounting operator: audit findings and tools
+
+This work builds on goal commit `7f240e1` in the isolated `worktree/solo-tools`
+branch. The accounting path is one continuous Sol operator choosing facts,
+identity, relevance, treatment and supported work, with native Odoo calculation.
+No Jev/Gemini classifier, decision tree, event runner or second model is added.
+
+## Evidence examined
+
+The inventory in [solo_tooling_audit.json](../acceptance/solo_tooling_audit.json)
+pins retained engineering audit summaries and semantic reviews by hash. It covers
+the Cignite, SaaS, GrandRoute and full-year consulting/international/payroll solo
+series, plus the matched invoice experiment that closed the hybrid direction.
+Runtime files contain detailed frozen evidence; the inventory does not copy client
+documents, raw model threads or whole native ledgers into operator guidance.
+
+This is an engineering synthesis of those audits, not a fresh accounting sign-off
+on every source or a replay of every original page. Different supported outcomes,
+reasoning profiles, incomplete runs and corrected mock/grading contracts prevent
+many historical speed comparisons. Fewer shell calls alone do not prove lower
+tokens, lower time or equivalent precision. Count distinct-thread usage maxima,
+uncached Sol input, output and completed supported work; do not add cumulative
+token snapshots or call unattributed elapsed time model reasoning.
+
+## Recurring struggles and their disposition
+
+| Audit evidence | Existing foundation at `7f240e1` | Change in this branch |
+| --- | --- | --- |
+| Python/JSON writers, repeated audit scaffolding and quoting repairs | `work` text commands generate ordinary invoice/line, record/child and bank-match native envelopes; `decide` assembles source audit and completion from explicit judgments | Keep these primary; add typed `records --where` for ordinary reads, so queries also need no Python/JSON writer |
+| GrandRoute tax context 47,984 bytes, 127 fiscal mapping rows; repeated source registry | Operator-selected candidate flags, mapping scope, saved exact native evidence, bounded tables and omission pointers | Reuse this rather than add another catalog or selector service; detailed reference now leads with candidate flags |
+| International annual VAT read 107,834 bytes; minified file searches print 109,150 bytes | Exact hash-bound saved inspection exists, but saving a generic record query needed a separate JSON query file | `records --save --field` saves the full page/query and returns exact selected data with hash and page coverage; further reads stay local |
+| Unsupported `source-text --limit`, guessed CLI flags and wrong projection pointers | Public command contracts and exact missing-pointer diagnostics | Compact argparse errors with command-specific help; no broad usage dump/private value echo. Proven no-RPC input errors stay distinct from already dispatched calls |
+| Jev purchase compiler substituted printed gross for extracted net unit price; inactive native tax not surfaced for review | Solo `work` preserves explicit price inputs and native readbacks; candidates already expose active/price_include and signed reporting ancestry | Skill explicitly preserves net/unit/gross distinctions, forbids inferred discounts, and checks tax configuration. Generic reads can explicitly include inactive records |
+| GrandRoute equal-rate EU-service tax had wrong native reporting category | Candidate context includes signed repartition tags and installed report ancestry | Skill makes reporting meaning, not rate/abbreviation, part of selection; no hard-coded tax IDs or fixture treatment rules |
+| Consulting bank rollback from missing child journal; non-singleton native preparation calls | Typed parent/child contracts, complete batch preflight, exact cardinality readbacks; known preparation inspection runs per singleton | Reuse established contracts; no guessed custom method signature or automatic mutation retry |
+| Whole-job/prior-preparation/metadata reads, repeated skills and full knowledge | Runtime supplies complete skill once, bounded current assignment and pinned prior evidence; knowledge overview and exact sections | Keep entrypoint within its existing 8KiB delivery budget; new read detail loads only through optional `query` help |
+| Global identity hold suppresses unaffected work; internal mapping gaps presented as client missing facts | Current tenant mandate and workbench skill require source-specific blocker scope/owner and supported unaffected work | Retain that authority model; no new certification, allowlist or permission gate |
+| Full-year exported snapshot omissions, overwritten historical audit references, report readiness inferred from files | Immutable paths, source/native hashes, full scope/check inventory, Odoo settlement/fingerprints and guarded completion | Preserve these checks and every unresolved outcome; compact output reduces model context, not retained evidence |
+
+The matched six-invoice preparation experiment found no errors in the solo route's
+bounded source/treatment audit, while both hybrid routes had the two preparation
+issues above. It did not establish full accounting correctness or a rigorously
+matched production latency winner: the solo mock lacked some selectors/product
+reads during those timed trials, and the grading contract was corrected afterward.
+Those limitations remain in the original experiment evidence.
+
+## Operator interface
+
+Sol receives current assignment/source excerpts and the complete workbench skill
+once. It reviews relevant original evidence, reads only missing source lines or
+native details, and explicitly chooses treatment. Routine reads can now be:
+
+```sh
+eisledger-odoo records account.move.line --fields move_id account_id amount_residual \
+  --where partner_id = int:17 --where reconciled = bool:false
+eisledger-odoo records account.move --fields ref state --where id in ids:17,18
+eisledger-odoo records account.tax --fields name active price_include \
+  --where id in ids:27,177 --include-inactive
+eisledger-odoo records lu.annual.vat.declaration --fields year ledger_snapshot_json \
+  --where id = int:17 --save internal/vat-observation.json --field /records/0/year
+```
+
+IDs are examples to replace with observed IDs; they do not select treatments.
+`text:00017` preserves a printed identifier; `int:17` is explicitly an integer.
+Repeated filters are AND; membership lists require `ids:`. Complex OR domains and
+other native list types retain `--domain-json`/`--domain-file`. Full native RPC
+continues to support custom methods and configurations. These are convenience
+inputs, not an authority restriction or an accounting engine.
+
+Batch independent, already-decided inputs through `work`, with exact source IDs,
+native selections and literals. The helper parses text, validates the entire plan,
+binds source hashes, dispatches existing native operations and retains readbacks.
+Dependents such as bank counterpart selection wait for actual native invoice/item
+IDs. All amounts/rates/rounding remain Odoo outputs, never worker arithmetic.
+
+After mutations, settle affected scopes once. Odoo calculates and preserves
+supported partial results, precise blockers, fingerprints and immutable versions.
+Review artifacts and use `decide` to supply classifications, coverage, readiness,
+exceptions and a reply once. Helpers join existing evidence and construct JSON.
+Explicit ordinary APIs remain available when an input shape is genuinely novel.
+
+## Recovery and remaining work
+
+- A malformed typed filter or existing save destination fails before credentials
+  or RPC; fix only the specified input. No new model, native trial or classifier.
+- A missing output pointer after a successful native read returns the saved page
+  hash and actual child paths. Inspect that page locally. Its original failed
+  command receipt remains; explicit receipt disposition is still required where
+  the current receipt policy requires it. No fresh native query is needed merely
+  to repair a saved pointer.
+- Failed or uncertain native mutations keep ordinary receipt/key/readback guards.
+  Do not change the idempotency key or blindly replay. Metadata/query failures
+  are not silently converted into empty data or proven zero-RPC input failures.
+- Retained evidence is historical. Refresh current native state after dependent
+  changes; a saved hash or unchanged report fingerprint alone does not prove
+  fiscal mapping freshness or present readiness.
+- Native report input validation and payroll case-delta projections still offer
+  useful work. Structured native fields require model-owned validation, not a
+  guessed generic schema. Case deltas must bind actual source/configuration
+  changes and retain employee-specific blockers. Neither is implemented here.
+- Original-page review reuse still needs immutable viewed-page delivery lineage
+  and current relevance/treatment assessment. Hash equality alone is insufficient;
+  this branch does not relax current source review requirements.
+
+## Validation
+
+Focused offline tests exercise typed filters, literal/type fidelity, native
+pagination/context, large saved fields and exact local retrieval, missing-field
+blockers, private-file/hash preservation, mixed-domain rejection, compact CLI
+errors and post-RPC failure attribution. Existing command, receipt, native
+contract, bounded view, operator guidance and help tests are included. Every test
+uses temporary workspaces and mocked Odoo; no live provisioning or posting.
+
+The skill validator checks both changed skills; the runtime guidance test checks
+the complete skill still fits the existing 8KiB startup budget. No deployment or
+new real-Sol benchmark is performed in this branch. Speed/token improvement from
+these specific additions remains to be measured on matched complete outcomes,
+using the corrected mock first and native integration when native accounting
+outcomes are the subject. The implementation is ready to review without claiming
+a measured new production performance gain.
