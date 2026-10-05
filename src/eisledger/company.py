@@ -58,7 +58,11 @@ def company_profile(workspace: Path, tenant: dict, ledger: dict) -> dict:
         parts = [company.get("street"), company.get("street2"),
                  " ".join(str(company.get(k) or "") for k in ("zip", "city")).strip(),
                  country[1] if isinstance(country, (list, tuple)) and len(country) == 2 else None]
-        profile["registered_address"] = ", ".join(p for p in parts if isinstance(p, str) and p.strip())[:500] or None
+        # A country alone is not a registered address. Keep that configuration
+        # gap visible rather than presenting "Luxembourg" as a complete office.
+        has_address = any(isinstance(p, str) and p.strip() for p in parts[:-1])
+        profile["registered_address"] = (", ".join(p for p in parts if isinstance(p, str) and p.strip())[:500]
+                                         if has_address else None)
     if {"fiscalyear_last_day", "fiscalyear_last_month"} <= available:
         day, month = company.get("fiscalyear_last_day"), company.get("fiscalyear_last_month")
         try:

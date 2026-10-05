@@ -221,6 +221,7 @@ def preparation_view(store, settings, tenant_id, workspace, public_root):
             handoff_blockers.append('handoff_already_started')
         cases.append({"id": row["case_id"], **case_key(payload), "version_id": row["version_id"],
                       "state": "stale" if stale else payload["state"],
+                      "purpose": payload["purpose"], "assessment": payload["assessment"],
                       "assessment_basis": "agent_preparation_with_verified_artifacts",
                       "simulation": payload["simulation"], "assessed_at": row["assessed_at"],
                       "blockers": errors, "artifacts": artifacts,

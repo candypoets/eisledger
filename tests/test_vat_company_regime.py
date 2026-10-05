@@ -16,6 +16,14 @@ def method(path, class_name, name):
     return node
 
 
+def test_country_alone_is_not_presented_as_registered_office(tmp_path):
+    ledger = {'source': 'odoo', 'companies': [{'street': '', 'street2': '', 'zip': '', 'city': '',
+        'country_id': [133, 'Luxembourg'], 'name': 'Evidenced SARL'}]}
+    assert company_profile(tmp_path, {}, ledger)['registered_address'] is None
+    ledger['companies'][0].update(street='45, Zone Artisanale', zip='L-3961', city='Ehlange-sur-Mess')
+    assert company_profile(tmp_path, {}, ledger)['registered_address'] == '45, Zone Artisanale, L-3961 Ehlange-sur-Mess, Luxembourg'
+
+
 @pytest.mark.parametrize("regime,periodic,expected", [
     ("unknown", False, False), ("unknown", True, False),
     ("annual_only", False, "annual_only"), ("annual_only", True, False),

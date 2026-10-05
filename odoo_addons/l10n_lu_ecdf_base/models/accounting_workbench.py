@@ -4,6 +4,7 @@ Sol chooses facts/treatment. Native methods own calculations. No credentials,
 external authority, event scheduler, independent accounting engine or sudo.
 """
 import calendar
+import base64
 import hashlib
 from datetime import date, timedelta
 import json
@@ -58,6 +59,19 @@ class AccountingDraft(models.Model):
     result_json = fields.Text(default='{}')
     coverage_binding_json = fields.Text(default='{}', help='Explicit source-bound coverage intent, separate from computed settlement outcomes')
     _sql_constraints = [('company_key', 'unique(company_id,key)', 'Draft scope already exists')]
+
+    def _working_snapshot(self):
+        self.ensure_one()
+        if self.company_id != self.env.company:
+            raise UserError('Select the draft company before rendering')
+        draft = json.loads(self.result_json)['working_draft']
+        attachment = self.env['ir.attachment'].browse(draft['snapshot_attachment_id'])
+        if attachment.res_model != self._name or attachment.res_id != self.id:
+            raise UserError('Working snapshot attachment does not belong to this draft')
+        raw = base64.b64decode(attachment.datas, validate=True)
+        if hashlib.sha256(raw).hexdigest() != draft['snapshot_sha256']:
+            raise UserError('Working snapshot attachment changed')
+        return json.loads(raw)
 
 
 class AccountingWorkbench(models.AbstractModel):
@@ -956,6 +970,7 @@ class AccountingWorkbench(models.AbstractModel):
             # action_prepare already invokes native action_compute for ledger
             # mode. Its false result retains supported fields and precise gaps.
             report.action_prepare()
+            outcome['working_calculation_succeeded'] = True
             issues = json.loads(report.exceptions_json or '[]')
             outcome['blockers'] = [{'owner': 'capability' if str(issue.get('detail', '')).startswith('Annual TVA year must have a pinned') else 'review',
                                     'reason': issue.get('kind', 'native_annual_vat_exception'),
@@ -1005,11 +1020,83 @@ class AccountingWorkbench(models.AbstractModel):
         tracker.write({'fingerprint': fingerprint, 'report_id': report.id, 'result_json': canonical(outcome)})
         return outcome, None
 
+    def _retain_working_draft(self, outcome):
+        """Render supported native outputs without claiming filing readiness.
+
+        Annual fallback is the native comparative trial balance, not an
+        invented statutory balance sheet or a replacement calculation engine.
+        """
+        if outcome.get('working_draft'):
+            return
+        report = self.env[outcome['model']].browse(outcome['record_id'])
+        trackers = self.env['eisledger.accounting.draft'].search([
+            ('company_id', '=', self.env.company.id), ('report_model', '=', outcome['model']),
+            ('report_id', '=', report.id)], limit=2)
+        if len(trackers) != 1:
+            raise UserError('Native working draft requires one settlement checkpoint')
+        tracker = trackers
+        snapshot = {'company': report.company_id.name, 'kind': outcome['kind'],
+            'scope': outcome['scope'], 'as_of': str(fields.Date.context_today(report)),
+            'currency': report.company_id.currency_id.name,
+            'coverage': 'posted_ledger_only', 'completeness': 'unassessed',
+            'filing_ready': False, 'blockers': list(outcome.get('blockers', [])),
+            'basis': 'No supported figures available', 'rows': []}
+        try:
+            if outcome['kind'] == 'vat' and outcome.get('working_calculation_succeeded') and report.calculation_trace_json:
+                snapshot.update(basis='Native periodic TVA calculation', rows=[
+                    {'code': line.field_id, 'label': line.description,
+                     'current': str(line.amount), 'previous': ''}
+                    for line in report.ecdf_field_values.sorted('field_id')])
+            elif outcome['kind'] == 'year_end':
+                accounts, _, _ = report._profile_inputs()
+                snapshot.update(basis='Native annual comparative trial balance; statutory statements remain incomplete', rows=[
+                    {'code': row['code'], 'label': row['name'], 'current': row['current'],
+                     'previous': row['previous']} for row in accounts])
+            elif outcome['kind'] == 'annual_vat' and outcome.get('working_calculation_succeeded') and report.ledger_snapshot_json:
+                snapshot.update(basis='Native partial annual TVA calculation', rows=[
+                    {'code': key, 'label': 'Annual TVA field', 'current': str(value), 'previous': ''}
+                    for key, value in sorted(json.loads(report.field_values_json or '{}').items())])
+        except (UserError, ValueError, KeyError, TypeError) as exc:
+            snapshot['blockers'].append({'owner': 'review', 'reason': str(exc)[:1500],
+                                         'model': outcome['model'], 'record_id': report.id})
+        raw = canonical(snapshot).encode()
+        checksum = hashlib.sha256(raw).hexdigest()
+        attachment = self.env['ir.attachment'].create({
+            'name': 'working-draft-' + checksum + '.json', 'type': 'binary',
+            'datas': base64.b64encode(raw).decode(), 'mimetype': 'application/json',
+            'res_model': tracker._name, 'res_id': tracker.id})
+        draft = {'snapshot_attachment_id': attachment.id, 'snapshot_sha256': checksum,
+                 'tracker_id': tracker.id, 'basis': snapshot['basis'], 'row_count': len(snapshot['rows'])}
+        outcome['working_draft'] = draft
+        tracker.write({'result_json': canonical(outcome)})
+        try:
+            with self.env.cr.savepoint():
+                pdf, _ = self.env['ir.actions.report']._render_qweb_pdf(
+                    'l10n_lu_ecdf_base.action_report_working_draft', [tracker.id])
+                if not pdf.startswith(b'%PDF-'):
+                    raise UserError('Native working draft renderer did not return a PDF')
+                pdf_checksum = hashlib.sha256(pdf).hexdigest()
+                attachment = self.env['ir.attachment'].create({
+                    'name': 'working-draft-' + pdf_checksum + '.pdf', 'type': 'binary',
+                    'datas': base64.b64encode(pdf).decode(), 'mimetype': 'application/pdf',
+                    'res_model': tracker._name, 'res_id': tracker.id})
+                draft.update(pdf_attachment_id=attachment.id, pdf_sha256=pdf_checksum)
+        except (UserError, ValueError, KeyError, TypeError) as exc:
+            draft['render_blocker'] = {'owner': 'capability', 'reason': 'native_working_pdf_unavailable',
+                                       'detail': str(exc)[:1500]}
+        tracker.write({'result_json': canonical(outcome)})
+
     @api.model
-    def settle(self):
+    def settle(self, include_current=False):
+        if type(include_current) is not bool:
+            raise UserError('include_current must be a boolean')
         company = self._lock()
         dates = sorted(set(self.env['account.move'].search([
             ('company_id', '=', company.id), ('state', '=', 'posted')]).mapped('date')))
+        if include_current:
+            # A current working period is not a statement that a return is due
+            # or that an empty ledger establishes nil activity.
+            dates = sorted(set([*dates, fields.Date.context_today(self)]))
         checkpoints = self.env['eisledger.accounting.draft']
         results, blockers = [], []
         for kind, name in REPORTS.items():
@@ -1080,9 +1167,14 @@ class AccountingWorkbench(models.AbstractModel):
                         continue
                     reusable = tracker.fingerprint == fingerprint and tracker.report_id == report.id and report.filing_version_id
                     if not reusable:
+                        if kind == 'vat':
+                            # Keep a supported calculation even when filing
+                            # identifiers/XML/PDF generation are unavailable.
+                            with self.env.cr.savepoint():
+                                report.action_compute()
+                            outcome['working_calculation_succeeded'] = True
                         with self.env.cr.savepoint():
                             if kind == 'vat':
-                                report.action_compute()
                                 report.action_generate_xml()
                                 report.action_validate_xml()
                                 report.action_generate_pdf()
@@ -1102,11 +1194,14 @@ class AccountingWorkbench(models.AbstractModel):
                     tracker.write({'fingerprint': fingerprint, 'report_id': report.id, 'result_json': canonical(outcome)})
                 except (UserError, ValueError, KeyError, TypeError) as exc:
                     outcome.update(state=report.state, readiness='preparing',
-                        blockers=[{'owner': 'capability' if kind == 'year_end' and report.period_end > fields.Date.context_today(report) else 'configuration',
-                                   'reason': 'native_future_year_xml_unsupported' if kind == 'year_end' and report.period_end > fields.Date.context_today(report) else str(exc)[:1500],
+                        blockers=[{'owner': 'configuration',
+                                   'reason': str(exc)[:1500],
                                    'detail': str(exc)[:1500], 'model': name, 'record_id': report.id}])
                     tracker.write({'fingerprint': fingerprint or False, 'result_json': canonical(outcome)})
                 results.append(outcome)
+        for outcome in results:
+            if not outcome.get('version_id'):
+                self._retain_working_draft(outcome)
         open_bank = self.env['account.bank.statement.line'].search_count([
             ('company_id', '=', company.id), ('is_reconciled', '=', False)])
         return {'reports': results, 'blockers': blockers, 'open_bank_movements': open_bank,

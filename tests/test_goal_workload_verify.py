@@ -479,6 +479,31 @@ def test_exact_scoped_blocked_uncomputed_case_needs_no_premature_native_exports(
     assert "semantic:supported_work_completion" in output["unresolved_gates"]
 
 
+def test_exact_not_applicable_assessment_is_registered_without_inventing_a_filing_version():
+    native, kwargs = blocked_annual_stage()
+    case = kwargs['result']['filing_preparations'][0]
+    case.update(date_from='2026-01-01', date_to='2026-12-31', state='not_applicable',
+                assessment='Retained source establishes this report is not applicable; semantic review still required.')
+    output = audit_stage(native, **kwargs)
+    assert not output['errors']
+    row = output['reports']['drafts'][0]
+    assert row['registration_status'] == 'exact'
+    assert row['generation_status'] == 'not_applicable_assessed'
+    assert not row['native_artifacts_required']
+    assert 'semantic:report_applicability:annual:2026-01-01:2026-12-31' in output['unresolved_gates']
+    assert not output['equivalent']
+    case['assessment'] = ''
+    assert audit_stage(native, **kwargs)['errors']
+
+
+def test_not_applicable_cannot_hide_existing_native_version_exports():
+    native, kwargs = example()
+    kwargs['result']['filing_preparations'][0].update(state='not_applicable',
+        assessment='Applicability unresolved pending semantic review', artifacts=[])
+    output = audit_stage(native, **kwargs)
+    assert any('not exported/registered' in error for error in output['errors'])
+
+
 @pytest.mark.parametrize("fault", ["no_blockers", "imprecise_blocker", "prepared_claim", "ambiguous_unscoped", "computed_state", "computed_fingerprint", "missing_version_readback"])
 def test_uncomputed_exception_cannot_hide_missing_reason_or_actual_native_generation(fault):
     native, kwargs = blocked_annual_stage()

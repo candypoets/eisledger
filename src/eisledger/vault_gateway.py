@@ -450,7 +450,7 @@ def create_vault_app(
         identity = authorized(session)
         root, manifest = _projection(settings.projection_root, identity["subject_id"])
         payload = {name: _optional_json(settings, root, identity["tenant_id"], manifest, name)
-                   for name in ("summary", "documents", "grand_livre", "payroll")}
+                   for name in ("summary", "documents", "grand_livre", "payroll", "filings")}
         return _html(vault_ui.render_accounting(payload,
             company=_company_name(settings, root, identity["tenant_id"], manifest),
             contact_email=settings.contact_email,

@@ -435,6 +435,7 @@ def _main() -> None:
     intake.add_argument('--output', type=Path, required=True, help='New private preparation directory or composed result file')
     settle = subcommands.add_parser('settle', help='Ensure affected native drafts, calculate changed inputs and deliver artifacts')
     settle.add_argument('--field', action='append')
+    settle.add_argument('--current', action='store_true', help='Include current provisional periods; does not establish obligations or nil activity')
     settle.add_argument('--save', type=Path, help='Retain complete settlement privately; print compact scope receipts')
     status = subcommands.add_parser('status', help='Compact settlement and mutation status; exact keys include readback receipts')
     status.add_argument('--key', action='append')
@@ -878,7 +879,8 @@ def _main() -> None:
                         raise ValueError('Draft delivery needs exact scopes; more than 100 native drafts')
                     result = deliver_settlement(client, {'reports': result['drafts'], 'blockers': [], 'external_authority': False}, workspace)
             else:
-                result = deliver_settlement(client, client.execute_kw(MODEL, 'settle', [], {}), workspace)
+                options = {'include_current': True} if args.current else {}
+                result = deliver_settlement(client, client.execute_kw(MODEL, 'settle', [], options), workspace)
         if getattr(args, 'save', None):
             from .workbench_artifacts import save_private, settlement_brief
             reference = save_private(workspace, args.save, result)

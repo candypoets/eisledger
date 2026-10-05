@@ -219,6 +219,9 @@ def native():
     # independently computed accounting result. Full fingerprint/native artifact
     # integration remains a separate disposable native test.
     wb._fingerprint = lambda report: str(report.input_revision)
+    # PDF/native partial-output behavior is exercised by test_report_refresh;
+    # this fixture models coverage and transaction ownership only.
+    wb._retain_working_draft = lambda outcome: None
     env[MODEL] = wb
     return SimpleNamespace(wb=wb, env=env, company=env.company, namespace=namespace)
 
@@ -394,6 +397,36 @@ def test_settle_does_not_union_untracked_old_drafts_and_preserves_blocked_readba
     assert again['reports'][0]['reused_blocker']
     assert native.env[TRACKERS].rows[0].coverage_binding_json == binding
     assert model.rows[1].compute_calls == 0
+
+
+def test_periodic_calculation_survives_filing_identifier_failure(native, monkeypatch):
+    ensure(native, coverage(end='2025-03-31'))
+    report = native.env['lu.vat.declaration'].rows[0]
+    report.calculation_trace_json = 'old-output'
+    def compute(row):
+        row.compute_calls += 1
+        row.calculation_trace_json = 'fresh-native-output'
+    def export(row):
+        row.calculation_trace_json = 'transient-export-state'
+        raise UserError('declarer matricule missing')
+    monkeypatch.setattr(Row, 'action_compute', compute)
+    monkeypatch.setattr(Row, 'action_generate_xml', export)
+    result = native.wb.settle()
+    assert report.calculation_trace_json == 'fresh-native-output'
+    assert report.compute_calls == 1
+    periodic = next(r for r in result['reports'] if r['kind'] == 'vat')
+    assert periodic['working_calculation_succeeded']
+    assert periodic['blockers'][0]['reason'] == 'declarer matricule missing'
+    assert not periodic.get('version_id') and not periodic['filing_ready']
+
+
+def test_current_periods_are_native_working_scopes_without_posted_activity(native):
+    result = native.wb.settle(include_current=True)
+    periodic = next(r for r in result['reports'] if r['kind'] == 'vat')
+    assert periodic['scope']['period_start'] == '2030-01-01'
+    assert periodic['scope']['period_end'] == '2030-03-31'
+    assert not periodic['filing_ready']
+    assert not native.env['account.move'].rows
 
 
 def test_posted_scope_union_deduplicates_explicit_scope_and_keeps_other_activity(native):

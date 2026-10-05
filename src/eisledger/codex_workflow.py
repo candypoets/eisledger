@@ -178,10 +178,17 @@ Use the prepared bounded current work projection; select exact missing
 sources/fields with inspect as needed. Establish source-backed facts and choose accounting
 treatment. Apply source-bound batches with stable keys, read back every mutation,
 and retain source-to-record evidence. Resolve supported dependencies and matching.
-After ledger changes use eisledger-odoo settle to ensure affected VAT and annual
+After ledger changes use eisledger-odoo settle --current to ensure affected VAT and annual
 accounts drafts from native configuration and posted activity. Inspect settlement
 readiness, artifacts and precise blockers; complete remaining supported work and
 settle again only if its inputs changed. Odoo owns every calculation and artifact.
+Before final acceptance the runtime refreshes native drafts, including the current
+working period, again and exports
+supported working copies to the client ledger. Assess every observed report scope,
+including evidenced non-applicability. Working copies remain provisional; they
+do not establish completeness or filing readiness. Complete all supported company
+identity fields from retained evidence, including the registered address; distinguish
+native validation/configuration failures from facts actually missing from the client.
 Load completion/readiness or artifact-export guidance for a concrete unresolved
 question; reuse the compact helper contract for routine work. A missing dedicated model
 is not proof that native representation is unavailable; check supported operations

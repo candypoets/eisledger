@@ -47,6 +47,7 @@ def settlement_brief(value):
     return {'reports': [{k: row[k] for k in ('kind', 'model', 'record_id', 'scope', 'financial_year',
                         'version_id', 'state', 'readiness', 'blockers', 'recomputed') if k in row}
                        | {'artifact_count': len(row.get('delivered_artifacts', []))}
+                       | {'working_artifact_count': len(row.get('working_artifacts', []))}
                        for row in value.get('reports', [])],
             'blockers': value.get('blockers', []),
             'open_bank_movements': value.get('open_bank_movements'), 'external_authority': False}

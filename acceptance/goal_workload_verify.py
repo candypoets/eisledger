@@ -158,8 +158,7 @@ def report_projection(native, result, file_hashes, json_files):
             kind_name = "tva_periodic" if kind == "vat" else "tva_annual" if kind == "annual_vat" else "year_end"
             matches = [case for case in cases if case.get("kind") == kind_name
                        and case.get("date_from") == report.get("period_start")
-                       and case.get("date_to") == report.get("period_end")
-                       and case.get("state") != "not_applicable"]
+                       and case.get("date_to") == report.get("period_end")]
             uncomputed = (report.get("state") == "draft" and not version_id and not any(
                 report.get(field) for field in ("computed_at", "xml_generated_at", "pdf_generated_at",
                     "current_snapshot_sha256", "previous_snapshot_sha256", "xml_sha256", "pdf_sha256",
@@ -176,6 +175,12 @@ def report_projection(native, result, file_hashes, json_files):
                         and blocked(candidate)]
             case = matches[0] if len(matches) == 1 else {}
             registration = "exact" if len(matches) == 1 else "missing_or_ambiguous"
+            assessed_not_applicable = (registration == 'exact' and case.get('state') == 'not_applicable'
+                                      and isinstance(case.get('assessment'), str) and bool(case['assessment'].strip()))
+            if assessed_not_applicable:
+                # Recognize the retained assessment; source-backed applicability
+                # still requires semantic review. Never hide an existing version.
+                unresolved.append('semantic:report_applicability:' + scope)
             if uncomputed and not matches and len(unscoped) == 1:
                 case = unscoped[0]
                 registration = "unscoped_blocked_observation"
@@ -206,7 +211,7 @@ def report_projection(native, result, file_hashes, json_files):
                 if not _evidence_verified(artifact, file_hashes):
                     errors.append(scope + ": artifact file/hash mismatch: " + str(artifact.get("path")))
             if not version:
-                if not blocked_native:
+                if not blocked_native and not assessed_not_applicable:
                     errors.append(scope + ": native filing version absent")
                     if uncomputed:
                         errors.append(scope + ": uncomputed draft lacks evidenced preparation blockers")
@@ -263,9 +268,9 @@ def report_projection(native, result, file_hashes, json_files):
                          "version_id": version_id,
                          "fingerprint": report.get("ledger_fingerprint"),
                          "native_artifact_checks": checks, "registered_artifact_count": len(artifacts),
-                         "generation_status": "blocked_native_partial" if blocked_partial else "blocked_uncomputed" if blocked_uncomputed else (
+                         "generation_status": "not_applicable_assessed" if assessed_not_applicable and not version else "blocked_native_partial" if blocked_partial else "blocked_uncomputed" if blocked_uncomputed else (
                              "native_version_present" if version else "generation_evidence_missing"),
-                         "native_artifacts_required": not blocked_native,
+                         "native_artifacts_required": not blocked_native and not (assessed_not_applicable and not version),
                          "native_exceptions": native_exceptions,
                          "native_partial_snapshot_sha256": _hash(report['ledger_snapshot_json'])
                              if kind == 'annual_vat' and isinstance(report.get('ledger_snapshot_json'),str) else None,

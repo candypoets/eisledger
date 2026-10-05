@@ -1101,6 +1101,14 @@ def _preview_link(handle: str, label: str) -> str:
     return f'<a href="/vault/previews/{_esc(handle)}" target="_blank" rel="noopener" aria-label="Preview {_esc(label)} (opens in a new tab)">{_esc(label)}</a>'
 
 
+def _provisional_note(item):
+    if item.get('provisional') is not True:
+        return ''
+    version = (' — current' if item.get('current_working_draft') is True else
+               ' — earlier version' if item.get('current_working_draft') is False else '')
+    return 'Provisional working draft' + version + ' — completeness not established'
+
+
 def render_preview_unavailable(handle: str, filename: str, contact_email: str | None = None) -> str:
     body = f'<section class="shell v2-heading"><p class="eyebrow">Document preview</p><h1 id="page-title">Preview unavailable</h1><p>{_esc(filename)}</p><p>This file format cannot be previewed here. Download it to open it in a suitable application.</p><a href="/vault/downloads/{_esc(handle)}">Download</a></section>'
     return _shell(title="Document preview", active="documents", body=body, company=None, contact_email=contact_email)
@@ -1126,7 +1134,7 @@ def _doc_rows(documents: list[dict[str, Any]]) -> str:
         rows.append(
             f"""<article class="doc-row">
 <svg class="doc-icon" aria-hidden="true"><use href="#file-icon"/></svg>
-<div class="doc-name">{title}<span class="doc-sub">{filename}</span></div>
+<div class="doc-name">{title}<span class="doc-sub">{filename}</span>{'<span class="doc-sub">' + _provisional_note(item) + '</span>' if item.get('provisional') is True else ''}</div>
 <div class="doc-meta">{_esc(size)}</div>
 {download}
 </article>"""
@@ -1202,7 +1210,7 @@ def _document_slots(documents: list[dict[str, Any]]) -> str:
             filename = _preview_link(handle, str(item.get("filename") or "Open original document"))
         rows.append(
             f"""<div class="slot">
-<div><span class="slot-name">{title}</span><span class="slot-note">{filename}</span></div>
+<div><span class="slot-name">{title}</span><span class="slot-note">{filename}</span>{'<span class="slot-note">' + _provisional_note(item) + '</span>' if item.get('provisional') is True else ''}</div>
 <span class="doc-meta">{size}</span>
 {download}
 </div>"""
@@ -1518,6 +1526,8 @@ def _document_records(documents: list[dict[str, Any]], contact_email: str | None
         filename_html = _preview_link(handle, str(item.get('filename') or 'Open original document')) if handle else _esc(item.get('filename') or '')
         metadata = ' · '.join(str(v) for v in (label, item.get("year") or "Without an assigned year") if v)
         context = "Saved in your documents. A saved document does not establish that it has been posted, reviewed or submitted."
+        if item.get('provisional') is True:
+            context = _provisional_note(item) + '. It does not establish filing readiness, review or submission.'
         link = 'Related accounting entry: unavailable. <a href="/vault/app/accounting">Browse accounting</a>'
         if category == "needs_review":
             context = "This document is being checked. A specific request for information is not available here; we will ask by email if needed."
@@ -1565,6 +1575,32 @@ def render_documents(
     return page.replace('<form class="year-picker" method="get">', '<form class="year-picker" method="get">' + hidden)
 
 
+def _report_assessments(cases, kinds, year_context=None):
+    states = {'preparing': 'Draft in preparation', 'needs_input': 'Draft needs input',
+              'prepared': 'Prepared for review', 'unsupported': 'Preparation capability gap',
+              'not_applicable': 'Not applicable', 'stale': 'Draft needs reassessment'}
+    rows = []
+    context = year_context or {}
+    for case in cases if isinstance(cases, list) else []:
+        if case.get('kind') not in kinds:
+            continue
+        start, end = case.get('date_from'), case.get('date_to')
+        if context.get('selected'):
+            if not (start and end and context.get('date_from') and context.get('date_to')
+                    and start <= context['date_to'] and end >= context['date_from']):
+                continue
+        period = f'{start} to {end}' if start and end else 'Period needs confirmation'
+        downloads = ''.join(f'<p><a href="/vault/downloads/{_esc(a["handle"])}">Download {_esc(a.get("filename") or "report")}</a></p>'
+                            for a in case.get('artifacts', []) if _handle(a.get('handle'))
+                            or re.fullmatch(r'filing_[a-f0-9]{32}', str(a.get('handle') or '')))
+        count = len(case.get('blockers', []))
+        review = 'Review not requested' if case.get('review_state') == 'not_requested' else 'Review status unavailable'
+        rows.append(f'<div class="work-status"><strong>{_esc(states.get(case.get("state"), "Preparation status unavailable"))}</strong>'
+                    f'<p>{_esc(period)} · {_esc(case.get("kind"))}</p>'
+                    f'<p>{count} outstanding preparation issues · {review} · Submission not established</p>{downloads}</div>')
+    return ''.join(rows)
+
+
 def render_accounting(payload: dict[str, Any], *, company: str | None = None,
                       contact_email: str | None = None, year_context: dict[str, Any] | None = None) -> str:
     documents = _year_documents((payload.get('documents') or {}).get('documents', []), year_context)
@@ -1605,7 +1641,10 @@ def render_accounting(payload: dict[str, Any], *, company: str | None = None,
                 if facts:
                     payroll_note += f'<p>{_MONTHS_LONG[number - 1]}: {_esc(" · ".join(facts))}.</p>'
 
-        body += f'<section id="{key}" class="v2-section"><h2>{title}</h2><div class="work-status"><p>{document_note}</p><p>Preparation completeness: unavailable · Professional review: unavailable · Submission: unavailable</p><p>Document presence alone does not establish preparation, review or submission status.</p>{payroll_note}<a href="/vault/app/{key}">Open complete {title} records</a></div></section>'
+        kinds = {'tva_periodic', 'tva_annual'} if key == 'tva' else {'year_end'} if key == 'year-end' else set()
+        assessments = _report_assessments((payload.get('filings') or {}).get('cases'), kinds, year_context)
+        preparation_note = assessments or '<p>Preparation completeness: unavailable · Professional review: unavailable · Submission: unavailable</p>'
+        body += f'<section id="{key}" class="v2-section"><h2>{title}</h2><div class="work-status"><p>{document_note}</p>{preparation_note}<p>Document presence alone does not establish preparation, review or submission status.</p>{payroll_note}<a href="/vault/app/{key}">Open complete {title} records</a></div></section>'
     body += '</div>'
     return _shell(title='Accounting', active='accounting', body=body, company=company, contact_email=contact_email, year_context=year_context)
 
@@ -1632,6 +1671,9 @@ def render_ledger(
             description = f'<span class="desc">{_esc(partner or label)}</span>'
         else:
             description = '<span class="desc">Entry</span>'
+        references = ' · '.join(str(entry.get(key) or '').strip() for key in ('move', 'journal') if entry.get(key))
+        if references:
+            description += f'<span class="sub">{_esc(references)}</span>'
         account_name = str(entry.get("account_name") or "").strip()
         account_code = str(entry.get("account_code") or "").strip()
         account_label = " · ".join(part for part in (account_code, account_name) if part)
@@ -1684,7 +1726,7 @@ def render_ledger(
 </section>
 <section class="shell rule-section" aria-labelledby="entries-title">
   <h2 id="entries-title">Every posted entry</h2>
-  <p class="section-lede">The record of your books, exactly as posted. <a href="/vault/downloads/grand-livre-csv">Download the ledger as CSV (all years)</a>. Updated {_esc(_day(payload.get('generated_at')))}.</p>
+  <p class="section-lede">The record of your books, exactly as posted. Balance is each entry’s signed amount, not a running account balance. Posted entries alone do not establish complete accounting. <a href="/vault/downloads/grand-livre-csv">Download the ledger as CSV (all years)</a>. Updated {_esc(_day(payload.get('generated_at')))}.</p>
   {table}
 </section>
 """
@@ -2117,7 +2159,7 @@ def render_company(
     for key, label in fields:
         value = profile.get(key)
         if not isinstance(value, str) or not value.strip():
-            continue
+            value = 'Not configured or confirmed'
         rows.append(
             f'<div class="fact"><dt>{_esc(label)}</dt><dd>{_esc(value.strip())}</dd></div>'
         )
@@ -2191,6 +2233,8 @@ def render_document_section(
     document_list = _year_documents(documents if isinstance(documents, list) else [], year_context)
     available = payload.get("status") == "available" and document_list
     listing = _slots(document_list) if available else _empty("No documents are on file for this year." if (year_context or {}).get("selected") else config["empty"])
+    kinds = {'tva_periodic', 'tva_annual'} if kind == 'tva' else {'year_end'} if kind == 'year_end' else set()
+    assessments = _report_assessments(payload.get('preparations'), kinds, year_context)
     body = f"""
 <section class="shell hero" aria-labelledby="page-title">
   <p class="eyebrow">{_esc(config['eyebrow'])}</p>
@@ -2200,6 +2244,7 @@ def render_document_section(
 </section>
 <section class="shell rule-section" aria-label="{_esc(config['title'])} documents">
   <p class="section-lede">{_esc(config['lede'])}</p>
+  {assessments}
   {listing}
 </section>
 """

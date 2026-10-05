@@ -266,6 +266,11 @@ class VaultProjectionBuilder:
         filings, filing_downloads = preparation_view(
             self.store, self.settings, tenant["id"], workspace, root)
         view_payloads["filings.json"] = json.dumps(filings, sort_keys=True).encode("utf-8")
+        for view, kinds in (("tva.json", {"tva_periodic", "tva_annual"}),
+                            ("year-end.json", {"year_end"})):
+            payload = json.loads(view_payloads[view])
+            payload['preparations'] = [case for case in filings['cases'] if case['kind'] in kinds]
+            view_payloads[view] = json.dumps(payload, sort_keys=True).encode('utf-8')
         view_root = f"views/{publication_id}"
         for relative, content in view_payloads.items():
             self._write_changed(root / view_root / relative, content)
@@ -410,6 +415,14 @@ class VaultProjectionBuilder:
         downloads: dict[str, dict[str, Any]] = {}
         total_bytes = 0
         authority_sources: dict[str, list[dict[str, Any]]] = {}
+        current_drafts = None
+        index = workspace / 'internal' / 'report-drafts-current.json'
+        try:
+            if (not index.is_symlink() and not index.parent.is_symlink()
+                    and index.stat().st_size <= 512 * 1024):
+                current_drafts = set(json.loads(index.read_bytes())['artifact_sha256'])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
         for projection in authority_documents or []:
             if not isinstance(projection, dict) or projection.get("state") != "recorded":
                 continue
@@ -476,6 +489,10 @@ class VaultProjectionBuilder:
                 "content_type": content_type,
             }
             item.update(self._document_facets(relative, category))
+            if relative.parts[0] == 'reports' and 'working-drafts' in relative.parts:
+                item['provisional'] = True
+                if current_drafts is not None:
+                    item['current_working_draft'] = digest in current_drafts
             if authority_projection:
                 item["authority_correspondence"] = True
                 authority = authority_projection.get("authority")
@@ -630,9 +647,11 @@ class VaultProjectionBuilder:
             account = account_by_id.get(int(account_value[0])) if account_value[0] else None
             partner = row.get("partner_id") or [None, None]
             currency = row.get("currency_id") or [None, None]
+            journal = row.get('journal_id') or [None, None]
             item = {
                 "date": row.get("date"),
                 "move": row.get("move_name") or "",
+                "journal": str(journal[1] or ''),
                 "account": account["handle"] if account else None,
                 "account_code": account["code"] if account else "",
                 "account_name": account["name"] if account else str(account_value[1] or ""),
@@ -751,7 +770,7 @@ class VaultProjectionBuilder:
         writer = csv.DictWriter(
             stream,
             fieldnames=[
-                "date", "move", "account_code", "account_name", "partner",
+                "date", "move", "journal", "account_code", "account_name", "partner",
                 "label", "debit", "credit", "balance", "currency",
             ],
             extrasaction="ignore",

@@ -173,12 +173,63 @@ cost 191.421 seconds and exposed a remaining opportunity to bind mechanical
 provenance earlier rather than have Sol rediscover it.
 
 All first-email tool/source/native structural assertions passed and all seven
-original/archive pairs were verified. The same three Q1 report registration and
-uncomputed-draft audit errors remain as in the reference. Full semantic accounting
+original/archive pairs were verified. The original grader reported the same three
+Q1 errors as the reference; the subsequent scope-matching audit below explains
+and corrects that false-positive cascade. Full semantic accounting
 review is incomplete. Uncached input did not improve (up 0.97%); total input,
 output and elapsed time declined in this single historical comparison. Additional
 draft work, stochastic variation and shared load prevent identical-work or
 general causal performance/precision claims.
+
+## Automatic working drafts and client ledger audit
+
+The runner now calls native settlement before final acceptance, including current
+working periods, even if Sol did not call it. Sol still assesses every observed
+scope; omitted scopes enter the existing bounded correction path. A current draft
+does not establish a filing obligation, nil activity, complete records or readiness.
+`settle --current` lets Sol inspect that same coverage before completion.
+
+Supported periodic TVA calculations survive filing-header/XML failures. Native
+Odoo generates provisional working PDFs and JSON snapshots for blocked reports;
+annual accounts fallback contains the native comparative trial balance, explicitly
+distinguished from incomplete statutory statements. Unsupported figures remain
+absent. A PDF renderer failure retains the supported JSON and precise diagnostic.
+Attachments and hash-bound exports preserve bytes without placing PDF data or
+full financial rows in compact agent responses. Unchanged checkpoints are reused.
+
+The existing authenticated document lane publishes these working copies, labels
+them provisional, distinguishes current copies from earlier versions, and supports
+downloads on TVA/year-end pages. Scoped preparation
+states are now visible in those pages and the accounting overview. Company fields
+that are unset remain visible; a configured country alone is no longer presented
+as a registered office. Books display posting references and journals, and CSV
+includes the journal. Line balance is distinguished from a running account balance.
+
+A read-only audit of the retained dedicated GrandRoute database found 22 posted
+moves and 46 posted lines; the line IDs exactly match the retained native snapshot.
+Name, RCS, year-end and frequency are configured. Registered address is absent in
+Odoo despite the retained RCS evidence; the source VAT was rejected by native
+synthetic-number validation. Neither issue was repaired by this read-only audit.
+The solo prompt now explicitly calls for supported company-identity completion.
+Two draft invoices and 17 open bank movements still prevent completeness.
+
+Q1 was explicitly assessed `not_applicable`, based on the notice specifying Q2 as
+the first expected declaration. The old grader excluded that case, then raised
+missing-registration/version/blocker errors. Exact non-applicability assessments
+now match, while a separate semantic applicability gate remains unresolved and
+any existing generated version still requires verified exports. The saved recheck
+has zero report-registration errors; the original benchmark artifacts are retained.
+
+Remaining limits: actual Odoo QWeb rendering needs validation in a disposable
+environment after the addon upgrade; current coverage tests use mocked rendering.
+The existing financial overview still aggregates ledger amounts in application
+code (`vault_summary.py`); migrating those calculations into native Odoo reporting
+remains necessary for full calculation ownership. No additional paid model run,
+deployment, external filing, or mutation of the retained ledger was performed.
+The focused offline regression suite passed 344 tests in 24.63 seconds, including
+completion-hook wiring, native savepoint behavior, scope coverage, immutable
+provisional export checks, current/earlier copies, authenticated client downloads,
+company gaps, and report-registration semantics. QWeb rendering itself is mocked.
 
 ## Validation
 

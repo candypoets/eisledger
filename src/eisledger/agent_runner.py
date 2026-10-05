@@ -773,7 +773,7 @@ def _run_codex_job(
             Path(os.environ.get("EISLEDGER_ODOO_SECRET", "/run/secrets/odoo.json")),
             expected_tenant_id=job["tenant"]["id"], expected_database=job["tenant"]["odoo_database"],
         )
-        source_client = OdooClient(credentials)
+        source_client = OdooClient(credentials, timeout=120)
 
     def final_feedback(final_path):
         if strategy == 'solo':
@@ -783,6 +783,13 @@ def _run_codex_job(
             except (OSError,ValueError,TypeError) as exc:
                 return ['Invalid complete-result file handoff: '+str(exc)[:1000]]
         issues = _final_validation_feedback(final_path)
+        if source_client is not None:
+            from .report_refresh import refresh_reports
+            refreshed, report_issues = refresh_reports(source_client, workspace, job['id'],
+                                                       json.loads(final_path.read_text()))
+            (job_path.parent / 'automatic-report-refresh.json').write_text(
+                json.dumps(refreshed, ensure_ascii=False, indent=2) + '\n')
+            issues += report_issues
         if source_snapshot is not None:
             report = check_identifiers(source_client, source_snapshot, workspace)
             (job_path.parent / "source-identifier-check.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -833,6 +840,18 @@ def _run_codex_job(
         strategy=strategy,
     )
     result = _validate_final_with_repair(final_path)
+    refreshed_path = job_path.parent / 'automatic-report-refresh.json'
+    if refreshed_path.exists():
+        refreshed = json.loads(refreshed_path.read_text())
+        if refreshed['state'] in {'partial', 'blocked'}:
+            result['summary']['risks'].append(
+                'needs_review: Automatic draft refresh has configuration/capability or export gaps; '
+                'see retained automatic-report-refresh.json and native settlement.')
+            if result['status'] == 'ready_for_expert_review':
+                result['status'] = 'bookkeeping_in_progress'
+            result['reply']['body'] = (
+                'Some draft reports could not be refreshed completely. Available working copies '
+                'remain provisional.\n\n' + result['reply']['body'])
     result["summary"]["odoo_context"] = context
     result["summary"]["agent_runtime"] = "codex-cli"
     return result

@@ -183,6 +183,8 @@ def deliver_settlement(client, result, workspace):
     from .odoo_cli import export_xml, export_pdf
     root = Path(workspace).resolve()
     for report in result['reports']:
+        if report.get('working_draft'):
+            report['working_artifacts'] = deliver_working_draft(client, report, root)
         if not report.get('version_id'):
             continue
         if not report.get('financial_year'):
@@ -250,3 +252,53 @@ def deliver_settlement(client, result, workspace):
             exported.append(receipt)
         report['delivered_artifacts'] = exported
     return result
+
+
+def deliver_working_draft(client, report, workspace):
+    """Export native provisional bytes without manufacturing a filing version."""
+    import base64
+    draft = report['working_draft']
+    def content(identifier, expected, content_type):
+        rows = client.execute_kw('ir.attachment', 'read', [[identifier]],
+            {'fields': ['datas', 'res_model', 'res_id', 'mimetype']})
+        if (len(rows) != 1 or rows[0]['id'] != identifier
+                or rows[0]['res_model'] != 'eisledger.accounting.draft'
+                or rows[0]['res_id'] != draft['tracker_id'] or rows[0]['mimetype'] != content_type):
+            raise ValueError('Native working attachment owner/type mismatch')
+        raw = base64.b64decode(rows[0]['datas'], validate=True)
+        if len(raw) > 25 * 1024 * 1024 or hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError('Native working attachment checksum/size mismatch')
+        return raw
+    payload = content(draft['snapshot_attachment_id'], draft['snapshot_sha256'], 'application/json')
+    snapshot = json.loads(payload)
+    if (snapshot.get('scope') != report['scope'] or snapshot.get('kind') != report['kind']
+            or snapshot.get('filing_ready') is not False or snapshot.get('completeness') != 'unassessed'):
+        raise ValueError('Native working snapshot scope/readiness mismatch')
+    category = 'annual_accounts' if report['kind'] == 'year_end' else 'vat_tva'
+    root = Path(workspace).resolve()
+    folder = root / 'reports' / category / fiscal_folder(report) / 'working-drafts' / (
+        report['kind'] + '-' + str(int(report['record_id']))) / draft['snapshot_sha256']
+    relative = folder.relative_to(root)
+    if any(root.joinpath(*relative.parts[:i]).is_symlink() for i in range(1, len(relative.parts) + 1)):
+        raise ValueError('Working draft destination cannot contain symlinks')
+    folder.mkdir(parents=True, mode=0o700, exist_ok=True)
+    values = [('snapshot.json', payload, draft['snapshot_sha256'])]
+    if draft.get('pdf_attachment_id'):
+        pdf = content(draft['pdf_attachment_id'], draft['pdf_sha256'], 'application/pdf')
+        if not pdf.startswith(b'%PDF-') or len(pdf) > 25 * 1024 * 1024:
+            raise ValueError('Native working PDF is invalid or oversized')
+        values.append((report['kind'] + '-' + report['scope']['period_start'] + '-draft.pdf', pdf, draft['pdf_sha256']))
+    exported = []
+    for name, content, checksum in values:
+        if hashlib.sha256(content).hexdigest() != checksum:
+            raise ValueError('Native working artifact checksum mismatch')
+        target = folder / name
+        if target.exists():
+            if target.is_symlink() or target.read_bytes() != content:
+                raise ValueError('Previously delivered working artifact changed')
+        else:
+            with target.open('xb') as output:
+                output.write(content)
+        exported.append({'path': str(target), 'sha256': checksum, 'odoo_model': report['model'],
+                         'odoo_id': report['record_id'], 'provisional': True})
+    return exported

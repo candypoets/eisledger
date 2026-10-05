@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <template id="report_working_draft_document">
+        <t t-call="web.html_container"><t t-foreach="docs" t-as="o"><t t-call="web.external_layout">
+            <t t-set="snapshot" t-value="o._working_snapshot()"/>
+            <div class="page">
+                <h2>PROVISIONAL WORKING DRAFT</h2>
+                <p>Incomplete — based on the supported posted ledger. No filing readiness, review or submission is established.</p>
+                <h3 t-esc="snapshot['company']"/>
+                <p><span t-esc="snapshot['kind']"/> — <span t-esc="snapshot['scope']['period_start']"/> to <span t-esc="snapshot['scope']['period_end']"/></p>
+                <p>Generated as of <span t-esc="snapshot['as_of']"/> · <span t-esc="snapshot['currency']"/></p>
+                <p t-esc="snapshot['basis']"/>
+                <h4>Outstanding preparation issues</h4>
+                <ul><li t-foreach="snapshot['blockers']" t-as="blocker"><span t-esc="blocker.get('detail') or blocker.get('reason')"/></li></ul>
+                <table class="table table-sm" style="font-size:10px">
+                    <thead><tr><th>Field / account</th><th>Description</th><th>Current</th><th>Comparative</th></tr></thead>
+                    <tbody><tr t-foreach="snapshot['rows']" t-as="row">
+                        <td t-esc="row['code']"/><td t-esc="row['label']"/><td t-esc="row['current']"/><td t-esc="row['previous']"/>
+                    </tr></tbody>
+                </table>
+                <p t-if="not snapshot['rows']">Financial figures are unavailable; the preparation issues above must be resolved.</p>
+            </div>
+        </t></t></t>
+    </template>
+    <record id="action_report_working_draft" model="ir.actions.report">
+        <field name="name">Provisional Accounting Draft</field>
+        <field name="model">eisledger.accounting.draft</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">l10n_lu_ecdf_base.report_working_draft_document</field>
+        <field name="report_file">l10n_lu_ecdf_base.report_working_draft_document</field>
+    </record>
+</odoo>
