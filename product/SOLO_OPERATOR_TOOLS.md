@@ -478,3 +478,70 @@ these additions is evaluated on a fresh, bounded GrandRoute integration run,
 using the corrected mock first and native integration when native accounting
 outcomes are the subject. The implementation is ready to review without claiming
 a measured new production performance gain.
+
+### GrandRoute replay with the four follow-up helpers
+
+Frozen candidate `0755be5` was replayed in campaign `e856372e5fc6c4bb` against
+`029a75833ec3c51f`, using the same onboarding/document email prefix, seven
+originals, eight initially attached source-page images, model, reasoning effort,
+agent image and trusted preparation clock. A fresh dedicated native Odoo database
+was provisioned; no third email, deployment, external email or filing occurred.
+The changed native profile metadata is explicitly admitted, so this is an
+end-to-end diagnostic rather than an isolated interface experiment.
+
+| Measurement | Previous | Follow-up |
+| --- | ---: | ---: |
+| Onboarding seconds | 160.280 | 128.485 |
+| Document-email seconds | 1,016.948 | 852.889 |
+| Total processing seconds | 1,177.228 | 981.374 |
+| Document input tokens, including cached | 5,223,334 | 3,988,863 |
+| Document uncached input tokens | 177,702 | 163,199 |
+| Document output tokens | 22,149 | 17,632 |
+| Document model tool calls | 43 | 35 |
+| Document shell items | 85 | 129 |
+| Failed shell items | 8 | 5 |
+
+Document processing fell 16.13%, total processing 16.64%, uncached input 8.16%
+and output 20.39%. Usage is complete. This is one replay on a shared host;
+variation and differences in native account/report decisions limit causal and
+precision claims. All four expected invoices remain posted, paid with native
+residual zero, uniquely source/receipt-bound and connected to the bank graph.
+All seven original/archive pairs verify; audit errors and unreviewed native call
+failures are empty. There are 20 bank rows and four payment links.
+
+Sol recorded five exceptions during source review and used eight exception
+references in the final delta. It used the working-draft checker twice in the
+document stage and once at onboarding. Six annual-context commands exposed the
+new destination constraints; the prior computed-total rejection did not recur.
+Saved-array paging was not exercised, so this replay provides no measured
+benefit for that helper. Zero additional image-view calls does not mean source
+images were absent; report PDF visual review remains unassessed.
+
+The final authored shell command was 11,240 bytes versus 16,948 bytes under the
+same raw-command metric. Last completion bundle to reply-file creation fell
+from 248.477 to 153.658 seconds. Time after the first settlement fell only from
+484.805 to 438.027 seconds: Sol still performed four settlements versus three,
+61 following shell items versus 33, repeated help/record queries and a failed
+completion-file `jq` projection. Native RPC duration sums rose from 54.639 to
+60.346 seconds; native tool roundtrip time rose from 89.549 to 94.615 seconds.
+Most elapsed savings therefore sit outside native execution; those intervals do
+not isolate generation, model reasoning or queue time.
+
+All 12 provisional snapshot/PDF hashes verify with no explicit or automatic
+export errors; the native financial overview remains partial. Annual VAT native
+mapping exceptions are now empty, with printed source deductions assigned to
+fields 077 and 081 and native computation invoked. However, the annual working
+snapshot contains zero rows and the filing package remains blocked by shared
+eCDF allocator/tenant credential configuration. Sol explicitly disclosed that
+its download lacks computed figures. Periodic identifiers, annual staffing and
+presentation confirmation, source completeness, property allocation, depreciation,
+loan maturity/repayment split and payroll evidence remain open. Working artifacts
+are not completed statutory filings.
+
+Property cost was provisionally assigned to native non-residential buildings
+`221312` rather than the previous combined `221000`; allocation remains pending.
+The loan uses provisional `471610` pending maturity evidence. Mechanical invoice
+checks do not establish those classifications or comprehensive reporting precision.
+Private `completion-comparison-audit.json`, native readbacks and artifact checks
+retain the exact evidence and limits. Campaign-owned services are stopped after
+readback with disposable state preserved; other worktree services are untouched.
