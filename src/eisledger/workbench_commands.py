@@ -90,6 +90,7 @@ def _parser(kind):
             choice.add_argument('--create', action='store_true')
             choice.add_argument('--ids', type=_ids)
             parser.add_argument('--action', action='append', default=[])
+            parser.add_argument('--archive', help='Authority document: explicit CATEGORY/NATIVE_YEAR[/PERIOD]; helper preserves original bytes/path/hash')
         else:
             parser.add_argument('--field', required=True)
     elif kind == 'invoice':
@@ -257,6 +258,17 @@ def compile_commands(text, manifest):
             else:
                 values, expected = _inputs(args)
                 model, ids, actions, reads = args.model, None if args.create else args.ids, args.action, args.read
+                if args.archive:
+                    from .workbench_provenance import archive_path
+                    if model != 'eisledger.authority.document' or not args.create or len(args.source) != 1:
+                        raise WorkCommandError('--archive selects one --source for an authority document create')
+                    source = next(row for row in manifest if row['source_id'] == args.source[0])
+                    for field, value in {'archive_path': archive_path(source['source_id'], source['source_path'], args.archive),
+                                         'source_sha256': source['sha256']}.items():
+                        if field in values and values[field] != value:
+                            raise WorkCommandError('--archive conflicts with explicit ' + field)
+                        values[field] = value
+                    reads = [*reads, 'archive_path', 'source_sha256']
             current = {'key': args.key, 'sources': sources, 'model': model, 'ids': ids,
                        'values': values, 'actions': actions, 'expected': expected, 'fields': reads}
             recipes.append(current)
@@ -313,6 +325,16 @@ def run_commands(payload, job, workspace, destination, client_factory, copy_sour
                    if records else {'matches': bound_sources(plan['matches'], workspace)})
         keys = [op['key'] for op in (request if records else request['matches'])]
         save_private(workspace, root / 'request.json', {'operations': request} if records else request)
+        if records:
+            from .workbench_provenance import authority_archives
+            from .workbench_audit import _archive
+            # Use resolved recipe values, so exact-copy inputs are checked too.
+            archive_records = copy_sources(plan)['records']
+            selected_archives = authority_archives(archive_records, manifest, Path(workspace).resolve())
+            retained_archives = [_archive(Path(workspace).resolve(), target.path, source, target.sha256)
+                                 for target, source in selected_archives]
+            if retained_archives:
+                save_private(workspace, root / 'provenance.json', {'archives': retained_archives})
         phase = 'native_dispatch_outcome_uncertain'
         client = client_factory()
         if records:

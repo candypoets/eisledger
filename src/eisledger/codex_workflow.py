@@ -176,7 +176,10 @@ not submit, pay or perform any external act.
 SOLO_PROMPT = """Complete this tenant accounting job in this continuous session.
 Use the prepared bounded current work projection; select exact missing
 sources/fields with inspect as needed. Establish source-backed facts and choose accounting
-treatment. Apply source-bound batches with stable keys, read back every mutation,
+treatment. Retain reviewed document decisions incrementally with eisledger-odoo decide
+--record before execution; use its archive paths/hashes for authority evidence and
+pinned previous source decisions at completion. Inspect text with actual sN-embedded
+or returned OCR IDs, not numeric document ordinals. Apply source-bound batches with stable keys, read back every mutation,
 and retain source-to-record evidence. Resolve supported dependencies and matching.
 After ledger changes use eisledger-odoo settle --current to ensure affected VAT and annual
 accounts drafts from native configuration and posted activity. Inspect settlement

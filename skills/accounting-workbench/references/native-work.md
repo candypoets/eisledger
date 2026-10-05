@@ -59,7 +59,8 @@ correct that selection, not the accounting treatment or other batch inputs.
 
 Authority evidence uses help topic `authority`: it advertises the shipped native
 ingest inputs, typed fact fields, provenance and recovery. For text-only work use
-an ordinary document `record --create`, one `child --field fact_ids --model
+an ordinary document `record --create --source ID --archive CATEGORY/NATIVE_YEAR`,
+which binds the canonical path/hash and preserves original bytes before RPC, one `child --field fact_ids --model
 eisledger.authority.fact` per explicit fact, and `--action action_record` only
 after choosing to freeze that reviewed projection. Omit Odoo-generated source_key,
 fact digests and value_present; child linkage needs no guessed document IDs.
@@ -147,3 +148,20 @@ change keys or replay blindly. `status --deliver` recovers existing exports with
 recalculation. A missing receipt while execution may continue is not failure.
 `workbench-help call-review` documents explicit failed/uncertain receipt disposition.
 Zero-RPC syntax failures need no ledger review; actual native failures remain.
+
+## Retain document decisions during work
+
+Use `eisledger-odoo decide --record - --output internal/JOB/source-01` with the
+same `document ID --archive CATEGORY/NATIVE_YEAR --disposition TEXT --assessment
+TEXT --pages 1,2|none` commands used at completion. Partial source inventories
+are allowed here; the output names remaining sources and makes no readiness
+claim. Add facts only for an uncovered source field. Record source exceptions,
+notes and actions when established, without predicting native outcomes.
+
+For subsequent changes, use `--previous PATH --previous-sha256 SHA` with a new
+immutable output directory. Final `decide BUNDLE COMMANDS` accepts that pinned
+source checkpoint and requires current scope assessments, native blocker owners,
+checks, review limits and reply. Changed intake/source/text/selected evidence
+rejects reuse. Scope judgments from a prior settlement are never transferred by
+a source checkpoint. Early archive paths and authority `work --archive` use the
+same original basename and source ordinal; no filename/hash reconstruction.

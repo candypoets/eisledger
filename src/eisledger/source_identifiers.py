@@ -28,6 +28,18 @@ COMPANY_IDENTIFIERS = {
 }
 
 
+class SourceTextIdError(ValueError):
+    """Unknown local text selector with bounded actual choices; never a fact guess."""
+    def __init__(self, snapshot, requested):
+        super().__init__('Unknown source text ID; document ordinals and text IDs are distinct')
+        prefix = 's' + requested + '-' if isinstance(requested, str) and requested.isdigit() else None
+        keys = [key for key in snapshot['texts'] if not prefix or key.startswith(prefix)]
+        if not keys:
+            keys = list(snapshot['texts'])
+        self.choices = [key for key in keys if re.fullmatch(r's[1-9][0-9]*-(?:embedded|ocr-[1-9][0-9]*)', key)][:12]
+        self.truncated = len(keys) > len(self.choices)
+
+
 class SourceSelectorSyntaxError(ValueError):
     """Malformed selector grammar, distinct from absent/ambiguous source facts."""
 
@@ -224,7 +236,7 @@ def describe(snapshot: dict, text_id=None, first=1, count=40, tokens=True) -> di
         return {key: {k: item[k] for k in ("source_path", "source_sha256", "channel", "page")}
                 | {"line_count": len(item["lines"])} for key, item in snapshot["texts"].items()}
     if text_id not in snapshot["texts"]:
-        raise ValueError("Unknown source text ID")
+        raise SourceTextIdError(snapshot, text_id)
     lines = snapshot["texts"][text_id]["lines"]
     return {"text": text_id, "lines": [
         {"line": number, "text": line, **({"tokens": [

@@ -262,12 +262,16 @@ def test_runner_feedback_is_wired_to_frozen_sources_and_actual_client(prepared, 
     bound = []
     monkeypatch.setattr(runner.OdooCredentials, "from_file", lambda *a, **kw: bound.append(kw))
     ledger = Ledger(p, "TS001")
-    monkeypatch.setattr(runner, "OdooClient", lambda *args: ledger)
+    monkeypatch.setattr(runner, "OdooClient", lambda *args, **kwargs: ledger)
+    from eisledger import report_refresh, workbench_bootstrap
+    monkeypatch.setattr(report_refresh, 'refresh_reports', lambda *args: ({'state': 'refreshed'}, []))
+    monkeypatch.setattr(workbench_bootstrap, 'prepare_operator_inputs', lambda *args, **kwargs: None)
     observations = []
     def workflow(*args, validation_feedback, **kwargs):
         # Pretend an agent edits its convenience catalog and falsely says complete.
         (p.job / source.CATALOG).write_text('{}')
         final = p.job / "codex-final.json"
+        final.write_text('{"summary":{}}')
         observations.append(validation_feedback(final))
         ledger.facts[0]["value_text"] = "TST001"
         ledger.company["lu_seculine_id"] = "TST001"

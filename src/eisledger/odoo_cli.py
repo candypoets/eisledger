@@ -19,7 +19,7 @@ from .odoo_batch import load_plan, run_batch, validate_plan
 from .odoo_discovery import bank_context, reconciliation_check
 from .odoo_evidence import application_step, read_json_file
 from .odoo_receipts import CURRENT, CommandReceipt, RecordedClient, summaries, review
-from .source_identifiers import SourceSelectorSyntaxError, describe, has_sources, load_catalog, resolve_sources
+from .source_identifiers import SourceSelectorSyntaxError, SourceTextIdError, describe, has_sources, load_catalog, resolve_sources
 
 
 CLI_EXAMPLES = {
@@ -278,6 +278,16 @@ def _run_with_diagnostics():
             'correction': 'Retain failed input; correct only the explicit local issue into a new unused output directory.'},
             ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
         raise SystemExit(2) from None
+    except SourceTextIdError as error:
+        receipt = CURRENT.get()
+        if receipt is not None and receipt.rpc_started:
+            raise
+        print(json.dumps({'error': 'unknown_source_text_id', 'reason': str(error),
+            'ledger_dispatch': 'not_called', 'retried': False, 'available_text_ids': error.choices,
+            'truncated': error.truncated, 'help_argv': ['eisledger-odoo', 'source-text'],
+            'recovery_argv': [['eisledger-odoo', 'inspect', '--source', key, '--tokens'] for key in error.choices]},
+            separators=(',', ':')), file=sys.stderr)
+        raise SystemExit(2) from None
     except SourceSelectorSyntaxError as error:
         receipt = CURRENT.get()
         if receipt is not None and receipt.rpc_started:
@@ -363,9 +373,16 @@ class _ArgumentParser(argparse.ArgumentParser):
             first = next((arg for arg in sys.argv[1:] if arg != '--pretty'), None)
             command = first if first in getattr(self, 'commands', {}) else None
         help_argv = ['eisledger-odoo', *([command] if command else []), '--help']
+        recovery = {}
+        if '--candidate-section' in message:
+            from .workbench_views import CANDIDATE_SECTIONS
+            recovery['available_candidate_sections'] = sorted(CANDIDATE_SECTIONS)
+            recovery['hint'] = 'taxes includes repartitions, signed_tags, reporting and fiscal_mappings.'
+        if any(flag in message for flag in ('--tax-ids', '--partner-ids', '--account-ids')):
+            recovery['hint'] = 'Separate actual IDs with spaces: --tax-ids ID1 ID2; --where uses ids:ID1,ID2.'
         print(json.dumps({'error': 'invalid_cli_input', 'reason': message[:512],
                           'ledger_dispatch': dispatched, 'retried': False,
-                          'help_argv': help_argv}, ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
+                          'help_argv': help_argv, **recovery}, ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
         raise SystemExit(2)
 
 
@@ -465,7 +482,9 @@ def _main() -> None:
     decide = subcommands.add_parser('decide', help='Retain text judgments once and assemble source audit/native scope result; no RPC')
     decide.add_argument('bundle', type=Path, nargs='?')
     decide.add_argument('commands', type=Path, nargs='?')
-    decide.add_argument('--prepare', action='store_true')
+    mode = decide.add_mutually_exclusive_group()
+    mode.add_argument('--prepare', action='store_true')
+    mode.add_argument('--record', action='store_true', help='Retain source decisions incrementally before settlement; no RPC')
     decide.add_argument('--settlement', type=Path)
     decide.add_argument('--receipts', type=Path, nargs='*', default=[])
     decide.add_argument('--previous', type=Path)
@@ -574,7 +593,21 @@ def _main() -> None:
         from .workbench_commands import MAX_INPUT_BYTES
         job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
-        if args.prepare:
+        if args.record:
+            from .workbench_decision_record import record
+            if args.bundle is not None and args.commands is None:
+                args.commands = args.bundle
+                args.bundle = None
+            if not args.commands or args.bundle or args.settlement or args.receipts or args.previous_sha256 and not args.previous:
+                parser.error('Record requires COMMANDS|- and --output; optional pinned previous source record, no settlement')
+            stream = getattr(sys.stdin, 'buffer', sys.stdin) if str(args.commands) == '-' else args.commands.open('rb')
+            try:
+                payload = stream.read(MAX_INPUT_BYTES + 1)
+            finally:
+                if str(args.commands) != '-': stream.close()
+            if isinstance(payload, str): payload = payload.encode('utf-8')
+            result = record(job, workspace, payload, args.output, previous=args.previous, previous_sha256=args.previous_sha256)
+        elif args.prepare:
             if not args.settlement or args.bundle or args.commands or args.previous or args.previous_sha256:
                 parser.error('Prepare requires --settlement and explicit --receipts; no decision input')
             result = prepare(job, workspace, args.settlement, args.receipts, args.output)

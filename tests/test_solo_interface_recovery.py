@@ -154,3 +154,21 @@ def test_recognized_rpc_errors_are_compact_but_remain_failed_receipts(tmp_path, 
     receipt, = summaries(job, tmp_path)
     assert receipt['failed_or_uncertain'] and receipt['rpc_started'] == 1
     assert not receipt['ledger_rpc_proven_not_called']
+
+
+@pytest.mark.parametrize('selector', ['1', 's999-embedded'])
+def test_unknown_text_selector_returns_actual_recovery_argv_without_rpc(selector, monkeypatch, capsys):
+    monkeypatch.setattr(odoo_cli, '_source_catalog', lambda: {'texts': {
+        's1-embedded': {'lines': ['PRIVATE ORIGINAL TEXT']},
+        's1-ocr-1': {'lines': ['PRIVATE OCR TEXT']}}})
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda *a, **k: pytest.fail('No RPC'))
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--source', selector, '--literal', 'PRIVATE'])
+    with pytest.raises(SystemExit) as error:
+        odoo_cli.main()
+    assert error.value.code == 2
+    output = capsys.readouterr()
+    diagnostic = json.loads(output.err)
+    assert diagnostic['available_text_ids'] == ['s1-embedded', 's1-ocr-1']
+    assert diagnostic['recovery_argv'][0] == ['eisledger-odoo','inspect','--source','s1-embedded','--tokens']
+    assert diagnostic['ledger_dispatch'] == 'not_called'
+    assert 'PRIVATE' not in output.err and 'Traceback' not in output.err

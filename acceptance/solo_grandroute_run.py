@@ -53,6 +53,7 @@ def main():
     parser.add_argument('--reference-campaign', type=Path, required=True)
     parser.add_argument('--reference-route', choices=['reference', 'candidate'], default='candidate')
     parser.add_argument('--timeout-seconds', type=int, default=5400)
+    parser.add_argument('--allow-native-addon-change', action='store_true', help='Explicit diagnostic with current addons; comparison is not an isolated interface speed claim')
     parser.add_argument('--max-stages', type=int, help='Stop after this admitted prefix; later emails are never dispatched')
     args = parser.parse_args()
     if not 60 <= args.timeout_seconds <= 7200:
@@ -70,8 +71,9 @@ def main():
     digest = hashlib.sha256(json.dumps(unhashed, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     if digest != fixture['fixture_sha256'] or digest != prior['fixture_sha256']:
         raise ValueError('Retained fixture hash mismatch')
-    if len(fixture['mails']) != len(prior['stages']):
-        raise ValueError('Reference stage coverage differs from the full fixture')
+    selected_count = args.max_stages or len(fixture['mails'])
+    if selected_count > len(prior['stages']):
+        raise ValueError('Retained reference must cover every selected stage')
     if args.max_stages is not None and not 1 <= args.max_stages <= len(fixture['mails']):
         parser.error('Stage prefix must be within the retained fixture')
     for mail in fixture['mails']:
@@ -81,7 +83,10 @@ def main():
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     freeze(commit, campaign / 'candidate-source')
     addons = Path(prior['addon_root']) / 'odoo_addons'
-    if tree_hashes(addons) != tree_hashes(campaign / 'candidate-source/odoo_addons'):
+    old_addons = tree_hashes(addons)
+    new_addons = tree_hashes(campaign / 'candidate-source/odoo_addons')
+    addons_identical = old_addons == new_addons
+    if not addons_identical and not args.allow_native_addon_change:
         raise ValueError('Native addons differ from the retained reference; use a new matched reference')
     client = docker.from_env()
     try:
@@ -99,7 +104,8 @@ def main():
         'reference_route': args.reference_route, 'agent_image': image, 'clock': prior_campaign['clock'],
         'model': prior['model'], 'reasoning_effort': prior['reasoning_effort'],
         'source_fixture_hashes': {'grandroute': digest}, 'workers': 1,
-        'native_addons_identical': True, 'timeout_seconds': args.timeout_seconds,
+        'native_addons_identical': addons_identical,
+        'native_addon_changes': sorted(key for key in set(old_addons) | set(new_addons) if old_addons.get(key) != new_addons.get(key)), 'timeout_seconds': args.timeout_seconds,
         'reference_files': {str(path.relative_to(reference)): hashlib.sha256(path.read_bytes()).hexdigest()
             for path in [reference / 'campaign.json', reference / 'sources/grandroute.json',
                          folder / 'manifest.json', folder / 'before.json']},
@@ -108,7 +114,7 @@ def main():
         'admission_scope': 'selected prefix' if args.max_stages else 'full workload',
         'selected_stage_count': len(selected_fixture['mails']), 'full_fixture_stage_count': len(fixture['mails']),
         'boundary': 'Dedicated fresh disposable native Odoo, real solo Sol, no deployment or external actions',
-        'comparison_limit': 'One new run versus a retained historical run; shared load and stochastic variation remain. Equivalent supported work requires source/native semantic review.',
+        'comparison_limit': 'One new run versus a retained historical run; shared load and stochastic variation remain. Equivalent supported work requires source/native semantic review.' + (' Native addons changed; this is an end-to-end diagnostic, not an isolated interface comparison.' if not addons_identical else ''),
         'equivalent_work_verified': False, 'started_at': time.time()}
     save(campaign / 'campaign.json', report)
     print(json.dumps({'campaign': str(campaign), 'state': 'admitted',
@@ -117,6 +123,9 @@ def main():
         route_run(campaign, selected_fixture, 'candidate', campaign / 'candidate-source', campaign / 'candidate-source',
                   image, prior_campaign['clock'], args.timeout_seconds,
                   {'grandroute': read(folder / 'before.json')}, effort=prior['reasoning_effort'])
+        starting_match = campaign / 'grandroute/candidate/starting-state-match.json'
+        if starting_match.exists():
+            save(starting_match, {**read(starting_match), 'same_native_addons': addons_identical})
         candidate = measure(campaign / 'grandroute/candidate')
         from solo_first_email_assertions import assess
         assertions = assess(campaign)

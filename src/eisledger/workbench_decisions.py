@@ -154,7 +154,7 @@ def _parser(kind):
     return p
 
 
-def compile_decisions(text, bundle, template, previous=None):
+def compile_decisions(text, bundle, template, previous=None, *, complete=True):
     """Explicit records or pinned deltas; neither semantic defaults nor LLM repair."""
     result = deepcopy(previous) if previous else {'documents': {}, 'scopes': {}, 'exceptions': {},
         'native': {}, 'outcomes': {}, 'checks': {}, 'notes': {}, 'review': None, 'status': None,
@@ -164,7 +164,10 @@ def compile_decisions(text, bundle, template, previous=None):
         try:
             tokens = shlex.split(line, comments=True)
             if not tokens: continue
-            kind = tokens.pop(0); parser = _parser(kind)
+            kind = tokens.pop(0)
+            if not complete and kind not in {'document', 'exception', 'note', 'action', 'missing', 'risk'}:
+                raise WorkCommandError('Early records accept document/exception/note/action/missing/risk; assess native scopes at completion')
+            parser = _parser(kind)
             # Do not let argparse silently choose a repeated singleton value.
             repeatable = {o for a in parser._actions if a.__class__.__name__ == '_AppendAction' for o in a.option_strings}
             flags = [t.split('=', 1)[0] for t in tokens if t.startswith('--')]
@@ -195,12 +198,13 @@ def compile_decisions(text, bundle, template, previous=None):
                         raise WorkCommandError('Archive uses explicit CATEGORY/NATIVE_YEAR[/PERIOD]; unknown year uses undated')
                     if archive.split('/')[0] not in INTAKE_ARCHIVE_POLICY['categories']:
                         raise WorkCommandError('Select a canonical archive category: ' + ', '.join(INTAKE_ARCHIVE_POLICY['categories']))
-                    basename = PurePosixPath(template['source_inventory'][sid - 1]['path']).name
+                    from .workbench_provenance import archive_path
+                    selected_path = archive_path(sid, template['source_inventory'][sid - 1]['path'], archive)
                     facts = {'assessment': item['assessment']}
                     for field, handle in item['fact']:
                         if field in facts: raise WorkCommandError('Duplicate fact field')
                         facts[field] = {'$source_field': handle}
-                    result['documents'][name] = {'source_id': sid, 'archive_path': f'archive/{archive}/{sid:03d}-{basename}',
+                    result['documents'][name] = {'source_id': sid, 'archive_path': selected_path,
                         'disposition': item['disposition'], 'facts': facts, 'reviewed_pages': item['pages'], 'unreadable_pages': item['unreadable']}
                 elif kind in {'scope', 'check'}:
                     if name not in bundle['scopes']: raise WorkCommandError('Unknown native scope handle')
@@ -218,6 +222,8 @@ def compile_decisions(text, bundle, template, previous=None):
                 elif kind == 'note': result['notes'][name] = item['text']
         except (ValueError, WorkCommandError) as error:
             raise WorkCommandError(f'Line {line_no} ({line.split()[0] if line.split() else "empty"}): {str(error)[:512]}') from None
+    if not complete:
+        return result
     for name, required in (('documents', {str(i) for i in range(1, len(template['source_inventory']) + 1)}),
                            ('scopes', set(bundle['scopes'])), ('native', set(bundle['native_blockers'])), ('outcomes', set(bundle['outcomes']))):
         if set(result[name]) != required: raise WorkCommandError('Explicit decisions missing for ' + name + ': ' + ','.join(sorted(required - set(result[name]))))
@@ -249,7 +255,11 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
         if previous:
             if not previous_sha256: raise WorkCommandError('Pinned delta requires --previous-sha256')
             checkpoint, old_ref = _load(root, previous, previous_sha256)
-            if checkpoint['bundle'] != bundle_ref: raise WorkCommandError('Previous decision belongs to a different source/settlement bundle')
+            if checkpoint.get('mode') == 'source_decisions':
+                from .workbench_decision_record import validate_checkpoint
+                validate_checkpoint(checkpoint, template, job, root)
+            elif checkpoint.get('bundle') != bundle_ref:
+                raise WorkCommandError('Previous decision belongs to a different source/settlement bundle')
             old = checkpoint['decisions']
         decisions = compile_decisions(payload.decode('utf-8'), bundle, template, old)
         command_ref = {'path': str(commands.relative_to(root)), 'sha256': hashlib.sha256(payload).hexdigest()}
