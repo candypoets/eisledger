@@ -24,6 +24,7 @@ dev = [
 ]
 
 [project.scripts]
+eisledger-stripe-sandbox-check = "eisledger.stripe_sandbox:main"
 eisledger-allocator-provision = "eisledger.ecdf_allocator_provisioning:main"
 eisledger-company = "eisledger.company_research_cli:main"
 eisledger-statec-import = "eisledger.company_research:main"
