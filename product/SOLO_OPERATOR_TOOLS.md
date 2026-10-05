@@ -139,6 +139,47 @@ This iteration keeps one Sol and the same native addons:
   session. It is explicitly incomplete and may omit an in-progress response;
   final workflow/CLI counters still determine completed usage.
 
+### Completed first-email measurement
+
+Frozen candidate `3c46854e2132f3ded8bcd145aed6ee28373c5996` completed onboarding
+and the seven-document email in campaign `solo-grandroute-d52ed4ea42b003b6`,
+with the original fixture/image/model/effort/native addons/initial snapshot and
+trusted clock matched to retained candidate `9ad86ff`. The private campaign's
+`interface-comparison.json` pins usage, traces, snapshots and assertions by hash.
+
+| Seven-document email | Retained candidate | New candidate |
+| --- | ---: | ---: |
+| Complete elapsed seconds | 1360.571 | 890.931 |
+| Input tokens including cached | 4,568,561 | 3,803,844 |
+| Uncached input tokens | 232,305 | 234,564 |
+| Output tokens | 27,324 | 19,157 |
+| Shell commands | 181 | 118 |
+| Shell output bytes | 358,166 | 241,110 |
+
+The new run exercised six brief-help calls, twenty successful typed reads and
+three automatic tax-only projections. Public help failures fell from four to
+zero; eight other local command failures remained, including source ordinal/text
+ID confusion and unsupported candidate-section/ID syntax. All twenty native bank
+descriptions match exact substrings of the statement, with no generic line labels.
+Two BMW invoices were posted and paid; property/notary inputs remain two native
+drafts pending allocation, and two native bank/invoice links were verified.
+
+Runtime validation caught an authority archive filename mismatch: the record
+referenced an unprefixed filename, while archival produced a source-ID prefix.
+This also prevented identifier comparison. Sol created a recorded superseding
+projection pointing at the verified existing archive, preserved the old projection
+and ledger work, and finished with zero runtime correction errors. The correction
+cost 191.421 seconds and exposed a remaining opportunity to bind mechanical
+provenance earlier rather than have Sol rediscover it.
+
+All first-email tool/source/native structural assertions passed and all seven
+original/archive pairs were verified. The same three Q1 report registration and
+uncomputed-draft audit errors remain as in the reference. Full semantic accounting
+review is incomplete. Uncached input did not improve (up 0.97%); total input,
+output and elapsed time declined in this single historical comparison. Additional
+draft work, stochastic variation and shared load prevent identical-work or
+general causal performance/precision claims.
+
 ## Validation
 
 Focused offline tests exercise typed filters, literal/type fidelity, native
