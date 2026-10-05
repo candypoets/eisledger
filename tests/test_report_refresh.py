@@ -84,6 +84,26 @@ def test_native_provisional_export_is_downloadable_without_filing_version_and_re
         deliver_settlement(client, result, tmp_path)
 
 
+def test_changed_native_pdf_render_preserves_both_bytes_for_same_snapshot(tmp_path):
+    client = Client()
+    first = deepcopy(client.reports[0])
+    deliver_settlement(client, {'reports': [first]}, tmp_path)
+    old_pdf = Path(first['working_artifacts'][1]['path'])
+    old_bytes = old_pdf.read_bytes()
+    new_bytes = b'%PDF-1.4\nnew native rendering metadata'
+    client.artifacts[12] = ('application/pdf', new_bytes)
+    second = deepcopy(client.reports[0])
+    second['working_draft']['pdf_sha256'] = hashlib.sha256(new_bytes).hexdigest()
+    deliver_settlement(client, {'reports': [second]}, tmp_path)
+    new_pdf = Path(second['working_artifacts'][1]['path'])
+    assert old_pdf != new_pdf and old_pdf.read_bytes() == old_bytes
+    assert new_pdf.read_bytes() == new_bytes
+    assert first['working_artifacts'][0] == second['working_artifacts'][0]
+    modified = new_pdf.stat().st_mtime_ns
+    deliver_settlement(client, {'reports': [second]}, tmp_path)
+    assert new_pdf.stat().st_mtime_ns == modified
+
+
 @pytest.mark.parametrize('fault', ['owner', 'hash', 'scope', 'readiness', 'symlink'])
 def test_wrong_owner_changed_scope_or_readiness_and_symlinks_are_not_published(tmp_path, fault):
     client = Client(); report = client.reports[0]

@@ -292,7 +292,14 @@ def deliver_working_draft(client, report, workspace):
     for name, content, checksum in values:
         if hashlib.sha256(content).hexdigest() != checksum:
             raise ValueError('Native working artifact checksum mismatch')
-        target = folder / name
+        # Native PDF rendering may change metadata while the JSON snapshot is
+        # identical. Preserve each exact rendering without overwriting earlier
+        # bytes or treating a new native PDF as corruption of the old one.
+        artifact_folder = folder if name == 'snapshot.json' else folder / checksum
+        if artifact_folder.is_symlink():
+            raise ValueError('Working draft destination cannot contain symlinks')
+        artifact_folder.mkdir(mode=0o700, exist_ok=True)
+        target = artifact_folder / name
         if target.exists():
             if target.is_symlink() or target.read_bytes() != content:
                 raise ValueError('Previously delivered working artifact changed')

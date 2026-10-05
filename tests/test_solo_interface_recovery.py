@@ -26,6 +26,19 @@ def test_every_brief_help_section_resolves_to_its_actual_contract_without_rpc(mo
         assert select_fields(help_contract(topic), brief['sections'])
 
 
+@pytest.mark.parametrize('first,limit', [(0, 10), (1, 180), (1, 0)])
+def test_source_excerpt_bounds_fail_locally_with_copyable_limits(monkeypatch, capsys, first, limit):
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: pytest.fail('No RPC'))
+    monkeypatch.setattr(odoo_cli, '_source_catalog', lambda: pytest.fail('No source pull'))
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--source', 's1-embedded',
+        '--first', str(first), '--limit', str(limit)])
+    with pytest.raises(SystemExit):
+        odoo_cli.main()
+    output = capsys.readouterr()
+    assert '1..100' in output.err + output.out
+    assert 'Traceback' not in output.err + output.out
+
+
 def test_exact_text_and_identifier_selection_preserve_layout_and_type_boundaries():
     snapshot = {'texts': {'s1-embedded': {'lines': ['       2026-03-16 | Déblocage 00123 | 12000.00',
         'Supplier: Société 00123 S.à r.l.; invoice: AS-001', '   ' ]}}}

@@ -847,6 +847,8 @@ def _main() -> None:
             _print_json(result,args.pretty)
             return
         if args.command == 'inspect' and args.source:
+            if args.first < 1 or not 1 <= args.limit <= 100:
+                parser.error('Source excerpts require --first >= 1 and --limit 1..100; request another bounded excerpt for later lines')
             if args.literal:
                 from .source_identifiers import literal_occurrences
                 result = literal_occurrences(_source_catalog(), args.source, args.literal, args.first, args.limit)
