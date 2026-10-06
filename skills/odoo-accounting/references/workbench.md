@@ -1,5 +1,10 @@
 # Compact accounting workbench
 
+Use the [accounting-workbench skill](../../accounting-workbench/SKILL.md) for
+routine text commands and handoff. This reference documents advanced `apply` and
+explicit settlement contracts when the routine helper does not cover the request.
+It is not an additional completion sequence.
+
 One continuous Sol operator chooses evidence-backed facts and accounting treatment.
 The existing tenant Odoo boundary owns calculations and durable native receipts.
 These operations add no external authority or separately privileged service.
@@ -52,7 +57,7 @@ request may still be executing. Resolve the private command receipt using the
 RPC execution reference and a successful native readback/audit. Only a confirmed
 rolled-back/not-called attempt permits a corrected operation under a new key.
 
-After ledger work, `eisledger-odoo settle` selects affected VAT scopes from posted
+For explicitly requested report operations, `eisledger-odoo settle` selects affected VAT scopes from posted
 activity and native filing frequency/regime, and financial years from Odoo fiscal
 boundaries (including existing exceptional periods). It ensures editable drafts,
 recomputes only changed native inputs and delivers immutable native XML, PDF,
@@ -62,12 +67,12 @@ immutable version merely because another email arrived. Source/configuration
 changes invalidate reuse. Review readiness and external authority are separate:
 a generated draft is never an externally filed or professionally reviewed return.
 
-Retain configuration/capability/review blockers from settlement, complete supported
-inputs and settle again after changes. Current native annual XML cannot represent
-an unfinished financial year ending after its `as_of`: retain that native draft
-and precise internal capability gap, not a fabricated client question. Missing
-staff confirmation/mappings require checking available source evidence before
-assigning a client owner. A missing dedicated model does not itself establish an
-unsupported native representation. Never replace missing native calculations with
-independent formulas. Register delivered artifacts and precise blockers in the
-final result; inspect their native source, company, period and content.
+Routine completion uses `decide`; runtime code performs settlement, checks and
+delivery after Sol exits. Do not invoke settlement, inspect report content or
+rework report scopes as an extra routine pass. For an explicit report operation,
+reuse native diagnostics and helper artifact checks. Preserve supported inputs
+and exact internal capability/configuration gaps; do not ask the client to fix
+technical mappings or replace missing calculations with independent formulas.
+Check installed contracts for current draft support rather than assuming a future
+period end prevents provisional preparation. Drafts prove neither completeness
+nor filing readiness.

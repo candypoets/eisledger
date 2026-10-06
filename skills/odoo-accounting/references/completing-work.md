@@ -7,9 +7,10 @@ Odoo knowledge, not from assumptions or a parallel calculation engine.
 
 ## Decide what completion means
 
-Before changing records, identify the intended outcome and what you will read or
-open to verify it. Keep a short private working checklist for multi-part jobs;
-reuse the existing audit rather than creating another ledger or client report.
+Use the accounting-workbench skill for commands, recovery and handoff. This
+reference defines outcome boundaries. Identify the intended operations in the
+existing source assessment; reuse its native receipt links and precise exceptions.
+Do not create another checklist, ledger or client report.
 
 | Work | Evidence of completion |
 | --- | --- |
@@ -17,7 +18,31 @@ reuse the existing audit rather than creating another ledger or client report.
 | Invoice or bill | Source linked to one intended record; partner, dates, currency, lines and Odoo-computed amounts checked against the document; intended draft/posted state read back. |
 | Bank matching | Source rows accounted for as matched, duplicate or unresolved; related records and residuals read back. Recording a payment does not prove bank reconciliation. |
 | Payroll | Each affected employee's supported work completed; current case diagnostics and actual generated package inspected; missing employee inputs do not hide completed work for others. |
-| TVA or annual accounts | Exact period and preparation purpose established; supported ledger work complete; applicable generator controls checked; generated files inspected and linked to their immutable versions. |
+| Routine VAT/year-end drafts | Supported ledger inputs and source coverage retained; code generates drafts, checks native controls and delivers artifacts after the session. No Sol report review or readiness checklist. |
+| Explicit close or filing preparation | Complete the requested ledger/period work and retain evidence of remaining exceptions. Use installed preparation contracts for the requested operation; report calculations and mechanical checks stay with Odoo/code, external review with a human. |
+
+## Scope a blocker to an operation
+
+Separate source review, record creation, posting, cash recording, payment
+allocation and reconciliation. A missing input blocks only operations requiring
+that input. Record the missing fact, affected operation/items and owner; complete
+the other supported operations before handing off. A broad label such as "VAT
+unknown" is not a reason to defer every action touching that source.
+
+| Evidence state | Supported work | Work that remains open |
+| --- | --- | --- |
+| Customer collections and processor fees/payout evidenced; invoice treatment unresolved | Record cash with supported counterparties/accounts; reconcile supported processor legs through Odoo | Invoice posting and allocation to affected draft invoices |
+| Invoice fully supported; payment evidence absent | Post the invoice | Payment recording/matching until evidenced |
+| Company bank ownership established; transaction purpose unclear | Record the movement using supported suspense treatment | Classification or matching needing the missing fact |
+| Account ownership unclear | Preserve source and complete independent evidenced invoices | Importing that account's movements until attribution is established |
+| Current movements evidenced; opening funding unsupported | Record supported current movements | Unsupported opening entry and any dependent reconciliation |
+| Ledger incomplete; routine draft reports requested | Complete supported entries and preserve coverage exceptions | Completeness/filing readiness; code can still generate provisional drafts |
+
+These examples are dependency boundaries, not default account/tax selections.
+Inspect the installed native workflow and choose treatment from evidence. Do not
+invent an invoice, opening offset or tax treatment to clear a residual. Customer
+credits legitimately awaiting invoice allocation are different from omitted cash
+records. A source item can therefore be recorded while an allocation remains open.
 
 A supplier-charge query is separate from missing accounting inputs. When invoice
 identity, dates, currency, line amounts and supported treatment are evidenced and
@@ -37,16 +62,18 @@ complete. Record both facts; do not turn partial progress into a readiness claim
 2. Establish supported inputs and classification. Discover only the fields and
    operations needed for this action. Record material provenance and uncertainty.
 3. Make the supported change through Odoo; retain the actual returned record IDs.
-4. Read those records back. Compare the intended fields, state and Odoo-computed
-   amounts with the source and requested outcome. A successful RPC only proves
-   the call returned, not that the accounting task is complete.
-5. Preserve source-to-record-to-output linkage and update the private checklist.
+4. Use the helper's native readbacks. `verified_expected_fields` passed equality
+   checks against the requested values; `observed_fields` are returned without
+   that comparison. Assess source selection/treatment and compare remaining
+   relevant outputs. Inspect additional saved fields locally; query Odoo only
+   for missing state or fields affected by later mutations. RPC success alone
+   is not a source comparison or proof of accounting completeness.
+5. Preserve source-to-record-to-output linkage in the existing source assessment.
    Report an unfinished part explicitly rather than silently skipping it.
 
-After an error or uncertain response, inspect current state before retrying:
-earlier operations may already have committed. Do not restart an entire batch
-or recreate records because the final reply failed. Reuse verified completed
-work; if the cause remains unresolved, stop that operation and record the gap.
+Use the workbench recovery contract after errors. A failed lookup is different
+from an uncertain mutation; only the latter creates uncertainty about committed
+changes. Do not restart completed work because a later call or final reply failed.
 
 Use the fail-fast batch and partial-failure method in [RPC execution](rpc-execution.md)
 for dependent calls. A final successful shell exit cannot establish that all earlier
@@ -65,6 +92,12 @@ For batches, reconcile the source inventory with these dispositions. For a singl
 document, a concise audit entry is sufficient. Do not generate busywork reports
 or expose private audit metadata as client documents.
 
+The completion view inventories source decisions and submitted operations. It
+cannot discover transactions never submitted to Odoo. Before composing, compare
+the meaningful items already identified during source review with their recorded
+operations or precise blockers; no second full document review is required.
+An accepted handoff validates its contract, not accounting completeness.
+
 Keep reusable facts in the existing private audit with their source path/page,
 effective period, Odoo destination and application status. A fact read from a
 document is not yet a verified ledger input. Use this index to find the originals
@@ -78,6 +111,8 @@ links to the correcting evidence; preserve the original trail.
 
 - **Client fact:** absent or contradictory source information needed for a specific
   action. Search retained evidence first, then ask the smallest useful question.
+  Preserve the source's entity, account and period when asking; if attribution is
+  unknown, ask for it rather than assigning the gap to a guessed account or party.
 - **Agent work:** evidence is available but configuration, entry, verification or
   export is unfinished. Complete it; do not ask the client to do it.
 - **Capability gap:** the installed system lacks a required operation or fails on
@@ -152,10 +187,11 @@ external submission. Source completeness remains an accounting judgment; explici
 external filing still requires human review. That human review is separate from Sol.
 Advanced export commands are for explicitly requested operations, not routine handoff.
 
-Confirm each artifact in the result exists at its canonical tenant-relative path
-and corresponds to the cited Odoo version. The orchestrator owns publication,
-vault links and delivery; do not invent a link or claim a download was tested
-without observing it. Local generation is not proof of publication or submission.
+For an explicitly requested export, use the artifact helper's existence/hash/version
+checks and retain its result. Routine artifact generation, checks, publication and
+vault delivery belong to code; no additional model inspection is required. Do not
+invent a link or claim a download was tested without observing it. Local generation
+does not prove external submission.
 
 Finally compare the client reply with the verified outcomes and unresolved input
 requests. Send one consolidated update. Keep technical evidence in the audit and

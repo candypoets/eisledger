@@ -63,6 +63,8 @@ def test_saved_apply_collapses_only_native_verified_inputs_and_keeps_new_calcula
     assert native==original
     row=result['receipt_summaries'][0]['readbacks'][0]
     assert row['records']==[{'id':7,'native_payroll_output':'ODOO ONLY'}]
+    assert row['verified_expected_fields']==['employee_id','state']
+    assert row['observed_fields']==['native_payroll_output']
     assert result['receipt_summaries'][0]['source_refs']==['inbox/employee.pdf']
     assert result['source_hashes']=={'inbox/employee.pdf':'b'*64}
     assert result['saved']==ref
@@ -111,6 +113,8 @@ def test_apply_save_preserves_full_evidence_before_compact_output(tmp_path,monke
     odoo_cli.main();result=json.loads(capsys.readouterr().out)
     assert json.loads((workspace/'internal/native.json').read_text())==received[0]
     assert result['receipt_summaries'][0]['readbacks'][0]['records']==[{'id':7,'native_output':'ODOO ONLY'}]
+    assert result['receipt_summaries'][0]['readbacks'][0]['verified_expected_fields']==['name']
+    assert result['receipt_summaries'][0]['readbacks'][0]['observed_fields']==['native_output']
     assert result['saved']['sha256']==hashlib.sha256((workspace/'internal/native.json').read_bytes()).hexdigest()
     with pytest.raises(FileExistsError):odoo_cli.main()
     assert len(received)==1

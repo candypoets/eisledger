@@ -2,6 +2,9 @@
 
 Treat invoice/bill posting, payment registration, bank evidence, and reconciliation as
 separate facts. One does not prove the others.
+Use the [operation boundaries](completing-work.md#scope-a-blocker-to-an-operation)
+to distinguish invoice allocation from independently supported cash recording
+and processor reconciliation. A draft invoice is not itself a cash-recording blocker.
 
 ## Match evidence
 

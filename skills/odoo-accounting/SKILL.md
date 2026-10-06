@@ -17,11 +17,10 @@ access and external authority boundary.
 
 ## Discover the installed system
 
-```sh
-eisledger-odoo context
-eisledger-odoo knowledge
-eisledger-odoo knowledge bookkeeping
-```
+Reuse trusted prepared tenant context, discovered contracts and successful
+readbacks. Query `context` for missing, changed or contradictory context. Use
+`knowledge` to discover an unfamiliar topic, then `knowledge TOPIC` and its
+needed sections. These tools are not a mandatory startup sequence.
 
 Choose the relevant topic from the catalog. A topic overview contains document
 hashes/section numbers, database/code versions and registry availability. Read the
@@ -64,13 +63,12 @@ on a worker's source copy. Never read or expose the mounted credential file.
 
 ## Work from records and evidence
 
-The accounting workbench skill contains the shared execution/readback/completion
-loop. When using it, follow its public helper contracts and reuse the established
-checks. Read [Completing accounting work](references/completing-work.md) for an
-unfamiliar completion check or work outside that flow: it details input
-dispositions, blocker ownership and final deliverable inspection. Apply every
-relevant check; load additional procedure text for the concrete question it
-answers, rather than reloading the same workflow before each execution.
+The accounting workbench skill owns execution, recovery and handoff. This skill
+supplies native discovery and accounting operations. Read
+[Completing accounting work](references/completing-work.md) for an unfamiliar
+outcome check or dependency boundary. Successful helper receipts already contain
+readbacks: reuse checked fields and compare remaining relevant outputs to source.
+Fetch missing or changed state rather than repeat verification queries.
 
 Search stable business identifiers and prior postings before creation. Inspect the
 source documents behind comparable entries before reusing their treatment. Choose

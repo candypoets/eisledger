@@ -37,10 +37,13 @@ def saved_apply_brief(value,operations,reference):
                     if not isinstance(record,dict) or type(record.get('id')) is not int or record['id']<=0 or not compared<=set(record):
                         raise ValueError('Native identity/verified input fields absent')
                     records.append({k:deepcopy(v) for k,v in record.items() if k=='id' or k not in compared})
-                row['readbacks'].append({'model':readback['model'],'records':records})
+                row['readbacks'].append({'model':readback['model'],
+                    'verified_expected_fields':sorted(compared),
+                    'observed_fields':sorted({key for record in records for key in record if key!='id'}),
+                    'records':records})
             output.append(row)
         return {'saved':reference,'receipt_summaries':output,'source_hashes':source_hashes,
-            'semantics':'Odoo verified declared expected inputs under each exact request digest; those values are retained in saved evidence. Other native readback values remain here. Audit/recovery use the full saved file; inspect --saved selects exact additional fields locally.'}
+            'semantics':'verified_expected_fields passed native equality checks against this exact request; their values remain in saved evidence. observed_fields are returned values, not source comparisons. Sol assesses source selection and treatment. Reuse these readbacks while unaffected by later work; inspect missing saved fields locally, query Odoo only for missing or changed state. A verified operation does not prove all source items were processed. Audit/recovery use the full saved file.'}
     except (ValueError,KeyError,TypeError):
         return {'saved':reference,'native':deepcopy(value),'projection':'full_evidence_fallback',
             'reason':'Native receipt/request shape not proven for compact projection; no verification, retry or accounting outcome inferred.'}

@@ -27,6 +27,9 @@ refuses non-supported dependencies before any RPC; invoice `--draft` is allowed.
 Batch independent work separately from known blocked postings. A draft must not
 be represented as matching the source gross if tax treatment is unresolved.
 Do not attach irrelevant conditions to unrelated cash work or other invoices.
+Use the [operation boundaries](../../odoo-accounting/references/completing-work.md#scope-a-blocker-to-an-operation)
+when a source supports some actions but not others. Record each actual missing
+fact separately, rather than one broad condition covering all work for a period.
 
 Reuse pinned `--previous` source checkpoints for changes and completion. Resolve
 a condition only from new supported evidence, preserving the old checkpoint and

@@ -1,7 +1,8 @@
 # Odoo record operations
 
-Use `eisledger-odoo call MODEL search_read` to inspect business identifiers and states before mutation. Request only
-the fields needed for the decision, and use a reasonable limit.
+Use `records MODEL --fields FIELD ... --where FIELD OP TYPE:VALUE` for selected
+business identifiers and states. Reuse prepared observations and receipt fields
+while unchanged. Generic `call MODEL search_read` remains available for custom queries.
 
 ## CLI calls and efficient batches
 
@@ -20,9 +21,10 @@ Inspect the installed method contract when uncertain. Prove a new mutation shape
 on one intended record and read it back before expanding it across a batch.
 If a signature fails, fix that call before trying the same shape on more records.
 
-For dependent operations, use [RPC execution](rpc-execution.md): a JSON plan avoids
-nested shell escaping, references actual earlier results, and records each outcome
-in a one-use receipt. The batch stops on failure; it does not undo earlier RPCs.
+For ordinary records/children use workbench `work` text commands. For a custom
+dependent signature use [RPC execution](rpc-execution.md); generic batches stop
+on failure but do not undo earlier RPCs. Do not build JSON plans for work already
+covered by the text helper.
 
 Read compatible records together with selected fields. Use a supported recordset
 operation for identical changes where its semantics permit it; do not assume every
@@ -82,10 +84,12 @@ permission to create a duplicate.
 4. Preserve the source document date in `invoice_date`. Use a different accounting `date`
    only when the period treatment requires it, and record the reason; never substitute the
    due date or month-end merely for convenience.
-5. Read it back and confirm company, type, partner, invoice date, accounting date, due date,
-   currency, selected expense or revenue accounts, lines, taxes, and total.
+5. Confirm company, type, partner, dates, currency, selected accounts, lines, taxes
+   and native total against evidence. Work receipts provide readbacks and identify
+   fields checked against expected inputs; use those instead of duplicate reads.
 6. Post it when the evidence supports posting and the job calls for completed bookkeeping.
-7. Read it back again and capture its name/reference, state, amount, and residual.
+7. Use the post-operation receipt for name/reference, state, amount and residual.
+   Query only missing fields or state affected by a subsequent mutation.
 
 Do not infer an invoice from payment proof. When a document is genuinely an invoice but a
 material fact needed for posting is unresolved, create a draft only if that preserves useful

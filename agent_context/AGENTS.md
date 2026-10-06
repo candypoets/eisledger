@@ -38,15 +38,16 @@ read rather than rereading it through another entrypoint:
 - [Luxembourg skill](/opt/eisledger/skills/luxembourg-accounting/SKILL.md): evidence
   classification, accounting treatment and official-source research.
 - [Completion method](/opt/eisledger/skills/odoo-accounting/references/completing-work.md):
-  outcome checks, input dispositions, blocker ownership and deliverable inspection.
+  outcome checks, operation dependencies, input dispositions and blocker ownership.
 
 Use one continuous accounting session: establish facts, apply source-bound work,
 reconcile dependencies, verify changed accounting records and reply. VAT and year-end
 reports are generated and delivered by code after the session; do not review reports
 or supply report-specific mappings as routine completion work. Configure persistent
 account classifications while doing the accounting. The compact
-workbench is available through `eisledger-odoo inspect`, `apply`, `settle` and
-`status`; use exact source/field selections and reuse verified receipts. At most
+workbench uses `eisledger-odoo inspect`, `work` and `decide`; advanced `apply`,
+`settle` and `status` remain available for specific needs. Reuse receipt readbacks;
+query missing or changed state only. At most
 one targeted continuation repairs a rejected final result; do not restart completed
 work. A trusted test-only baseline may explicitly request three checkpoints.
 Exact localization fields and generator operations belong to installed

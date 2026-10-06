@@ -1,5 +1,10 @@
 # Period close
 
+Use this reference for an explicitly requested close. Routine bookkeeping follows
+the workbench handoff; code generates provisional VAT/year-end drafts even while
+source coverage is incomplete. Close completeness is not a draft-generation gate.
+Use native Odoo balances/control totals throughout; do not calculate independently.
+
 ## Quarterly close
 
 1. Inventory and classify all source evidence for the exact period.
@@ -9,7 +14,7 @@
 4. Review draft, unposted, duplicated, reversed, and out-of-period entries.
 5. Review receivables, payables, payroll/social charges, taxes, fixed assets, and material
    balance-sheet accounts.
-6. Complete the TVA review when the period is a VAT filing period.
+6. Complete supported VAT ledger inputs when applicable; Odoo/code runs generator controls.
 7. Produce reproducible control totals, assumptions, and an exception report.
 
 ## Annual close
@@ -21,16 +26,18 @@
    deferrals, provisions, loans, shareholder/current accounts, and foreign-currency items.
 5. Review cut-off around the fiscal-year end and subsequent evidence affecting estimates.
 6. Produce the final trial balance and closing exception list.
-7. Prepare annual accounts and filing artifacts using
-   [annual-accounts-lbr.md](annual-accounts-lbr.md) only after the ledger is supported.
+7. For requested filing preparation, use [annual-accounts-lbr.md](annual-accounts-lbr.md).
+   Retain incomplete-ledger exceptions; they prevent completeness claims, not
+   supported provisional drafts. Report review belongs to the separate human workflow.
 
-When a takeover or close is blocked, preserve useful preparation in a dated
+When a requested takeover or close is blocked, preserve useful preparation in a dated
 workpaper under `reports/annual_accounts/<fiscal-year>/`: supported source totals,
 the provisional opening-balance bridge, discrepancies, and the precise schedules
 needed from the previous accountant. Label unresolved amounts and mappings as
 provisional; they do not authorize opening postings or a completed filing. Create
-this workpaper as part of the initial request, without waiting for the client to
-ask again for the calculations already performed.
+this workpaper when the requested close/takeover needs that deliverable. Routine
+bookkeeping exceptions stay in the existing audit and reply; do not create an
+additional report just to restate them.
 
 ## Exception record
 

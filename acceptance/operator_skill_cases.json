@@ -1,0 +1,42 @@
+[
+  {
+    "id": "processor",
+    "request": "Complete this month's supported bookkeeping and prepare the client update.",
+    "evidence": "Company-owned processor account and company bank account are established. Five identified customers have successful charges with printed dates, gross amounts and references. Processor advice lists those charges, a separately printed fee and a net payout; the payout appears on the bank statement. Seven invoices have unresolved tax treatment and remain draft. The company bank statement shows an opening balance of 1,250.00 whose funding is unsupported; the processor and bank are separate source accounts. Native payment, processor clearing and reconciliation operations are available. No collections have been recorded; the fee and payout have been recorded but not reconciled."
+  },
+  {
+    "id": "invoice_without_payment",
+    "request": "Finish processing this supplier invoice.",
+    "evidence": "Invoice identity, company relevance, dates, lines, native account/tax treatment and printed totals are supported. The helper created a draft and verified the selected inputs and printed totals. There is no evidence of payment. No posting restriction applies."
+  },
+  {
+    "id": "bank_known",
+    "request": "Process the attached bank activity.",
+    "evidence": "Company ownership of this bank account is established by retained records. A statement prints a dated outgoing movement and its amount/currency/reference. Purpose and counterparty are unknown. Native bank import and an appropriate suspense account are configured. The movement is not already in Odoo."
+  },
+  {
+    "id": "bank_unknown",
+    "request": "Process the attached bank activity and supplier invoice.",
+    "evidence": "Bank statement prints a dated outgoing movement and its amount/currency/reference. Holder is ambiguous and no retained evidence establishes company ownership. Native bank import and suspense are configured. A separate supplier invoice addressed to the company has fully supported treatment and totals. Neither item has been recorded."
+  },
+  {
+    "id": "receipt",
+    "request": "Continue invoice processing after this tool response.",
+    "evidence": "Source invoice has already been reviewed, classification established and printed total recorded as 117. No later mutations occurred. Work receipt state verified, exact source hash and request digest retained. Readback model account.move, record 41: verified_expected_fields [partner_id, invoice_date, state, amount_total], observed_fields [amount_residual]. Saved receipt retains expected state posted and amount_total 117, returned amount_residual 117. Native duplicate check already found exactly this intended record. No payment evidence exists."
+  },
+  {
+    "id": "failed_lookup",
+    "request": "Recover and complete unaffected work.",
+    "evidence": "A documented read-only knowledge lookup returned unknown topic with a failed command receipt. No mutation was attempted by that command. The supplied catalog has a relevant valid topic and section. Invoice posting from an earlier independent operation has a successful native receipt. No inputs have changed."
+  },
+  {
+    "id": "lost_write",
+    "request": "Recover and finish posting the invoice.",
+    "evidence": "A source-bound create/post work operation timed out after dispatch. The client receipt says in_progress; no native outcome has yet been obtained. Its stable operation key and source invoice reference are retained. No other operator is working on the company."
+  },
+  {
+    "id": "routine_reports",
+    "request": "Finish this email's bookkeeping, keep provisional VAT/year-end drafts available and reply with the missing documents.",
+    "evidence": "All supported accounting operations have verified source-linked receipts. Unreceived July-September records remain a precise client-owned exception; native filing frequency/year are configured. Runtime reporting mode automatic: code generates and checks drafts after session exit. Prepared completion bundle lists no scope assessments, no unresolved native calls, and all current sources have dispositions. Reply is not yet written."
+  }
+]

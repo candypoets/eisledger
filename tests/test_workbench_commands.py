@@ -357,6 +357,28 @@ def test_supported_condition_preserves_native_request_and_unknown_handle_fails()
         compile_commands(text, [SOURCE])
 
 
+def test_invoice_hold_preserves_independent_cash_and_declared_ownership_boundary():
+    conditions = {'tax': {'state': 'unknown', 'reason': 'Invoice tax treatment unresolved'},
+                  'bank_owner': {'state': 'supported', 'reason': 'Company statement holder evidenced'}}
+    draft = INVOICE.replace('--post', '--draft --depends-on tax')
+    cash = ('record cash --source 7 --model account.bank.statement.line --create '
+            '--depends-on bank_owner --id journal_id 6 --text date 2026-05-31 '
+            '--number amount 117 --text payment_ref source-cash --read move_id\n')
+    plan = compile_commands(draft + cash, [SOURCE], conditions=conditions)
+    operations = compile_records(plan)
+    assert len(operations) == 2
+    assert all(step['method'] != 'action_post' for step in operations[0]['steps'])
+    assert operations[1]['steps'][0]['model'] == 'account.bank.statement.line'
+    assert operations[1]['steps'][0]['args'][0]['amount'] == 117
+    assert operations[1]['verify'][0]['expected']['payment_ref'] == 'source-cash'
+    # Changing ownership affects bank import, not the independent invoice draft.
+    conditions['bank_owner']['state'] = 'unknown'
+    conditions['bank_owner']['reason'] = 'Statement holder is ambiguous'
+    with pytest.raises(WorkCommandError, match='Unresolved dependency bank_owner'):
+        compile_commands(cash, [SOURCE], conditions=conditions)
+    assert compile_commands(draft, [SOURCE], conditions=conditions)['records'][0]['actions'] == []
+
+
 def test_delimiter_copy_failure_returns_exact_local_inspection_without_rpc(tmp_path, monkeypatch, capsys):
     job, checksum = setup_job(tmp_path)
     snapshot = {'texts': {'s7-embedded': {'source_path': SOURCE['source_path'], 'source_sha256': checksum,

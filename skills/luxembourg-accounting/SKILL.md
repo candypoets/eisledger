@@ -18,10 +18,13 @@ specific discrepancy or unsupported operation.
 
 ## Discover before deciding
 
-1. Read the request, trusted preparation clock and retained evidence. Confirm the
-   tenant with `eisledger-odoo context`.
-2. Run `eisledger-odoo knowledge` to discover guidance from installed modules.
-   Read the relevant topic with `eisledger-odoo knowledge TOPIC`. The response
+This skill supplies localization guidance, not a second execution loop. Reuse
+the workbench's prepared context and contracts. For an unfamiliar treatment:
+
+1. Use the request, trusted preparation clock and retained evidence. Query
+   `eisledger-odoo context` only for a missing or changed tenant detail.
+2. Use the supplied knowledge catalog, or `eisledger-odoo knowledge` if absent.
+   Read a needed topic with `eisledger-odoo knowledge TOPIC`. The response
    includes module versions, document hashes, scope and live field/method metadata.
    Start with `bookkeeping` for account selection, `vat-regime` for company setup,
    and the listed TVA, payroll or annual-account topics for those workflows.
@@ -47,10 +50,10 @@ unaffected work and record the deployment gap; do not ask the client to fix it.
 
 ## Execute and verify
 
-Follow [Completing accounting work](../odoo-accounting/references/completing-work.md)
-for the shared execution loop and task-specific completion checks. Read it once
-for the job, not again for each skill or document. Use the references below only
-for the applicable accounting workflow.
+Use the accounting-workbench skill for execution and handoff.
+[Completing accounting work](../odoo-accounting/references/completing-work.md)
+supplies outcome checks and dependency boundaries when needed; it is not another
+mandatory read. Use the references below for the applicable accounting question.
 
 Use the localization's supported operations and inspect their results. Retain the
 applicable guidance/module version, source evidence, actual Odoo references and

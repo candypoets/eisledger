@@ -1,4 +1,11 @@
-# Native work and completed-artifact handoff
+# Native work contracts
+
+Read the needed section for an unfamiliar helper contract. The workbench skill
+owns execution, recovery and handoff. Sections cover deadlines, account/tax
+selection, source copies, authority inputs, saved queries, batches, reporting
+coverage, retained decisions and statement headers.
+
+## Invoice deadlines
 
 Invoice deadlines use `--due-date YYYY-MM-DD` only for a source-stated date, or
 `--payment-term ID` for an evidenced term using an inspected installed native ID.
@@ -10,13 +17,12 @@ Changing the native date or term invalidates stale provenance. Payment dates do
 not establish deadlines. Unknown deadlines do not block posting or matching,
 and paid invoices need no client question solely to replace the fallback.
 
-Read the relevant section for supported mutations, reconciliation, report/artifact preparation or full-scope result assembly. Sol supplies all judgments; helpers preserve the existing native boundary and durable evidence.
+## Account and tax selection
 
-After the accounting session, code ensures affected periodic VAT, annual VAT and
-native fiscal-year drafts. It calculates, applies native controls and delivers
-unchanged artifacts to the client ledger. Sol does not generate or review reports.
-Configure persistent native account reporting fields when classifying accounting
-inputs; internal generator gaps are retained by code, not sent back to Sol.
+Configure persistent native account reporting fields during classification. For
+custom accounts these include supported `lu_vat_purchase_category`,
+`lu_annual_vat_fields` and `lu_pcn_code`; Odoo supplies standard PCN defaults.
+Use installed contracts and source treatment, not per-report JSON mappings.
 
 For ordinary account/tax discovery prefer `inspect --candidates purchase
 --partner-name 'SOURCE NAME' --tax-ids ACTUAL_ID --limit 10 --save internal/candidates.json`;
@@ -62,6 +68,8 @@ question, `inspect --capabilities deferred asset revenue --limit 10 --save NEW_F
 combines model/module searches and matching account.move fields. Metadata presence
 is not proof of supported calculations; inspect the relevant native contract.
 
+## Exact source copies
+
 Find exact source-copy handles with
 `inspect --source TEXT_ID --literal 'EXACT VALUE' --first LINE --limit COUNT`;
 select the intended occurrence and use `--copy FIELD HANDLE`. A failed delimiter
@@ -84,15 +92,7 @@ Plain copy remains text. No formulas, locale inference, whitespace stripping or
 rounding; ambiguous/non-numeric/lossy values fail locally with a field pointer.
 Correct that selection or supply an explicitly supported numeric input.
 
-Bank-line creation can post journal entries immediately; an unreconciled line is
-not a draft. Establish company attribution once per account/statement using source
-or retained prior evidence. Unknown account attribution means preserve evidence,
-record the missing fact and ask before posting its movements. A known company
-account with unknown transaction purpose can still be imported into suspense.
-A personal cardholder name proves neither company nor personal ownership.
-Supported business expenses paid personally can be treated from their evidence
-without importing the personal account's unrelated movements. Reuse the existing
-source-decision/exception trail; an assertion flag is not ownership evidence.
+## Authority inputs
 
 Authority evidence uses help topic `authority`: it advertises the shipped native
 ingest inputs, typed fact fields, provenance and recovery. For text-only work use
@@ -104,6 +104,8 @@ fact digests and value_present; child linkage needs no guessed document IDs.
 The existing `ingest_document(payload)` is an atomic idempotent alternative for
 generic calls. Read the actual consumer's `evidence-contract` before applying
 facts: recording alone does not authenticate the source or apply its facts.
+
+## Selected records and saved queries
 
 For selected native records, use `records MODEL --fields FIELD ... --where FIELD
 OP TYPE:VALUE`; repeated filters are AND. `workbench-help query --field /request`
@@ -119,63 +121,40 @@ and follow the returned `array_view.next_after` while `has_more`. This cursor is
 an offset into the retained array, separate from the native ID cursor or native
 `has_more`. Full cells are never clipped; omitted columns and stopped row pointers
 remain explicit. A row too large to display needs narrower columns/exact fields.
-Review selected tax active/price_include and signed reporting ancestry: matching
-rates or names do not prove the reporting category. Preserve literal net/unit/gross
-source distinctions; no discount inference, arithmetic or trial posting to decide.
+## Native batches and readbacks
 
-- Apply source-bound batches with stable idempotency keys and `--save` receipts.
-  For call recovery use `receipts --pending --save NEW_FILE`: full private
-  history retained, bounded unresolved native calls displayed. Proven local
-  zeroRPC failures are counted separately; unresolved reviews remain visible.
-  Saved apply output gives exact native IDs and uncompared native outputs; source
-  fields already verified by Odoo are not repeated. The full saved file is unchanged.
-  For another exact value use `inspect --saved FILE --field POINTER`; optionally
-  bind `--sha256` to its saved reference. This is local inspection, no new RPC.
-  Prefer `work - --output internal/JOB/work-01` with concise text commands; helper
-  generates JSON/transport/source hashes/readbacks, not classifications. Public
-  `workbench-help work --field /request` documents invoice/line and generic
-  record/child inputs, plus JEV bank-match batches. No Python or JSON writer.
-  Verify identity before create. Use exact source selectors, not guessed offsets
-  or identifiers; inspect help covers literal text and table-column selectors.
-  Native field metadata is authoritative; never guess localization aliases.
-  `records` blocks unavailable fields before querying: blocked/null means no query,
-  never an empty ledger or accounting capability gap. Choose actual names explicitly.
-  For a proven selected bank relationship use `match-bank`; verify actual native
-  reconciliation links/residuals. Historical ranks are candidates, not decisions.
-  For multiple already-decided relationships, bank help provides the same command's
-  `matches` batch envelope and mandatory saved per-match checkpoints. This reduces
-  model round trips while retaining each source's existing native guards/receipt.
-  A later uncertain call stops dispatch; inspect exact keys/readbacks before resuming.
-  Preserve ambiguous inputs unposted with a precise blocker; continue unaffected
-  work. Failed classification needs no second classifier or trial permutations.
-- When sources establish an overall reporting interval, use ordinary source-bound
-  apply with native `ensure_report_coverage(coverage,sources)`, one kind per operation.
-  Select exact evidenced start/end; native fiscal/filing configuration owns periods.
-  `workbench-help reports --field /coverage_apply` gives the complete VAT template;
-  `/coverage_limits` and `/coverage_readback` cover other kinds and precise limits.
-  Native ensures editable drafts and persistent source bindings without calculations
-  or versions. Settlement then retains every bound scope/artifact across jobs.
-  Keep trading completeness, first-filing applicability and readiness as explicit
-  source judgments; ensuring an empty draft never establishes a nil return.
-- Finish with `decide --prepare --output NEW_DIR`. Current job receipts are
-  discovered automatically. Add pinned `--previous PATH --previous-sha256 SHA`
-  for your source checkpoint. The accounting completion view joins source decisions,
-  native readbacks and unresolved accounting outcomes; use its `compose_argv`
-  and `command_shapes` directly. Supply actual source/page judgments, exception
-  ownership, accounting coverage limits, status and a plaintext reply file once.
-  Helper owns audit/result JSON, original archives, hashes and retained readbacks.
-  No settlement, report scope judgment, artifact checks or PDF review is needed.
-  After registered native work or changed intake/files, prepare a fresh bundle;
-  final composition checks local hashes and receipt-index freshness without RPC.
-  Advanced explicit report APIs remain available for a specific requested operation;
-  they are not the routine completion path. Human review before external submission
-  remains separate from native draft calculation and delivery.
+Use `workbench-help work --field /request` for invoice/line and record/child
+commands. The helper generates source-bound requests and native readbacks. For
+saved apply receipts, `verified_expected_fields` lists native equality checks
+against the request; `observed_fields` lists returned values needing relevant
+source comparison. Values omitted from the compact view remain in the saved file.
+Inspect additional fields with `inspect --saved FILE --field POINTER` locally.
+Use the workbench skill's recovery contract for failures.
 
-For uncertain mutation, `status --key KEY` and native readback precede retry; never
-change keys or replay blindly. `status --deliver` recovers existing exports without
-recalculation. A missing receipt while execution may continue is not failure.
-`workbench-help call-review` documents explicit failed/uncertain receipt disposition.
-Zero-RPC syntax failures need no ledger review; actual native failures remain.
+For a proven selected bank relationship use `match-bank`; verify actual native
+reconciliation links/residuals. For multiple already-decided relationships, bank
+help supplies the `matches` envelope and mandatory per-match checkpoints. A later
+uncertain call stops dispatch; inspect exact keys/readbacks before resuming.
+Historical ranks are candidates, not matching decisions. The same operation
+boundaries and account ownership requirements apply as in the workbench skill.
+
+## Source reporting coverage
+
+When sources establish an overall reporting interval, use ordinary source-bound
+apply with native `ensure_report_coverage(coverage,sources)`, one kind per operation.
+Select exact evidenced start/end; native fiscal/filing configuration owns periods.
+`workbench-help reports --field /coverage_apply` gives the complete VAT template;
+`/coverage_limits` and `/coverage_readback` cover other kinds and precise limits.
+Native ensures editable drafts and persistent source bindings without calculations
+or versions. Settlement then retains every bound scope/artifact across jobs.
+Keep trading completeness, first-filing applicability and readiness as explicit
+source judgments; ensuring an empty draft never establishes a nil return.
+## Handoff and recovery references
+
+Use the workbench skill's `decide` handoff once; routine reporting runs in code
+when the session ends. Explicit export recovery can use `status --deliver`
+without recalculation. `workbench-help call-review` documents receipt dispositions.
+When using the full result API, keep `summary.odoo_context={}` for runtime evidence.
 
 ## Retain document decisions during work
 
@@ -217,16 +196,16 @@ Client questions should select client-owned reasons; keep internal gaps separate
 The reply stays an authored UTF8 file. Unknown references fail locally; references
 retain pinned lineage and do not silently clear blockers.
 
-Completion preparation automatically checks provisional working copies locally.
-For a specific gap/change or explicit identity check, use `artifact-check SETTLEMENT --working
+Explicit report operations can check provisional working copies locally; this is
+not part of routine accounting completion. For a requested artifact check, use `artifact-check SETTLEMENT --working
 --company 'EXACT NATIVE COMPANY LABEL' --currency EUR --output NEW_DIR`. It checks
 file hashes against native draft metadata, snapshot kind/scope and row inventory,
 selected company/currency and PDF parsing without rendering or RPC. Without those
 identity selections, company/currency comparisons remain unassessed. Its full
 inspection preserves every scope, native blocker and export gap; bounded output
 has exact pointers. No PDF financial-cell/layout, source treatment, freshness or
-visual review is established. Complete statutory packages keep the ordinary
-`artifact-check` and actual visual-review workflow.
+visual review is established. Complete statutory packages use the ordinary
+`artifact-check`; any professional report review belongs to the human workflow.
 
 ## Statement headers and HTML fields
 

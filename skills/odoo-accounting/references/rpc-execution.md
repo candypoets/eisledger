@@ -1,7 +1,9 @@
 # Execute dependent Odoo operations
 
-The generic `call` command remains available for every supported tenant operation.
-Use `batch` for a dependent sequence: one authenticated client, actual returned
+Use workbench `work` text commands for supported ordinary records and matches.
+This reference covers custom signatures and failure recovery. The generic `call`
+command remains available for every supported tenant operation.
+Use `batch` for a custom dependent sequence: one authenticated client, actual returned
 IDs, each result visible, and no later call after a failure. This changes execution
 mechanics, not accounting authority or Odoo's transaction semantics.
 
@@ -129,10 +131,19 @@ an identifier already present. Never edit the preserved original to match a typo
 
 ## Failure is not rollback
 
-Every RPC has its own Odoo transaction. Earlier successes may already be committed.
+Choose recovery from the actual operation and receipt, not shell exit status alone:
+
+| Outcome | Recovery |
+| --- | --- |
+| Local validation rejected; zero RPC proven | Correct the input once using the returned contract/recovery command. No native-state investigation is needed. |
+| Known read-only lookup failed | Correct the lookup or retain its capability gap. Disposition any failed receipt; no mutation rollback or unrelated ledger re-read is needed. |
+| Mutation failed or response uncertain | Inspect exact receipt/status and affected native records before retry. Earlier operations may have committed. |
+| Verified mutation with readbacks | Reuse checked fields and assess remaining returned values. Inspect only missing fields or state changed by later work. |
+
+Every ordinary RPC has its own Odoo transaction. Earlier successes may already be committed.
 The receipt records a step as running **before** invoking it and persists its result
-before starting the next step. A failure/lost response/interrupted running step is
-uncertain until read-back. There are no automatic retries, rollback or resume.
+before starting the next step. A failed/lost/interrupted mutation is uncertain until read-back unless the native
+receipt explicitly proves rollback. There are no automatic retries or resume.
 An existing receipt, including a symlink, is refused before connecting.
 
 After a failure, read the completed results and inspect the uncertain operation by
