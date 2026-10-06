@@ -651,7 +651,9 @@ def _main() -> None:
             from .odoo_receipts import feedback
             issues = feedback(job, workspace, exclude_current_local_check=True)
             if issues:
-                result.pop('handoff', None); result.update(valid=False, issues=issues)
+                result.pop('handoff', None)
+                result.update(valid=False, issues=issues,
+                              next_action='Resolve the listed receipt-review issues, then compose into a new output directory. No valid handoff is available yet.')
         _print_json(result, args.pretty)
         if result.get('valid') is False: raise SystemExit(1)
         return

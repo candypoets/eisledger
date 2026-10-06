@@ -249,3 +249,26 @@ def test_identity_provenance_pointer_is_returned_and_resolves_after_pinned_reuse
         assert provenance['state'] == 'retained' and provenance['evidence'] == output['decisions']
         view = saved_projection(root, provenance['evidence']['path'], [provenance['exact_pointer']], provenance['evidence']['sha256'])
         assert view['selected'][provenance['exact_pointer']] == text
+
+
+def test_final_receipt_veto_replaces_successful_composition_instruction(tmp_path, monkeypatch, capsys):
+    from eisledger import odoo_cli, workbench_decisions, odoo_receipts
+    job = tmp_path / 'job'; job.mkdir()
+    commands = tmp_path / 'commands.txt'; commands.write_text('retained authored decisions')
+    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job))
+    monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
+    monkeypatch.setattr(workbench_decisions, 'compose', lambda *a, **k: {
+        'valid': True, 'handoff': {'result_path': 'internal/result.json'},
+        'next_action': 'Handoff validated. Finish the response.'})
+    monkeypatch.setattr(odoo_receipts, 'feedback', lambda *a, **k: ['Unreviewed failed native call'])
+    monkeypatch.setattr(odoo_cli, '_client', lambda *a, **k: pytest.fail('Local receipt veto must not query Odoo'))
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'decide', 'internal/bundle.json',
+                                    str(commands), '--output', 'internal/finish'])
+    with pytest.raises(SystemExit) as stopped:
+        odoo_cli.main()
+    assert stopped.value.code == 1
+    value = json.loads(capsys.readouterr().out)
+    assert value['valid'] is False and 'handoff' not in value
+    assert value['issues'] == ['Unreviewed failed native call']
+    assert 'Handoff validated' not in value['next_action']
+    assert 'receipt-review' in value['next_action']
