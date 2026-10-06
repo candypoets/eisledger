@@ -105,11 +105,55 @@ def runtime_capabilities():
             'Use the public adapter for a genuinely missing company fact. If its executable is absent, the module entrypoint uses the same adapter; do not alternate transports after an observed service outage.'}}
 
 
+def _saved_continuation(selected, reference, limit, after):
+    """Bounded exact previews and executable continuations, never silent truncation."""
+    if type(limit) is not int or not 1 <= limit <= 100 or type(after) is not int or after < 0:
+        raise ValueError('Saved continuation requires limit1..100 and nonnegative after')
+    base = ['eisledger-odoo', 'inspect', '--saved', reference['path'], '--sha256', reference['sha256']]
+    selection = [arg for pointer in selected for arg in ('--field', pointer)]
+    result = {'evidence': reference, 'selection_complete': False,
+              'semantics': 'Bounded exact saved preview; omissions remain in pinned evidence. No RPC or current-state inference.'}
+    if len(selected) == 1 and isinstance(next(iter(selected.values())), str):
+        pointer, value = next(iter(selected.items()))
+        excerpt = value[after:after + 1000]
+        result.update(pointer=pointer, offset_unit='characters', after=after,
+                      text=excerpt, character_count=len(value), next_after=after + len(excerpt))
+        more = result['next_after'] < len(value)
+    else:
+        if len(selected) == 1 and isinstance(next(iter(selected.values())), (dict, list)):
+            pointer, value = next(iter(selected.items()))
+            children = value.items() if isinstance(value, dict) else enumerate(value)
+            entries = [(pointer + '/' + str(key).replace('~', '~0').replace('/', '~1'), child) for key, child in children]
+        else:
+            entries = list(selected.items())
+        result.update(offset_unit='entries', after=after, entries=[], entry_count=len(entries), next_after=after)
+        for pointer, child in entries[after:after + limit]:
+            item = {'pointer': pointer}
+            size = len(json.dumps(child, ensure_ascii=False).encode())
+            if size <= 1024:
+                item['value'] = child
+            else:
+                item.update(value_omitted=True, value_type=type(child).__name__, serialized_bytes=size,
+                            inspect_argv=base + ['--field', pointer])
+                if isinstance(child, (dict, list, str)): item['count'] = len(child)
+            result['entries'].append(item)
+            if len(json.dumps(result, ensure_ascii=False).encode()) > 6000:
+                result['entries'].pop()
+                if not result['entries']: raise ValueError('Saved field name exceeds display budget')
+                break
+            result['next_after'] += 1
+        more = result['next_after'] < len(entries)
+    result['has_more'] = more
+    result['next_argv'] = base + selection + ['--limit', str(limit), '--after', str(result['next_after'])] if more else None
+    if not more: result['next_after'] = None
+    return result
+
+
 def saved_projection(workspace,path,pointers,expected_hash=None, *, rows=False, limit=20, after=0, columns=None):
     """Exact bounded private JSON fields, no RPC or native-origin inference."""
     from .workbench_artifacts import private_path
     from .odoo_evidence import read_json_file
-    from .accounting_workbench import select_fields, selection_error
+    from .accounting_workbench import select_fields
     if not pointers:
         raise ValueError('Saved evidence inspection requires exact --field selection')
     target=private_path(workspace,path)
@@ -135,10 +179,7 @@ def saved_projection(workspace,path,pointers,expected_hash=None, *, rows=False, 
         return saved_rows(selected[pointers[0]], {'path':str(target.relative_to(workspace.resolve())), 'sha256':actual},
                           pointers[0], limit=limit, after=after, columns=columns)
     if len(json.dumps(selected,ensure_ascii=False).encode())>8192:
-        # Explain the largest selected container without exposing its values.
-        largest = max(selected, key=lambda pointer: len(json.dumps(selected[pointer], ensure_ascii=False).encode()))
-        raise selection_error('Selected fields exceed 8KiB; select precise nested fields',
-                              selected[largest], largest)
+        return _saved_continuation(selected, {'path':str(target.relative_to(workspace.resolve())), 'sha256':actual}, limit, after)
     return {'evidence':{'path':str(target.relative_to(workspace.resolve())),'sha256':actual},'selected':selected,
         'semantics':'Exact selected saved bytes only; no new native readback, classification or calculation.'}
 
@@ -162,13 +203,15 @@ def prepare_sources(job,snapshot,limit=20,after=0):
     full_manifest=json.loads(raw_manifest)
     manifest=full_manifest['attachments']
     selected_sources=manifest[after:after+limit]
-    sources=[];remaining=16000;view_remaining=[32];view_bytes=[64*1024*1024]
+    sources=[];source_index=[];remaining=16000;view_remaining=[32];view_bytes=[64*1024*1024]
     # Reserve a small exact-pointer marker for every projected source first.
     view_projection_remaining=max(0,8192-80*len(selected_sources))
     for index,source in enumerate(manifest[after:after+limit],after+1):
         texts=[(key,item) for key,item in snapshot['texts'].items() if
                (item['source_path'],item['source_sha256'])==(source['source_path'],source['sha256'])]
         texts.sort(key=lambda row:row[1]['channel']!='embedded')
+        source_index.append({'source_id': index, 'text_ids': [key for key, _ in texts],
+            **({'text_unavailable': source['status'], 'original_path': source['source_path']} if not texts else {})})
         channels=[]
         for key,item in texts[:1]:
             lines=[]
@@ -203,5 +246,6 @@ def prepare_sources(job,snapshot,limit=20,after=0):
                 'truncated':len(body)>8000,'full_request':'/run/job/job.json'},
             'trusted_preparation_context':value.get('preparation_context'),
             'runtime_capabilities':runtime_capabilities(),
+            'source_index': source_index, 'source_index_has_more': len(manifest)>after+limit,
             'source_texts':sources,'source_texts_has_more':len(manifest)>after+limit,
             'source_selection':'Exact inspect --source TEXT --first NEXT_FIRST --limit COUNT; add --tokens only for needed token handles. Source hash and warnings retained; other channels/original pages remain available.'}

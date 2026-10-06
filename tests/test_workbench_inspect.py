@@ -266,7 +266,9 @@ def test_saved_exact_field_projection_is_hash_bound_local_and_bounded(tmp_path,m
     odoo_cli.main();result=json.loads(capsys.readouterr().out)
     assert result['evidence']=={'path':'internal/saved.json','sha256':digest}
     assert result['selected']=={'/receipts/0/results/record':9,'/receipts/0/native_value':'ODOO ONLY'}
-    for pointers,sha in [([],digest),(['/missing'],digest),(['/long'],digest),(['/receipts/0/results'], 'a'*64)]:
+    preview=saved_projection(tmp_path,'internal/saved.json',['/long'],digest)
+    assert preview['text']=='x'*1000 and preview['has_more'] and not preview['selection_complete']
+    for pointers,sha in [([],digest),(['/missing'],digest),(['/receipts/0/results'], 'a'*64)]:
         with pytest.raises(ValueError):saved_projection(tmp_path,'internal/saved.json',pointers,sha)
     f.unlink();f.symlink_to(tmp_path/'foreign.json')
     with pytest.raises(ValueError,match='symlink|Symlink'):saved_projection(tmp_path,'internal/saved.json',[''])
@@ -288,7 +290,7 @@ def test_capability_projection_does_not_infer_service_absence_or_expose_url(monk
     assert 'internal lookup limitation' in value['next_action']
 
 
-def test_oversized_saved_selection_reports_actual_immediate_paths_without_values_and_enforces_hash(tmp_path):
+def test_oversized_saved_selection_returns_bounded_exact_continuations_and_enforces_hash(tmp_path):
     from eisledger.workbench_inspect import saved_projection
     import hashlib
     (tmp_path/'internal').mkdir()
@@ -298,16 +300,15 @@ def test_oversized_saved_selection_reports_actual_immediate_paths_without_values
            'small':'NOT_PRINTED'}
     target.write_text(json.dumps(value))
     digest=hashlib.sha256(target.read_bytes()).hexdigest()
-    with pytest.raises(ValueError) as caught:
-        saved_projection(tmp_path,'internal/facts.json',['/small','/documents/0/facts'],digest)
-    message=str(caught.value)
-    assert message.startswith('Selected fields exceed 8KiB; select precise nested fields')
-    assert len(message.encode())<=1024
-    diagnostic=json.loads(message.split('; diagnostics=',1)[1])
-    assert diagnostic['parent_pointer']=='/documents/0/facts'
-    assert diagnostic['available_child_pointers']==['/documents/0/facts/full~1text',
+    result=saved_projection(tmp_path,'internal/facts.json',['/small','/documents/0/facts'],digest)
+    assert not result['selection_complete'] and result['entries'][0]['value']=='NOT_PRINTED'
+    assert result['entries'][1]['inspect_argv'][-2:]==['--field','/documents/0/facts']
+    assert 'PRIVATE_TEXT' not in json.dumps(result)
+    child=saved_projection(tmp_path,'internal/facts.json',['/documents/0/facts'],digest)
+    assert [row['pointer'] for row in child['entries']]==['/documents/0/facts/full~1text',
         '/documents/0/facts/~0native','/documents/0/facts/assessment']
-    assert not any(secret in message for secret in ('PRIVATE_TEXT','PRIVATE_ASSESSMENT','SECRET_VALUE','secret_child','NOT_PRINTED'))
+    assert child['entries'][1]['value']=={'secret_child':'SECRET_VALUE'}
+    assert len(json.dumps(child).encode())<=8192
     with pytest.raises(ValueError,match='hash differs') as caught:
         saved_projection(tmp_path,'internal/facts.json',['/documents/1/facts'],'0'*64)
     assert 'diagnostics=' not in str(caught.value)
@@ -322,11 +323,33 @@ def test_saved_missing_index_and_oversized_array_help_exact_selection_locally(tm
         saved_projection(tmp_path,'internal/sources.json',['/documents/1/facts'])
     missing=json.loads(str(caught.value).split('; diagnostics=',1)[1])
     assert missing['parent_pointer']=='/documents' and missing['array_length']==1
-    with pytest.raises(ValueError) as caught:
-        saved_projection(tmp_path,'internal/sources.json',['/documents'])
-    oversized=json.loads(str(caught.value).split('; diagnostics=',1)[1])
-    assert oversized['array_length']==1 and oversized['available_child_pointers']==['/documents/0']
-    assert 'PRIVATE_VALUE' not in str(caught.value)
+    oversized=saved_projection(tmp_path,'internal/sources.json',['/documents'])
+    assert oversized['entry_count']==1 and oversized['entries'][0]['pointer']=='/documents/0'
+    assert 'PRIVATE_VALUE' not in json.dumps(oversized)
     # Narrow typed fields still succeed without returning the large assessment.
     exact=saved_projection(tmp_path,'internal/sources.json',['/documents/0/facts/source_hash'])
     assert exact['selected']=={'/documents/0/facts/source_hash':'a'*64}
+
+
+def test_all_advertised_saved_continuations_execute_locally_without_loss(tmp_path, monkeypatch, capsys):
+    import hashlib
+    path=tmp_path/'internal/evidence.json';path.parent.mkdir()
+    value={'rows':[{'id':i,'notes':'é'*600} for i in range(24)],'long':'abc🌍'*2500,'unknown':None}
+    path.write_text(json.dumps(value));digest=hashlib.sha256(path.read_bytes()).hexdigest()
+    monkeypatch.setenv('EISLEDGER_WORKSPACE',str(tmp_path));monkeypatch.setenv('EISLEDGER_JOB_DIR',str(tmp_path))
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:pytest.fail('Saved navigation must not query Odoo'))
+    queue=[['eisledger-odoo','inspect','--saved','internal/evidence.json','--sha256',digest,'--field','']]
+    seen=set();recovered=[];text=[]
+    while queue:
+        argv=queue.pop(0);assert tuple(argv) not in seen;seen.add(tuple(argv))
+        monkeypatch.setattr(sys,'argv',argv);odoo_cli.main();raw=capsys.readouterr().out
+        assert len(raw.encode())<8192
+        result=json.loads(raw)
+        if result.get('next_argv'):queue.append(result['next_argv'])
+        for row in result.get('entries',[]):
+            if row.get('inspect_argv'):queue.append(row['inspect_argv'])
+        for pointer, item in result.get('selected',{}).items():
+            if pointer.startswith('/rows/'):recovered.append(item['id'])
+        if 'text' in result:text.append((result['after'],result['text']))
+    assert sorted(recovered)==list(range(24))
+    assert ''.join(t for _,t in sorted(text))==value['long']

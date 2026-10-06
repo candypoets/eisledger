@@ -365,6 +365,24 @@ def _process_image(
     return details, [image], image_size
 
 
+def _process_text(source: Path, output: Path) -> dict:
+    with source.open('rb') as stream:
+        payload = stream.read(MAX_EXTRACTED_TEXT_BYTES + 1)
+    if len(payload) > MAX_EXTRACTED_TEXT_BYTES:
+        raise DocumentToolError('Plain text exceeds the extraction byte limit; inspect the bounded original')
+    try:
+        text = payload.decode('utf-8')
+    except UnicodeDecodeError:
+        raise DocumentToolError('Plain text encoding is not UTF-8; no text channel inferred') from None
+    if any(ord(char) < 32 and char not in '\t\r\n\f' or ord(char) == 127 for char in text):
+        raise DocumentToolError('Binary control bytes in declared plain text; no text channel inferred')
+    target = output / 'source.txt'
+    target.write_bytes(payload)
+    return {'status': 'processed', 'page_count': 0, 'plain_text_path': str(target),
+            'view_type': 'plain_text', 'warnings': [],
+            'text_semantics': 'Exact UTF-8 source bytes; CSV quoting/delimiters remain unchanged. No page, classification or review inferred.'}
+
+
 def prepare_document_inputs(
     job: dict[str, Any],
     workspace: Path,
@@ -416,6 +434,13 @@ def prepare_document_inputs(
                     rendered_bytes,
                     MAX_PREPARED_PAGES_PER_JOB - len(image_paths),
                 )
+            elif detected_type is None and (
+                source.suffix.lower() in {'.txt', '.csv', '.tsv'} or
+                attachment.get('content_type') in {'text/plain', 'text/csv', 'text/tab-separated-values'}
+            ):
+                details = _process_text(source, output)
+                record['detected_content_type'] = 'text/plain'
+                images, used = [], 0
             else:
                 details = {
                     "status": "unsupported_visual_type",

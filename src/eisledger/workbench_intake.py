@@ -177,18 +177,23 @@ def _receipt_feedback(job, workspace):
     try:
         current = CURRENT.get()
         pending = []
+        running = []
         for row in summaries(job, workspace):
             own_complete = (current is not None and row['id'] == current.id
                             and row['rpc_started'] == row['rpc_succeeded']
-                            and not row['blocked_pre_dispatch'])
+                            and not row['blocked_pre_dispatch'] and not row['failed_or_uncertain'])
+            if row.get('state') == 'in_progress' and not own_complete:
+                running.append(row['id'])
             if (row['failed_or_uncertain'] and not row['ledger_rpc_proven_not_called']
                     and row['review'] is None and not own_complete):
                 pending.append(row['id'])
     except (OSError, ValueError, KeyError, TypeError):
         return ['Odoo call receipts are unreadable; inspect private job evidence, do not replay accounting.']
+    messages = ['Odoo calls still running: ' + ', '.join(running[:40])
+                + '. Await completion and refresh; do not review or replay active calls.'] if running else []
     if not pending:
-        return []
-    return ['Unreviewed failed/uncertain Odoo calls: ' + ', '.join(pending[:40])
+        return messages
+    return messages + ['Unreviewed failed/uncertain Odoo calls: ' + ', '.join(pending[:40])
             + (f' (and {len(pending) - 40} more)' if len(pending) > 40 else '')]
 
 

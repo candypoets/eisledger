@@ -32,11 +32,12 @@ class SourceTextIdError(ValueError):
     """Unknown local text selector with bounded actual choices; never a fact guess."""
     def __init__(self, snapshot, requested):
         super().__init__('Unknown source text ID; document ordinals and text IDs are distinct')
-        prefix = 's' + requested + '-' if isinstance(requested, str) and requested.isdigit() else None
+        ordinal = re.fullmatch(r's?([1-9][0-9]*)(?:-[a-z0-9-]+)?', requested) if isinstance(requested, str) else None
+        prefix = 's' + ordinal[1] + '-' if ordinal else None
         keys = [key for key in snapshot['texts'] if not prefix or key.startswith(prefix)]
         if not keys:
             keys = list(snapshot['texts'])
-        self.choices = [key for key in keys if re.fullmatch(r's[1-9][0-9]*-(?:embedded|ocr-[1-9][0-9]*)', key)][:12]
+        self.choices = [key for key in keys if re.fullmatch(r's[1-9][0-9]*-(?:embedded|text|ocr-[1-9][0-9]*)', key)][:12]
         self.truncated = len(keys) > len(self.choices)
 
 
@@ -66,6 +67,7 @@ def snapshot_sources(manifest: Path, workspace: Path) -> dict:
         if _digest(source) != record["sha256"]:
             raise ValueError("Source changed after document extraction")
         candidates = [("embedded", record.get("embedded_text_path"), None)]
+        candidates += [("text", record.get("plain_text_path"), None)]
         candidates += [(f"ocr-{page}", name, page) for page, name in
                        enumerate(record.get("ocr_text_paths", []), 1)]
         for channel, name, page in candidates:

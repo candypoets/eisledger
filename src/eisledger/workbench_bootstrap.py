@@ -4,6 +4,8 @@ This uses the same tenant-bound workbench API as the CLI. It never classifies,
 mutates accounting state or selects a no-work lane. Sol retains those decisions.
 """
 from copy import deepcopy
+import hashlib
+import io
 import json
 from pathlib import Path
 
@@ -89,6 +91,13 @@ def prepare_operator_inputs(client, job, workspace, job_id, *, tenant_id=None):
         result = prepare(RecordedClient(client,receipt),job,workspace,destination,
                          observation_callback=observations.append)
         result['assigned_work'] = prepare_job_context(job, workspace, job_id, admitted, _atomic)
+        # Give the workspace-only inspector a byte-identical manifest target.
+        from .workbench_operator_input import retain_stdin
+        manifest_bytes = (job / 'document-extraction.json').read_bytes()
+        mirror = retain_stdin(workspace, destination / 'source-manifest.json', io.BytesIO(manifest_bytes))
+        result['sources']['document_manifest']['evidence'] = {
+            'path': str(mirror.relative_to(workspace.resolve())),
+            'sha256': hashlib.sha256(manifest_bytes).hexdigest()}
         observation = observations[0] if observations else {}
         observed_ref = _atomic(workspace, destination / 'native-observation.json', observation)
         result['native_observation'] = {'evidence': observed_ref, 'exact_pointer': '',

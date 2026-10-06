@@ -115,7 +115,7 @@ def test_rpc_failure_is_durable_before_dispatch_and_not_retried(paths, monkeypat
     def execute(*args):
         calls.append(args)
         row, = summaries(job, workspace)
-        assert row['failed_or_uncertain'] and row['rpc_started'] == 1
+        assert row['state'] == 'in_progress' and not row['failed_or_uncertain'] and row['rpc_started'] == 1
         raise TimeoutError('private-credential response lost')
     monkeypatch.setattr(odoo_cli, '_client', lambda: SimpleNamespace(execute_kw=execute))
     with pytest.raises(TimeoutError): call(monkeypatch, 'call', 'res.partner', 'create')
@@ -280,3 +280,45 @@ def test_multiple_commands_keep_separate_receipts(paths):
     with ThreadPoolExecutor(max_workers=6) as pool:
         ids = list(pool.map(lambda _: successful(job), range(24)))
     assert len(set(ids)) == len(summaries(job, workspace)) == 24
+
+
+def test_concurrent_read_snapshot_does_not_create_review_loop(paths):
+    from eisledger.workbench_views import pending_view
+    job, workspace = paths
+    one, two = CommandReceipt(job), CommandReceipt(job)
+    one.event('rpc_started', operation='account.move.read')
+    snapshot = pending_view(summaries(job, workspace), {'path': 'old.json', 'sha256': 'a' * 64})
+    assert snapshot['pending_count'] == 0 and snapshot['running_count'] == 2
+    assert 'still running' in feedback(job, workspace)[0]
+    waiting = review(job, workspace, one.id, 'unresolved', Path('absent-audit'))
+    assert waiting['outcome'] == 'wait_for_completion' and not waiting['review_written']
+    one.event('rpc_succeeded', operation='account.move.read')
+    one.event('succeeded'); one.output.close()
+    two.event('succeeded'); two.output.close()
+    for receipt in (one, two):
+        for outcome in ('not-applicable', 'unresolved'):
+            result = review(job, workspace, receipt.id, outcome, Path('absent-audit'))
+            assert result['outcome'] == 'no_review_needed' and not result['review_written']
+    assert not (job / 'odoo-call-reviews').exists() and not feedback(job, workspace)
+
+
+def test_active_partial_journal_line_does_not_hide_interruption(paths):
+    job, workspace = paths
+    receipt = CommandReceipt(job)
+    receipt.event('rpc_started', operation='account.move.create')
+    receipt.output.write('{"status":'); receipt.output.flush()
+    row, = summaries(job, workspace)
+    assert row['state'] == 'in_progress' and row['rpc_succeeded'] == 0
+    receipt.output.close()
+    assert 'unreadable' in feedback(job, workspace)[0]
+
+
+def test_process_death_releases_running_lock_but_not_uncertain_mutation(paths):
+    job, workspace = paths
+    script = ('import os; from pathlib import Path; from eisledger.odoo_receipts import CommandReceipt; '
+              'r=CommandReceipt(Path(os.environ["EISLEDGER_JOB_DIR"])); '
+              'r.event("rpc_started", operation="account.move.create"); os._exit(0)')
+    subprocess.run([sys.executable, '-c', script], check=True)
+    row, = summaries(job, workspace)
+    assert row['state'] == 'failed_or_uncertain' and row['rpc_started'] == 1
+    assert row['rpc_succeeded'] == 0 and feedback(job, workspace)

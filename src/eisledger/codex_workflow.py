@@ -394,7 +394,8 @@ def run_workflow(
                     counters = rollout_summary(native_traces)
                     counters['workflow_state'] = report['state']
                     (job_dir / 'codex-rollout-usage.json').write_text(json.dumps(counters, indent=2) + '\n')
-                    if (simulation_mode and os.getenv('EISLEDGER_MAIL_MODE') == 'mock'
+                    if ((simulation_mode or os.getenv('EISLEDGER_BENCHMARK_DISPOSABLE') == '1')
+                            and os.getenv('EISLEDGER_MAIL_MODE') == 'mock'
                             and os.getenv('EISLEDGER_BENCHMARK_RETAIN_TRACE') == '1'):
                         # Test-only private audit; normal runtime retains counters.
                         trace_dir = job_dir / 'benchmark-native-traces'

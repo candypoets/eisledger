@@ -124,8 +124,12 @@ def pending_view(rows, reference, limit=20, after=0):
         raise ValueError('Pending view requires limit1..100 and nonnegative after')
     by_id = {row['id']: row for row in rows}
     pending = []
+    running = []
     local = 0
     for index, row in enumerate(rows):
+        if row.get('state') == 'in_progress':
+            running.append({'id': row['id'], 'state': 'in_progress', 'exact_pointer': '/receipts/' + str(index)})
+            continue
         if not row['failed_or_uncertain']:
             continue
         if row['ledger_rpc_proven_not_called']:
@@ -136,7 +140,7 @@ def pending_view(rows, reference, limit=20, after=0):
         if review.get('outcome') == 'corrected':
             verification = by_id.get(review.get('verified_by'), {})
             resolved = (bool(verification.get('rpc_succeeded')) and
-                        not verification.get('failed_or_uncertain', True) and
+                        verification.get('state') != 'in_progress' and not verification.get('failed_or_uncertain', True) and
                         verification.get('observed_at_ns', 0) > row['observed_at_ns'])
         if not resolved:
             pending.append({'id': row['id'], 'operations': deepcopy(row['operations']),
@@ -145,10 +149,12 @@ def pending_view(rows, reference, limit=20, after=0):
                             'exact_pointer': '/receipts/' + str(index)})
     selected = pending[after:after + limit]
     result = {'saved': deepcopy(reference), 'pending': selected, 'pending_count': len(pending),
+              'running': running[:limit], 'running_count': len(running), 'running_has_more': len(running) > limit,
+              'running_action': 'Await running commands, then refresh receipts; active calls need no review or replay.',
               'has_more': after + len(selected) < len(pending),
               'next_after': after + len(selected) if after + len(selected) < len(pending) else None,
               'proven_local_no_rpc_failures': local,
-              'semantics': 'Only failed/uncertain native calls with no proven reviewed resolution. Explicit unresolved reviews remain visible. Successful history and proven local zeroRPC rejections stay in the full saved file. No retry, correction or accounting outcome inferred.'}
+              'semantics': 'Historical observation; refresh after concurrent calls finish. Pending lists failed/uncertain native calls with no proven reviewed resolution; active calls are separate. Explicit unresolved reviews remain visible. Successful history and proven local zeroRPC rejections stay in the full saved file. No retry, correction or accounting outcome inferred.'}
     if len(json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode()) > MAX_PUBLIC_BYTES:
         raise ValueError('Pending selection exceeds 16KiB; select a smaller limit; full snapshot remains retained')
     return result

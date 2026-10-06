@@ -27,10 +27,16 @@ def native_work_contract(workspace, destination, *, source_manifest):
     """
     if (not isinstance(source_manifest, dict)
             or set(source_manifest) != {'path', 'sha256'}
-            or source_manifest['path'] != '/run/job/document-extraction.json'
+            or not isinstance(source_manifest['path'], str)
             or not isinstance(source_manifest['sha256'], str)
             or not re.fullmatch('[0-9a-f]{64}', source_manifest['sha256'])):
         raise ValueError('Use the validated current prepared document-manifest reference')
+    if source_manifest['path'] != '/run/job/document-extraction.json':
+        if not source_manifest['path'].startswith('internal/'):
+            raise ValueError('Use the validated current prepared document-manifest reference')
+        from .contracts import Evidence
+        from .filing_preparation import verified_bytes
+        verified_bytes(Path(workspace).resolve(), Evidence(**source_manifest))
     root = Path(workspace).resolve()
     directory = private_path(root, Path(destination) / 'native-query-01.json').parent
     if directory.exists() and not directory.is_dir():

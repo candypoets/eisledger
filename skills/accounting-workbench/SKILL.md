@@ -12,6 +12,7 @@ Reuse prepared context and editable decisions. Otherwise run
 It supplies request/clock, source excerpts/hashes, prior questions, native state,
 capabilities and public contract. Use exact fields/source lines for gaps. Retain
 raw mail; inspect MIME/base64 for transport discrepancies. `assigned_work` pins inputs.
+Use `source_index` for actual text IDs, including CSV/plain text (`sN-text`).
 Prior states/checks/artifacts are historical observations, not current readiness.
 Inspect every relevant original page;
 extraction is not visual review. Preserve identifiers, conflicting facts and actual
@@ -24,17 +25,20 @@ and reuse its archive/audit/handoff. Existing work or supported mutations use na
 Reuse returned source/archive/result contracts. Keep `summary.odoo_context={}`;
 runtime attaches verified context from evidence. Unknown fiscal year or legal
 relevance uses `undated`. Use `$source`/`$source_excerpt` for exact printed facts.
-State the no-supported-work reason once. Preserve every material fact, conflict,
+State the no-work reason once. Preserve material facts, conflicts,
 question, coverage limit and owner; handles retain excerpts without retyping.
 
 Existing work/drafts, unknown capability, changed evidence/configuration or
 supported mutations use inspect/work/apply/status and [native work](references/native-work.md).
-Reuse prepared native_work paths/source selections/contracts; no repeated preparation. Inspect candidates before choosing parties/accounts/taxes. Source-bound
+Reuse prepared native_work paths/source selections/contracts. Inspect candidates before choosing parties/accounts/taxes. Source-bound
 batches require idempotency, native readbacks and reconciliation relationships.
 Choose taxes by installed reporting tags/ancestry and source treatment, not rate
 or abbreviation alone. Check active and price_include explicitly. Copy the exact
 printed unit/net/gross input appropriate to that native contract; never substitute
 a total for unit price, infer a discount or repair a tax calculation yourself.
+If a treatment condition remains unresolved, retain affected invoice inputs with
+`--draft` and its precise exception; continue supported cash work. Source wording
+and successful native calculation alone do not establish tax eligibility.
 
 Invoices: `--due-date SOURCE_DATE` or `--payment-term NATIVE_ID` needs source
 evidence; otherwise `--due-unknown` (default). Only `lu_verified_due_date` is
@@ -59,8 +63,9 @@ Read with `records MODEL --fields FIELD ... --where FIELD OP TYPE:VALUE`; repeat
 filters as AND, e.g. `--where partner_id = int:17 --where reconciled = bool:false`.
 Text, number and IDs use `text:VALUE`, `number:VALUE`, `ids:17,18`; IDs are observed,
 not inferred. `--include-inactive` explicitly exposes archived native candidates.
-For large fields use `--save FILE --field POINTER`, then inspect the saved hash
-locally. Keep coverage/blockers; saved state is historical.
+For large fields use `--save FILE --field POINTER`, then inspect the saved hash.
+Oversized saved selections return bounded previews and exact `inspect_argv`/
+`next_argv`; follow those for missing detail. Saved state is historical.
 Page saved arrays with `inspect --saved FILE --field POINTER --rows --columns
 id ref --limit 20 --after 0`; full cells and omitted-column/cursor coverage stay explicit.
 
@@ -69,9 +74,8 @@ Failed/uncertain RPCs require receipt review and native readback before retry.
 Unknown posting inputs remain precise blockers. A supplier-charge query alone
 does not block posting evidenced invoice amounts and matching an evidenced payment;
 preserve the query separately without altering printed amounts.
-`receipts --pending --save NEW_FILE`
-retains full history privately and exposes unresolved calls, including unresolved
-reviews, with explicit source-specific disposition.
+`receipts --pending --save NEW_FILE` exposes unresolved calls. Await running calls
+and refresh this historical snapshot. A successful stale receipt needs no review.
 
 Target candidates to source partner/account names or selected actual IDs:
 `inspect --candidates purchase|sale --partner-name NAME --tax-ids ID ... --limit 10
@@ -85,8 +89,8 @@ one via `work --copy FIELD HANDLE`. `--copy-line` preserves layout whitespace;
 delimiter/column copies select exact values. Keep actual bank descriptions.
 
 Retain reviewed document treatment with `decide --record - --output NEW_DIR`
-as you work. Use the same document/archive syntax as final decide; no settlement
-is needed. It returns actual archive paths/hashes and remaining source IDs. Reuse
+as you work. `review TEXT` here records source limits only; final review is separate.
+It returns archive paths/hashes and remaining source IDs. Reuse
 pinned `--previous PATH --previous-sha256 SHA` for deltas and final composition;
 source judgments survive; unresolved accounting outcomes stay explicit.
 Record exceptions when established; native/summary references can reuse
@@ -117,5 +121,3 @@ Use [completion](../odoo-accounting/references/completing-work.md),
 Configure `account.account.lu_vat_purchase_category`, `lu_annual_vat_fields` and
 `lu_pcn_code` for custom accounts during accounting setup. Odoo supplies standard
 PCN defaults and retains tax purchase purpose. No annual-report JSON mappings.
-Routine completion never settles, reads PDFs, checks report figures or assesses
-scopes. Native generation, controls and delivery are code-only.

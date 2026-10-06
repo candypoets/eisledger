@@ -6,6 +6,7 @@ are agent-attributed dispositions backed by an audit file, not certification.
 from __future__ import annotations
 
 from contextvars import ContextVar
+import fcntl
 import hashlib
 import json
 import os
@@ -27,13 +28,24 @@ def _directory(job: Path, name: str) -> Path:
     return directory
 
 
-def _read(path: Path):
+def _read(path: Path, *, command=False):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    active = False
     with os.fdopen(fd) as source:
+        if command:
+            try:
+                fcntl.flock(source.fileno(), fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                active = True
         content = source.read(1_000_001)
     if len(content) > 1_000_000:
         raise ValueError('Receipt exceeds inspection limit')
-    return [json.loads(line) for line in content.splitlines()]
+    # An active writer can be observed partway through its final write. Only
+    # complete journal lines are observations; a dead writer stays uncertain.
+    if active and content and not content.endswith('\n'):
+        content = content.rpartition('\n')[0]
+    events = [json.loads(line) for line in content.splitlines()]
+    return (events, active) if command else events
 
 
 def _sync_directory(path: Path) -> None:
@@ -49,6 +61,8 @@ class CommandReceipt:
         self.id = uuid4().hex
         path = _directory(job, 'odoo-calls') / (self.id + '.jsonl')
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        # Lifetime lock, released by close or process death; no PID/time guess.
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.output = os.fdopen(fd, 'w')
         self.rpc_started = 0
         self.event('started', receipt_id=self.id)
@@ -107,12 +121,18 @@ def summaries(job: Path, workspace: Path) -> list[dict]:
     for path in paths:
         if not _ID.fullmatch(path.stem):
             raise ValueError('Invalid receipt identity')
-        events = _read(path)
+        events, active = _read(path, command=True)
+        if not events and active:
+            # The newly-created locked file may precede its first journal line.
+            events = [{'status': 'started', 'receipt_id': path.stem, 'at_ns': None}]
         if not events or events[0].get('receipt_id') != path.stem:
             raise ValueError('Invalid receipt header')
         started = sum(e['status'] == 'rpc_started' for e in events)
         completed = sum(e['status'] == 'rpc_succeeded' for e in events)
-        failed = events[-1]['status'] != 'succeeded' or started != completed
+        in_progress = (active and events[-1]['status'] not in {'succeeded', 'failed'}
+                       and not any(e['status'] == 'rpc_uncertain' for e in events))
+        failed = not in_progress and (events[-1]['status'] != 'succeeded' or started != completed)
+        state = 'in_progress' if in_progress else 'failed_or_uncertain' if failed else 'succeeded'
         not_called = (started == 0 and events[-1]['status'] == 'failed'
                       and events[-1].get('ledger_dispatch') == 'not_called')
         review = latest.get(path.stem)
@@ -124,6 +144,7 @@ def summaries(job: Path, workspace: Path) -> list[dict]:
             except (ValueError, OSError):
                 review = None
         results.append({'id': path.stem, 'failed_or_uncertain': failed,
+                        'state': state,
                         'blocked_pre_dispatch':any(e['status']=='preflight_blocked' for e in events),
                         'ledger_rpc_proven_not_called': not_called,
                         'observed_at_ns': events[-1]['at_ns'],
@@ -146,12 +167,20 @@ def _audit(workspace: Path, path: Path) -> dict:
 def review(job: Path, workspace: Path, receipt_id: str, outcome: str,
            audit: Path, verified_by: str | None = None) -> dict:
     rows = {row['id']: row for row in summaries(job, workspace)}
-    if receipt_id not in rows or not rows[receipt_id]['failed_or_uncertain']:
-        raise ValueError('Review must name a failed or uncertain receipt from this job')
+    if receipt_id not in rows:
+        raise ValueError('Receipt ID is absent from this job; refresh receipts before selecting a review')
+    current = rows[receipt_id]
+    if current['state'] in {'succeeded', 'in_progress'}:
+        return {'receipt_id': receipt_id, 'state': current['state'],
+                'outcome': 'no_review_needed' if current['state'] == 'succeeded' else 'wait_for_completion',
+                'observed_at_ns': current['observed_at_ns'], 'review_written': False,
+                'ledger_dispatch': 'not_called', 'retried': False,
+                'next_action': 'This call succeeded; continue supported work.' if current['state'] == 'succeeded' else
+                    'Await the running command, then refresh receipts. Do not review or replay it.'}
     if outcome not in ('corrected', 'unresolved', 'not-applicable'):
         raise ValueError('Choose corrected, unresolved or not-applicable')
     if outcome == 'corrected' and (verified_by not in rows
-            or rows[verified_by]['failed_or_uncertain'] or not rows[verified_by]['rpc_succeeded']
+            or rows[verified_by]['state'] != 'succeeded' or not rows[verified_by]['rpc_succeeded']
             or rows[verified_by]['observed_at_ns'] <= rows[receipt_id]['observed_at_ns']):
         raise ValueError('Correction needs a successful verification-call receipt; read back Odoo first')
     value = dict(receipt_id=receipt_id, outcome=outcome, verified_by=verified_by,
@@ -169,14 +198,19 @@ def review(job: Path, workspace: Path, receipt_id: str, outcome: str,
 def feedback(job: Path, workspace: Path, *, exclude_current_local_check=False) -> list[str]:
     try:
         current=CURRENT.get() if exclude_current_local_check else None
-        pending = [row['id'] for row in summaries(job, workspace)
+        rows = summaries(job, workspace)
+        running = [row['id'] for row in rows if row['state'] == 'in_progress'
+                   and not (current is not None and row['id'] == current.id and current.rpc_started == 0)]
+        pending = [row['id'] for row in rows
                    if row['failed_or_uncertain'] and not row['ledger_rpc_proven_not_called'] and row['review'] is None
                    and not (current is not None and row['id']==current.id and current.rpc_started==0 and row['rpc_started']==0)]
     except (OSError, ValueError, KeyError, TypeError):
         return ['Odoo call receipts are unreadable; inspect private job evidence, do not replay accounting.']
+    messages = ['Odoo calls still running: ' + ', '.join(running[:40])
+                + '. Await their completion and refresh receipts; do not review or replay active calls.'] if running else []
     if not pending:
-        return []
-    return ['Unreviewed failed/uncertain Odoo calls: ' + ', '.join(pending[:40])
+        return messages
+    return messages + ['Unreviewed failed/uncertain Odoo calls: ' + ', '.join(pending[:40])
             + (f' (and {len(pending) - 40} more)' if len(pending) > 40 else '')
             + '. Use eisledger-odoo receipts --pending --save NEW_PRIVATE_JSON and receipt-review; read back uncertain outcomes before retrying. '
               'Record corrected, not-applicable or unresolved with an audit reference; carry genuine blockers into the final result.']

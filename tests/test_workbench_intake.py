@@ -325,6 +325,19 @@ def test_current_successful_read_only_command_receipt_is_not_a_failed_previous_j
         receipt.output.close()
 
 
+def test_running_other_command_prevents_empty_intake_completion_without_requesting_review(tmp_path):
+    from eisledger.odoo_receipts import CommandReceipt
+    native, job, root = setup(tmp_path)
+    receipt = CommandReceipt(job)
+    receipt.event('rpc_started', operation='account.move.create')
+    try:
+        prepared = prepare(native, job, root, 'internal/job-A/running-intake')
+        assert not prepared['eligible'] and receipt.id in prepared['issues'][0]
+        assert 'still running' in prepared['issues'][0]
+    finally:
+        receipt.output.close()
+
+
 def test_current_uncertain_rpc_is_not_hidden_by_later_successful_reads(tmp_path):
     from eisledger.odoo_receipts import CURRENT, CommandReceipt, RecordedClient
     native, job, root = setup(tmp_path)

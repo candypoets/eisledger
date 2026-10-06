@@ -47,6 +47,10 @@ def test_eager_prepare_retains_public_facts_templates_and_readonly_receipts(tmp_
     assert result['native_work']['exact_pointer']=='/native_work'
     assert len(json.dumps(result['native_work']).encode())<700
     assert native['sources']['manifest']==result['sources']['document_manifest']['evidence']
+    mirror=workspace/result['sources']['document_manifest']['evidence']['path']
+    assert mirror.read_bytes()==(job/'document-extraction.json').read_bytes()
+    from eisledger.workbench_inspect import saved_projection
+    assert saved_projection(workspace,mirror,['/attachments'],result['sources']['document_manifest']['evidence']['sha256'])['selected']=={'/attachments':[]}
     assert 'internal/job-bootstrap/bootstrap/native-work/native-records-01.json' in native['commands']['apply_recipes']
     assert not (workspace/'internal/job-bootstrap/bootstrap/native-work').exists()
 

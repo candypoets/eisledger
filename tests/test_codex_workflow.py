@@ -12,6 +12,25 @@ def baseline_run(*args, **kwargs):
     return workflow.run_workflow(*args, strategy="three-pass-baseline", **kwargs)
 
 
+@pytest.mark.parametrize('disposable,mail,retain,expected', [
+    ('1','mock','1',True), ('0','mock','1',False), ('1','live','1',False), ('1','mock','0',False),
+])
+def test_disposable_audit_retains_trace_without_enabling_simulation(tmp_path, monkeypatch, disposable, mail, retain, expected):
+    job,calls,build,_=setup_run(tmp_path,monkeypatch)
+    monkeypatch.setenv('EISLEDGER_BENCHMARK_DISPOSABLE',disposable)
+    monkeypatch.setenv('EISLEDGER_MAIL_MODE',mail)
+    monkeypatch.setenv('EISLEDGER_BENCHMARK_RETAIN_TRACE',retain)
+    run=workflow.subprocess.run
+    def with_trace(command,**kwargs):
+        path=Path(kwargs['env']['CODEX_HOME'])/'sessions/trace.jsonl'
+        path.parent.mkdir(exist_ok=True);path.write_text(json.dumps({'type':'test_only_marker'})+'\n')
+        return run(command,**kwargs)
+    monkeypatch.setattr(workflow.subprocess,'run',with_trace)
+    baseline_run(job,tmp_path,'Source evidence',build,simulation_mode=False)
+    assert (job/'benchmark-native-traces/0.jsonl').exists()==expected
+    assert all(workflow.SIMULATION_PROMPT_FOOTER not in call[1]['input'] for call in calls)
+
+
 SESSION = '11111111-1111-4111-8111-111111111111' 
 OTHER = '22222222-2222-4222-8222-222222222222'
 

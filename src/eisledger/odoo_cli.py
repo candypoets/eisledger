@@ -821,7 +821,9 @@ def _main() -> None:
         try:
             result = (summaries(job, workspace) if args.command == 'receipts' else
                       review(job, workspace, args.receipt_id, args.outcome, args.audit, args.verified_by))
-        except (ValueError, OSError, KeyError, TypeError):
+        except ValueError as error:
+            parser.error(str(error))
+        except (OSError, KeyError, TypeError):
             parser.error('Invalid receipt review or unreadable audit; inspect job receipts and supply an in-workspace audit and verification receipt')
         if args.command == 'receipts' and args.pending:
             from .workbench_artifacts import save_private
@@ -864,8 +866,12 @@ def _main() -> None:
         if args.command=='inspect' and args.saved:
             if args.save or args.ids:parser.error('Saved inspection reads exact fields without output copy or native IDs')
             from .workbench_inspect import saved_projection
-            _print_json(saved_projection(workspace,args.saved,args.field,args.sha256,
-                        rows=args.rows,limit=args.limit,after=args.after,columns=args.columns),args.pretty)
+            try:
+                result = saved_projection(workspace,args.saved,args.field,args.sha256,
+                        rows=args.rows,limit=args.limit,after=args.after,columns=args.columns)
+            except (ValueError, OSError) as error:
+                parser.error(str(error))
+            _print_json(result,args.pretty)
             return
         if args.command=='inspect' and args.ids and not args.preparation:
             parser.error('--ids requires --preparation MODEL')

@@ -94,6 +94,7 @@ def record(job, workspace, payload, destination, *, previous=None, previous_sha2
             'evidence': evidence, 'decisions': decisions})
         remaining = [sid for sid in range(1, len(manifest) + 1) if str(sid) not in decisions['documents']]
         return {'decisions': checkpoint, 'recorded_sources': sorted(int(key) for key in decisions['documents']),
+            'source_review_limits': decisions['notes'].get('source_review_limits'),
             'recorded_exception_keys': list(decisions['exceptions']),
             'remaining_source_ids': remaining,
             'archives': [{'source_id': int(key), 'path': value['archive_path'],

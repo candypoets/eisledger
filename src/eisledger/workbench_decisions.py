@@ -198,8 +198,11 @@ def compile_decisions(text, bundle, template, previous=None, *, complete=True):
             tokens = shlex.split(line, comments=True)
             if not tokens: continue
             kind = tokens.pop(0)
+            if not complete and kind == 'review':
+                # Early review records source limits; it cannot satisfy final review.
+                kind, tokens = 'note', ['source_review_limits', *tokens]
             if not complete and kind not in {'document', 'exception', 'note', 'action', 'missing', 'risk'}:
-                raise WorkCommandError('Early records accept document/exception/note/action/missing/risk; assess native scopes at completion')
+                raise WorkCommandError('Early records accept document/exception/note/review/action/missing/risk; review records source limits only')
             parser = _parser(kind)
             # Do not let argparse silently choose a repeated singleton value.
             repeatable = {o for a in parser._actions if a.__class__.__name__ == '_AppendAction' for o in a.option_strings}

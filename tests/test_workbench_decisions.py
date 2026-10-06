@@ -160,6 +160,22 @@ def test_recorded_exception_reuses_owner_reason_and_summary_without_rewriting(tm
     assert checkpoint['decisions']['missing'] == [{'exception': 'fees'}]
 
 
+def test_early_review_is_retained_source_note_and_cannot_supply_final_review(tmp_path):
+    from eisledger.workbench_decision_record import record
+    job, root, bundle = fixture(tmp_path)
+    early = record(job, root, (COMMANDS.splitlines()[0] + "\nreview 'Page 1 reviewed; page 2 unreadable'\n").encode(), 'internal/early-review')
+    checkpoint = json.loads((root / early['decisions']['path']).read_text())
+    assert checkpoint['decisions']['review'] is None
+    assert checkpoint['decisions']['notes']['source_review_limits'] == early['source_review_limits']
+    text = '\n'.join(line for line in COMMANDS.splitlines() if not line.startswith(('document ', 'review ')))
+    with pytest.raises(WorkCommandError, match='Supply review limits'):
+        compose(job, root, bundle['bundle']['path'], text.encode(), 'internal/missing-final-review',
+                previous=early['decisions']['path'], previous_sha256=early['decisions']['sha256'])
+    result = compose(job, root, bundle['bundle']['path'], (text + "\nreview 'Actual completion coverage limits'\n").encode(), 'internal/with-final-review',
+                     previous=early['decisions']['path'], previous_sha256=early['decisions']['sha256'])
+    assert result['valid']
+
+
 @pytest.mark.parametrize('extra', ['missing --exception unknown', "missing text --exception fees",
     "native N1 --exception fees --owner client --message conflict", 'scope S1 --state preparing --assessment-exception unknown'])
 def test_exception_references_are_explicit_and_cannot_infer_missing_decisions(tmp_path, extra):

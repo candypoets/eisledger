@@ -4,6 +4,7 @@ import hashlib
 import json
 import subprocess
 from pathlib import Path
+import pytest
 
 from eisledger.document_extract import (
     MAX_PDF_PAGES,
@@ -28,6 +29,46 @@ def attachment(workspace: Path, content: bytes, filename: str = "invoice.pdf") -
 
 def job(item: dict) -> dict:
     return {"message": {"attachments": [item]}}
+
+
+def test_csv_channel_preserves_quotes_bom_and_source_handles_without_visual_tools(tmp_path):
+    from eisledger.source_identifiers import snapshot_sources, select, SourceTextIdError
+    workspace, job_dir = tmp_path / 'workspace', tmp_path / 'job'
+    job_dir.mkdir()
+    content = '\ufeffdate,description,amount\r\n2026-01-01,"Reference, quoted",117.00\r\n'.encode()
+    item = attachment(workspace, content, 'bank.csv'); item['content_type'] = 'text/csv'
+    tools = FakeDocumentTools()
+    prepared = prepare_document_inputs(job(item), workspace, job_dir, runner=tools)
+    row = json.loads(prepared.manifest_path.read_text())['attachments'][0]
+    assert row['status'] == 'processed' and row['page_count'] == 0
+    assert not prepared.image_paths and not tools.commands
+    assert Path(row['plain_text_path']).read_bytes() == content
+    catalog = snapshot_sources(prepared.manifest_path, workspace)
+    assert list(catalog['texts']) == ['s1-text']
+    assert catalog['texts']['s1-text']['lines'][1] == '2026-01-01,"Reference, quoted",117.00'
+    assert select(catalog, {'text': 's1-text', 'line': 2}) == catalog['texts']['s1-text']['lines'][1]
+    assert SourceTextIdError(catalog, 's1-embedded').choices == ['s1-text']
+
+
+@pytest.mark.parametrize('content', [b'header\n\xff', b'header\x00data', b'header\x01data'])
+def test_unreadable_plain_text_never_acquires_a_text_channel(tmp_path, content):
+    from eisledger.source_identifiers import snapshot_sources
+    workspace, job_dir = tmp_path / 'workspace', tmp_path / 'job'; job_dir.mkdir()
+    item = attachment(workspace, content, 'bank.csv')
+    prepared = prepare_document_inputs(job(item), workspace, job_dir, runner=FakeDocumentTools())
+    row = json.loads(prepared.manifest_path.read_text())['attachments'][0]
+    assert row['status'] == 'error' and row['warnings']
+    assert snapshot_sources(prepared.manifest_path, workspace)['texts'] == {}
+
+
+def test_plain_text_limit_is_checked_before_cataloging(tmp_path, monkeypatch):
+    from eisledger import document_extract
+    workspace, job_dir = tmp_path / 'workspace', tmp_path / 'job'; job_dir.mkdir()
+    monkeypatch.setattr(document_extract, 'MAX_EXTRACTED_TEXT_BYTES', 16)
+    item = attachment(workspace, b'x' * 17, 'source.txt')
+    prepared = prepare_document_inputs(job(item), workspace, job_dir, runner=FakeDocumentTools())
+    row = json.loads(prepared.manifest_path.read_text())['attachments'][0]
+    assert row['status'] == 'error' and 'byte limit' in row['warnings'][0]
 
 
 class FakeDocumentTools:
