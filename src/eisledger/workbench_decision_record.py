@@ -14,7 +14,7 @@ from .workbench_commands import MAX_INPUT_BYTES, WorkCommandError
 from .workbench_decisions import _load, compile_decisions, _exception_evidence
 
 
-EARLY_FIELDS = {'documents', 'exceptions', 'notes', 'actions', 'missing', 'risks'}
+EARLY_FIELDS = {'documents', 'exceptions', 'notes', 'actions', 'missing', 'risks', 'conditions'}
 
 
 def _identity(template, job, root):
@@ -87,6 +87,8 @@ def record(job, workspace, payload, destination, *, previous=None, previous_sha2
         evidence = []
         for exception in decisions['exceptions'].values():
             evidence.extend(_exception_evidence(root, p) for p in exception['evidence'])
+        for condition in decisions.get('conditions', {}).values():
+            evidence.extend(_exception_evidence(root, p) for p in condition['evidence'])
         archived = [_archive(root, target.path, source, target.sha256) for target, source in archives]
         command_ref = {'path': str(path.relative_to(root)), 'sha256': hashlib.sha256(payload).hexdigest()}
         checkpoint = save_private(root, folder / 'decisions.json', {'schema_version': 1, 'mode': 'source_decisions',
@@ -96,6 +98,7 @@ def record(job, workspace, payload, destination, *, previous=None, previous_sha2
         return {'decisions': checkpoint, 'recorded_sources': sorted(int(key) for key in decisions['documents']),
             'source_review_limits': decisions['notes'].get('source_review_limits'),
             'recorded_exception_keys': list(decisions['exceptions']),
+            'conditions': decisions.get('conditions', {}),
             'remaining_source_ids': remaining,
             'archives': [{'source_id': int(key), 'path': value['archive_path'],
                           'sha256': manifest[int(key) - 1]['sha256']}

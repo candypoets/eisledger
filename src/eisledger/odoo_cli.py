@@ -429,6 +429,7 @@ def _main() -> None:
     inspect.add_argument('--candidates', choices=('purchase', 'sale'), help='Ranked native candidates; no query JSON or source payload')
     inspect.add_argument('--partner-name')
     inspect.add_argument('--account-name')
+    inspect.add_argument('--accounting-date', help='Source accounting date YYYY-MM-DD for native PCN year and balance cutoff; requires --candidates')
     inspect.add_argument('--partner-ids', type=int, nargs='+')
     inspect.add_argument('--account-ids', type=int, nargs='+')
     inspect.add_argument('--tax-ids', type=int, nargs='+')
@@ -442,6 +443,8 @@ def _main() -> None:
     work = subcommands.add_parser('work', help='Concise invoice/record/child or bank-match commands; helper owns source bindings, JSON and native readback envelopes')
     work.add_argument('commands', type=Path, help='Line-command file or - for a quoted text heredoc; no JSON or Python writer')
     work.add_argument('--output', type=Path, required=True, help='New private run directory retaining exact text, generated native request and receipts')
+    work.add_argument('--decisions', help='Pinned source-decision checkpoint for declared --depends-on conditions')
+    work.add_argument('--decisions-sha256')
     from .workbench_help import TOPICS
     helper = subcommands.add_parser('workbench-help', help='Public bounded helper contracts/schemas; no authentication, RPC or code inspection')
     helper.add_argument('topic', nargs='*', help='One or several explicit public topics; no topics returns discovery')
@@ -662,7 +665,7 @@ def _main() -> None:
         result = run_commands(payload,
             Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job')),
             Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), args.output,
-            _recorded_client, _copy_work_sources)
+            _recorded_client, _copy_work_sources, decisions=args.decisions, decisions_sha256=args.decisions_sha256)
         from .workbench_completion import register
         indexed = register(Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job')),
                            Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), result['saved'])
@@ -853,7 +856,7 @@ def _main() -> None:
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
         if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation,args.saved,args.candidates))>1:
             parser.error('Select one native query, source text or retained facts projection')
-        if args.command=='inspect' and any((args.partner_name,args.account_name,args.partner_ids,args.account_ids,args.tax_ids)) and not args.candidates:
+        if args.command=='inspect' and any((args.partner_name,args.account_name,args.partner_ids,args.account_ids,args.tax_ids,args.accounting_date)) and not args.candidates:
             parser.error('Candidate selector flags require --candidates purchase|sale')
         if args.command=='inspect' and args.candidate_section and (not args.candidates or args.field):
             parser.error('--candidate-section requires --candidates and is separate from exact --field')
@@ -934,7 +937,7 @@ def _main() -> None:
                     if private_path(workspace, args.save).exists():
                         raise FileExistsError('Candidate evidence destination exists; inspect pinned fields or select a new path before another native read')
                     context = {'direction': args.candidates}
-                    for name in ('partner_name', 'account_name', 'partner_ids', 'account_ids', 'tax_ids'):
+                    for name in ('partner_name', 'account_name', 'partner_ids', 'account_ids', 'tax_ids', 'accounting_date'):
                         value = getattr(args, name)
                         if value is not None: context[name] = value
                     if args.tax_ids: context['mapping_selection'] = {'scope': 'selected_taxes'}

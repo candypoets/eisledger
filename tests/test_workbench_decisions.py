@@ -203,3 +203,33 @@ def test_distinct_native_gaps_with_same_reason_are_all_retained(tmp_path):
     assert json.loads(result['filing_preparations'][0]['blockers'][0]['message'])['native_gap_handles']==['N1','N2']
     audit=json.loads((root/final['audit']['path']).read_text())
     assert {json.loads(e['native_blocker']['message'])['account_id'] for e in audit['exceptions'] if 'native_blocker' in e}=={1,2}
+
+
+def test_condition_checkpoint_blocks_unknown_work_without_rpc_and_pins_evidence(tmp_path):
+    from eisledger.workbench_decision_record import record
+    from eisledger.workbench_commands import run_commands
+    job, root, bundle = fixture(tmp_path)
+    early = record(job, root, b"condition deduction --state unknown --scope 'August purchase entitlement' --reason 'Missing evidence'\n", 'internal/conditions')
+    commands = b'record selected --source 1 --model res.partner --create --text name Supplier --depends-on deduction\n'
+    def forbidden():
+        raise AssertionError('Unresolved condition must not call Odoo')
+    with pytest.raises(WorkCommandError, match='Unresolved dependency'):
+        run_commands(commands, job, root, 'internal/blocked-work', forbidden, lambda value: value,
+                     decisions=early['decisions']['path'], decisions_sha256=early['decisions']['sha256'])
+    failure = json.loads((root / 'internal/blocked-work/failure.json').read_text())
+    assert failure['ledger_dispatch'] == 'not_called'
+    old = early['decisions']
+    updated = record(job, root, b"condition deduction --state supported --scope 'August purchase entitlement' --reason 'Reviewed supporting record' --evidence inbox/invoice.pdf\n", 'internal/conditions-supported', previous=old['path'], previous_sha256=old['sha256'])
+    assert updated['conditions']['deduction']['state'] == 'supported'
+    assert json.loads((root / old['path']).read_text())['decisions']['conditions']['deduction']['state'] == 'unknown'
+    (root / 'inbox/invoice.pdf').write_bytes(b'Changed evidence')
+    with pytest.raises(WorkCommandError):
+        run_commands(commands, job, root, 'internal/changed-evidence', forbidden, lambda value: value,
+                     decisions=updated['decisions']['path'], decisions_sha256=updated['decisions']['sha256'])
+
+
+def test_printed_condition_cannot_be_declared_without_retained_evidence(tmp_path):
+    from eisledger.workbench_decision_record import record
+    job, root, bundle = fixture(tmp_path)
+    with pytest.raises(WorkCommandError, match='retained evidence'):
+        record(job, root, b"condition registry --state printed --scope Company --reason Placeholder\n", 'internal/invalid-condition')

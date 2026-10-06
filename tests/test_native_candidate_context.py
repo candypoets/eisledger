@@ -2,6 +2,7 @@
 import ast
 import hashlib
 import json
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -45,6 +46,11 @@ def domain_match(row, domain):
 
 
 class Model:
+    def browse(self, ids):
+        assert self.name == 'account.account'
+        return SimpleNamespace(_lu_pcn_resolution=lambda year: {
+            i: {'state': 'unknown', 'year': year, 'reason': 'test_native_resolver'} for i in ids})
+
     def __init__(self, env, name, rows, fields):
         self.env, self.name, self.rows = env, name, rows
         self._fields = dict.fromkeys(fields)
@@ -86,15 +92,20 @@ def native():
     original = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'AccountingWorkbench')
     methods = [node for node in original.body if isinstance(node, ast.FunctionDef)
                and (node.name.startswith('_candidate_') or node.name == 'inspect')]
+    context_tree = ast.parse((ROOT / 'odoo_addons/l10n_lu_ecdf_base/models/workbench_context.py').read_text())
+    context_cls = next(node for node in context_tree.body if isinstance(node, ast.ClassDef))
+    methods += [node for node in context_cls.body if isinstance(node, ast.FunctionDef) and node.name == '_context_date']
     for method in methods:
         method.decorator_list = []
     namespace = {'UserError': UserError, 'canonical': lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'))}
+    namespace['fields'] = SimpleNamespace(Date=SimpleNamespace(to_date=date.fromisoformat, context_today=lambda record: date(2026, 10, 6)))
     namespace['digest'] = lambda value: hashlib.sha256(namespace['canonical'](value).encode()).hexdigest()
     module = ast.Module(body=[ast.ClassDef(name='Workbench', bases=[], keywords=[], body=methods, decorator_list=[])], type_ignores=[])
     exec(compile(ast.fix_missing_locations(module), '<actual-native-candidates>', 'exec'), namespace)
     workbench, env = namespace['Workbench'](), Env()
     company = SimpleNamespace(id=7, country_id=SimpleNamespace(id=133), _fields={'country_id': None})
     workbench.env, workbench._company = env, lambda: company
+    workbench._bank_context = lambda company, limit, day: {'as_of': day or '2026-10-06', 'journals': []}
     env.model('res.partner', [{'id': 42, 'name': 'Example Vendor', 'vat': False, 'company_id': False, 'country_id': [133, 'Native country']}])
     env.model('account.account', [
         {'id': 10, 'code': 'EX1', 'name': 'Native expense', 'account_type': 'expense', 'company_ids': [7]},
@@ -557,3 +568,17 @@ def test_shared_scope_option_is_explicit_and_does_not_mutate_original_native_dom
     original = json.loads(json.dumps(value['native_query']))
     native.workbench.inspect(value['fallback_query'])
     assert json.loads(json.dumps(value['native_query'])) == original
+
+
+def test_candidate_accounting_date_drives_native_resolution_year(native):
+    result = inspect(native, accounting_date='2025-12-31')
+    assert result['accounting_date'] == '2025-12-31'
+    assert result['accounting_date_basis'] == 'selected'
+    assert all(r['pcn_resolution']['year'] == 2025 for r in result['accounts']['records'])
+
+
+@pytest.mark.parametrize('value', ['2026-02-30', '2026-1-1', True, 2026])
+def test_bad_accounting_date_fails_before_reads(native, value):
+    with pytest.raises(UserError):
+        inspect(native, accounting_date=value)
+    assert not native.env.calls

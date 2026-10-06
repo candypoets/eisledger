@@ -201,7 +201,7 @@ def _projection_brief(projection):
     if not isinstance(projection, dict):
         return {}
     brief = {key: deepcopy(projection[key]) for key in (
-        'company', 'open_moves', 'open_bank_movements', 'likely_matches', 'has_more') if key in projection}
+        'company', 'bank_context', 'open_moves', 'open_bank_movements', 'likely_matches', 'has_more') if key in projection}
     settlement = projection.get('settlement', {})
     brief['settlement'] = {key: deepcopy(settlement[key]) for key in (
         'operations', 'has_more', 'next_after', 'drafts_has_more') if key in settlement}

@@ -335,3 +335,23 @@ def test_oversized_input_is_rejected_without_claiming_complete_retention(tmp_pat
     failure = json.loads((tmp_path / 'internal/run/failure.json').read_text())
     assert failure['input']['complete_input'] is False
     assert (tmp_path / failure['input']['path']).stat().st_size == MAX_INPUT_BYTES + 1
+
+
+@pytest.mark.parametrize('state', ['unknown', 'printed', 'conflicting'])
+def test_explicit_unresolved_dependency_allows_draft_but_not_posting(state):
+    conditions = {'deduction': {'state': state, 'scope': 'Company August 2026 purchase deduction', 'reason': 'Entitlement unresolved'}}
+    text = INVOICE.replace('--post', '--post --depends-on deduction')
+    with pytest.raises(WorkCommandError, match='Unresolved dependency deduction'):
+        compile_commands(text, [SOURCE], conditions=conditions)
+    draft = compile_commands(text.replace('--post', '--draft'), [SOURCE], conditions=conditions)
+    assert draft['records'][0]['actions'] == []
+    # Filing frequency is independent of posting unless deliberately selected.
+    assert compile_commands(INVOICE, [SOURCE], conditions={'frequency': conditions['deduction']})['records'][0]['actions'] == ['action_post']
+
+
+def test_supported_condition_preserves_native_request_and_unknown_handle_fails():
+    text = INVOICE.replace('--post', '--post --depends-on eligibility')
+    expected = compile_commands(INVOICE, [SOURCE])
+    assert compile_commands(text, [SOURCE], conditions={'eligibility': {'state': 'supported'}}) == expected
+    with pytest.raises(WorkCommandError, match='Unknown dependency'):
+        compile_commands(text, [SOURCE])

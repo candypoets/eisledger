@@ -74,6 +74,15 @@ def compare_readback(record, field_name, actual, wanted):
     Many2one IDs must already be normalized by that existing caller.
     """
     definition = record._fields[field_name]
+    if definition.type == 'html':
+        record.ensure_one()
+        normalized_actual = definition.convert_to_cache(actual, record, validate=True)
+        normalized_wanted = definition.convert_to_cache(wanted, record, validate=True)
+        return {'equal': normalized_actual == normalized_wanted,
+                'method': 'native_html_field_convert_to_cache', 'field': field_name,
+                'actual': actual, 'wanted': wanted,
+                'normalized_actual': normalized_actual, 'normalized_wanted': normalized_wanted,
+                'reason': None if normalized_actual == normalized_wanted else 'native_html_readback_differs'}
     if definition.type != 'monetary':
         normalized = json.loads(canonical(actual))
         return {'equal': normalized == wanted, 'method': 'exact', 'field': field_name,

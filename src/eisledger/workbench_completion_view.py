@@ -70,7 +70,7 @@ def build(job, root, folder, native, bundle, template, prior, prior_ref):
         'reporting_mode': bundle.get('reporting_mode', 'explicit'),
         'receipt_index': snapshot(job, root), 'artifact_inspection': inspection_ref,
         'source_decisions': prior_ref, 'recorded_source_ids': recorded,
-        'recorded_exceptions': prior['exceptions'], 'reports': reports,
+        'recorded_exceptions': prior['exceptions'], 'recorded_conditions': prior.get('conditions', {}), 'reports': reports,
         'remaining': {'source_ids': remaining_sources, 'scope_handles': list(bundle['scopes']),
             'native_disposition_handles': list(bundle['native_blockers']), 'outcome_handles': list(bundle['outcomes']),
             'required': (['blocked-outcome exception ownership', 'source review coverage', 'status and authored reply']
@@ -95,6 +95,8 @@ def brief(view, reference):
         'reporting_mode': view.get('reporting_mode', 'explicit'),
         'source_decisions': view['source_decisions'], 'recorded_source_count': len(view['recorded_source_ids']),
         'recorded_exception_keys': list(view['recorded_exceptions'])[:20],
+        'recorded_conditions': {key: value['state'] for key, value in list(view.get('recorded_conditions', {}).items())[:20]},
+        'condition_count': len(view.get('recorded_conditions', {})), 'condition_pointer': '/recorded_conditions',
         'exception_count': len(view['recorded_exceptions']), 'exception_pointer': '/recorded_exceptions',
         'exact_pointers': {'missing_sources': '/remaining/source_ids', 'recorded_sources': '/recorded_source_ids',
                            'delivery_errors': '/delivery_errors', 'native_global_blockers': '/native_global_blockers',

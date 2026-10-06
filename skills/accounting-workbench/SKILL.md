@@ -18,9 +18,7 @@ Inspect every relevant original page;
 extraction is not visual review. Preserve identifiers, conflicting facts and actual
 unreadable/unreviewed coverage. Assess changed request/relevance/configuration.
 
-Empty-ledger intake: use returned compose_stdin.argv or
-`intake BUNDLE DECISIONS --output internal/JOB/result.json`; supply judgments,
-reuse archive/audit/handoff. Mutations use native work.
+Empty-ledger intake: use returned compose_stdin.argv; mutations use native work.
 
 Reuse source/archive/result contracts; keep `summary.odoo_context={}` for runtime
 evidence. Unknown fiscal year/relevance uses `undated`. Preserve facts, conflicts,
@@ -51,8 +49,8 @@ posting/matching or require a question for paid invoices.
 `workbench-help TOPIC --brief` lists actual section pointers without RPC; load the
 needed `--field`, reuse supplied contracts. Sections differ by topic. Knowledge
 and targeted fields supply unfamiliar treatment/configuration; full APIs remain
-available. Transport failure is internal, not absent company or client evidence.
-Authority evidence: see native work and help `authority`/consumer `evidence-contract`.
+available. Transport failure is an internal gap.
+Authority evidence: native work/help `authority`.
 
 Prefer `work - --output internal/JOB/work-01` with quoted text heredoc. Work help
 documents invoice/line, generic record/child and bank-match syntax. Sol supplies
@@ -81,14 +79,18 @@ Target candidates to source partner/account names or selected actual IDs:
 `inspect --candidates purchase|sale --partner-name NAME --tax-ids ID ... --limit 10
 --save FILE`; omit unused selectors. Tax-only IDs return reporting context;
 `--candidate-section taxes|accounts|partners|history` selects output; repeat as needed.
-Direction alone returns chart prefixes. Read omitted fields locally:
-`inspect --saved FILE --sha256 HASH --field POINTER`. Use
-`inspect --source TEXT_ID --literal 'EXACT SOURCE VALUE'` issues handles for each actual
-occurrence (TEXT_ID is s1-embedded/actual OCR channel, not document ordinal); choose
-one via `work --copy FIELD HANDLE`. `--copy-line` preserves layout whitespace;
-delimiter/column copies select exact values. Keep actual bank descriptions.
-Add `--as-number FIELD` to a numeric copy; exact literal conversion and readback,
-no formulas, locale guessing or rounding. Invalid copies fail before RPC.
+Direction alone returns chart prefixes. Select source accounting date with
+`--accounting-date YYYY-MM-DD`; account candidates expose native PCN resolution.
+Use returned source handles/exact delimiter copies; add `--as-number FIELD` for
+numeric copies. The helper rejects formulas, ambiguous and lossy conversion.
+Keep actual descriptions. See native work for selector shapes.
+
+For unresolved treatment, use [evidence conditions](references/evidence-conditions.md):
+record scoped conditions once; pinned `work --decisions PATH --decisions-sha256 SHA`
+and `--depends-on KEY` prevent unsupported dependent postings while allowing drafts.
+Printed placeholders stay in evidence, not established company fields. VAT
+registration, deduction entitlement, customer status and filing frequency differ.
+Inspect `bank_context` before openings; use the source-linked journal account.
 
 Retain reviewed document treatment with `decide --record - --output NEW_DIR`
 as you work. `review TEXT` here records source limits only; final review is separate.
@@ -111,8 +113,7 @@ Same-bundle deltas reuse judgments; new bundles need assessment. Inventory joins
 source texts and verified receipts. Add `document --fact` only for gaps/discrepancies.
 Local corrections edit retained commands; they need no new accounting pass.
 
-Separate client facts, review and internal gaps. Compose validates its handoff;
-revalidate only a change or precise issue.
+Compose validates its handoff; revalidate only a change or precise issue.
 Use [completion](../odoo-accounting/references/completing-work.md),
 [artifact export](../odoo-accounting/references/artifact-export.md),
 [archive detail](../luxembourg-accounting/references/evidence-archive.md) or

@@ -165,3 +165,18 @@ def test_control_character_and_unpaired_surrogate_keys_keep_encoded_error_bounde
     message, diagnostic = pointer_error({'\ud800': 'SECRET_VALUE', 'visible': 'SECRET_VALUE'}, '/missing')
     assert diagnostic['available_child_pointers'] == ['/\ud800', '/visible']
     assert 'SECRET_VALUE' not in message
+
+
+def test_html_readback_delegates_to_native_field_without_weakening_plain_text():
+    from types import SimpleNamespace
+    calls = []
+    def normalize(value, record, validate):
+        calls.append((value, validate))
+        return '<p>Source fee</p>' if value in ('Source fee', '<p>Source fee</p>') else value
+    record = SimpleNamespace(_fields={'narration': SimpleNamespace(type='html', convert_to_cache=normalize),
+                                     'ref': SimpleNamespace(type='char')}, ensure_one=lambda: None)
+    result = contract.compare_readback(record, 'narration', '<p>Source fee</p>', 'Source fee')
+    assert result['equal'] and result['wanted'] == 'Source fee' and result['actual'] == '<p>Source fee</p>'
+    assert calls == [('<p>Source fee</p>', True), ('Source fee', True)]
+    assert not contract.compare_readback(record, 'narration', '<p>Changed fee</p>', 'Source fee')['equal']
+    assert not contract.compare_readback(record, 'ref', '<p>Source fee</p>', 'Source fee')['equal']

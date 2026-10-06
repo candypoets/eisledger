@@ -215,3 +215,23 @@ inspection preserves every scope, native blocker and export gap; bounded output
 has exact pointers. No PDF financial-cell/layout, source treatment, freshness or
 visual review is established. Complete statutory packages keep the ordinary
 `artifact-check` and actual visual-review workflow.
+
+## Statement headers and HTML fields
+
+Create a statement header and its journal-linked children together. For example,
+using actual selected source/journal IDs and literal source amounts:
+
+```
+record STATEMENT_KEY --source SOURCE_ID --model account.bank.statement --create --text name 'EXACT_SOURCE_PERIOD_LABEL' --number balance_start SOURCE_OPENING --number balance_end_real SOURCE_CLOSING --read date
+child --field line_ids --model account.bank.statement.line --id journal_id JOURNAL_ID --text date SOURCE_MOVEMENT_DATE --text payment_ref 'EXACT_SOURCE_DESCRIPTION' --number amount SOURCE_AMOUNT
+```
+
+Repeat children for all selected movements. `date` on the header is computed from
+its lines; it is not the statement's printed period-end input. Keep that source
+period in the evidence. Creating empty headers first can leave currency/date
+context absent. Bank ownership and source-account alignment still apply.
+
+HTML fields such as `account.move.narration` use Odoo's field normalization for
+readback comparison. Receipts retain original expected text, actual stored HTML
+and normalized comparison. Other text fields remain exact; differing descriptions
+still fail and roll back the source operation.

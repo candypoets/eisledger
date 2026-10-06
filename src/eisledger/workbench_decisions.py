@@ -139,7 +139,7 @@ def _pages(value):
 
 def _parser(kind):
     p = _Parser(prog=kind, add_help=False, allow_abbrev=False)
-    if kind in {'document', 'scope', 'exception', 'native', 'outcome', 'check', 'note'}: p.add_argument('key')
+    if kind in {'document', 'scope', 'exception', 'native', 'outcome', 'check', 'note', 'condition'}: p.add_argument('key')
     if kind == 'document':
         p.add_argument('--archive', required=True, help='CATEGORY/NATIVE_YEAR[/PERIOD], helper preserves original basename')
         p.add_argument('--disposition', required=True)
@@ -147,6 +147,11 @@ def _parser(kind):
         p.add_argument('--pages', required=True, type=_pages)
         p.add_argument('--unreadable', type=_pages, default=[])
         p.add_argument('--fact', nargs=2, action='append', default=[])
+    elif kind == 'condition':
+        p.add_argument('--state', required=True, choices=('printed', 'supported', 'unknown', 'conflicting'))
+        p.add_argument('--reason', required=True)
+        p.add_argument('--scope', required=True, help='Exact entity, treatment and effective period; no implied global eligibility')
+        p.add_argument('--evidence', action='append', default=[])
     elif kind == 'scope':
         p.add_argument('--state', required=True, choices=('preparing', 'needs_input', 'prepared', 'unsupported', 'not_applicable'))
         assessment = p.add_mutually_exclusive_group(required=True)
@@ -192,6 +197,7 @@ def compile_decisions(text, bundle, template, previous=None, *, complete=True):
     result = deepcopy(previous) if previous else {'documents': {}, 'scopes': {}, 'exceptions': {},
         'native': {}, 'outcomes': {}, 'checks': {}, 'notes': {}, 'review': None, 'status': None,
         'reply': None, 'actions': [], 'missing': [], 'risks': [], 'payroll_cases': [], 'payroll_issues': []}
+    result.setdefault('conditions', {})
     seen = set()
     for line_no, line in enumerate(text.splitlines(), 1):
         try:
@@ -201,7 +207,7 @@ def compile_decisions(text, bundle, template, previous=None, *, complete=True):
             if not complete and kind == 'review':
                 # Early review records source limits; it cannot satisfy final review.
                 kind, tokens = 'note', ['source_review_limits', *tokens]
-            if not complete and kind not in {'document', 'exception', 'note', 'action', 'missing', 'risk'}:
+            if not complete and kind not in {'document', 'exception', 'note', 'action', 'missing', 'risk', 'condition'}:
                 raise WorkCommandError('Early records accept document/exception/note/review/action/missing/risk; review records source limits only')
             parser = _parser(kind)
             # Do not let argparse silently choose a repeated singleton value.
@@ -266,6 +272,12 @@ def compile_decisions(text, bundle, template, previous=None, *, complete=True):
                 elif kind == 'exception':
                     if any(s > len(template['source_inventory']) for s in item['source']): raise WorkCommandError('Unknown exception source')
                     result['exceptions'][name] = deepcopy(item)
+                elif kind == 'condition':
+                    if not item['reason'].strip() or not item['scope'].strip():
+                        raise WorkCommandError('Condition requires its precise reason and effective scope')
+                    if item['state'] in {'supported', 'printed', 'conflicting'} and not item['evidence']:
+                        raise WorkCommandError('Condition state requires retained evidence paths')
+                    result['conditions'][name] = deepcopy(item)
                 elif kind == 'note': result['notes'][name] = item['text']
         except (ValueError, WorkCommandError) as error:
             raise WorkCommandError(f'Line {line_no} ({line.split()[0] if line.split() else "empty"}): {str(error)[:512]}') from None

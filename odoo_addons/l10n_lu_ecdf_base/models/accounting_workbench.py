@@ -113,6 +113,7 @@ class AccountingWorkbench(models.AbstractModel):
             values = {}
             readbacks = []
             monetary_comparisons = []
+            field_comparisons = []
             try:
                 # Each source operation is atomic; failures retain unaffected operations.
                 with self.env.cr.savepoint():
@@ -137,10 +138,10 @@ class AccountingWorkbench(models.AbstractModel):
                                 actual = row[field]
                                 if isinstance(actual, (list, tuple)) and target._fields[field].type == 'many2one':
                                     actual = actual[0] if actual else False
-                                if target._fields[field].type == 'monetary':
+                                if target._fields[field].type in {'monetary', 'html'}:
                                     comparison = compare_readback(target.browse(row['id']), field, actual, wanted)
                                     canonical(comparison)
-                                    monetary_comparisons.append(comparison)
+                                    (monetary_comparisons if target._fields[field].type == 'monetary' else field_comparisons).append(comparison)
                                     agrees = comparison['equal']
                                 else:
                                     agrees = json.loads(canonical(actual)) == wanted
@@ -153,14 +154,16 @@ class AccountingWorkbench(models.AbstractModel):
                            'sources': op['sources'], 'results': values, 'readbacks': readbacks}
                 if monetary_comparisons:
                     receipt['monetary_comparisons'] = monetary_comparisons
+                if field_comparisons:
+                    receipt['field_comparisons'] = field_comparisons
             except Exception as exc:
                 receipt = {'key': op['key'], 'state': 'blocked', 'request_sha256': identity,
                            'sources': op['sources'], 'owner': 'review', 'reason': str(exc)[:1500],
                            'error_type': type(exc).__name__,
                            'outcome': 'rolled_back', 'automatic_retry': False}
-                if monetary_comparisons:
+                if monetary_comparisons or field_comparisons:
                     receipt['verification_observations_before_rollback'] = {
-                        'persisted_record_claim': False, 'comparisons': monetary_comparisons,
+                        'persisted_record_claim': False, 'comparisons': monetary_comparisons + field_comparisons,
                         'meaning': 'Observed before the source operation rolled back; use current native readback for persisted state.'}
             receipts.create({'company_id': company.id, 'key': op['key'], 'request_sha256': identity,
                 'sources_json': canonical(op['sources']), 'request_json': canonical(op), 'state': receipt['state'], 'receipt_json': canonical(receipt)})
@@ -374,9 +377,10 @@ class AccountingWorkbench(models.AbstractModel):
     def _candidate_context(self, company, request, limit):
         """Operator-selected context, not a classifier or automatic treatment lane."""
         if not isinstance(request, dict) or set(request) - {
-                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'tax_ids', 'mapping_selection'}:
+                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'tax_ids', 'mapping_selection', 'accounting_date'}:
             raise UserError('candidate_context requires the documented native selectors')
         direction = request.get('direction')
+        accounting_day = self._context_date(request.get('accounting_date'))
         if direction not in {'purchase', 'sale'} or limit > 20:
             raise UserError('candidate_context requires purchase/sale direction and limit 1..20')
         move_types = ['in_invoice', 'in_refund'] if direction == 'purchase' else ['out_invoice', 'out_refund']
@@ -487,8 +491,10 @@ class AccountingWorkbench(models.AbstractModel):
                  'lu_vat_purchase_category', 'lu_annual_vat_fields', 'lu_pcn_code', 'lu_default_pcn_code'],
                 account_domain, limit, ('code', 'name', 'account_type'))
             forbidden = {'income', 'income_other'} if direction == 'purchase' else {'expense', 'expense_direct_cost', 'expense_depreciation'}
+            resolutions = self.env['account.account'].browse([r['id'] for r in accounts['records']])._lu_pcn_resolution(accounting_day.year)
             for row in accounts['records']:
                 row['direction_compatible'] = row['account_type'] not in forbidden
+                row['pcn_resolution'] = resolutions[row['id']]
             accounts['meaning'] = 'Actual chart fields; contrary-direction accounts require a supported exception, not label matching.'
         history_tax_ids = sorted({tax for row in history['votes'] for tax in row['tax_ids']})
         tax_ids = request.get('tax_ids') or history_tax_ids[:20]
@@ -536,6 +542,9 @@ class AccountingWorkbench(models.AbstractModel):
                   'reporting': reporting, 'fiscal_positions': positions, 'fiscal_mappings': mappings,
                   'meaning': 'Read-only native candidates/configuration. No amounts calculated, identity/treatment selected or permission granted.',
                   'fallback': 'Use ordinary inspect exact model/fields/domain for unknown, missing or truncated selections.'}
+        result['accounting_date'] = str(accounting_day)
+        result['accounting_date_basis'] = 'selected' if request.get('accounting_date') else 'current_native_date'
+        result['bank_context'] = self._bank_context(company, limit, request.get('accounting_date'))
         result['observation_sha256'] = digest(result)
         if len(canonical(result).encode()) > 64 * 1024:
             return {'state': 'unknown', 'reason': 'candidate_context_delivery_budget_exceeded',
@@ -600,6 +609,7 @@ class AccountingWorkbench(models.AbstractModel):
                    if m['ref'] and m['ref'] in (b['payment_ref'] or '')], 'basis': 'exact_reference_hint_only'} for b in bank[:limit]]
         return {'company': company.read([f for f in ('name', 'vat', 'company_registry', 'currency_id',
             'fiscalyear_last_day', 'fiscalyear_last_month', 'l10n_lu_vat_filing_regime', 'l10n_lu_ecdf_matricule') if f in company._fields])[0],
+            'bank_context': self._bank_context(company, limit, query.get('accounting_date')),
             'partners': partners[:limit], 'ranked_history_candidates': ranked,
             'history_truncated': len(history) == 1000, 'open_moves': moves[:limit],
             'open_bank_movements': bank[:limit], 'likely_matches': matches,

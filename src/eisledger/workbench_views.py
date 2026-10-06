@@ -10,7 +10,7 @@ import json
 MAX_PUBLIC_BYTES = 16 * 1024
 _DETAIL_FIELDS = {'native_query', 'fallback_query', 'fields', 'meaning', 'continuation'}
 CANDIDATE_SECTIONS = {
-    'partners': {'partners'}, 'accounts': {'accounts'}, 'history': {'history'},
+    'partners': {'partners'}, 'accounts': {'accounts', 'bank_context', 'accounting_date', 'accounting_date_basis'}, 'history': {'history'},
     # Tax rates alone do not establish reporting or fiscal-position meaning.
     'taxes': {'taxes', 'repartition_field', 'repartitions', 'signed_tags',
               'reporting', 'fiscal_positions', 'fiscal_mappings', 'fallback'},

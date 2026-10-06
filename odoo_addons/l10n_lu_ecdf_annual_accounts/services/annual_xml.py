@@ -65,6 +65,20 @@ def pcn_mapping_issues(year, accounts):
     return issues
 
 
+def pcn_resolutions(year, codes):
+    """Metadata only; no balances, mapping choice, or zero-amount shortcut."""
+    try:
+        nodes = _pcn_nodes(year)
+    except (OSError, ValueError, KeyError):
+        return {code: {'state': 'unknown', 'year': year, 'selected_code': code, 'reason': 'pcn_profile_unavailable'} for code in codes}
+    result = {}
+    for code in codes:
+        node, problem = _pcn_leaf(nodes, str(code))
+        result[code] = {'state': 'missing' if problem else 'resolved', 'year': year,
+                        'selected_code': code, 'resolved_code': node, 'reason': problem}
+    return result
+
+
 def pcn_values(year, accounts, column, *, provisional=False):
     nodes = _pcn_nodes(year)
     balances = {code:Decimal(0) for code in nodes}

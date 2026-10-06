@@ -83,6 +83,7 @@ def _parser(kind):
         parser.add_argument('key')
         parser.add_argument('--source', type=_positive, action='append', default=[])
         parser.add_argument('--evidence', nargs=2, action='append', default=[])
+        parser.add_argument('--depends-on', action='append', default=[], help='Condition handle in a pinned source-decision checkpoint')
     if kind in {'record', 'child'}:
         parser.add_argument('--model', required=True)
         _fields(parser)
@@ -202,7 +203,7 @@ def _sources(args, manifest):
     return sources
 
 
-def compile_commands(text, manifest):
+def compile_commands(text, manifest, *, conditions=None):
     """Build ordinary recipe/selection envelopes, with no RPC or accounting math."""
     if not isinstance(text, str) or len(text.encode('utf-8')) > MAX_INPUT_BYTES or '\x00' in text:
         raise WorkCommandError('Command input must be UTF-8 text, at most 4MiB, without NUL')
@@ -214,6 +215,13 @@ def compile_commands(text, manifest):
                 continue
             kind = tokens.pop(0)
             args = _parse(kind, tokens)
+            if kind not in {'line', 'child'} and args.depends_on:
+                for name in args.depends_on:
+                    condition = (conditions or {}).get(name)
+                    if condition is None:
+                        raise WorkCommandError('Unknown dependency ' + name + '; pass --decisions PATH --decisions-sha256 SHA')
+                    if not (kind == 'invoice' and args.draft) and condition['state'] != 'supported':
+                        raise WorkCommandError('Unresolved dependency ' + name + ': ' + condition['state'] + '. Preserve affected invoice as --draft; continue independent work. ' + condition['reason'])
             if kind in {'line', 'child'}:
                 if current is None or current['ids'] is not None:
                     raise WorkCommandError('Child line must follow its explicit create record')
@@ -306,7 +314,7 @@ def compile_commands(text, manifest):
     return {'records': recipes}
 
 
-def run_commands(payload, job, workspace, destination, client_factory, copy_sources):
+def run_commands(payload, job, workspace, destination, client_factory, copy_sources, *, decisions=None, decisions_sha256=None):
     """Retain exact commands and native envelopes; reuse atomic dispatch/readback."""
     root = private_path(workspace, Path(destination) / 'commands.txt').parent
     root.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -336,7 +344,18 @@ def run_commands(payload, job, workspace, destination, client_factory, copy_sour
                 break
             manifest.extend(rows)
             after += len(rows)
-        plan = compile_commands(text, manifest)
+        conditions = None
+        if decisions or decisions_sha256:
+            if not decisions or not decisions_sha256:
+                raise WorkCommandError('Dependencies require both --decisions and --decisions-sha256')
+            from .workbench_decisions import _load
+            from .workbench_decision_record import validate_checkpoint
+            from .workbench_audit import audit_template
+            checkpoint, checkpoint_ref = _load(Path(workspace).resolve(), decisions, decisions_sha256)
+            validate_checkpoint(checkpoint, audit_template(job, workspace), job, workspace)
+            conditions = checkpoint['decisions'].get('conditions', {})
+            save_private(workspace, root / 'dependencies.json', {'checkpoint': checkpoint_ref, 'conditions': conditions})
+        plan = compile_commands(text, manifest, conditions=conditions)
         save_private(workspace, root / 'plan.json', plan)
         records = 'records' in plan
         request = (bound_sources(validate_operations(copy_sources(compile_records(plan))), workspace)

@@ -85,3 +85,13 @@ def test_cli_native_context_dispatches_once_without_calculation(monkeypatch, cap
     assert json.loads(capsys.readouterr().out)['read_only']
     assert calls == [('lu.annual.vat.declaration', 'mapping_context', [[7]],
                      {'search': 'label', 'field_ids': None, 'limit': 5, 'after': 0})]
+
+
+def test_pcn_resolution_uses_native_effective_profile_and_does_not_accept_default_income(services):
+    annual = services[1]
+    result = annual.pcn_resolutions(2026, ['5131', '513100', '703001', '703300', '6'])
+    assert result['5131']['resolved_code'] == result['513100']['resolved_code'] == '5131'
+    assert result['703300']['state'] == 'resolved'
+    assert result['703001']['state'] == 'missing'
+    assert result['6']['state'] == 'missing'
+    assert annual.pcn_resolutions(2099, ['703300'])['703300']['state'] == 'unknown'
