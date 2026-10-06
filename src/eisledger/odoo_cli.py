@@ -50,7 +50,7 @@ CLI_EXAMPLES = {
                 '--where code =like text:62% --limit 40\n'
                 'eisledger-odoo records account.move --fields ref state amount_total '
                 '--where id in ids:17,18 --save internal/moves.json --field /records\n'
-                '--where FIELD OP TYPE:VALUE repeats as AND; types: text, int, number, bool, ids. '
+                '--where FIELD OP TYPE:VALUE repeats as AND; types: text, texts (CSV strings for in/not in), int, number, bool, ids. '
                 'Quote values/operators containing spaces. Complex domains retain --domain-json/--domain-file.\n'
                 'Returns {records,count,has_more,next_after}; pass --after NEXT_AFTER with the same domain and context. '
                 '--include-inactive explicitly sets native active_test=false.'),
@@ -274,6 +274,7 @@ def _run_with_diagnostics():
         topic = 'decide' if command == 'decide' else 'work'
         print(json.dumps({'error': 'invalid_decision_command' if topic == 'decide' else 'invalid_work_command', 'reason': str(error)[:768],
             'ledger_dispatch': 'not_called', 'retried': False,
+            **({'recovery_argv': error.recovery_argv} if hasattr(error, 'recovery_argv') else {}),
             'help_argv': ['eisledger-odoo', 'workbench-help', topic],
             'correction': 'Retain failed input; correct only the explicit local issue into a new unused output directory.'},
             ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
@@ -427,15 +428,17 @@ def _main() -> None:
     inspect.add_argument('--preparation', help='Native model with inspect_preparation; each selected ID gets its own singleton diagnostic call')
     inspect.add_argument('--ids', type=int, nargs='+', help='Actual selected IDs for native preparation diagnostics')
     inspect.add_argument('--candidates', choices=('purchase', 'sale'), help='Ranked native candidates; no query JSON or source payload')
+    inspect.add_argument('--bank-context', action='store_true', help='Only native journal/liquidity relationships and Odoo balances at --accounting-date')
+    inspect.add_argument('--capabilities', nargs='+', help='Bounded installed model/module and account.move field discovery for explicit terms, e.g. deferred asset revenue')
     inspect.add_argument('--partner-name')
     inspect.add_argument('--account-name')
-    inspect.add_argument('--accounting-date', help='Source accounting date YYYY-MM-DD for native PCN year and balance cutoff; requires --candidates')
-    inspect.add_argument('--partner-ids', type=int, nargs='+')
-    inspect.add_argument('--account-ids', type=int, nargs='+')
-    inspect.add_argument('--tax-ids', type=int, nargs='+')
+    inspect.add_argument('--accounting-date', help='Source accounting date YYYY-MM-DD for native PCN year/balances; requires --candidates or --bank-context')
+    inspect.add_argument('--partner-ids', type=int, nargs='+', action='extend')
+    inspect.add_argument('--account-ids', type=int, nargs='+', action='extend')
+    inspect.add_argument('--tax-ids', type=int, nargs='+', action='extend')
     from .workbench_views import CANDIDATE_SECTIONS
     inspect.add_argument('--candidate-section', choices=sorted(CANDIDATE_SECTIONS), action='append',
-                         help='Bounded candidate output section; repeat. Taxes includes reporting and fiscal mappings; full native response stays saved')
+                         help='Scope native query and output; repeat. Taxes includes reporting/mappings; only requested observations are saved')
     apply = subcommands.add_parser('apply', help='Source-bound declarative native operation batches with idempotent readback receipts')
     apply.add_argument('plan', type=Path)
     apply.add_argument('--save', type=Path)
@@ -854,10 +857,12 @@ def _main() -> None:
         from .accounting_workbench import MODEL, bound_sources, document_manifest, deliver_settlement, select_fields, validate_operations
         job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
-        if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation,args.saved,args.candidates))>1:
+        if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation,args.saved,args.candidates,args.bank_context,args.capabilities))>1:
             parser.error('Select one native query, source text or retained facts projection')
-        if args.command=='inspect' and any((args.partner_name,args.account_name,args.partner_ids,args.account_ids,args.tax_ids,args.accounting_date)) and not args.candidates:
+        if args.command=='inspect' and any((args.partner_name,args.account_name,args.partner_ids,args.account_ids,args.tax_ids)) and not args.candidates:
             parser.error('Candidate selector flags require --candidates purchase|sale')
+        if args.command=='inspect' and args.accounting_date and not (args.candidates or args.bank_context):
+            parser.error('--accounting-date requires --candidates or --bank-context')
         if args.command=='inspect' and args.candidate_section and (not args.candidates or args.field):
             parser.error('--candidate-section requires --candidates and is separate from exact --field')
         if args.command=='inspect' and args.sha256 and not args.saved:
@@ -878,7 +883,7 @@ def _main() -> None:
             return
         if args.command=='inspect' and args.ids and not args.preparation:
             parser.error('--ids requires --preparation MODEL')
-        if args.command=='inspect' and args.field and not any((args.source,args.facts,args.query_file,args.prepare,args.preparation)) and all(
+        if args.command=='inspect' and args.field and not any((args.source,args.facts,args.query_file,args.prepare,args.preparation,args.candidates,args.bank_context,args.capabilities)) and all(
                 p=='/native_account_field_contract' or p.startswith('/native_account_field_contract/') for p in args.field):
             from .workbench_inspect import account_field_contract
             result={'native_account_field_contract':account_field_contract(_recorded_client())}
@@ -930,6 +935,10 @@ def _main() -> None:
                 if not 1 <= args.limit <= 100 or args.after < 0:
                     parser.error('Use limit 1..100 and nonnegative after')
                 query = read_json_file(args.query_file, dict) if args.query_file else {}
+                if args.bank_context:
+                    query = {'bank_context': True, 'accounting_date': args.accounting_date}
+                if args.capabilities:
+                    query = {'capabilities': args.capabilities}
                 if args.candidates:
                     if not args.save:
                         parser.error('Candidate flags require --save NEW_PRIVATE_JSON; exact full evidence is retained before printing a bounded view')
@@ -939,8 +948,18 @@ def _main() -> None:
                     context = {'direction': args.candidates}
                     for name in ('partner_name', 'account_name', 'partner_ids', 'account_ids', 'tax_ids', 'accounting_date'):
                         value = getattr(args, name)
+                        if name.endswith('_ids') and value is not None:
+                            value = list(dict.fromkeys(value))
                         if value is not None: context[name] = value
-                    if args.tax_ids: context['mapping_selection'] = {'scope': 'selected_taxes'}
+                    sections = args.candidate_section
+                    if sections is None:
+                        sections = []
+                        if args.partner_ids or args.partner_name: sections += ['partners', 'history']
+                        if args.account_ids or args.account_name: sections.append('accounts')
+                        if args.tax_ids: sections.append('taxes')
+                        if not sections: sections = ['partners', 'history']
+                    context['sections'] = list(dict.fromkeys(sections))
+                    if args.tax_ids and 'taxes' in sections: context['mapping_selection'] = {'scope': 'selected_taxes'}
                     query = {'candidate_context': context}
                 query.setdefault('limit', args.limit)
                 query.setdefault('after', args.after)
@@ -971,7 +990,7 @@ def _main() -> None:
                 result = client.execute_kw(MODEL, 'apply', [operations], {})
             elif args.command == 'inspect':
                 result = client.execute_kw(MODEL, 'inspect', [query], {})
-                if not query.get('model') and 'candidate_context' not in query:
+                if not query.get('model') and not any(k in query for k in ('candidate_context', 'bank_context', 'capabilities')):
                     result['sources'] = document_manifest(job, args.limit, args.after)
                     if (job / 'source-text.json').exists():
                         snapshot = _source_catalog()
@@ -1029,10 +1048,7 @@ def _main() -> None:
                     result['completion'] = completion
                 if args.command == 'inspect' and args.candidates and not args.field:
                     from .workbench_views import candidate_view
-                    sections = args.candidate_section
-                    if sections is None and args.tax_ids and not any((args.partner_name, args.account_name, args.partner_ids, args.account_ids)):
-                        sections = ['taxes']
-                    result = candidate_view(result, reference, args.limit, sections)
+                    result = candidate_view(result, reference, args.limit, query['candidate_context']['sections'])
         _print_json(select_fields(result, getattr(args, 'field', None)), args.pretty)
         return
     if args.command in {"search-read", "search_read"}:

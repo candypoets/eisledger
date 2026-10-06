@@ -154,7 +154,11 @@ is not a VAT number. Routine supported setup does not need separate approval.
 Read back `name` and `company_registry` against evidence before claiming success.
 Record actual model/record references in `summary.odoo_records` and verified work
 in `summary.actions`; retain source Message-ID, path/hash, date and verification
-status under `field_sources`. Distinguish client-declared, document-supported and
+status with `decide` command `note field_sources "FIELD: source Message-ID,
+path/hash, date, verification status; ..."`. Its canonical saved location is
+`/decisions/notes/field_sources` in the returned decisions evidence, not in the
+result or audit summary. The helper returns its exact provenance pointer; retain
+the note once and reuse pinned decisions. Distinguish client-declared, document-supported and
 officially verified facts: a billing address is not proof of a registered office.
 
 Missing VAT or invoices must not block independently supported name/RCS setup;

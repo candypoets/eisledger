@@ -11,7 +11,7 @@ from .source_identifiers import load_catalog
 from .workbench_audit import audit_template, _archive, _selected_facts
 from .workbench_artifacts import private_path, save_private
 from .workbench_commands import MAX_INPUT_BYTES, WorkCommandError
-from .workbench_decisions import _load, compile_decisions, _exception_evidence
+from .workbench_decisions import _load, compile_decisions, _exception_evidence, provenance_view
 
 
 EARLY_FIELDS = {'documents', 'exceptions', 'notes', 'actions', 'missing', 'risks', 'conditions'}
@@ -96,6 +96,7 @@ def record(job, workspace, payload, destination, *, previous=None, previous_sha2
             'evidence': evidence, 'decisions': decisions})
         remaining = [sid for sid in range(1, len(manifest) + 1) if str(sid) not in decisions['documents']]
         return {'decisions': checkpoint, 'recorded_sources': sorted(int(key) for key in decisions['documents']),
+            'provenance': provenance_view(decisions, checkpoint),
             'source_review_limits': decisions['notes'].get('source_review_limits'),
             'recorded_exception_keys': list(decisions['exceptions']),
             'conditions': decisions.get('conditions', {}),

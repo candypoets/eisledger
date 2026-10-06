@@ -24,8 +24,8 @@ omit unused selectors. This requires no JSON writer. Advanced native selectors u
 `inspect --query-file QUERY --save FILE`, e.g. explicit fiscal-position scope.
 Select purchase/sale direction from source facts; use actual partner/account/tax IDs
 when known, or a bounded partner/account name. Optional matching `move_type` selects
-invoice/refund repartitions. This returns actual native fields, posted invoice votes,
-signed tags and installed report ancestry together, reducing repeated catalog reads.
+invoice/refund repartitions. Selectors choose the corresponding native sections: partner/history, accounts or
+taxes with signed tags and report ancestry. Repeated ID flags accumulate distinct IDs.
 With explicit actual `tax_ids`, select `mapping_selection:{scope:"selected_taxes"}`
 for mappings touching either source/destination endpoint; optional `position_ids`
 restricts them. Use `scope:"positions"` with actual position IDs, or `all_company`
@@ -49,11 +49,23 @@ remains available. No classifier or automatic treatment runs.
 
 For a specific tax question, pass actual tax IDs without unused partner/account
 selectors; output retains taxes, signed repartitions, reporting ancestry and
-fiscal mappings. `--candidate-section taxes|accounts|partners|history` explicitly
-selects output sections, repeat as needed. The full native observation stays in
-the saved hash-bound file; omitted sections carry exact pointers. Retrieve needed
-unchanged sections locally; refresh relevant native evidence after configuration
-or ledger changes. Narrow output is not proof of complete native coverage.
+fiscal mappings. `--candidate-section taxes|accounts|partners|history|bank` scopes
+both native work and output; repeat as needed. Only fetched sections are retained.
+`not_requested_sections` are absent observations, not empty native data. Display-
+omitted fetched detail has saved pointers. Reuse unchanged evidence; refresh after
+relevant mutations. Without account selection or posted history, no chart prefix
+is returned as a candidate.
+
+Use `inspect --bank-context --accounting-date YYYY-MM-DD --save NEW_FILE` for
+journal/liquidity relationships and native balances alone. For a deployed capability
+question, `inspect --capabilities deferred asset revenue --limit 10 --save NEW_FILE`
+combines model/module searches and matching account.move fields. Metadata presence
+is not proof of supported calculations; inspect the relevant native contract.
+
+Find exact source-copy handles with
+`inspect --source TEXT_ID --literal 'EXACT VALUE' --first LINE --limit COUNT`;
+select the intended occurrence and use `--copy FIELD HANDLE`. A failed delimiter
+copy returns `recovery_argv` for that one retained line with handles.
 
 Exact copying in `work` accepts `--copy-line FIELD TEXT_ID LINE` (full text,
 layout whitespace preserved), `--copy-after FIELD TEXT_ID LINE 'EXACT PREFIX'`,

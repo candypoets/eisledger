@@ -9,9 +9,8 @@ Follow AGENTS.md: Sol establishes facts/treatment; Odoo calculates.
 
 Reuse prepared context and editable decisions. Otherwise run
 `eisledger-odoo intake --prepare --output internal/JOB/intake`.
-It supplies request/clock, source excerpts/hashes, prior questions, native state,
-capabilities and public contract. Use exact fields/source lines for gaps. Retain
-raw mail; inspect MIME/base64 for transport discrepancies. `assigned_work` pins inputs.
+It supplies request/clock, sources, prior questions, native state and contracts.
+Use exact fields/source lines for gaps; `assigned_work` pins inputs.
 Use `source_index` for actual text IDs, including CSV/plain text (`sN-text`).
 Prior states/checks/artifacts are historical observations, not current readiness.
 Inspect every relevant original page;
@@ -24,9 +23,9 @@ Reuse source/archive/result contracts; keep `summary.odoo_context={}` for runtim
 evidence. Unknown fiscal year/relevance uses `undated`. Preserve facts, conflicts,
 questions, limits and owners; `$source`/`$source_excerpt` avoids retyping.
 
-Use inspect/work/apply/status and [native work](references/native-work.md) for mutations or changed context.
-Reuse prepared native_work paths/source selections/contracts. Inspect candidates before choosing parties/accounts/taxes. Source-bound
-batches require idempotency, native readbacks and reconciliation relationships.
+Use [native work](references/native-work.md) for mutations or changed context.
+Reuse prepared paths/contracts. Inspect targeted native selections before choosing
+parties/accounts/taxes; batches retain idempotency, readbacks and reconciliation links.
 Choose taxes by installed reporting tags/ancestry and source treatment, not rate
 or abbreviation alone. Check active and price_include explicitly. Copy the exact
 printed unit/net/gross input appropriate to that native contract; never substitute
@@ -50,16 +49,13 @@ posting/matching or require a question for paid invoices.
 needed `--field`, reuse supplied contracts. Sections differ by topic. Knowledge
 and targeted fields supply unfamiliar treatment/configuration; full APIs remain
 available. Transport failure is an internal gap.
-Authority evidence: native work/help `authority`.
 
-Prefer `work - --output internal/JOB/work-01` with quoted text heredoc. Work help
-documents invoice/line, generic record/child and bank-match syntax. Sol supplies
-source IDs, native selections and source literals; helper owns JSON, hashes,
-readback envelopes and retained commands/receipts. No Python writer or routine
-JSON assembly. Batch independent decided records or matches; inspect returned
+Use `work - --output internal/JOB/work-01` with a quoted text heredoc.
+Sol supplies source IDs, native selections and literals; the helper owns JSON,
+hashes and receipts. Work help supplies invoice/record/child/match syntax. Batch independent decided records or matches; inspect returned
 invoice IDs before selecting bank items. Custom signatures use documented generic APIs.
-Read with `records MODEL --fields FIELD ... --where FIELD OP TYPE:VALUE`;
-filters AND together; types include text, number, int, bool, ids. Use actual IDs.
+Read `records MODEL --fields FIELD ... --where FIELD OP TYPE:VALUE`; filters AND.
+Types: text, texts (CSV strings for in/not in), number, int, bool, ids.
 `--include-inactive` exposes archived native candidates.
 For large fields use `--save FILE --field POINTER`, then inspect the saved hash.
 Oversized saved selections return bounded previews and exact `inspect_argv`/
@@ -75,25 +71,31 @@ preserve the query separately without altering printed amounts.
 `receipts --pending --save NEW_FILE` exposes unresolved calls. Await running calls
 and refresh this historical snapshot. A successful stale receipt needs no review.
 
-Target candidates to source partner/account names or selected actual IDs:
-`inspect --candidates purchase|sale --partner-name NAME --tax-ids ID ... --limit 10
---save FILE`; omit unused selectors. Tax-only IDs return reporting context;
-`--candidate-section taxes|accounts|partners|history` selects output; repeat as needed.
-Direction alone returns chart prefixes. Select source accounting date with
-`--accounting-date YYYY-MM-DD`; account candidates expose native PCN resolution.
-Use returned source handles/exact delimiter copies; add `--as-number FIELD` for
-numeric copies. The helper rejects formulas, ambiguous and lossy conversion.
-Keep actual descriptions. See native work for selector shapes.
+Target candidates by source names or actual IDs:
+`inspect --candidates purchase|sale --account-ids ID ... --save FILE`.
+Selectors scope native work/output; ID flags accumulate. Repeat
+`--candidate-section partners|history|accounts|taxes|bank` for needed sections.
+Taxes retain reporting context. No history means no inferred account candidates.
+Use `--accounting-date YYYY-MM-DD` for PCN; accounts include role/reconcile fields.
+`inspect --bank-context --accounting-date YYYY-MM-DD --save FILE` supplies journal
+accounts and Odoo balances alone. `inspect --capabilities deferred asset revenue`
+combines metadata discovery; presence is not proof of calculation support.
+Find copy handles: `inspect --source TEXT_ID --literal 'EXACT VALUE'`;
+use `--copy FIELD HANDLE`. For delimiter failure, follow returned `recovery_argv`.
+Add `--as-number FIELD` for exact numeric copies; no formulas or lossy conversion.
 
 For unresolved treatment, use [evidence conditions](references/evidence-conditions.md):
 record scoped conditions once; pinned `work --decisions PATH --decisions-sha256 SHA`
 and `--depends-on KEY` prevent unsupported dependent postings while allowing drafts.
 Printed placeholders stay in evidence, not established company fields. VAT
 registration, deduction entitlement, customer status and filing frequency differ.
-Inspect `bank_context` before openings; use the source-linked journal account.
+Validate relevant partner inputs through native setup before posting/matching;
+VAT validation success alone proves no eligibility. Choose the account role before
+the cash batch. Reuse successful receipt fields until affected by later mutations.
 
-Retain reviewed document treatment with `decide --record - --output NEW_DIR`
-as you work. `review TEXT` here records source limits only; final review is separate.
+Use `decide --record - --output NEW_DIR` for source judgments.
+Identity provenance uses `note field_sources TEXT`; returned decisions contain
+`/decisions/notes/field_sources`. Reuse it; no result-summary field is required. `review TEXT` here records source limits only; final review is separate.
 It returns archive paths/hashes and remaining source IDs. Reuse
 pinned `--previous PATH --previous-sha256 SHA` for deltas and final composition;
 source judgments survive; unresolved accounting outcomes stay explicit.
@@ -103,22 +105,19 @@ For completion use `decide --prepare --output NEW_DIR`.
 Add pinned `--previous PATH --previous-sha256 SHA` for your source checkpoint.
 `completion.view` joins accounting/source decisions and unresolved native outcomes.
 Code generates and delivers VAT/year-end reports after the session, without a model
-review pass. Use the view's exact pointers/continuation for
-omitted detail, `command_shapes` and `compose_argv` to finish. Reprepare after
+review pass. Use returned pointers, `command_shapes` and `compose_argv` to finish. Reprepare after
 changed inputs or registered native work. Supply actual source/page,
 ownership and exception judgments once.
 Retain accounting blockers. Helper owns audit/result envelopes,
 native references/hashes and exact originals. Author a plain UTF8 reply file.
-Same-bundle deltas reuse judgments; new bundles need assessment. Inventory joins
-source texts and verified receipts. Add `document --fact` only for gaps/discrepancies.
-Local corrections edit retained commands; they need no new accounting pass.
+Reuse same-bundle judgments; assess new bundles. Add `document --fact` only for
+gaps/discrepancies in the supplied source/receipt inventory.
 
-Compose validates its handoff; revalidate only a change or precise issue.
+A valid handoff ends composition; revalidate only changed inputs or a precise issue.
 Use [completion](../odoo-accounting/references/completing-work.md),
 [artifact export](../odoo-accounting/references/artifact-export.md),
 [archive detail](../luxembourg-accounting/references/evidence-archive.md) or
 [operator method](../../agent_context/workbench-operator.md) for a concrete gap.
 
-Configure `account.account.lu_vat_purchase_category`, `lu_annual_vat_fields` and
-`lu_pcn_code` for custom accounts during accounting setup. Odoo supplies standard
-PCN defaults and retains tax purchase purpose. No annual-report JSON mappings.
+Configure custom account `lu_vat_purchase_category`, `lu_annual_vat_fields` and
+`lu_pcn_code` during setup. Odoo supplies standard PCN defaults; no report JSON.

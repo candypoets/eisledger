@@ -385,6 +385,8 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
         phase = 'source_audit'
         audit = source_audit(audit_plan, job, root, folder / 'audit.json', operator_plan=checkpoint['path'])
         return {**checked, 'audit': audit['audit'], 'decisions': checkpoint,
+            'provenance': provenance_view(decisions, checkpoint),
+            'next_action': 'Handoff validated. Finish the response; compose again only after changed inputs or a precise validation issue.',
             'sources': audit['documents'], 'scopes': len(bundle['scopes']),
             'exception_counts': {owner: sum(1 for e in exceptions if e['owner'] == owner) for owner in OWNERS},
             'unreviewed_source_ids': audit['unreviewed_or_unknown_source_coverage']}
@@ -393,6 +395,17 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
         if isinstance(error, (ValueError, KeyError, TypeError, UnicodeError)):
             raise WorkCommandError(str(error)[:768]) from None
         raise
+
+
+def provenance_view(decisions, checkpoint):
+    """One public pointer into the existing, pinned operator-note contract."""
+    present = bool(decisions.get('notes', {}).get('field_sources'))
+    result = {'state': 'retained' if present else 'not_recorded', 'evidence': checkpoint,
+              'exact_pointer': '/decisions/notes/field_sources' if present else None}
+    if present:
+        result['inspect_argv'] = ['eisledger-odoo', 'inspect', '--saved', checkpoint['path'],
+                                  '--sha256', checkpoint['sha256'], '--field', result['exact_pointer']]
+    return result
 
 
 def _summary_reasons(decisions, kind):

@@ -233,3 +233,19 @@ def test_printed_condition_cannot_be_declared_without_retained_evidence(tmp_path
     job, root, bundle = fixture(tmp_path)
     with pytest.raises(WorkCommandError, match='retained evidence'):
         record(job, root, b"condition registry --state printed --scope Company --reason Placeholder\n", 'internal/invalid-condition')
+
+
+def test_identity_provenance_pointer_is_returned_and_resolves_after_pinned_reuse(tmp_path):
+    from eisledger.workbench_decision_record import record
+    from eisledger.workbench_inspect import saved_projection
+    job, root, bundle = fixture(tmp_path)
+    text = 'company.name: source <fixture>, inbox/invoice.pdf, hash ' + 'a' * 64 + ', 2026-01-01, document-supported'
+    first = record(job, root, ('note field_sources "' + text + '"').encode(), 'internal/identity')
+    result = compose(job, root, bundle['bundle']['path'], COMMANDS.encode(), 'internal/finish',
+                     previous=first['decisions']['path'], previous_sha256=first['decisions']['sha256'])
+    assert result['valid']
+    for output in (first, result):
+        provenance = output['provenance']
+        assert provenance['state'] == 'retained' and provenance['evidence'] == output['decisions']
+        view = saved_projection(root, provenance['evidence']['path'], [provenance['exact_pointer']], provenance['evidence']['sha256'])
+        assert view['selected'][provenance['exact_pointer']] == text

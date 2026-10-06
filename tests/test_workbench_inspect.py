@@ -183,7 +183,7 @@ def test_candidate_flags_use_existing_native_context_without_json_or_source_read
     odoo_cli.main();value=json.loads(capsys.readouterr().out)
     assert 'sources' not in value and len(calls)==1
     assert calls[0][2]==[{'candidate_context':{'direction':'purchase','partner_name':'Actual Source Party',
-        'tax_ids':[17,19],'accounting_date':'2025-12-31','mapping_selection':{'scope':'selected_taxes'}},'limit':10,'after':0}]
+        'tax_ids':[17,19],'accounting_date':'2025-12-31','sections':['partners','history','taxes'],'mapping_selection':{'scope':'selected_taxes'}},'limit':10,'after':0}]
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect','--partner-name','Actual Source Party'])
     with pytest.raises(SystemExit):odoo_cli.main()
     assert len(calls)==1
@@ -353,3 +353,54 @@ def test_all_advertised_saved_continuations_execute_locally_without_loss(tmp_pat
         if 'text' in result:text.append((result['after'],result['text']))
     assert sorted(recovered)==list(range(24))
     assert ''.join(t for _,t in sorted(text))==value['long']
+
+
+@pytest.mark.parametrize('flag', ['--account-ids', '--partner-ids', '--tax-ids'])
+def test_repeated_candidate_id_groups_accumulate_and_deduplicate(tmp_path, monkeypatch, capsys, flag):
+    from types import SimpleNamespace
+    monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
+    calls = []
+    def execute(model, method, args, kwargs):
+        calls.append(args[0])
+        return {'candidate_context': {'selection': args[0]['candidate_context']}}
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: SimpleNamespace(execute_kw=execute))
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--candidates', 'purchase',
+        flag, '372', '377', flag, '157', flag, '379', '377', '--save', 'internal/candidates.json'])
+    odoo_cli.main()
+    assert calls[0]['candidate_context'][flag[2:].replace('-', '_')] == [372, 377, 157, 379]
+    assert json.loads(capsys.readouterr().out)['saved']['path'] == 'internal/candidates.json'
+
+
+@pytest.mark.parametrize('flags,query', [
+    (['--bank-context', '--accounting-date', '2025-12-31'], {'bank_context': True, 'accounting_date': '2025-12-31'}),
+    (['--capabilities', 'deferred', 'asset'], {'capabilities': ['deferred', 'asset']}),
+])
+def test_narrow_native_views_do_not_load_sources(tmp_path, monkeypatch, capsys, flags, query):
+    from types import SimpleNamespace
+    from eisledger import accounting_workbench
+    monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
+    monkeypatch.setattr(accounting_workbench, 'document_manifest', lambda *a, **k: pytest.fail('No source payload'))
+    calls = []
+    def execute(model, method, args, kwargs):
+        calls.append(args[0])
+        return {'native_observation': 'retained'}
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: SimpleNamespace(execute_kw=execute))
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', *flags, '--save', 'internal/native.json'])
+    odoo_cli.main()
+    assert calls == [{**query, 'limit': 20, 'after': 0}]
+    assert 'sources' not in json.loads(capsys.readouterr().out)
+
+
+def test_explicit_candidate_sections_reach_native_query(tmp_path, monkeypatch, capsys):
+    from types import SimpleNamespace
+    monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
+    calls = []
+    def execute(model, method, args, kwargs):
+        calls.append(args[0]['candidate_context'])
+        return {'candidate_context': {'accounts': {'records': []}, 'bank_context': {'journals': []}}}
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: SimpleNamespace(execute_kw=execute))
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--candidates', 'sale', '--account-ids', '7',
+        '--candidate-section', 'accounts', '--candidate-section', 'bank', '--save', 'internal/native.json'])
+    odoo_cli.main()
+    assert calls[0]['sections'] == ['accounts', 'bank']
+    assert json.loads(capsys.readouterr().out)['missing_selected_sections'] == []

@@ -72,7 +72,7 @@ def native_work_contract(workspace, destination, *, source_manifest):
         'input_retention': 'Prefer work with quoted text heredoc: invoice/line, record/child or match; helper owns JSON/source hashes/native readbacks. Never write Python plan builders. Uncertain: status --key KEY/native readback; no blind retry.',
         'candidate_query': {
             'envelope': {'candidate_context': {'direction': 'SELECT_purchase_OR_sale'}, 'limit': 10},
-            'selectors': 'purchase/sale; matching move_type optional. Omit unused names/IDs. Nonblank partner_name/account_name<=160; positive partner_ids/account_ids/tax_ids<=20/selector; limit1..20. tax_ids: mapping_selection={scope:selected_taxes}; positions needs position_ids; all_company is broad.',
+            'selectors': 'Select names/IDs: partner_name/account_name<=160; positive partner_ids/account_ids/tax_ids<=20; limit1..20. Native sections=[partners,history,accounts,taxes,bank] scopes reads; CLI defaults to selected types. tax_ids: mapping_selection={scope:selected_taxes}; positions needs position_ids; all_company is broad.',
             'meaning': 'History/signed tax/report ancestry never decides identity/relevance/treatment. Unknown/truncated: query exactly.',
         },
         'sources': {

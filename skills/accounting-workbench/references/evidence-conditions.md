@@ -35,7 +35,8 @@ to its native request. This is an explicit dependency check, not an eligibility
 classifier; undeclared dependencies still require Sol's judgment. Ordinary native
 APIs remain available with the same evidence responsibilities.
 
-Before an opening-balance entry, inspect `bank_context`: journal IDs, their actual
+Before an opening-balance entry, use
+`inspect --bank-context --accounting-date YYYY-MM-DD --save NEW_FILE`: journal IDs, their actual
 liquidity accounts, and native posted balances at the selected cutoff. Use the
 source-linked journal's account for both its opening and movements. Other posted
 cash balances may belong to other accounts; never automatically transfer them.
@@ -49,3 +50,16 @@ journal default. `missing` means choose an evidence-supported native account or
 configure a supported mapping before posting; never invent a PCN code. `unknown`
 can mean the effective-year profile is unavailable. PCN resolution is structural
 report compatibility, not proof that the source belongs on that account.
+
+Establish relevant partner/treatment inputs before dependent posting and matching.
+Store source-supported VAT through native partner setup at that point; native
+validation failure leaves the condition unresolved and the affected invoice draft.
+Passing format validation alone does not prove tax eligibility. Preserve the
+printed identifier in evidence if Odoo rejects it; do not invent a replacement.
+
+Choose the account role before the cash batch: inspect `account_type`, `reconcile`
+and PCN resolution together. A valid PCN mapping does not choose asset versus
+liability suspense. Use the source-supported role and native reconciliation setting.
+Reuse exact successful work-receipt readbacks for unchanged verified fields;
+fetch only missing fields. Mutations such as reconciliation or draft resets require
+fresh observations of affected state, not rereading every original invoice.

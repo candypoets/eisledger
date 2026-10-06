@@ -193,3 +193,16 @@ def test_post_rpc_argument_error_is_not_mislabeled_as_zero_rpc(environment, monk
     assert diagnostic['ledger_dispatch'] == 'dispatched'
     receipt, = summaries(job, workspace)
     assert receipt['rpc_succeeded'] == 1 and not receipt['ledger_rpc_proven_not_called']
+
+
+def test_text_membership_preserves_string_values_and_csv_quoting():
+    assert native_filters([['code', 'in', 'texts:FR,DE,IE'],
+                           ['name', 'not in', 'texts:"Acme, SA", false,00017']]) == [
+        ['code', 'in', ['FR', 'DE', 'IE']], ['name', 'not in', ['Acme, SA', ' false', '00017']]]
+
+
+@pytest.mark.parametrize('operator,value', [('=', 'FR,DE'), ('in', ''), ('in', 'FR,,DE'),
+    ('in', 'FR\nDE'), ('in', '"FR,DE'), ('child_of', 'FR,DE')])
+def test_invalid_text_lists_fail_without_guessing(operator, value):
+    with pytest.raises(ValueError):
+        native_filters([['code', operator, 'texts:' + value]])

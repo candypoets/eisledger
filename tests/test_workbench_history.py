@@ -262,3 +262,37 @@ def test_invalid_or_conflicting_prior_page_claims_are_unknown(tmp_path, coverage
     (root / audit['path']).write_text(json.dumps(value))
     projection, refs = prior_work(root, '<new>')
     assert not projection['audits'] and not refs and projection['unreadable']
+
+
+def test_new_decision_questions_resolve_exception_references_and_all_advertised_pointers(tmp_path):
+    from eisledger.workbench_inspect import saved_projection
+    root, value, audit = history(tmp_path)
+    authored = {'bundle': {}, 'commands': {}, 'previous': None, 'decisions': {
+        'missing': ['Confirm the legal entity.', {'exception': 'bank/owner~'}],
+        'exceptions': {'bank/owner~': {'message': 'Whose bank account is this?', 'owner': 'client'}}}}
+    value['operator_selection'] = retain(root, value['operator_selection']['path'], json.dumps(authored))
+    (root / audit['path']).write_text(json.dumps(value))
+    selected = prior_work(root, '<new>')[0]['audits'][0]['prior_missing_information']
+    assert selected['status'] == 'retained'
+    assert selected['value'] == ['Confirm the legal entity.', 'Whose bank account is this?']
+    pointers = [selected['exact_pointer'], *selected['value_pointers']]
+    projection = saved_projection(root, selected['evidence']['path'], pointers, selected['evidence']['sha256'])
+    assert projection['selected'][selected['exact_pointer']] == authored['decisions']['missing']
+    assert [projection['selected'][p] for p in selected['value_pointers']] == selected['value']
+    argv = selected['inspect_argv']
+    assert argv[argv.index('--field') + 1] == selected['exact_pointer']
+    assert argv[argv.index('--sha256') + 1] == selected['evidence']['sha256']
+
+
+@pytest.mark.parametrize('decisions', [
+    {}, {'missing': [{'exception': 'absent'}]},
+    {'missing': [{'exception': 'bad'}], 'exceptions': {'bad': {'message': 7}}},
+    {'missing': [17]},
+])
+def test_unsupported_or_broken_questions_never_advertise_nonexistent_pointer(tmp_path, decisions):
+    root, value, audit = history(tmp_path)
+    value['operator_selection'] = retain(root, value['operator_selection']['path'], json.dumps({'decisions': decisions}))
+    (root / audit['path']).write_text(json.dumps(value))
+    selected = prior_work(root, '<new>')[0]['audits'][0]['prior_missing_information']
+    assert selected['status'] == 'unknown' and selected['exact_pointer'] is None
+    assert 'inspect_argv' not in selected

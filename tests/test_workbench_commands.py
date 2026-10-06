@@ -355,3 +355,30 @@ def test_supported_condition_preserves_native_request_and_unknown_handle_fails()
     assert compile_commands(text, [SOURCE], conditions={'eligibility': {'state': 'supported'}}) == expected
     with pytest.raises(WorkCommandError, match='Unknown dependency'):
         compile_commands(text, [SOURCE])
+
+
+def test_delimiter_copy_failure_returns_exact_local_inspection_without_rpc(tmp_path, monkeypatch, capsys):
+    job, checksum = setup_job(tmp_path)
+    snapshot = {'texts': {'s7-embedded': {'source_path': SOURCE['source_path'], 'source_sha256': checksum,
+        'channel': 'embedded', 'page': None, 'lines': ['Actual name: Source Company']}}}
+    monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
+    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job))
+    monkeypatch.setattr(odoo_cli, '_source_catalog', lambda: snapshot)
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: pytest.fail('Copy failure must be before RPC'))
+    monkeypatch.setattr(sys, 'stdin', io.StringIO(
+        "record company --source 7 --model res.company --ids 1 --copy-after name s7-embedded 1 'Guessed prefix: '\n"))
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'work', '-', '--output', 'internal/failed-copy'])
+    with pytest.raises(SystemExit) as stopped:
+        odoo_cli.main()
+    assert stopped.value.code == 2
+    diagnostic = json.loads(capsys.readouterr().err)
+    assert diagnostic['ledger_dispatch'] == 'not_called' and not diagnostic['retried']
+    assert diagnostic['recovery_argv'] == ['eisledger-odoo', 'inspect', '--source', 's7-embedded',
+        '--first', '1', '--limit', '1', '--tokens']
+    assert 'Source Company' not in diagnostic['reason']
+    monkeypatch.setattr(sys, 'argv', diagnostic['recovery_argv'])
+    odoo_cli.main()
+    recovered = json.loads(capsys.readouterr().out)
+    assert recovered['lines'][0]['text'] == 'Actual name: Source Company'
+    assert recovered['lines'][0]['tokens']
+    assert (tmp_path / 'internal/failed-copy/commands.txt').exists()

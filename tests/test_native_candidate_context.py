@@ -582,3 +582,75 @@ def test_bad_accounting_date_fails_before_reads(native, value):
     with pytest.raises(UserError):
         inspect(native, accounting_date=value)
     assert not native.env.calls
+
+
+def test_account_section_does_not_fetch_tax_partner_history_or_bank(native):
+    native.workbench._bank_context = lambda *a: pytest.fail('Unrequested bank balances')
+    value = inspect(native, account_ids=[10, 20], sections=['accounts'])
+    assert {r['id'] for r in value['accounts']['records']} == {10, 20}
+    assert {call['model'] for call in native.env.calls} == {'account.account'}
+    assert 'bank_context' not in value and 'taxes' not in value and 'partners' not in value
+    assert value['not_requested_sections'] == ['bank', 'history', 'partners', 'taxes']
+    assert value['accounts']['records'][0]['pcn_resolution']['year'] == 2026
+
+
+def test_partner_only_does_not_fetch_history_or_accounting_configuration(native):
+    native.workbench._bank_context = lambda *a: pytest.fail('Unrequested bank balances')
+    value = inspect(native, sections=['partners'])
+    assert value['partners']['records'][0]['id'] == 42
+    assert [c['model'] for c in native.env.calls] == ['res.partner']
+    assert 'history' not in value
+
+
+def test_no_history_never_returns_arbitrary_chart_prefix(native):
+    native.env['account.move.line'].rows.clear()
+    value = inspect(native, sections=['partners', 'history', 'accounts'])
+    assert value['accounts']['records'] == []
+    assert value['accounts']['state'] == 'not_selected'
+    assert 'account.account' not in {c['model'] for c in native.env.calls}
+    assert value['history']['votes'] == []
+
+
+def test_selected_tax_metadata_remains_complete_without_unrelated_queries(native):
+    native.workbench._bank_context = lambda *a: pytest.fail('Unrequested bank balances')
+    value = inspect(native, tax_ids=[1007], sections=['taxes'], mapping_selection={'scope': 'selected_taxes'})
+    assert value['taxes']['records'][0]['id'] == 1007
+    assert value['reporting']['tag_meanings'][0]['meanings']
+    assert not {'res.partner', 'account.account', 'account.move.line'} & {c['model'] for c in native.env.calls}
+    assert 'bank_context' not in value and 'accounts' not in value
+
+
+@pytest.mark.parametrize('sections', [[], ['typo'], [False], 'accounts'])
+def test_invalid_sections_make_no_native_reads(native, sections):
+    with pytest.raises(UserError):
+        inspect(native, sections=sections)
+    assert native.env.calls == []
+
+
+def test_bank_only_inspection_uses_date_without_candidate_queries(native):
+    result = native.workbench.inspect({'bank_context': True, 'accounting_date': '2025-12-31'})
+    assert result == {'bank_context': {'as_of': '2025-12-31', 'journals': []}}
+    assert native.env.calls == []
+
+
+def test_capability_discovery_is_bounded_deployed_metadata(native):
+    native.env.model('ir.model', [{'id': 1, 'model': 'account.asset', 'name': 'Asset'}])
+    native.env.model('ir.module.module', [
+        {'id': 1, 'name': 'account_asset', 'state': 'uninstalled'},
+        {'id': 2, 'name': 'account_deferred', 'state': 'installed'}])
+    native.env.model('account.move', [], ['id', 'deferred_start_date', 'unrelated'])
+    native.env['account.move']._fields['deferred_start_date'] = SimpleNamespace(string='Deferred start', type='date', readonly=False)
+    result = native.workbench.inspect({'capabilities': ['deferred', 'asset', 'revenue'], 'limit': 1})['capabilities']
+    assert result['models']['records'][0]['model'] == 'account.asset'
+    assert result['modules']['records'][0]['state'] == 'uninstalled'
+    assert result['modules']['has_more'] is True
+    assert result['account_move_fields']['records'] == [
+        {'name': 'deferred_start_date', 'type': 'date', 'string': 'Deferred start', 'readonly': False}]
+    assert len(native.env.calls) == 2
+
+
+@pytest.mark.parametrize('terms', [[], [''], ['x' * 65], [1], 'asset'])
+def test_invalid_capability_terms_make_no_native_reads(native, terms):
+    with pytest.raises(UserError):
+        native.workbench.inspect({'capabilities': terms})
+    assert native.env.calls == []

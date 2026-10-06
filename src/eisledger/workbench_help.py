@@ -25,9 +25,12 @@ TOPICS = {
         'recovery': 'Inspect source-bound receipt/status and actual document/facts after failure or uncertain response. The same work operation key with changed inputs is rejected. Preserve original blocked outcome and explicitly reviewed corrected inputs; a changed output directory or key alone is not a safe retry. Recorded evidence is immutable; supported correction uses supersession, never silent edits.'},
     'candidates': {
         'command': 'eisledger-odoo inspect --candidates purchase|sale --limit 10 --save internal/CANDIDATES.json',
-        'selectors': '--partner-name NAME, --account-name NAME, --partner-ids ID ID, --account-ids ID ID, --tax-ids ID ID, --accounting-date YYYY-MM-DD; omit unused selectors. Names <=160 chars, positive actual IDs <=20/selector, limit1..20. Date selects PCN year/balance cutoff; default is current native date. Accounts include pcn_resolution and bank_context; these resolve native structure, not source attribution.',
-        'semantics': 'Target relevant partner/account names or selected IDs; direction alone returns chart prefixes, not ranked treatment. --save retains full native response/hash. Tax IDs alone print taxes/reporting/mappings; --candidate-section partners|accounts|history|taxes repeats to select output. Taxes always includes signed tags, report ancestry and fiscal mappings; omission is not empty native data. Bounded columns/rows preserve cells/coverage; saved exact pointers retrieve omitted sections locally. Exact --field retains native shape. Refresh relevant evidence after native changes. No classification or retry; other mapping contexts retain query-file API.'},
+        'selectors': '--partner-name NAME, --account-name NAME, --partner-ids ID ID, --account-ids ID ID, --tax-ids ID ID, --accounting-date YYYY-MM-DD. ID flags accumulate and deduplicate when repeated; max20 distinct positive IDs/selector. Names <=160 chars, limit1..20. Date selects native PCN year; no source attribution inferred.',
+        'semantics': 'Defaults query selected partner/history, accounts or taxes only. --candidate-section partners|accounts|history|taxes|bank repeats to select native work AND output. Taxes includes signed tags, report ancestry and fiscal mappings. No history/account selector yields no account candidates, never an arbitrary chart prefix. Requested full observations stay saved; not_requested_sections were not fetched and have no saved pointers. Display-omitted fetched detail has exact pointers. Reuse unchanged observations; refresh after relevant native changes. No classification or retry.',
+        'bank': 'inspect --bank-context --accounting-date YYYY-MM-DD --save NEW_FILE returns only journal/liquidity relationships and Odoo balances. Select the source-linked account; no ownership inferred.',
+        'capabilities': 'inspect --capabilities deferred asset revenue --limit 10 --save NEW_FILE searches deployed model/module metadata and account.move fields together. Explicit 1..5 terms, <=64 chars each. Presence/module state is not proof of calculation support; use exact fields/knowledge for its operation.'},
     'decide': {
+        'provenance': 'Use note field_sources TEXT for identity field facts, source Message-ID/path/hash/date and verification status. Retained at /decisions/notes/field_sources in decisions evidence, not result/audit summaries. record/compose returns provenance with its verified evidence pointer; reuse pinned decisions. Successful valid handoff ends composition unless inputs change or a precise issue remains.',
         'command': 'eisledger-odoo decide --prepare --output internal/JOB/finish-input; then decide BUNDLE - --output internal/JOB/finish',
         'request': {
             'archive_categories': INTAKE_ARCHIVE_POLICY['categories'],
@@ -184,9 +187,10 @@ TOPICS = {
         'request': {
             'where': 'Repeat FIELD OP TYPE:VALUE triples as implicit AND; values are literal, never formulas or inferred field types.',
             'types': {'text:VALUE': 'Exact text, including leading zeros/false/colons; quote spaces.',
+                      'texts:FR,DE,IE': '1..100 exact CSV strings for in/not in; quote embedded commas with CSV quotes. No trimming or retyping.',
                       'int:VALUE': 'Integer literal.', 'number:VALUE': 'Finite literal represented exactly in native JSON; no arithmetic.',
                       'bool:true|false': 'Explicit native boolean.', 'ids:17,18': '1..100 distinct actual positive IDs, comma-separated.'},
-            'operators': '= != > >= < <= =? like not like ilike not ilike =like =ilike in not in child_of parent_of; quote spaces. Membership requires ids:; IDs lists accept in/not in/child_of/parent_of.',
+            'operators': '= != > >= < <= =? like not like ilike not ilike =like =ilike in not in child_of parent_of; quote spaces. Membership requires ids: or texts:; IDs lists accept in/not in/child_of/parent_of.',
             'complex_domain': '--domain-json JSON_ARRAY or --domain-file FILE retains ordinary native boolean/list domains. Separate from --where; no automatic rewrite or retry.',
             'include_inactive': '--include-inactive explicitly passes native active_test=false; otherwise native context stays unchanged.',
             'paging': '--limit 1..100 (default40), --after nonnegative native ID. Follow next_after while has_more with unchanged selectors/context. One live page, not a transaction snapshot.',
@@ -200,6 +204,8 @@ TOPICS = {
     },
     'inspect': {
         'candidate_flags': 'inspect --candidates purchase|sale; selector flags: workbench-help candidates.',
+        'bank_context': 'inspect --bank-context --accounting-date YYYY-MM-DD --save FILE; native journal accounts/balances.',
+        'capabilities': 'inspect --capabilities TERM ... --limit 10 --save FILE; model/module/invoice-field metadata, not proof of calculation support.',
         'literal_copy': "inspect --source TEXT_ID --literal 'EXACT VALUE'; returns every bounded occurrence handle, no trim or implicit selection. work --copy FIELD HANDLE.",
         'command': 'eisledger-odoo inspect [--query-file FILE] [--field /JSON/POINTER] [--save internal/inspection.json]',
         'source_command': 'eisledger-odoo inspect --source SOURCE_TEXT_ID --first 1 --limit 20',

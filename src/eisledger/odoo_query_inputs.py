@@ -1,5 +1,7 @@
 """Literal native read selectors; no field inference or accounting decisions."""
 from decimal import Decimal
+import csv
+import io
 import json
 import math
 import re
@@ -23,10 +25,20 @@ def native_filters(selectors):
         if operator not in OPERATORS:
             raise ValueError('Unknown filter operator; use the documented native operators or an explicit JSON domain')
         kind, separator, value = literal.partition(':')
-        if not separator or kind not in {'text', 'int', 'number', 'bool', 'ids'}:
-            raise ValueError('Filter value requires text:, int:, number:, bool: or ids:; no implicit type conversion')
+        if not separator or kind not in {'text', 'texts', 'int', 'number', 'bool', 'ids'}:
+            raise ValueError('Filter value requires text:, texts:, int:, number:, bool: or ids:; no implicit type conversion')
         if kind == 'text':
             parsed = value
+        elif kind == 'texts':
+            try:
+                rows = list(csv.reader(io.StringIO(value), strict=True))
+            except csv.Error:
+                raise ValueError('Text-list filter requires one CSV row of exact strings') from None
+            if len(rows) != 1 or not 1 <= len(rows[0]) <= 100 or any(not s for s in rows[0]):
+                raise ValueError('Text-list filter requires 1..100 nonempty comma-separated strings; quote embedded commas with CSV quotes')
+            parsed = rows[0]
+            if operator not in {'in', 'not in'}:
+                raise ValueError('Text-list filters require in or not in')
         elif kind == 'bool':
             if value not in {'true', 'false'}:
                 raise ValueError('Boolean filter requires bool:true or bool:false')
@@ -52,8 +64,8 @@ def native_filters(selectors):
                     or type(parsed) is float and not math.isfinite(parsed)
                     or Decimal(str(parsed)) != exact):
                 raise ValueError('Numeric filter must retain the exact finite literal in native JSON')
-        if operator in {'in', 'not in'} and kind != 'ids':
-            raise ValueError('Membership filters require ids:; other native lists use an explicit JSON domain')
+        if operator in {'in', 'not in'} and kind not in {'ids', 'texts'}:
+            raise ValueError('Membership filters require ids:17,18 or texts:FR,DE,IE; no implicit scalar-to-list conversion')
         if kind == 'ids' and operator not in {'in', 'not in', 'child_of', 'parent_of'}:
             raise ValueError('IDs lists require in, not in, child_of or parent_of')
         result.append([field, operator, parsed])

@@ -10,7 +10,8 @@ import json
 MAX_PUBLIC_BYTES = 16 * 1024
 _DETAIL_FIELDS = {'native_query', 'fallback_query', 'fields', 'meaning', 'continuation'}
 CANDIDATE_SECTIONS = {
-    'partners': {'partners'}, 'accounts': {'accounts', 'bank_context', 'accounting_date', 'accounting_date_basis'}, 'history': {'history'},
+    'partners': {'partners'}, 'accounts': {'accounts', 'accounting_date', 'accounting_date_basis'}, 'history': {'history'},
+    'bank': {'bank_context', 'accounting_date', 'accounting_date_basis'},
     # Tax rates alone do not establish reporting or fiscal-position meaning.
     'taxes': {'taxes', 'repartition_field', 'repartitions', 'signed_tags',
               'reporting', 'fiscal_positions', 'fiscal_mappings', 'fallback'},
@@ -93,7 +94,7 @@ def candidate_view(value, reference, limit=10, sections=None):
     if type(limit) is not int or not 1 <= limit <= 20:
         raise ValueError('Candidate view limit must be 1..20')
     if sections is not None and (not sections or any(s not in CANDIDATE_SECTIONS for s in sections)):
-        raise ValueError('Select actual candidate sections: partners, accounts, history, taxes')
+        raise ValueError('Select actual candidate sections: partners, accounts, history, taxes, bank')
     result = {'saved': deepcopy(reference), 'projection': 'bounded_native_candidates',
               'semantics': 'Native order/ranks/cells unchanged. A record_view has_more is display truncation; native has_more/state/coverage remain separate. Inspect the saved hash and exact pointers for omitted detail. No identity, treatment, completeness or freshness inferred.'}
     context = value.get('candidate_context') if isinstance(value, dict) else None
@@ -102,11 +103,11 @@ def candidate_view(value, reference, limit=10, sections=None):
                          'reason': 'Native candidate_context object absent; inspect exact retained response fields.'}
     displayed = context
     if sections:
-        keys = {'company_id', 'direction', 'move_type', 'selection', 'observation_sha256'}
+        keys = {'company_id', 'direction', 'move_type', 'selection', 'observation_sha256', 'requested_sections', 'not_requested_sections'}
         keys.update(*(CANDIDATE_SECTIONS[s] for s in sections))
         displayed = {k: v for k, v in context.items() if k in keys}
         result['selected_sections'] = list(dict.fromkeys(sections))
-        result['missing_selected_sections'] = [s for s in sections if s not in context]
+        result['missing_selected_sections'] = [s for s in sections if ('bank_context' if s == 'bank' else s) not in context]
         result['omitted_sections'] = [{'section': k, 'exact_pointer': _pointer('/candidate_context', k)}
                                       for k in context if k not in keys]
     result['candidate_context'] = _candidate_node(displayed, '/candidate_context', limit)

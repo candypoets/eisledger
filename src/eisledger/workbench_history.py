@@ -14,6 +14,42 @@ from .filing_preparation import verified_bytes
 from .workbench_artifacts import private_path
 
 
+def _questions(authored):
+    """Normalize authored questions, retaining pointers to their exact source cells."""
+    if not isinstance(authored, dict):
+        return None
+    decisions = authored.get('decisions')
+    if isinstance(decisions, dict):
+        info = decisions.get('missing')
+        pointer = '/decisions/missing'
+        exceptions = decisions.get('exceptions', {})
+        if not isinstance(info, list) or not isinstance(exceptions, dict):
+            return None
+        values, references = [], []
+        for index, item in enumerate(info):
+            target = pointer + '/' + str(index)
+            if isinstance(item, str):
+                values.append(item)
+            elif isinstance(item, dict) and set(item) == {'exception'} and isinstance(item['exception'], str):
+                key = item['exception']
+                exception = exceptions.get(key)
+                if not isinstance(exception, dict) or not isinstance(exception.get('message'), str):
+                    return None
+                values.append(exception['message'])
+                target = '/decisions/exceptions/' + key.replace('~', '~0').replace('/', '~1') + '/message'
+            else:
+                return None
+            references.append(target)
+        return pointer, values, references
+    result = authored.get('result')
+    summary = result.get('summary') if isinstance(result, dict) else None
+    info = summary.get('missing_information') if isinstance(summary, dict) else None
+    if isinstance(info, list) and all(isinstance(item, str) for item in info):
+        pointer = '/result/summary/missing_information'
+        return pointer, info, [pointer + '/' + str(i) for i in range(len(info))]
+    return None
+
+
 def prior_work(workspace, message_id, current_sources=(), *, max_files=256,
                max_scan_bytes=8 * 1024 * 1024, max_audits=5,
                max_documents=6, max_bytes=8000, max_evidence_bytes=32 * 1024 * 1024):
@@ -122,8 +158,7 @@ def prior_work(workspace, message_id, current_sources=(), *, max_files=256,
             if plan is not None:
                 private_path(root, plan['path'])
             plan_ref = verify(plan) if plan is not None else None
-            question_pointer = '/result/summary/missing_information'
-            prior_questions = {'evidence': plan_ref, 'exact_pointer': question_pointer,
+            prior_questions = {'evidence': plan_ref, 'exact_pointer': None,
                                'status': 'unknown', 'value': None,
                                'meaning': 'Earlier operator-selected requests only; no current answered state inferred'}
             if plan_ref:
@@ -136,11 +171,14 @@ def prior_work(workspace, message_id, current_sources=(), *, max_files=256,
                         authored = json.loads(plan_bytes)
                     except (ValueError, UnicodeError):
                         authored = None
-                    result = authored.get('result') if isinstance(authored, dict) else None
-                    summary = result.get('summary') if isinstance(result, dict) else None
-                    info = summary.get('missing_information') if isinstance(summary, dict) else None
-                    if isinstance(info, list) and all(isinstance(item, str) for item in info):
-                        prior_questions.update(status='retained', value=bounded(info, 1200, question_pointer))
+                    selected = _questions(authored)
+                    if selected is not None:
+                        question_pointer, info, pointers = selected
+                        prior_questions.update(status='retained', exact_pointer=question_pointer,
+                            value=bounded(info, 1200, question_pointer),
+                            value_pointers=pointers if len(json.dumps(pointers)) <= 1200 else None,
+                            inspect_argv=['eisledger-odoo', 'inspect', '--saved', plan_ref['path'],
+                                          '--sha256', plan_ref['sha256'], '--field', question_pointer])
                 else:
                     prior_questions['status'] = 'unknown: operator plan exceeds question-selection parse limit'
             source_refs, documents, ids = [], [], set()

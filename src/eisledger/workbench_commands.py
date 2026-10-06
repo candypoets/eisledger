@@ -397,5 +397,8 @@ def run_commands(payload, job, workspace, destination, client_factory, copy_sour
             'ledger_dispatch': 'not_called' if phase == 'local_validation' else 'inspect_native_receipts_and_status',
             'retried': False})
         if phase == 'local_validation':
-            raise WorkCommandError(str(error)) from None
+            failure = WorkCommandError(str(error))
+            if hasattr(error, 'recovery_argv'):
+                failure.recovery_argv = error.recovery_argv
+            raise failure from None
         raise

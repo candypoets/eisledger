@@ -45,6 +45,14 @@ class SourceSelectorSyntaxError(ValueError):
     """Malformed selector grammar, distinct from absent/ambiguous source facts."""
 
 
+class SourceSelectionError(ValueError):
+    """Exact source content did not match; offer inspection, never a guessed value."""
+    def __init__(self, reason, text_id, line):
+        super().__init__(reason)
+        self.recovery_argv = ['eisledger-odoo', 'inspect', '--source', text_id,
+                              '--first', str(line), '--limit', '1', '--tokens']
+
+
 def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -161,13 +169,13 @@ def select(snapshot: dict, spec: dict | str) -> str:
         except (KeyError,TypeError):
             raise ValueError('Unknown source text reference') from None
         if line.count(spec['after'])!=1:
-            raise ValueError('Source prefix absent or ambiguous; no value inferred')
+            raise SourceSelectionError('Source prefix absent or ambiguous; no value inferred', spec['text'], spec['line'])
         start=line.index(spec['after'])+len(spec['after'])
         end=len(line)
         if 'before' in spec:
             suffix=line[start:]
             if suffix.count(spec['before'])!=1:
-                raise ValueError('Source suffix absent or ambiguous; no value inferred')
+                raise SourceSelectionError('Source suffix absent or ambiguous; no value inferred', spec['text'], spec['line'])
             end=start+suffix.index(spec['before'])
         spec={'text':spec['text'],'line':spec['line'],'start':start,'end':end}
     if (not isinstance(spec, dict) or set(spec) != {"text", "line", "start", "end"}
@@ -219,7 +227,10 @@ def resolve_work_sources(value, snapshot: dict):
                     # Do not echo selectors, values, operation keys or arguments.
                     from .workbench_commands import WorkCommandError
                     location = pointer if len(pointer) <= 200 else '[deep selection]'
-                    raise WorkCommandError(f'Source copy at {location}: {error}') from None
+                    failure = WorkCommandError(f'Source copy at {location}: {error}')
+                    if hasattr(error, 'recovery_argv'):
+                        failure.recovery_argv = error.recovery_argv
+                    raise failure from None
             return {key: walk(child, pointer + '/' + str(key).replace('~', '~0').replace('/', '~1'))
                     for key, child in node.items()}
         if isinstance(node, list):

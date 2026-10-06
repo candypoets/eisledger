@@ -377,7 +377,7 @@ class AccountingWorkbench(models.AbstractModel):
     def _candidate_context(self, company, request, limit):
         """Operator-selected context, not a classifier or automatic treatment lane."""
         if not isinstance(request, dict) or set(request) - {
-                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'tax_ids', 'mapping_selection', 'accounting_date'}:
+                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'tax_ids', 'mapping_selection', 'accounting_date', 'sections'}:
             raise UserError('candidate_context requires the documented native selectors')
         direction = request.get('direction')
         accounting_day = self._context_date(request.get('accounting_date'))
@@ -418,9 +418,20 @@ class AccountingWorkbench(models.AbstractModel):
             mapping_selection = dict(selected, position_ids=position_ids)
             if selected['scope'] == 'selected_taxes':
                 mapping_selection['tax_ids'] = request['tax_ids']
+        sections = request.get('sections', ['partners', 'history', 'accounts', 'taxes', 'bank'])
+        available = {'partners', 'history', 'accounts', 'taxes', 'bank'}
+        if (not isinstance(sections, list) or not sections
+                or any(not isinstance(s, str) or s not in available for s in sections)):
+            raise UserError('Candidate sections require partners, history, accounts, taxes or bank')
+        if mapping_selection is not None and 'taxes' not in sections:
+            raise UserError('Fiscal mapping selection requires the taxes section')
         rid = lambda value: value[0] if isinstance(value, (list, tuple)) and value else value
+        # History is a dependency only when requested or needed to find candidates.
+        need_history = ('history' in sections
+                        or 'accounts' in sections and not (request.get('account_ids') or request.get('account_name'))
+                        or 'taxes' in sections and not request.get('tax_ids'))
         partners = {'state': 'not_requested', 'records': [], 'has_more': None}
-        if request.get('partner_ids') or request.get('partner_name'):
+        if ('partners' in sections or need_history) and (request.get('partner_ids') or request.get('partner_name')):
             domain = ['|', ('company_id', '=', False), ('company_id', '=', company.id)]
             if request.get('partner_ids'):
                 domain.append(('id', 'in', request['partner_ids']))
@@ -435,7 +446,7 @@ class AccountingWorkbench(models.AbstractModel):
         partner_ids = [row['id'] for row in partners['records']]
         history = {'state': 'not_requested', 'records': [], 'has_more': None, 'votes': [],
                    'meaning': 'One posted invoice vote per partner/account/tax combination; candidates, not decisions.'}
-        if partner_ids:
+        if partner_ids and need_history:
             history = self._candidate_read('account.move.line',
                 ['id', 'move_id', 'partner_id', 'account_id', 'tax_ids', 'date', 'display_type'],
                 [('company_id', '=', company.id), ('move_id.state', '=', 'posted'),
@@ -467,84 +478,97 @@ class AccountingWorkbench(models.AbstractModel):
             history['meaning'] = 'One vote per posted invoice/combination in this bounded direction/company selection; no treatment inferred.'
             # Exact source records remain available via the unchanged native query.
             history.pop('records')
-        try:
-            account_fields = self.env['account.account']._fields
-        except KeyError:
-            account_fields = {}
-        if 'company_ids' in account_fields:
-            account_domain = [('company_ids', 'in', [company.id])]
-        elif 'company_id' in account_fields:
-            account_domain = [('company_id', '=', company.id)]
-        else:
-            account_domain = None
-        account_ids = request.get('account_ids') or [row['account_id'] for row in history['votes']]
-        if account_domain is None:
-            accounts = {'state': 'unknown', 'reason': 'native_account_model_or_company_scope_unavailable',
-                        'records': [], 'has_more': None}
-        else:
-            if account_ids:
-                account_domain.append(('id', 'in', account_ids))
-            if request.get('account_name'):
-                account_domain.append(('name', 'ilike', request['account_name']))
-            accounts = self._candidate_read('account.account',
-                ['id', 'code', 'name', 'account_type', 'deprecated', 'reconcile', 'group_id', 'company_id', 'company_ids', 'tax_ids',
-                 'lu_vat_purchase_category', 'lu_annual_vat_fields', 'lu_pcn_code', 'lu_default_pcn_code'],
-                account_domain, limit, ('code', 'name', 'account_type'))
-            forbidden = {'income', 'income_other'} if direction == 'purchase' else {'expense', 'expense_direct_cost', 'expense_depreciation'}
-            resolutions = self.env['account.account'].browse([r['id'] for r in accounts['records']])._lu_pcn_resolution(accounting_day.year)
-            for row in accounts['records']:
-                row['direction_compatible'] = row['account_type'] not in forbidden
-                row['pcn_resolution'] = resolutions[row['id']]
-            accounts['meaning'] = 'Actual chart fields; contrary-direction accounts require a supported exception, not label matching.'
-        history_tax_ids = sorted({tax for row in history['votes'] for tax in row['tax_ids']})
-        tax_ids = request.get('tax_ids') or history_tax_ids[:20]
-        history['tax_selection_has_more'] = not request.get('tax_ids') and len(history_tax_ids) > 20
-        tax_domain = [('company_id', '=', company.id), ('type_tax_use', '=', direction)]
-        if tax_ids:
-            tax_domain.append(('id', 'in', tax_ids))
-        taxes = self._candidate_read('account.tax',
-            ['id', 'name', 'description', 'invoice_label', 'amount', 'amount_type', 'type_tax_use', 'tax_scope',
-             'company_id', 'active', 'price_include', 'tax_group_id', 'children_tax_ids',
-             'invoice_repartition_line_ids', 'refund_repartition_line_ids', 'tax_exigibility', 'country_id'],
-            tax_domain, limit, ('name', 'type_tax_use', 'company_id'))
-        if tax_ids:
-            taxes['unreturned_selected_ids'] = sorted(set(tax_ids) - {row['id'] for row in taxes['records']})
-        repartition_field = 'refund_repartition_line_ids' if move_type.endswith('_refund') else 'invoice_repartition_line_ids'
-        lines = sorted({value for row in taxes['records'] for value in row.get(repartition_field, [])})
-        repartitions = self._candidate_read('account.tax.repartition.line',
-            ['id', 'tax_id', 'factor_percent', 'repartition_type', 'account_id', 'tag_ids', 'document_type'],
-            [('id', 'in', lines)], 200, ('factor_percent', 'repartition_type', 'account_id', 'tag_ids', 'document_type'))
-        tags = self._candidate_read('account.account.tag', ['id', 'name', 'applicability', 'country_id'],
-            [('id', 'in', sorted({tag for row in repartitions['records'] for tag in row['tag_ids']}))],
-            200, ('name', 'applicability'))
-        reporting = (self._candidate_tax_reporting(tags['records'], company)
-            if taxes['state'] == repartitions['state'] == tags['state'] == 'observed'
-            and not any(row['has_more'] or row.get('unreturned_selected_ids') for row in (taxes, repartitions, tags))
-            and repartition_field not in taxes['missing_fields'] else
-            {'state': 'unknown', 'reason': 'tax_repartition_or_tag_inputs_unavailable_or_truncated'})
-        inspected_tax_ids = {row['id'] for row in taxes['records']}
-        uninspected_children = sorted({child for row in taxes['records']
-                                      for child in row.get('children_tax_ids', [])
-                                      if child not in inspected_tax_ids})
-        if uninspected_children:
-            reporting.update(state='unknown', reason='native_group_tax_children_not_inspected',
-                             uninspected_child_tax_ids=uninspected_children)
-        positions, mappings = self._candidate_fiscal_mappings(company, mapping_selection, limit)
-        rid = lambda value: value[0] if isinstance(value, (list, tuple)) and value else value
-        mappings['uninspected_linked_tax_ids'] = sorted({rid(row[field]) for row in mappings['records']
-            for field in ('tax_src_id', 'tax_dest_id') if row[field] and rid(row[field]) not in inspected_tax_ids})
-        if mapping_selection is not None and mapping_selection['scope'] == 'selected_taxes' and taxes.get('unreturned_selected_ids'):
-            mappings['coverage']['state'] = 'unknown'
-            mappings['coverage']['limits'].append('selected_tax_metadata_unreturned')
+        if 'accounts' in sections:
+            try:
+                account_fields = self.env['account.account']._fields
+            except KeyError:
+                account_fields = {}
+            if 'company_ids' in account_fields:
+                account_domain = [('company_ids', 'in', [company.id])]
+            elif 'company_id' in account_fields:
+                account_domain = [('company_id', '=', company.id)]
+            else:
+                account_domain = None
+            account_ids = request.get('account_ids') or [row['account_id'] for row in history['votes']]
+            if not account_ids and not request.get('account_name'):
+                accounts = {'state': 'not_selected', 'reason': 'no_selected_accounts_or_posted_history',
+                            'records': [], 'has_more': None,
+                            'next_action': 'Select actual account IDs or an account name; no chart prefix is a treatment candidate.'}
+            elif account_domain is None:
+                accounts = {'state': 'unknown', 'reason': 'native_account_model_or_company_scope_unavailable',
+                            'records': [], 'has_more': None}
+            else:
+                if account_ids:
+                    account_domain.append(('id', 'in', account_ids))
+                if request.get('account_name'):
+                    account_domain.append(('name', 'ilike', request['account_name']))
+                accounts = self._candidate_read('account.account',
+                    ['id', 'code', 'name', 'account_type', 'deprecated', 'reconcile', 'group_id', 'company_id', 'company_ids', 'tax_ids',
+                     'lu_vat_purchase_category', 'lu_annual_vat_fields', 'lu_pcn_code', 'lu_default_pcn_code'],
+                    account_domain, limit, ('code', 'name', 'account_type'))
+                forbidden = {'income', 'income_other'} if direction == 'purchase' else {'expense', 'expense_direct_cost', 'expense_depreciation'}
+                resolutions = self.env['account.account'].browse([r['id'] for r in accounts['records']])._lu_pcn_resolution(accounting_day.year)
+                for row in accounts['records']:
+                    row['direction_compatible'] = row['account_type'] not in forbidden
+                    row['pcn_resolution'] = resolutions[row['id']]
+                accounts['meaning'] = 'Actual chart fields; contrary-direction accounts require a supported exception, not label matching.'
+        if 'taxes' in sections:
+            history_tax_ids = sorted({tax for row in history['votes'] for tax in row['tax_ids']})
+            tax_ids = request.get('tax_ids') or history_tax_ids[:20]
+            history['tax_selection_has_more'] = not request.get('tax_ids') and len(history_tax_ids) > 20
+            tax_domain = [('company_id', '=', company.id), ('type_tax_use', '=', direction)]
+            if tax_ids:
+                tax_domain.append(('id', 'in', tax_ids))
+            taxes = self._candidate_read('account.tax',
+                ['id', 'name', 'description', 'invoice_label', 'amount', 'amount_type', 'type_tax_use', 'tax_scope',
+                 'company_id', 'active', 'price_include', 'tax_group_id', 'children_tax_ids',
+                 'invoice_repartition_line_ids', 'refund_repartition_line_ids', 'tax_exigibility', 'country_id'],
+                tax_domain, limit, ('name', 'type_tax_use', 'company_id'))
+            if tax_ids:
+                taxes['unreturned_selected_ids'] = sorted(set(tax_ids) - {row['id'] for row in taxes['records']})
+            repartition_field = 'refund_repartition_line_ids' if move_type.endswith('_refund') else 'invoice_repartition_line_ids'
+            lines = sorted({value for row in taxes['records'] for value in row.get(repartition_field, [])})
+            repartitions = self._candidate_read('account.tax.repartition.line',
+                ['id', 'tax_id', 'factor_percent', 'repartition_type', 'account_id', 'tag_ids', 'document_type'],
+                [('id', 'in', lines)], 200, ('factor_percent', 'repartition_type', 'account_id', 'tag_ids', 'document_type'))
+            tags = self._candidate_read('account.account.tag', ['id', 'name', 'applicability', 'country_id'],
+                [('id', 'in', sorted({tag for row in repartitions['records'] for tag in row['tag_ids']}))],
+                200, ('name', 'applicability'))
+            reporting = (self._candidate_tax_reporting(tags['records'], company)
+                if taxes['state'] == repartitions['state'] == tags['state'] == 'observed'
+                and not any(row['has_more'] or row.get('unreturned_selected_ids') for row in (taxes, repartitions, tags))
+                and repartition_field not in taxes['missing_fields'] else
+                {'state': 'unknown', 'reason': 'tax_repartition_or_tag_inputs_unavailable_or_truncated'})
+            inspected_tax_ids = {row['id'] for row in taxes['records']}
+            uninspected_children = sorted({child for row in taxes['records']
+                                          for child in row.get('children_tax_ids', [])
+                                          if child not in inspected_tax_ids})
+            if uninspected_children:
+                reporting.update(state='unknown', reason='native_group_tax_children_not_inspected',
+                                 uninspected_child_tax_ids=uninspected_children)
+            positions, mappings = self._candidate_fiscal_mappings(company, mapping_selection, limit)
+            rid = lambda value: value[0] if isinstance(value, (list, tuple)) and value else value
+            mappings['uninspected_linked_tax_ids'] = sorted({rid(row[field]) for row in mappings['records']
+                for field in ('tax_src_id', 'tax_dest_id') if row[field] and rid(row[field]) not in inspected_tax_ids})
+            if mapping_selection is not None and mapping_selection['scope'] == 'selected_taxes' and taxes.get('unreturned_selected_ids'):
+                mappings['coverage']['state'] = 'unknown'
+                mappings['coverage']['limits'].append('selected_tax_metadata_unreturned')
         result = {'company_id': company.id, 'direction': direction, 'move_type': move_type, 'selection': request,
-                  'partners': partners, 'history': history, 'accounts': accounts, 'taxes': taxes,
-                  'repartition_field': repartition_field, 'repartitions': repartitions, 'signed_tags': tags,
-                  'reporting': reporting, 'fiscal_positions': positions, 'fiscal_mappings': mappings,
+                  'requested_sections': list(dict.fromkeys(sections)),
+                  'not_requested_sections': sorted(available - set(sections)),
                   'meaning': 'Read-only native candidates/configuration. No amounts calculated, identity/treatment selected or permission granted.',
                   'fallback': 'Use ordinary inspect exact model/fields/domain for unknown, missing or truncated selections.'}
-        result['accounting_date'] = str(accounting_day)
-        result['accounting_date_basis'] = 'selected' if request.get('accounting_date') else 'current_native_date'
-        result['bank_context'] = self._bank_context(company, limit, request.get('accounting_date'))
+        if 'partners' in sections: result['partners'] = partners
+        if 'history' in sections: result['history'] = history
+        if 'accounts' in sections: result['accounts'] = accounts
+        if 'taxes' in sections:
+            result.update(taxes=taxes, repartition_field=repartition_field, repartitions=repartitions,
+                          signed_tags=tags, reporting=reporting, fiscal_positions=positions, fiscal_mappings=mappings)
+        if 'accounts' in sections or 'bank' in sections:
+            result['accounting_date'] = str(accounting_day)
+            result['accounting_date_basis'] = 'selected' if request.get('accounting_date') else 'current_native_date'
+        if 'bank' in sections:
+            result['bank_context'] = self._bank_context(company, limit, request.get('accounting_date'))
         result['observation_sha256'] = digest(result)
         if len(canonical(result).encode()) > 64 * 1024:
             return {'state': 'unknown', 'reason': 'candidate_context_delivery_budget_exceeded',
@@ -557,6 +581,34 @@ class AccountingWorkbench(models.AbstractModel):
                     'fallback': 'Inspect exact native fields/domains; observation hash is not a retained artifact or treatment.'}
         return result
 
+    def _candidate_capabilities(self, terms, limit):
+        """Inspect deployed metadata together; presence does not prove calculation support."""
+        if (not isinstance(terms, list) or not 1 <= len(terms) <= 5
+                or any(not isinstance(term, str) or not term.strip() or len(term) > 64 for term in terms)):
+            raise UserError('Capabilities require 1..5 nonblank search terms of at most 64 characters')
+        terms = list(dict.fromkeys(terms))
+        def domain(names):
+            predicates = [(name, 'ilike', term) for name in names for term in terms]
+            return ['|'] * (len(predicates) - 1) + predicates
+        result = {'terms': terms,
+                  'models': self._candidate_read('ir.model', ['model', 'name'], domain(['model', 'name']), limit, ('model', 'name')),
+                  'modules': self._candidate_read('ir.module.module', ['name', 'state'], domain(['name']), limit, ('name', 'state')),
+                  'meaning': 'Native metadata only. Module state and field presence are not proof that a requested calculation or workflow is supported. Missing/truncated metadata stays unknown.'}
+        try:
+            fields_by_name = self.env['account.move']._fields
+        except KeyError:
+            fields_by_name = None
+        matches = []
+        for name, field in sorted((fields_by_name or {}).items()):
+            label = getattr(field, 'string', '') or ''
+            if any(term.casefold() in (name + ' ' + label).casefold() for term in terms):
+                matches.append({'name': name, 'type': getattr(field, 'type', None),
+                                'string': label, 'readonly': getattr(field, 'readonly', None)})
+        result['account_move_fields'] = {'state': 'observed' if fields_by_name is not None else 'unknown',
+            'records': matches[:limit], 'has_more': len(matches) > limit,
+            'next_action': 'Use fields account.move FIELD for an exact contract, or knowledge for the installed operation.'}
+        return result
+
     @api.model
     def inspect(self, query=None):
         query = query or {}
@@ -564,6 +616,14 @@ class AccountingWorkbench(models.AbstractModel):
         limit = query.get('limit', 20)
         if type(limit) is not int or not 1 <= limit <= 100:
             raise UserError('Use limit 1..100')
+        if sum(key in query for key in ('model', 'candidate_context', 'bank_context', 'capabilities')) > 1:
+            raise UserError('Select one native model, candidate, bank or capability query')
+        if 'bank_context' in query:
+            if query['bank_context'] is not True:
+                raise UserError('bank_context requires true')
+            return {'bank_context': self._bank_context(company, limit, query.get('accounting_date'))}
+        if 'capabilities' in query:
+            return {'capabilities': self._candidate_capabilities(query['capabilities'], limit)}
         if 'candidate_context' in query:
             if query.get('model'):
                 raise UserError('Select candidate_context or an exact model query, not both')
