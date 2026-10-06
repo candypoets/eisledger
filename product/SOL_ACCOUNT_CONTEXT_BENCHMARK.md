@@ -162,9 +162,10 @@ passed, preserving the preceding run's correct hold behavior.
 3. **Completion after success:** SaaS's first composition returned `valid: true`
    and a usable handoff. Sol subsequently made three unsuccessful `field_sources`
    pointer probes, read extra help and composed again. This added five shell calls
-   after a valid result. No per-command timestamps were retained, so exact elapsed
-   time attribution is unavailable. A stronger successful-handoff stop signal and
-   exact provenance pointers would address a concrete observed source of waste.
+   after a valid result. The deeper audit recovered native command timestamps:
+   recomposition followed 51.515 seconds later. It also found a provenance contract
+   mismatch behind this behavior, so a stop instruction alone is insufficient.
+   See [the full trace audit](SOL_ACCOUNT_CONTEXT_DEEP_AUDIT.md).
 4. **Dependency coverage remains Sol's responsibility:** six correctly declared
    dependencies did not prevent an undeclared seventh posting. Recovery was
    correct in this trial, but tax research and correction cost more work. Do not
