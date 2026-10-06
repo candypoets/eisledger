@@ -1,3 +1,8 @@
+Routine accounting reports are generated and delivered by code after Sol exits.
+Sol does not review VAT/year-end PDFs, assess their figures or build per-report
+mappings. The detailed filing contracts below apply to explicitly requested filing
+work; human review before external submission stays separate from Sol.
+
 # Result and filing-preparation contract
 
 AGENTS.md owns the operating mandate and client reply. This file owns output

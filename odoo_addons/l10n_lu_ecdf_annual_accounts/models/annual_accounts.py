@@ -11,7 +11,6 @@ from dateutil.relativedelta import relativedelta
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
-from odoo.addons.l10n_lu_ecdf_annual_accounts.services.annual_profile import prepare_annual_profile
 
 
 class LuAnnualAccounts(models.Model):
@@ -288,120 +287,6 @@ class LuAnnualAccounts(models.Model):
                      for code, item in previous.items() if code not in codes]
             return rows, False, hashlib.sha256(raw).hexdigest()
         return self._ledger_profile_inputs(), False, False
-
-    def action_compute(self):
-        self.ensure_one()
-        inputs, current_snapshot_sha256, previous_snapshot_sha256 = self._profile_inputs()
-        profile = prepare_annual_profile(inputs)
-        self.line_ids.unlink()
-        rows = []
-        sequence = 10
-        for item in profile["pcn"]:
-            rows.append(
-                {
-                    "annual_accounts_id": self.id,
-                    "section": "pcn",
-                    "field_id": item["code"],
-                    "label": item["name"],
-                    "current_amount": float(item["current"]),
-                    "previous_amount": float(item["previous"]),
-                    "sequence": sequence,
-                }
-            )
-            sequence += 10
-        for section in ("balance", "pnl"):
-            sequence = 10
-            for item in profile[section]:
-                rows.append(
-                    {
-                        "annual_accounts_id": self.id,
-                        "section": section,
-                        "field_id": item["field_id"],
-                        "label": item["label"],
-                        "current_amount": float(item["current"]),
-                        "previous_amount": float(item["previous"]),
-                        "sequence": sequence,
-                    }
-                )
-                sequence += 10
-        self.env["lu.annual.accounts.line"].create(rows)
-        self.write(
-            {
-                "state": "computed",
-                "computed_at": fields.Datetime.now(),
-                "validated_at": False,
-                "validation_errors": False,
-                "generation_exceptions": "\n".join(profile["errors"]) if profile["errors"] else False,
-                "current_snapshot_sha256": current_snapshot_sha256,
-                "previous_snapshot_sha256": previous_snapshot_sha256,
-                "pcn_pdf": False,
-                "balance_pdf": False,
-                "pnl_pdf": False,
-                "pdf_generated_at": False,
-            }
-        )
-        return True
-
-    def action_validate(self):
-        self.ensure_one()
-        if self.state == "draft" or not self.line_ids:
-            self.action_compute()
-        errors = [self.generation_exceptions] if self.generation_exceptions else []
-        required = {
-            "balance": {"201", "405"},
-            "pnl": {"669"},
-        }
-        for section, field_ids in required.items():
-            present = set(self.line_ids.filtered(lambda line: line.section == section).mapped("field_id"))
-            if not field_ids.issubset(present):
-                errors.append("%s fields missing: %s" % (section, ", ".join(sorted(field_ids - present))))
-        self.write(
-            {
-                "validation_errors": "\n".join(errors) if errors else False,
-                "validated_at": fields.Datetime.now() if not errors else False,
-                "state": "locally_validated" if not errors else "computed",
-            }
-        )
-        if errors:
-            raise UserError(_("Annual-account local validation failed:\n%s") % "\n".join(errors))
-        return True
-
-    def _render_and_store(self, report_xmlid, binary_field, filename_field, checksum_field, filename):
-        report = self.env.ref(report_xmlid)
-        payload, _content_type = report._render_qweb_pdf(report.report_name, res_ids=self.ids)
-        self.write(
-            {
-                binary_field: base64.b64encode(payload),
-                filename_field: filename,
-                checksum_field: hashlib.sha256(payload).hexdigest(),
-            }
-        )
-
-    def action_generate_pdfs(self):
-        self.ensure_one()
-        if self.state not in {
-            "locally_validated", "expert_reviewed", "authority_platform_validated", "externally_submitted"
-        }:
-            self.action_validate()
-        year = self.period_start.year
-        self._render_and_store(
-            "l10n_lu_ecdf_annual_accounts.action_report_pcn",
-            "pcn_pdf", "pcn_pdf_filename", "pcn_pdf_sha256",
-            "annual-accounts-%s-PCN-review.pdf" % year,
-        )
-        self._render_and_store(
-            "l10n_lu_ecdf_annual_accounts.action_report_balance",
-            "balance_pdf", "balance_pdf_filename", "balance_pdf_sha256",
-            "annual-accounts-%s-balance-sheet-review.pdf" % year,
-        )
-        self._render_and_store(
-            "l10n_lu_ecdf_annual_accounts.action_report_pnl",
-            "pnl_pdf", "pnl_pdf_filename", "pnl_pdf_sha256",
-            "annual-accounts-%s-profit-loss-review.pdf" % year,
-        )
-        self.pdf_generated_at = fields.Datetime.now()
-        return True
-
     def action_reset(self):
         self.ensure_one()
         self.line_ids.unlink()

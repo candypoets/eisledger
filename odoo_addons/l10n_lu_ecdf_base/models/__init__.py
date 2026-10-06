@@ -6,3 +6,4 @@ from . import accounting_knowledge
 from . import accounting_workbench
 
 from . import financial_summary
+from . import account_reporting

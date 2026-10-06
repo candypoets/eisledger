@@ -252,3 +252,21 @@ def test_empty_intake_still_returns_native_scopes_for_assessment(tmp_path):
     assert result['view']['report_count'] == 1 and result['view']['remaining']['scope_handles'] == 1
     assert result['view']['reports'][0]['native_calculation_succeeded'] is None
     assert result['view']['reports'][0]['filing_readiness'] == 'operator_unassessed'
+
+
+def test_accounting_only_completion_needs_no_report_scopes_checks_or_rpc(tmp_path, monkeypatch, capsys):
+    job, root, _ = fixture(tmp_path)
+    register(job, root, evidence(root, 'internal/receipts.json'))
+    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job)); monkeypatch.setenv('EISLEDGER_WORKSPACE', str(root))
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda **kwargs: pytest.fail('Accounting-only completion must not call Odoo'))
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'decide', '--prepare', '--output', 'internal/automatic'])
+    odoo_cli.main()
+    prepared = json.loads(capsys.readouterr().out)
+    assert prepared['view']['reporting_mode'] == 'automatic'
+    assert prepared['scopes'] == {} and prepared['view']['report_count'] == 0
+    assert not {'scope', 'check', 'native'} & prepared['command_shapes'].keys()
+    commands = '\n'.join(line for line in COMMANDS.splitlines() if not line.startswith(('scope ', 'native ', 'check ')))
+    final = compose(job, root, prepared['bundle']['path'], commands.encode(), 'internal/automatic-finish')
+    result = json.loads((root / final['handoff']['result_path']).read_bytes())
+    assert result['filing_preparations'] == []
+    assert result['summary']['odoo_records'][0]['reference'] == '000123/26'

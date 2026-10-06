@@ -40,6 +40,9 @@ class Row(SimpleNamespace):
     def write(self, values):
         self.__dict__.update(values)
 
+    def working_draft_values(self):
+        return {'issues': [], 'rows': []}
+
     def action_compute(self):
         self.compute_calls += 1
         if self.compute_error:
@@ -210,7 +213,7 @@ def native():
         env[name] = Model(env, name)
     annual = env[namespace['REPORTS']['annual_vat']]
     annual._fields = {key: None for key in (*namespace['ANNUAL_VAT_INPUTS'], 'preparation_state', 'version_id', 'exceptions_json', 'ledger_snapshot_json')}
-    annual.action_prepare = annual.action_generate_pdf = lambda: None
+    annual.action_prepare = annual.action_generate_pdf = annual.action_compute = annual.working_draft_values = lambda: None
     wb = namespace['Workbench']()
     wb.env = env
     wb._lock = lambda: env.company
@@ -411,7 +414,7 @@ def test_periodic_calculation_survives_filing_identifier_failure(native, monkeyp
         raise UserError('declarer matricule missing')
     monkeypatch.setattr(Row, 'action_compute', compute)
     monkeypatch.setattr(Row, 'action_generate_xml', export)
-    result = native.wb.settle()
+    result = native.wb.settle(prepare_filings=True)
     assert report.calculation_trace_json == 'fresh-native-output'
     assert report.compute_calls == 1
     periodic = next(r for r in result['reports'] if r['kind'] == 'vat')
@@ -490,11 +493,11 @@ def test_source_order_canonical_deduplication_and_scope_memoization(native):
 def test_annual_and_year_end_binding_survives_computation_outcomes(native):
     annual = ensure(native, coverage('annual_vat'))
     accounts = ensure(native, coverage('year_end'))
-    first = native.wb.settle()
+    first = native.wb.settle(prepare_filings=True)
     assert {r['kind'] for r in first['reports']} == {'annual_vat', 'year_end'}
     bindings = [r.coverage_binding_json for r in native.env[TRACKERS].rows]
     versions = {r['kind']: r['version_id'] for r in first['reports']}
-    again = native.wb.settle()
+    again = native.wb.settle(prepare_filings=True)
     assert {r['kind']: r['version_id'] for r in again['reports']} == versions
     assert not any(r['recomputed'] for r in again['reports'])
     assert [r.coverage_binding_json for r in native.env[TRACKERS].rows] == bindings

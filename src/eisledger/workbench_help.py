@@ -28,7 +28,7 @@ TOPICS = {
         'selectors': '--partner-name NAME, --account-name NAME, --partner-ids ID ID, --account-ids ID ID, --tax-ids ID ID; omit unused selectors. Names <=160 chars, positive actual IDs <=20/selector, limit1..20.',
         'semantics': 'Target relevant partner/account names or selected IDs; direction alone returns chart prefixes, not ranked treatment. --save retains full native response/hash. Tax IDs alone print taxes/reporting/mappings; --candidate-section partners|accounts|history|taxes repeats to select output. Taxes always includes signed tags, report ancestry and fiscal mappings; omission is not empty native data. Bounded columns/rows preserve cells/coverage; saved exact pointers retrieve omitted sections locally. Exact --field retains native shape. Refresh relevant evidence after native changes. No classification or retry; other mapping contexts retain query-file API.'},
     'decide': {
-        'command': 'eisledger-odoo decide --prepare --settlement internal/SETTLEMENT.json --receipts internal/WORK/receipts.json --output internal/JOB/finish-input; then decide BUNDLE - --output internal/JOB/finish',
+        'command': 'eisledger-odoo decide --prepare --output internal/JOB/finish-input; then decide BUNDLE - --output internal/JOB/finish',
         'request': {
             'archive_categories': INTAKE_ARCHIVE_POLICY['categories'],
             'document': 'document ID[,ID] --archive CATEGORY/NATIVE_YEAR[/PERIOD] --disposition TEXT --assessment TEXT --pages 1,2|none [--unreadable 3] [--fact NAME SOURCE_HANDLE]; actual original basename, source excerpts/hashes and verified native links are helper-owned',
@@ -42,7 +42,7 @@ TOPICS = {
             'payroll': 'payroll-case ACTUAL_ID; payroll-issue ACTUAL_CASE_ID ACTUAL_ISSUE_ID. Novel review package/correction/external evidence shapes use existing full result API',
             'syntax': 'One command per line, shell quoting, never executed. Quoted text heredoc, no Python or JSON authoring. Distinct source/scope handles can share explicitly identical decisions; no inferred grouping. All required judgments must be explicit.',
         },
-        'record': 'decide --record - --output NEW_DIR records established document/exception/note/action/missing/risk during work, without settlement or RPC. Partial source coverage is explicit; readiness stays unassessed. It preserves originals and returns source/path/hash and recorded_exception_keys. Pinned --previous/--previous-sha256 reuses further record deltas or final decide BUNDLE COMMANDS; current scope checks remain explicit. Changed intake/source/text/evidence rejects reuse.',
+        'record': 'decide --record - --output NEW_DIR records established document/exception/note/action/missing/risk during work, without settlement or RPC. Partial source coverage is explicit; readiness stays unassessed. It preserves originals and returns source/path/hash and recorded_exception_keys. Pinned --previous/--previous-sha256 reuses further record deltas or final decide BUNDLE COMMANDS; accounting outcomes remain explicit; routine report generation is post-model. Changed intake/source/text/evidence rejects reuse.',
         'delta': 'decide SAME_BUNDLE - --previous internal/PREVIOUS/decisions.json --previous-sha256 EXACT_SHA --output NEW_DIR. Explicit replacements of named decisions, append distinct action/risk/missing items. No implicit exception clearing. Changed source/settlement bundle requires new explicit assessment.',
         'guards': 'Pinned same-job source inventory, settlement/scaffold/receipt/view/inspected-file hashes and registered-work freshness, every input and native scope, owner-tagged native blockers/blocked receipts, original native readbacks, exact originals and artifacts. Pending native call reviews still block handoff; local syntax error is zero RPC with no classifier retry.',
         'result': 'Private exact commands.txt, decisions.json, generated audit-plan/result-decisions, full audit.json/result.json. Compact validated handoff plus counts/hash references; runtime independently checks semantic/support completion. No automatic readiness, calculations or correspondence.'},
@@ -253,9 +253,9 @@ TOPICS = {
         'failure': 'Native ambiguous scopes or changed artifact bytes are retained as exact internal exceptions. Do not overwrite or bypass them.'},
     'annual-context': {
         'command': 'eisledger-odoo annual-context RECORD_ID [--search LABEL | --fields FIELD_ID ...] [--limit 20 --after 0] [--save FILE]',
-        'response': 'Installed year/form profile and official fieldlist hashes, exact bounded labels, computed_total/annual_mapping_allowed/formula_inputs, current annual_mapping_json and unresolved native gaps. Mapping flags reflect the native numeric-destination guard, not tax treatment or eligibility. read_only=true; no calculation, mapping choice or field ranking.',
+        'response': 'Installed year/form profile and official fieldlist hashes, exact bounded labels, computed_total/annual_mapping_allowed/formula_inputs, persistent account configuration contract and unresolved native gaps. Mapping flags reflect the native numeric-destination guard, not tax treatment or eligibility. read_only=true; no calculation, mapping choice or field ranking.',
         'native_method': 'lu.annual.vat.declaration.mapping_context(search=None, field_ids=None, limit=20, after=0) on the selected company singleton.',
-        'operator_work': 'Select account/tag contributions from source classification and native signs. Write annual_mapping_json with ordinary work record --text. No external download or Python writer is needed for supported installed profiles; unsupported years remain configuration gaps.',
+        'operator_work': 'Configure account.account lu_annual_vat_fields and lu_vat_purchase_category from accounting evidence once. Native tax postings retain purchase purpose. Do not write per-report annual_mapping_json or repeat document classification; unsupported years remain configuration gaps.',
         'paging': 'limit 1..100; after is a field-page offset; reuse form/year/search and follow next_after while has_more.',
     },
     'call-review':{
@@ -270,7 +270,7 @@ TOPICS = {
         'working': 'artifact-check SETTLEMENT --working [--company EXACT_LABEL --currency EXACT_LABEL] --output NEW_DIR verifies provisional snapshot/PDF hashes against native draft metadata, exact kind/scope and row inventory, and PDF parsing. Output pins the settlement and full inspection; bounded report summaries retain gaps and pointers. Identity comparisons not explicitly selected remain unassessed. Native filing blockers remain; no source treatment, PDF financial-cell/layout/visual review or statutory readiness is inferred. No RPC or rendering.',
         'response': 'Hash-bound full inspection evidence plus bounded field errors, page counts/flags and visual preview paths.',
         'coverage': 'Every delivered hash, every PDF snapshot cell including zeros, every exported XML financial cell, omitted nonzero snapshot cells, all page text/bounds. Native validation owns required XML presence and schema controls.',
-        'operator_work': 'Open previews and flagged pages; investigate source/period/content/layout. Record actual visual coverage. Mechanical checks do not assert expert/visual review or authority acceptance.',
+        'operator_work': 'Explicit engineering or human review only. Sol does not inspect generated reports during routine completion. Mechanical checks do not assert expert/visual review or authority acceptance.',
         'failure': 'Unsupported artifact contracts remain internal gaps requiring explicit inspection, not a request for different client documents.'},
     'result': {
         'scaffold': 'eisledger-odoo result-scaffold internal/settlement.json --output internal/scaffold.json --decisions-output internal/decisions.json',
@@ -308,6 +308,11 @@ TOPICS = {
         'handoff_reuse':'Successful result-compose already validates the exact file/artifact evidence/private call reviews and returns its checksum handoff. Reuse it directly; result-check is for an independently created or subsequently changed file/evidence or a precise validation question. Runtime still performs all source/native contract checks.',
         'template_method':'Edit generated decisions.json directly: concise reply/status/summary, one explicit shared assessment/check map with $evidence references, then short per-case differences. Keep full facts/exceptions/coverage in the hash-bound audit; do not repeat them in actions, risks, assessments and reply. Full result.schema.json is for novel fields/validation questions, not a routine reread after this exact template contract. Unknown defaults/placeholders cannot finish.',
         'failure': 'Exact validation issues; correct existing work only. Unreviewed native call preflight runs before composition writes output, so after explicit review the same untouched destination can be used. Existing files never overwrite. Runtime still verifies source identifiers, receipts and complete contract.'},
+}
+
+TOPICS['decide']['accounting_request'] = {
+    key: value for key, value in TOPICS['decide']['request'].items()
+    if key in {'document', 'archive_categories', 'exception', 'outcome', 'prose', 'syntax', 'payroll'}
 }
 
 

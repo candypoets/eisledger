@@ -467,6 +467,7 @@ def _main() -> None:
     settle = subcommands.add_parser('settle', help='Ensure affected native drafts, calculate changed inputs and deliver artifacts')
     settle.add_argument('--field', action='append')
     settle.add_argument('--current', action='store_true', help='Include current provisional periods; does not establish obligations or nil activity')
+    settle.add_argument('--prepare-filings', action='store_true', help='Explicitly prepare filing exports in addition to native working drafts')
     settle.add_argument('--save', type=Path, help='Retain complete settlement privately; print compact scope receipts')
     settle.add_argument('--prepare', type=Path, help='Prepare one completion bundle using retained current-job receipts; native result survives partial export')
     settle.add_argument('--receipts', type=Path, nargs='*', default=None, help='Override current-job receipt discovery with explicit saved files')
@@ -502,7 +503,7 @@ def _main() -> None:
     mode.add_argument('--prepare', action='store_true')
     mode.add_argument('--record', action='store_true', help='Retain source decisions incrementally before settlement; no RPC')
     decide.add_argument('--settlement', type=Path)
-    decide.add_argument('--receipts', type=Path, nargs='*', default=[])
+    decide.add_argument('--receipts', type=Path, nargs='*', default=None)
     decide.add_argument('--previous', type=Path)
     decide.add_argument('--previous-sha256')
     decide.add_argument('--output', type=Path, required=True)
@@ -624,9 +625,11 @@ def _main() -> None:
             if isinstance(payload, str): payload = payload.encode('utf-8')
             result = record(job, workspace, payload, args.output, previous=args.previous, previous_sha256=args.previous_sha256)
         elif args.prepare:
-            if not args.settlement or args.bundle or args.commands or bool(args.previous) != bool(args.previous_sha256):
-                parser.error('Prepare requires --settlement and explicit --receipts; no decision input')
-            result = prepare(job, workspace, args.settlement, args.receipts, args.output,
+            if args.bundle or args.commands or bool(args.previous) != bool(args.previous_sha256):
+                parser.error('Prepare accepts an optional settlement and pinned source decisions; no decision input')
+            from .workbench_completion import receipts
+            selected = args.receipts if args.receipts is not None else receipts(job, workspace)
+            result = prepare(job, workspace, args.settlement, selected, args.output,
                              previous=args.previous, previous_sha256=args.previous_sha256)
         else:
             if not args.bundle or not args.commands or args.settlement or args.receipts or args.previous_sha256 and not args.previous:
@@ -987,6 +990,7 @@ def _main() -> None:
                     result = {'reports': result['drafts'], 'blockers': [], 'external_authority': False}
             else:
                 options = {'include_current': True} if args.current else {}
+                if args.prepare_filings: options['prepare_filings'] = True
                 result = client.execute_kw(MODEL, 'settle', [], options)
             if args.command == 'settle' or args.command == 'status' and args.deliver:
                 from uuid import uuid4

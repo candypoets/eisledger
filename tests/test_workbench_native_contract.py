@@ -25,10 +25,8 @@ def test_bounded_exact_argv_and_manifest_selection_do_not_write_or_query(tmp_pat
     assert value['commands']['candidate_context'] == [
         'eisledger-odoo', 'inspect', '--candidates', 'SELECT_purchase_OR_sale', '--limit', '10',
         '--save', 'internal/job_a/native-work/native-candidates-01.json']
-    assert value['commands']['artifact_check'] == [
-        'eisledger-odoo', 'artifact-check',
-        'internal/job_a/native-work/native-settlement-01.json', '--output',
-        'internal/job_a/native-work/native-inspection-01']
+    assert 'artifact_check' not in value['commands'] and 'settle' not in value['commands']
+    assert '--settlement' not in value['commands']['decide_prepare']
     assert value['sources']['manifest']['sha256'] == 'a' * 64
     assert value['sources']['pointer'] == '/attachments'
     assert 'source_path' in value['sources']['selection'] and 'sha256' in value['sources']['selection']
@@ -57,13 +55,13 @@ def test_unedited_template_cannot_compile_or_guess_record_ids(tmp_path):
 def test_exact_help_selections_fit_realistic_bootstrap_job_path(tmp_path):
     value = contract(tmp_path, 'internal/job_12345678901234567890/bootstrap/native-work')
     assert len(json.dumps(value, ensure_ascii=False).encode()) <= MAX_CONTRACT_BYTES
-    assert value['help']['completion'] == ['eisledger-odoo', 'workbench-help', 'decide', '--field', '/request']
+    assert value['help']['completion'] == ['eisledger-odoo', 'workbench-help', 'decide', '--field', '/accounting_request']
     assert value['help']['generic_apply'][-2:] == ['--field', '/request_schema']
     assert value['help']['coverage'][-2:] == ['--field', '/coverage_apply']
     preview = select_fields(help_contract('audit'), ['/preview_review'])['/preview_review']
     assert preview['inspection'] == 'internal/INSPECTION/inspection.json'
     assert preview['all_supplied_previews'] is True
-    assert 'Mechanical' in value['review'] and 'actual coverage' in value['review']
+    assert 'no model report-review pass' in value['review']
 
 
 @pytest.mark.parametrize('model,ids,values,actions', [

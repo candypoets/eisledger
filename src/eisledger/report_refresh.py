@@ -1,4 +1,4 @@
-"""Completion-time native report refresh; Sol owns applicability and readiness.
+"""Post-model native report calculation and unchanged artifact delivery.
 
 No amounts or obligations are inferred by the wrapper. Native settlement is
 idempotent; supported exports use the existing document/download lane.
@@ -10,10 +10,48 @@ import json
 from pathlib import Path
 
 from .accounting_workbench import MODEL, deliver_settlement_partial
-from .workbench_artifacts import private_path, save_private, settlement_brief
+from .workbench_artifacts import private_path, save_private, settlement_brief, artifact_bytes
+from .contracts import CHECKS, Preparation
+
+
+def draft_preparations(native, workspace, evidence):
+    """Publish native observations, never assert accounting completeness/review."""
+    cases = []
+    for report in native.get('reports', []):
+        scope = report['scope']
+        artifacts = []
+        working = report.get('working_artifacts', [])
+        for artifact in [*report.get('delivered_artifacts', []), *working]:
+            ref, _ = artifact_bytes(workspace, artifact)
+            pdf, xml = ref.path.endswith('.pdf'), ref.path.endswith('.xml')
+            artifacts.append({**ref.model_dump(), 'role': 'review_pdf' if pdf else 'filing_export' if xml else 'supporting_document',
+                'content_type': 'application/pdf' if pdf else 'application/xml' if xml else 'application/json',
+                'generator': 'Odoo eisledger.accounting.draft' if artifact in working else 'Odoo ecdf.filing.version',
+                'generator_version': 'native-working-draft-v4' if artifact in working else 'immutable-v' + str(report['version_id']),
+                'schema_id': 'ecdf-v2' if xml else None,
+                'odoo_records': [{'model': report['model'], 'id': report['record_id'], 'payload_sha256': None}]})
+        problems = [*report.get('blockers', []), *[row for row in native.get('export_errors', [])
+                    if (row['model'], row['record_id']) == (report['model'], report['record_id'])]]
+        blockers = [{'code': row.get('reason', 'native_report_exception')[:100],
+                     'message': json.dumps(row, ensure_ascii=False, default=str)[:2000]} for row in problems]
+        cases.append(Preparation.model_validate({
+            'kind': {'vat': 'tva_periodic', 'annual_vat': 'tva_annual', 'year_end': 'year_end'}[report['kind']],
+            'scope': {'vat': 'periodic_vat', 'annual_vat': 'annual_vat', 'year_end': 'annual_accounts'}[report['kind']],
+            'date_from': scope['period_start'], 'date_to': scope['period_end'],
+            'period_basis': 'financial_year' if report['kind'] == 'year_end' else 'calendar_year' if report['kind'] == 'annual_vat'
+                            else {'monthly': 'calendar_month', 'quarterly': 'calendar_quarter'}.get(scope.get('filing_frequency'), 'unknown'),
+            'purpose': 'draft', 'correction_reference': None, 'state': 'needs_input' if blockers else 'preparing',
+            'trigger': 'current_draft',
+            'assessment': 'Automatically generated native working draft. Posted-ledger figures and native exceptions are delivered unchanged; accounting completeness and filing readiness are not established.',
+            'blockers': blockers[:50], 'artifacts': artifacts, 'external_evidence': [],
+            'checks': [{'code': code, 'status': 'passed' if code == 'generation_checked' and artifacts and report.get('working_calculation_succeeded') else 'unknown',
+                        'evidence': [evidence] if code == 'generation_checked' and artifacts and report.get('working_calculation_succeeded') else []}
+                       for code in sorted(CHECKS)]}).model_dump())
+    return cases
 
 
 def refresh_reports(client, workspace: Path, job_id: str, result: dict) -> tuple[dict, list[dict]]:
+    workspace = Path(workspace).resolve()
     native = client.execute_kw(MODEL, 'settle', [], {'include_current': True})
     deliver_settlement_partial(client, native, workspace)
     export_errors = native['export_errors']
@@ -36,29 +74,31 @@ def refresh_reports(client, workspace: Path, job_id: str, result: dict) -> tuple
                'sha256': hashlib.sha256(destination.read_bytes()).hexdigest()}
     else:
         ref = save_private(workspace, destination, native)
-    issues = []
-    for report in native.get('reports', []):
-        kind = {'vat': 'tva_periodic', 'annual_vat': 'tva_annual', 'year_end': 'year_end'}[report['kind']]
-        scope = report['scope']
-        matches = [case for case in result.get('filing_preparations', []) if case.get('kind') == kind
-                   and case.get('date_from') == scope['period_start']
-                   and case.get('date_to') == scope['period_end']]
-        if len(matches) != 1:
-            issues.append({'location': ['filing_preparations', kind, scope['period_start'], scope['period_end']],
-                'message': 'Automatically refreshed native draft needs one exact scoped assessment. '
-                           'Assess applicability, partial work and blockers from retained evidence; '
-                           'do not invent completeness or file a nil return.', 'settlement': ref})
-        elif matches[0].get('state') == 'prepared' and (
-                report.get('blockers') or not report.get('version_id')):
-            issues.append({'location': ['filing_preparations', kind, scope['period_start'], scope['period_end']],
-                'message': 'Fresh native settlement remains blocked or lacks a filing version; '
-                           'retain the draft and honest unresolved readiness.', 'settlement': ref})
-        elif matches[0].get('state') == 'prepared':
-            declared = {artifact.get('sha256') for artifact in matches[0].get('artifacts', [])}
-            if any(artifact['sha256'] not in declared for artifact in report.get('delivered_artifacts', [])):
-                issues.append({'location': ['filing_preparations', kind, scope['period_start'], scope['period_end']],
-                    'message': 'Prepared assessment must register the freshly exported native artifacts.',
-                    'settlement': ref})
+    # Report generation cannot request another model turn. Keep payroll and
+    # evidenced external observations; replace routine model-authored financial
+    # assessments with the current native drafts and exact exported references.
+    retained = [case for case in result.get('filing_preparations', [])
+                if case['kind'] == 'payroll' or case.get('external_evidence')]
+    from .filing_preparation import case_key, canonical, validated_preparations
+    cases = {canonical(case_key(case)): case for case in retained}
+    for draft in draft_preparations(native, workspace, ref):
+        key = canonical(case_key(draft))
+        previous = cases.get(key)
+        if previous:
+            # An external observation on this same draft must survive refresh,
+            # without duplicating a case or retaining model report assessments.
+            draft['external_evidence'] = previous.get('external_evidence', [])
+            files = {artifact['path']: artifact for artifact in previous['artifacts']}
+            for artifact in draft['artifacts']:
+                if artifact['path'] in files and files[artifact['path']]['sha256'] != artifact['sha256']:
+                    raise ValueError('Conflicting artifact metadata during draft refresh')
+                files[artifact['path']] = artifact
+            draft['artifacts'] = list(files.values())
+        cases[key] = draft
+    prepared = {'filing_preparations': list(cases.values())}
+    validated_preparations(prepared)
+    result['filing_preparations'] = prepared['filing_preparations']
     state = 'partial' if export_errors else 'blocked' if native.get('blockers') else 'refreshed'
     return {'state': state, 'settlement': ref,
-            **settlement_brief(native), 'export_errors': export_errors}, issues
+            **settlement_brief(native), 'export_errors': export_errors,
+            'model_review_requested': False}, []

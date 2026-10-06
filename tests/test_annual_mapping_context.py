@@ -67,7 +67,7 @@ def test_native_context_requires_company_singleton_and_retains_unresolved_gaps(s
         exceptions_json='[{"kind":"unmapped_account","account_id":17}]', ensure_one=lambda: None)
     result = namespace['mapping_context'](record, field_ids=['002'])
     assert result['unresolved'] == [{'kind': 'unmapped_account', 'account_id': 17}]
-    assert result['record_id'] == 7 and result['mapping']['accounts'] == {}
+    assert result['record_id'] == 7 and result['mapping_provider'] == 'persistent_native_account_configuration'
     record.env.company = SimpleNamespace(id=2)
     with pytest.raises(ValueError, match='company'):
         namespace['mapping_context'](record)

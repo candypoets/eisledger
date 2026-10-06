@@ -18,7 +18,7 @@ class LuAnnualVatDeclaration(models.Model):
     filing_regime = fields.Selection([('annual_only','Annual only'),('quarterly','Quarterly with annual reconciliation'),('monthly','Monthly with annual reconciliation')],required=True)
     form_type = fields.Selection([('TVA_DECA','Standard annual'),('TVA_DECAS','Simplified annual')],default='TVA_DECA',required=True)
     choice_fields_json = fields.Text(default='{}',required=True)
-    source_mode = fields.Selection([('manual','Evidenced field inputs'),('ledger','Odoo ledger')],default='manual',required=True)
+    source_mode = fields.Selection([('manual','Evidenced field inputs'),('ledger','Odoo ledger')],default='ledger',required=True)
     annual_mapping_json = fields.Text(default='{}',required=True)
     field_values_json = fields.Text(required=True,default='{}')
     adjustment_fields_json = fields.Text(default='{}',required=True)
@@ -90,17 +90,14 @@ class LuAnnualVatDeclaration(models.Model):
         try:
             context = field_context(self.form_type, self.year, search=search,
                                     field_ids=field_ids, limit=limit, after=after)
-            mapping = json.loads(self.annual_mapping_json)
             gaps = json.loads(self.exceptions_json or '[]')
             context.update(record_id=self.id, company_id=self.company_id.id,
-                mapping={kind: dict(list(mapping.get(kind, {}).items())[:limit]) for kind in ('accounts', 'tags')},
-                mapping_counts={kind: len(mapping.get(kind, {})) for kind in ('accounts', 'tags')},
-                mapping_has_more=any(len(mapping.get(kind, {})) > limit for kind in ('accounts', 'tags')),
                 unresolved=gaps[:limit], unresolved_count=len(gaps), unresolved_has_more=len(gaps) > limit,
-                full_mapping_fields=['annual_mapping_json', 'exceptions_json'],
-                mapping_contract={'accounts': {'actual_native_account_id': {'fields': ['selected_annual_field'],
-                    'sign': 'explicit native contribution sign', 'reason': 'evidenced treatment; empty fields require exclusion reason'}},
-                    'tags': {'actual_signed_reporting_field': {'field': 'selected annual field or null', 'reason': 'evidenced annual reporting classification'}}})
+                full_mapping_fields=['exceptions_json'],
+                mapping_provider='persistent_native_account_configuration',
+                mapping_contract={'model': 'account.account', 'annual_fields': 'lu_annual_vat_fields',
+                    'purchase_category': 'lu_vat_purchase_category',
+                    'classification': 'Configure from accounting evidence once; no per-report mappings.'})
             return context
         except (ValueError, KeyError, TypeError) as exc:
             raise UserError(str(exc)) from exc
@@ -155,12 +152,14 @@ class LuAnnualVatDeclaration(models.Model):
                         tags.append({'id':tag.id,'field':match[2],'sign':1 if match[1]=='+' else -1})
                     elif line.balance and tag.country_id.code=='LU':
                         issues.append({'kind':'unrecognized_tax_tag','line_id':line.id,'tag_id':tag.id})
-                entries.append({'id':line.id,'move_id':line.move_id.id,'date':str(line.date),'account_id':line.account_id.id,'account_type':line.account_id.account_type,'balance':str(line.balance),'tax_tag_invert':line.tax_tag_invert,'tags':tags,'tax_report_eligible':line.id in eligible_ids})
-            mapping=json.loads(self.annual_mapping_json)
+                entries.append({'id':line.id,'move_id':line.move_id.id,'date':str(line.date),'account_id':line.account_id.id,'account_type':line.account_id.account_type,'balance':str(line.balance),'tax_tag_invert':line.tax_tag_invert,'tags':tags,'tax_report_eligible':line.id in eligible_ids,
+                    'annual_fields': (line.account_id.lu_annual_vat_fields or '').split(),
+                    'purchase_category':line._lu_purchase_category() if line.tax_line_id else line.account_id.lu_vat_purchase_category,
+                    'stock_purchase_field':line._lu_stock_purchase_field()})
             cash_basis=bool(json.loads(self.choice_fields_json).get('205'))
-            values,unmapped,trace=derive_annual_fields(self.year,entries,mapping,self.form_type,cash_basis=cash_basis)
+            values,unmapped,trace=derive_annual_fields(self.year,entries,None,self.form_type,cash_basis=cash_basis)
             issues.extend(unmapped)
-            ledger={'company_id':self.company_id.id,'year':self.year,'entries':entries,'mapping':mapping,'contributions':trace,'recognition_provider':'odoo.account.move.line._get_tax_exigible_domain','cash_basis':cash_basis}
+            ledger={'company_id':self.company_id.id,'year':self.year,'entries':entries,'mapping_provider':'persistent_account_configuration_and_native_tax_postings','contributions':trace,'recognition_provider':'odoo.account.move.line._get_tax_exigible_domain','cash_basis':cash_basis}
             super(LuAnnualVatDeclaration, self).write({'field_values_json':json.dumps(values,sort_keys=True),'ledger_snapshot_json':json.dumps(ledger,sort_keys=True,separators=(',',':'))})
             try:
                 periods=self._periodic_sources()

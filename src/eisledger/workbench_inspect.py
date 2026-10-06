@@ -146,7 +146,7 @@ def saved_projection(workspace,path,pointers,expected_hash=None, *, rows=False, 
 def account_field_contract(client):
     """Actual native field names, not semantic aliases or accounting guidance."""
     metadata=client.execute_kw('account.account','fields_get',[],{'attributes':['type','string','readonly']})
-    base={'id','code','name','account_type','reconcile','currency_id','company_id','company_ids'}
+    base={'id','code','name','account_type','reconcile','currency_id','company_id','company_ids', 'lu_annual_vat_fields', 'lu_vat_purchase_category'}
     matching=sorted(name for name in metadata if 'pcn' in name.lower())
     selected=sorted(base & set(metadata))+matching[:20]
     return {'model':'account.account','fields':{name:metadata[name] for name in selected},

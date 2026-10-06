@@ -38,7 +38,13 @@ def prepare(job, workspace, settlement, receipts, destination, *, previous=None,
     from .workbench_completion import _identity, snapshot
     original_identity, original_receipts = _identity(job), snapshot(job, root)
     # Only explicitly selected files, no recursive event-history scan.
-    native, settlement_ref = _load(root, settlement)
+    if settlement is None:
+        # Accounting-only handoff: the runtime owns report calculation/delivery
+        # after the model exits. This is not a synthetic native success receipt.
+        native = {'reports': [], 'blockers': [], 'mode': 'automatic_reporting'}
+        settlement_ref = save_private(root, str(destination) + '-accounting.json', native)
+    else:
+        native, settlement_ref = _load(root, settlement)
     template = audit_template(job, root, receipts, retain_unverified=True)
     from .workbench_completion_view import source_checkpoint, build, brief
     prior, prior_ref = source_checkpoint(job, root, template, previous, previous_sha256)
@@ -89,6 +95,7 @@ def prepare(job, workspace, settlement, receipts, destination, *, previous=None,
     bundle = {'schema_version': 1, 'template': template_ref, 'scaffold': scoped_scaffold,
               'settlement': settlement_ref, 'verified_receipts': verified_ref, 'scopes': scopes,
               'native_blockers': blockers, 'outcomes': outcomes}
+    bundle['reporting_mode'] = 'automatic' if settlement is None else 'explicit'
     view, view_ref = build(job, root, folder, native, bundle, template, prior, prior_ref)
     if (view['identity'] != original_identity or view['receipt_index'] != original_receipts
             or _identity(job) != original_identity or snapshot(job, root) != original_receipts):
@@ -100,6 +107,8 @@ def prepare(job, workspace, settlement, receipts, destination, *, previous=None,
         argv += ['--previous', prior_ref['path'], '--previous-sha256', prior_ref['sha256']]
     from .workbench_help import TOPICS
     shapes = {key: TOPICS['decide']['request'][key] for key in ('scope', 'exception', 'native', 'outcome', 'check', 'prose', 'syntax')}
+    if settlement is None:
+        for key in ('scope', 'native', 'check'): shapes.pop(key)
     if view['remaining']['source_ids']:
         shapes['document'] = TOPICS['decide']['request']['document']
         shapes['archive_categories'] = TOPICS['decide']['request']['archive_categories']

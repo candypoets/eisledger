@@ -93,6 +93,15 @@ class Model:
 
 
 class AnnualRow(Row):
+    def action_compute(self):
+        self.compute_calls += 1
+        self.version_id = False
+        self.ledger_snapshot_json = '{"native":"supported computation"}'
+        self.field_values_json = '{"native":"literal output"}'
+        self.exceptions_json = '[]'
+        self.preparation_state = 'computed'
+        return True
+
     def action_prepare(self):
         self.prepare_calls += 1
         self.ledger_snapshot_json = '{"native":"supported computation"}'
@@ -145,7 +154,7 @@ def native():
             periodic_version_ids=Rows(), reconciliation_notes_json='{}', choice_fields_json='{}',
             periodic_snapshots_json='[]', field_values_json='{}', ledger_snapshot_json=False,
             exceptions_json='[]', preparation_state='draft', version_id=False,
-            prepare_calls=0, blocked=False, pdf_failure=False)
+            prepare_calls=0, compute_calls=0, blocked=False, pdf_failure=False)
         row._fields = {name: None for name in namespace['ANNUAL_VAT_INPUTS']}
         return row
 
@@ -156,11 +165,14 @@ def native():
     env.cr = SimpleNamespace(savepoint=lambda: nullcontext())
     env[ANNUAL]._fields = {name: None for name in namespace['ANNUAL_VAT_INPUTS'] +
         ('preparation_state', 'version_id', 'exceptions_json', 'ledger_snapshot_json')}
+    env[ANNUAL].action_compute = lambda: None
+    env[ANNUAL].working_draft_values = lambda: None
     env[ANNUAL].action_prepare = lambda: None
     env[ANNUAL].action_generate_pdf = lambda: None
     workbench = namespace['Workbench']()
     workbench.env = env
     workbench._lock = lambda: company
+    workbench._retain_working_draft = lambda outcome: None
     return SimpleNamespace(workbench=workbench, company=company, env=env, namespace=namespace)
 
 
@@ -170,7 +182,7 @@ def scope(regime='quarterly', year=2026):
 
 def run(native):
     return native.workbench._settle_annual_vat(native.company, scope(native.company.l10n_lu_vat_filing_regime),
-                                             native.env['eisledger.accounting.draft'])
+                                             native.env['eisledger.accounting.draft'], prepare_filings=True)
 
 
 @pytest.mark.parametrize('regime', ['quarterly', 'monthly', 'annual_only'])
@@ -328,7 +340,7 @@ def test_missing_native_annual_capability_blocks_without_creating_draft(native, 
     elif missing == 'field':
         del native.env[ANNUAL]._fields['year']
     else:
-        del native.env[ANNUAL].action_prepare
+        del native.env[ANNUAL].action_compute
     result = native.workbench.settle()
     assert result['reports'] == [] and result['blockers'][0]['owner'] == 'capability'
     assert native.env['eisledger.accounting.draft'].created == []
@@ -384,3 +396,16 @@ def test_generated_annual_delivery_refuses_missing_required_artifact(tmp_path):
               'artifacts': {'xml_sha256': 'x', 'snapshot_sha256': 's', 'pdf_sha256': False}}
     with pytest.raises(ValueError, match='lacks required artifacts'):
         deliver_settlement(None, {'reports': [report]}, tmp_path)
+
+
+def test_default_refresh_calculates_without_filing_setup_and_reuses_native_draft(native):
+    method = native.workbench._settle_annual_vat
+    first, gap = method(native.company, scope(), native.env['eisledger.accounting.draft'])
+    report = native.env[ANNUAL].rows[0]
+    assert gap is None and first['working_calculation_succeeded']
+    assert first['readiness'] == 'draft_generated' and not first.get('version_id')
+    assert report.compute_calls == 1 and report.prepare_calls == 0
+    second, _ = method(native.company, scope(), native.env['eisledger.accounting.draft'])
+    assert not second['recomputed'] and report.compute_calls == 1
+    filing, _ = run(native)
+    assert filing['version_id'] == 81 and report.prepare_calls == 1

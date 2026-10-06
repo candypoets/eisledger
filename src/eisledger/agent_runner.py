@@ -684,9 +684,10 @@ def _codex_prompt(
          "For native records/invoices/bank matches prefer concise work text commands; "
          "the helper owns JSON/source bindings/native readback envelopes. Do not write "
          "Python plan builders. Native candidates use inspect --candidates purchase|sale with selector flags. "
-         "For completion prefer settle --current --prepare NEW_PRIVATE_DIR, then its returned text decide argv "
+         "For completion use decide --prepare --output NEW_PRIVATE_DIR, then its returned text decide argv "
          "to retain judgments once and assemble audit/result; no JSON completion scripts. "
-         "For supported accounting use the workbench skill's work/apply/settle "
+         "Reports are generated and delivered by code after your session; do not inspect or verify them. "
+         "For supported accounting use the workbench skill's work/apply "
          "path and generic native APIs for gaps. For positively verified empty-state "
          "intake, author the explicit decisions and compose through intake; no separate "
          "empty settlement or audit/result formatting script is needed. Complete all "
@@ -783,13 +784,6 @@ def _run_codex_job(
             except (OSError,ValueError,TypeError) as exc:
                 return ['Invalid complete-result file handoff: '+str(exc)[:1000]]
         issues = _final_validation_feedback(final_path)
-        if source_client is not None:
-            from .report_refresh import refresh_reports
-            refreshed, report_issues = refresh_reports(source_client, workspace, job['id'],
-                                                       json.loads(final_path.read_text()))
-            (job_path.parent / 'automatic-report-refresh.json').write_text(
-                json.dumps(refreshed, ensure_ascii=False, indent=2) + '\n')
-            issues += report_issues
         if source_snapshot is not None:
             report = check_identifiers(source_client, source_snapshot, workspace)
             (job_path.parent / "source-identifier-check.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -840,6 +834,15 @@ def _run_codex_job(
         strategy=strategy,
     )
     result = _validate_final_with_repair(final_path)
+    if source_client is not None:
+        from .report_refresh import refresh_reports
+        try:
+            refreshed, _ = refresh_reports(source_client, workspace, job['id'], result)
+        except (OSError, ValueError, RuntimeError) as error:
+            refreshed = {'state': 'partial', 'model_review_requested': False,
+                'error': str(error)[:1000], 'reports': [], 'export_errors': []}
+        (job_path.parent / 'automatic-report-refresh.json').write_text(
+            json.dumps(refreshed, ensure_ascii=False, indent=2) + '\n')
     refreshed_path = job_path.parent / 'automatic-report-refresh.json'
     if refreshed_path.exists():
         refreshed = json.loads(refreshed_path.read_text())

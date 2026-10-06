@@ -41,7 +41,7 @@ def preparation_context(now=None):
     local = (now or datetime.now(ZoneInfo("Europe/Luxembourg"))).astimezone(ZoneInfo("Europe/Luxembourg"))
     return {"schema_version": 1, "timezone": "Europe/Luxembourg", "current_date": local.date().isoformat(),
             "as_of": local.isoformat(), "trigger": "accepted_client_email",
-            "instruction": "Assess applicable pending filing periods during this run; date is not completeness evidence. No scheduled wakeups or external submissions."}
+            "instruction": "Code generates and delivers VAT/year-end drafts after the accounting session. Sol resolves accounting inputs, without reviewing generated reports or assessing routine report scopes. Date is not completeness evidence; no scheduled wakeups or external submissions."}
 
 
 def previous_preparations(store, tenant_id):

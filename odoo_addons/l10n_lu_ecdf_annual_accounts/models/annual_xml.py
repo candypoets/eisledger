@@ -16,10 +16,11 @@ class AnnualAccountsXml(models.Model):
     xml_file_reference = fields.Char(copy=False)
     ecdf_reference_request_key = fields.Char(readonly=True, copy=False)
     filing_version_id = fields.Many2one('ecdf.filing.version',readonly=True,copy=False)
+    working_snapshot_json = fields.Text(readonly=True, copy=False)
 
     def write(self, values):
         if set(values) & {'period_start','period_end','company_id','source_mode','current_snapshot_csv','previous_snapshot_csv','small_entity_confirmed','average_staff','average_staff_confirmed','pcn_account_mapping_json','xml_source_evidence_json','previous_period_start','previous_period_end','closing_move_ids','earnings_evidence_json'}:
-            values={**values,'filing_version_id':False,'xml_file_reference':False}
+            values={**values,'filing_version_id':False,'xml_file_reference':False,'working_snapshot_json':False}
             # Invalidate review metadata too; existing immutable versions survive.
             values.update({key:False for key in ('pcn_pdf','pcn_pdf_filename','pcn_pdf_sha256','balance_pdf','balance_pdf_filename','balance_pdf_sha256','pnl_pdf','pnl_pdf_filename','pnl_pdf_sha256','pdf_generated_at','validated_at')})
             values['state']='draft'
@@ -40,16 +41,15 @@ class AnnualAccountsXml(models.Model):
             accounts,current_sha,previous_sha=self._profile_inputs()
             if not self.average_staff_confirmed:
                 raise ValueError('Evidenced average staff value must be confirmed, including zero')
-            mapping=json.loads(self.pcn_account_mapping_json or '{}')
-            if set(mapping) - {item['code'] for item in accounts}:
-                raise ValueError('Account mapping contains codes absent from source')
-            accounts=[{**item, **({'pcn_code':mapping[item['code']]} if item['code'] in mapping else {})} for item in accounts]
+            accounts = self._classified_accounts(accounts)
             if self.source_mode=='audited_snapshot':
                 if not self.previous_snapshot_csv:
                     raise ValueError('Comparative audited snapshot required; do not invent zero comparatives')
                 evidence += [{'reference':self.current_snapshot_filename or 'current_snapshot_csv','sha256':current_sha},{'reference':self.previous_snapshot_filename or 'previous_snapshot_csv','sha256':previous_sha}]
             elif self.source_mode == 'ledger_comparative':
                 evidence += [{'reference': self.previous_snapshot_filename or 'previous_snapshot_csv', 'sha256': previous_sha}]
+            evidence.append({'reference': 'odoo-ledger-annual-inputs',
+                'sha256': hashlib.sha256(json.dumps(accounts, sort_keys=True).encode()).hexdigest()})
             snapshot=annual_snapshot(year=self.period_start.year,period_start=str(self.period_start),period_end=str(self.period_end),as_of=str(fields.Date.context_today(self)),accounts=accounts,average_staff=self.average_staff,small_entity_confirmed=self.small_entity_confirmed,source_evidence=evidence)
             snapshot['source_mode']=self.source_mode
             previous_start,previous_end=self._financial_periods()
@@ -94,12 +94,7 @@ class AnnualAccountsXml(models.Model):
             blockers.append({'input': 'xml_source_evidence_json', 'problem': str(exc)})
         try:
             accounts, _, _ = self._profile_inputs()
-            mapping = json.loads(self.pcn_account_mapping_json or '{}')
-            if not isinstance(mapping, dict) or any(not isinstance(v, str) for v in mapping.values()):
-                raise ValueError('Mapping must be an object of source codes to PCN leaf-code strings')
-            if set(mapping) - {row['code'] for row in accounts}:
-                raise ValueError('Account mapping contains codes absent from source')
-            mapped = [{**row, **({'pcn_code': mapping[row['code']]} if row['code'] in mapping else {})} for row in accounts]
+            mapped = self._classified_accounts(accounts)
             mapping_issues = pcn_mapping_issues(self.period_start.year, mapped)
         except (UserError, ValueError, TypeError) as exc:
             blockers.append({'input': 'source_accounts', 'problem': str(exc)})
@@ -108,20 +103,57 @@ class AnnualAccountsXml(models.Model):
                 'accounts': accounts, 'artifact_generation_attempted': False,
                 'interpretation': 'Setup diagnostics only; does not establish completeness or review readiness'}
 
+    def _classified_accounts(self, accounts):
+        """Use durable account configuration, with legacy snapshot overrides."""
+        mapping = json.loads(self.pcn_account_mapping_json or '{}')
+        if not isinstance(mapping, dict) or any(not isinstance(value, str) for value in mapping.values()):
+            raise ValueError('Mapping must be an object of source codes to PCN leaf-code strings')
+        if set(mapping) - {item['code'] for item in accounts}:
+            raise ValueError('Account mapping contains codes absent from source')
+        ids = [item['account_id'] for item in accounts if item.get('account_id')]
+        configured = {account.id: account.lu_pcn_code for account in self.env['account.account'].browse(ids)}
+        return [{**item, **({'pcn_code': configured.get(item.get('account_id')) or mapping.get(item['code'])}
+                if configured.get(item.get('account_id')) or mapping.get(item['code']) else {})} for item in accounts]
+
     def action_compute(self):
-        # The XML snapshot is also the only calculation source for review output.
+        """Calculate a native draft without filing configuration or references."""
+        self.ensure_one()
+        if self.company_id != self.env.company:
+            raise UserError('Select the annual-accounts company before calculation.')
         self.action_reset()
+        accounts, current_sha, previous_sha = self._profile_inputs()
+        accounts = self._classified_accounts(accounts)
+        evidence = json.loads(self.xml_source_evidence_json or '[]')
+        if current_sha:
+            evidence.append({'reference': self.current_snapshot_filename or 'current_snapshot_csv', 'sha256': current_sha})
+        if previous_sha:
+            evidence.append({'reference': self.previous_snapshot_filename or 'previous_snapshot_csv', 'sha256': previous_sha})
+        evidence.append({'reference': 'odoo-ledger-annual-inputs',
+            'sha256': hashlib.sha256(json.dumps(accounts, sort_keys=True).encode()).hexdigest()})
+        snapshot = annual_snapshot(year=self.period_start.year, period_start=str(self.period_start),
+            period_end=str(self.period_end), as_of=str(fields.Date.context_today(self)), accounts=accounts,
+            average_staff=self.average_staff if self.average_staff_confirmed else None,
+            small_entity_confirmed=self.small_entity_confirmed, source_evidence=evidence, provisional=True)
+        previous_start, previous_end = self._financial_periods()
+        snapshot.update(source_mode=self.source_mode, current_source_sha256=current_sha,
+            previous_source_sha256=previous_sha, previous_period_start=str(previous_start),
+            previous_period_end=str(previous_end), closing_move_ids=self._checked_closing_moves().ids,
+            earnings_evidence=json.loads(self.earnings_evidence_json or '{}'))
+        self.write({'working_snapshot_json': json.dumps(snapshot, sort_keys=True), 'state': 'computed',
+            'computed_at': fields.Datetime.now(), 'current_snapshot_sha256': current_sha,
+            'previous_snapshot_sha256': previous_sha})
+        self._populate_review_lines(snapshot)
+        return True
+
+    def action_validate(self):
         self.action_prepare_xml_package()
         self._populate_review_lines()
         return True
 
-    def action_validate(self):
-        return self.action_compute()
-
-    def _populate_review_lines(self):
+    def _populate_review_lines(self, snapshot=None):
         self.ensure_one()
         self.line_ids.unlink()
-        snapshot=json.loads(self.filing_version_id.snapshot_json)
+        snapshot=snapshot if snapshot is not None else json.loads(self.filing_version_id.snapshot_json)
         rows=[]
         for section,form in [('pcn','CA_PLANCOMPTA'),('balance','CA_BILANABR'),('pnl','CA_COMPPABR')]:
             values=snapshot['forms'][form]
@@ -133,9 +165,32 @@ class AnnualAccountsXml(models.Model):
                     'previous_amount':float(values.get(str(int(key)+1),0)) if section!='pcn' else 0})
         self.env['lu.annual.accounts.line'].create(rows)
 
+    def working_draft_values(self):
+        self.ensure_one()
+        if not self.working_snapshot_json:
+            raise UserError('Native annual calculation is unavailable')
+        snapshot = json.loads(self.working_snapshot_json)
+        rows = []
+        for form in ('CA_BILANABR', 'CA_COMPPABR', 'CA_PLANCOMPTA'):
+            values = snapshot['forms'][form]
+            for key, value in sorted(values.items()):
+                if form != 'CA_PLANCOMPTA' and int(key) % 2 == 0: continue
+                previous = values.get(str(int(key)+1), '') if form != 'CA_PLANCOMPTA' else ''
+                if value == '0.00' and previous in {'', '0.00'} and key not in {'201', '405', '321', '669'}: continue
+                rows.append({'code': form + ':' + key, 'label': snapshot['field_labels'][form].get(key, key),
+                    'current': value, 'previous': previous})
+        unmapped = {issue['source_code'] for issue in snapshot['issues'] if issue['kind'] == 'pcn_classification_missing'}
+        rows += [{'code': 'unclassified:' + item['code'], 'label': item.get('name', item['code']),
+                  'current': item['current'], 'previous': item.get('previous', '')}
+                 for item in snapshot['accounts'] if item['code'] in unmapped]
+        return {'rows': rows, 'issues': snapshot['issues'], 'filing_ready': False,
+                'native_calculation': snapshot,
+                'basis': 'Native provisional balance sheet, profit and loss, and PCN; unresolved accounts shown separately'}
+
     def action_generate_pdfs(self):
         self.ensure_one()
-        self.action_prepare_xml_package()
+        if not self.filing_version_id:
+            self.action_prepare_xml_package()
         self._populate_review_lines()
         version=self.filing_version_id
         version.action_generate_annual_statement_pdfs()
@@ -149,6 +204,7 @@ class AnnualAccountsXml(models.Model):
     def action_reset(self):
         result=super().action_reset()
         self.write({'filing_version_id':False,'xml_file_reference':False,
+                    'working_snapshot_json':False,
                     'pcn_pdf_sha256':False,'balance_pdf_sha256':False,'pnl_pdf_sha256':False,
                     'pcn_pdf_filename':False,'balance_pdf_filename':False,'pnl_pdf_filename':False})
         return result

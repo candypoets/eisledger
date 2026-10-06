@@ -483,7 +483,8 @@ class AccountingWorkbench(models.AbstractModel):
             if request.get('account_name'):
                 account_domain.append(('name', 'ilike', request['account_name']))
             accounts = self._candidate_read('account.account',
-                ['id', 'code', 'name', 'account_type', 'deprecated', 'reconcile', 'group_id', 'company_id', 'company_ids', 'tax_ids'],
+                ['id', 'code', 'name', 'account_type', 'deprecated', 'reconcile', 'group_id', 'company_id', 'company_ids', 'tax_ids',
+                 'lu_vat_purchase_category', 'lu_annual_vat_fields', 'lu_pcn_code'],
                 account_domain, limit, ('code', 'name', 'account_type'))
             forbidden = {'income', 'income_other'} if direction == 'purchase' else {'expense', 'expense_direct_cost', 'expense_depreciation'}
             for row in accounts['records']:
@@ -904,7 +905,7 @@ class AccountingWorkbench(models.AbstractModel):
                 domain = [('key', 'in', ['l10n_lu_ecdf.allocator_mode', 'l10n_lu_ecdf.allocator_url',
                                         'l10n_lu_ecdf.allocator_token'])]
             configuration[name] = model.search_read(domain, ['write_date'], order='id')
-        return digest({'working_draft_revision': 2,
+        return digest({'working_draft_revision': 4,
             'moves': moves.read(['state', 'date', 'write_date'], load=False),
             'lines': lines.read(['write_date'], load=False), 'inputs': inputs,
             'company': company.read([f for f, definition in company._fields.items()
@@ -926,7 +927,7 @@ class AccountingWorkbench(models.AbstractModel):
                 validation.get('authority_acceptance') is True or
                 validation.get('externally_submitted') is True)
 
-    def _settle_annual_vat(self, company, scope, checkpoints):
+    def _settle_annual_vat(self, company, scope, checkpoints, prepare_filings=False):
         """Keep native partial computations; preparation owns all annual numbers."""
         name = REPORTS['annual_vat']
         model = self.env[name]
@@ -953,8 +954,9 @@ class AccountingWorkbench(models.AbstractModel):
                           'period_end': str(date(report.year, 12, 31))}
         outcome = {'kind': 'annual_vat', 'model': name, 'record_id': report.id, 'scope': calendar_scope,
                    'financial_year': {'date_from': calendar_scope['period_start'], 'date_to': calendar_scope['period_end']},
-                   'filing_ready': False, 'readiness': 'preparing', 'blockers': [], 'recomputed': False}
-        fingerprint = self._fingerprint(report)
+                   'filing_ready': False, 'readiness': 'preparing', 'blockers': [], 'recomputed': False,
+                   'checkpoint_id': tracker.id}
+        fingerprint = digest({'inputs': self._fingerprint(report), 'prepare_filings': prepare_filings})
         saved = json.loads(tracker.result_json)
         observed_version = report.version_id.id if report.version_id else None
         observed_snapshot = hashlib.sha256(report.ledger_snapshot_json.encode()).hexdigest() if report.ledger_snapshot_json else None
@@ -966,12 +968,17 @@ class AccountingWorkbench(models.AbstractModel):
                 return {**saved, 'recomputed': False, 'reused_blocker': True}, None
             if report.version_id and saved.get('version_id') == report.version_id.id:
                 return {**saved, 'recomputed': False}, None
+            if not prepare_filings and saved.get('working_calculation_succeeded'):
+                return {**saved, 'recomputed': False}, None
         try:
             outcome['recomputed'] = True
-            # action_prepare already invokes native action_compute for ledger
-            # mode. Its false result retains supported fields and precise gaps.
-            report.action_prepare()
-            outcome['working_calculation_succeeded'] = True
+            # Routine refresh calculates drafts. Filing transport is an explicit,
+            # separate operation and never a prerequisite for client reports.
+            if prepare_filings:
+                report.action_prepare()
+            else:
+                report.action_compute()
+            outcome['working_calculation_succeeded'] = bool(report.ledger_snapshot_json)
             issues = json.loads(report.exceptions_json or '[]')
             outcome['blockers'] = [{'owner': 'capability' if str(issue.get('detail', '')).startswith('Annual TVA year must have a pinned') else 'review',
                                     'reason': issue.get('kind', 'native_annual_vat_exception'),
@@ -990,10 +997,10 @@ class AccountingWorkbench(models.AbstractModel):
                 if not all(outcome['artifacts'].get(f) for f in ('xml_sha256', 'snapshot_sha256', 'pdf_sha256')):
                     outcome['blockers'].append({'owner': 'capability', 'reason': 'native_annual_vat_artifacts_incomplete',
                                                'model': name, 'record_id': report.id})
-            elif not outcome['blockers']:
+            elif prepare_filings and not outcome['blockers']:
                 outcome['blockers'].append({'owner': 'capability', 'reason': 'native_annual_vat_version_missing_after_prepare',
                                            'model': name, 'record_id': report.id})
-            observed_fingerprint = self._fingerprint(report)
+            observed_fingerprint = digest({'inputs': self._fingerprint(report), 'prepare_filings': prepare_filings})
             if fingerprint != observed_fingerprint:
                 # Preserve the native outcome, but do not label it a fixed point
                 # or replay automatically when its inputs changed during work.
@@ -1016,23 +1023,23 @@ class AccountingWorkbench(models.AbstractModel):
         if report.ledger_snapshot_json:
             outcome['native_computation'] = {'field': 'ledger_snapshot_json',
                                              'sha256': hashlib.sha256(report.ledger_snapshot_json.encode()).hexdigest()}
-        if outcome.get('version_id') and not outcome['blockers']:
-            outcome['readiness'] = 'draft_generated_requires_review'
+        if (outcome.get('version_id') or outcome.get('working_calculation_succeeded')) and not outcome['blockers']:
+            outcome['readiness'] = 'draft_generated_requires_review' if prepare_filings else 'draft_generated'
         tracker.write({'fingerprint': fingerprint, 'report_id': report.id, 'result_json': canonical(outcome)})
         return outcome, None
 
     def _retain_working_draft(self, outcome):
         """Render supported native outputs without claiming filing readiness.
 
-        Annual fallback is the native comparative trial balance, not an
-        invented statutory balance sheet or a replacement calculation engine.
+        Annual statements use the same pinned PCN engine as filing preparation.
+        Unclassified source balances and native controls remain visible.
         """
         if outcome.get('working_draft'):
             return
         report = self.env[outcome['model']].browse(outcome['record_id'])
         trackers = self.env['eisledger.accounting.draft'].search([
             ('company_id', '=', self.env.company.id), ('report_model', '=', outcome['model']),
-            ('report_id', '=', report.id)], limit=2)
+            ('report_id', '=', report.id), ('id', '=', outcome['checkpoint_id'])], limit=2)
         if len(trackers) != 1:
             raise UserError('Native working draft requires one settlement checkpoint')
         tracker = trackers
@@ -1049,10 +1056,12 @@ class AccountingWorkbench(models.AbstractModel):
                      'current': str(line.amount), 'previous': ''}
                     for line in report.ecdf_field_values.sorted('field_id')])
             elif outcome['kind'] == 'year_end':
-                accounts, _, _ = report._profile_inputs()
-                snapshot.update(basis='Native annual comparative trial balance; statutory statements remain incomplete', rows=[
-                    {'code': row['code'], 'label': row['name'], 'current': row['current'],
-                     'previous': row['previous']} for row in accounts])
+                calculation = report.working_draft_values()
+                snapshot.update(basis=calculation['basis'], rows=calculation['rows'])
+                snapshot['native_calculation'] = calculation['native_calculation']
+                existing = {row.get('reason') for row in snapshot['blockers']}
+                snapshot['blockers'].extend({'owner': 'review', 'reason': issue['kind'], 'detail': issue}
+                                            for issue in calculation['issues'] if issue['kind'] not in existing)
             elif outcome['kind'] == 'annual_vat' and report.ledger_snapshot_json:
                 # Filing preparation can fail after native ledger computation.
                 # Calculate evidenced adjustments/totals through the addon, not
@@ -1061,8 +1070,16 @@ class AccountingWorkbench(models.AbstractModel):
                 if not callable(calculate):
                     raise UserError('Native annual draft calculation is unavailable; update the annual TVA addon')
                 calculation = calculate()
+                from odoo.addons.l10n_lu_ecdf_base.services.profiles import field_context
+                labels = {}
+                after = 0
+                while True:
+                    page = field_context(report.form_type, report.year, limit=100, after=after)
+                    labels.update({row['field']: row['official_labels'][0]['text'] for row in page['fields'] if row['official_labels']})
+                    if not page['has_more']: break
+                    after = page['next_after']
                 snapshot.update(basis='Native partial annual TVA calculation', rows=[
-                    {'code': key, 'label': 'Annual TVA field', 'current': str(value), 'previous': ''}
+                    {'code': key, 'label': labels.get(key, key), 'current': str(value), 'previous': ''}
                     for key, value in sorted(calculation['fields'].items())])
                 snapshot['native_calculation'] = {key: value for key, value in calculation.items() if key != 'fields'}
                 outcome['working_calculation_succeeded'] = True
@@ -1097,9 +1114,11 @@ class AccountingWorkbench(models.AbstractModel):
         tracker.write({'result_json': canonical(outcome)})
 
     @api.model
-    def settle(self, include_current=False):
+    def settle(self, include_current=False, prepare_filings=False):
         if type(include_current) is not bool:
             raise UserError('include_current must be a boolean')
+        if type(prepare_filings) is not bool:
+            raise UserError('prepare_filings must be a boolean')
         company = self._lock()
         dates = sorted(set(self.env['account.move'].search([
             ('company_id', '=', company.id), ('state', '=', 'posted')]).mapped('date')))
@@ -1117,7 +1136,8 @@ class AccountingWorkbench(models.AbstractModel):
                 model = self.env[name]
                 required = set(ANNUAL_VAT_INPUTS) | {'preparation_state', 'version_id', 'exceptions_json', 'ledger_snapshot_json'}
                 missing = sorted(required - set(model._fields))
-                methods = [method for method in ('action_prepare', 'action_generate_pdf')
+                required_methods = ('action_prepare', 'action_generate_pdf') if prepare_filings else ('action_compute', 'working_draft_values')
+                methods = [method for method in required_methods
                            if not callable(getattr(model, method, None))]
                 if missing or methods:
                     blockers.append({'owner': 'capability', 'reason': 'native_annual_vat_schema_incomplete',
@@ -1141,7 +1161,7 @@ class AccountingWorkbench(models.AbstractModel):
                                    for blocker in coverage_blockers)}.values())
             for scope in scopes:
                 if kind == 'annual_vat':
-                    outcome, blocker = self._settle_annual_vat(company, scope, checkpoints)
+                    outcome, blocker = self._settle_annual_vat(company, scope, checkpoints, prepare_filings=prepare_filings)
                     if outcome:
                         results.append(outcome)
                     if blocker:
@@ -1167,40 +1187,45 @@ class AccountingWorkbench(models.AbstractModel):
                 financial_year = {key:str(financial_year[key]) for key in ('date_from','date_to')}
                 outcome = {'kind': kind, 'model': name, 'record_id': report.id, 'scope': scope,
                            'financial_year': financial_year,
-                           'filing_ready': False, 'blockers': [], 'recomputed': False}
+                           'filing_ready': False, 'blockers': [], 'recomputed': False, 'checkpoint_id': tracker.id}
                 fingerprint = None
                 try:
-                    fingerprint = self._fingerprint(report)
+                    fingerprint = digest({'inputs': self._fingerprint(report), 'prepare_filings': prepare_filings})
                     saved = json.loads(tracker.result_json)
                     if tracker.fingerprint == fingerprint and tracker.report_id == report.id and saved.get('blockers'):
                         results.append({**saved, 'financial_year': financial_year, 'recomputed': False, 'reused_blocker': True})
                         continue
-                    reusable = tracker.fingerprint == fingerprint and tracker.report_id == report.id and report.filing_version_id
+                    reusable = tracker.fingerprint == fingerprint and tracker.report_id == report.id and (
+                        report.filing_version_id if prepare_filings else saved.get('working_calculation_succeeded'))
                     if not reusable:
-                        if kind == 'vat':
-                            # Keep a supported calculation even when filing
-                            # identifiers/XML/PDF generation are unavailable.
-                            with self.env.cr.savepoint():
-                                report.action_compute()
-                            outcome['working_calculation_succeeded'] = True
                         with self.env.cr.savepoint():
-                            if kind == 'vat':
-                                report.action_generate_xml()
-                                report.action_validate_xml()
-                                report.action_generate_pdf()
-                            else:
-                                report.action_compute()
-                                report.action_generate_pdfs()
-                                report.filing_version_id.action_generate_pdf()
+                            report.action_compute()
+                        outcome['working_calculation_succeeded'] = True
+                        if kind == 'year_end':
+                            outcome['blockers'] = [{'owner': 'review', 'reason': issue['kind'], 'detail': issue,
+                                'model': name, 'record_id': report.id} for issue in report.working_draft_values()['issues']]
+                        if prepare_filings:
+                            with self.env.cr.savepoint():
+                                if kind == 'vat':
+                                    report.action_generate_xml()
+                                    report.action_validate_xml()
+                                    report.action_generate_pdf()
+                                else:
+                                    report.action_generate_pdfs()
+                                    report.filing_version_id.action_generate_pdf()
                         # Compute must leave source inputs/ledger unchanged.
-                        if fingerprint != self._fingerprint(report):
+                        if fingerprint != digest({'inputs': self._fingerprint(report), 'prepare_filings': prepare_filings}):
                             raise UserError('settlement_inputs_changed_during_compute')
-                    version = report.filing_version_id
-                    if not version:
+                    if reusable and not prepare_filings:
+                        results.append({**saved, 'recomputed': False})
+                        continue
+                    version = report.filing_version_id if prepare_filings else None
+                    if prepare_filings and not version:
                         raise UserError('native_report_version_missing_after_compute')
-                    outcome.update(state=report.state, readiness='draft_generated_requires_review',
-                        version_id=version.id, recomputed=not reusable,
-                        artifacts=version.read(['xml_sha256', 'snapshot_sha256', 'pdf_sha256'])[0])
+                    outcome.update(state=report.state, readiness='draft_generated_requires_review' if prepare_filings else 'draft_generated',
+                        recomputed=not reusable)
+                    if version:
+                        outcome.update(version_id=version.id, artifacts=version.read(['xml_sha256', 'snapshot_sha256', 'pdf_sha256'])[0])
                     tracker.write({'fingerprint': fingerprint, 'report_id': report.id, 'result_json': canonical(outcome)})
                 except (UserError, ValueError, KeyError, TypeError) as exc:
                     outcome.update(state=report.state, readiness='preparing',

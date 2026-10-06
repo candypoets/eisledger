@@ -41,7 +41,10 @@ read rather than rereading it through another entrypoint:
   outcome checks, input dispositions, blocker ownership and deliverable inspection.
 
 Use one continuous accounting session: establish facts, apply source-bound work,
-reconcile dependencies, settle affected drafts, verify and reply. The compact
+reconcile dependencies, verify changed accounting records and reply. VAT and year-end
+reports are generated and delivered by code after the session; do not review reports
+or supply report-specific mappings as routine completion work. Configure persistent
+account classifications while doing the accounting. The compact
 workbench is available through `eisledger-odoo inspect`, `apply`, `settle` and
 `status`; use exact source/field selections and reuse verified receipts. At most
 one targeted continuation repairs a rejected final result; do not restart completed

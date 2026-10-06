@@ -81,37 +81,22 @@ permutations or repeated classifiers. Complete unaffected supported work.
 
 ## Settle and inspect artifacts
 
-After ledger changes run `eisledger-odoo settle --save internal/settlement.json`.
-Native activity, filing configuration and Odoo fiscal boundaries select scopes.
-Unchanged scopes reuse drafts/versions; changed fingerprints recompute natively.
-Files are delivered directly to native fiscal-year folders with hash readback.
-The saved settlement contains full artifact receipts; printed output is compact.
-Supply evidenced configuration and resolve supported mapping/setup blockers,
-then settle again only if inputs changed. Annual `inspect_preparation` gathers
-gaps before generation. For already committed settlement with lost export
-delivery use `status --deliver --save internal/recovered-settlement.json`; it
-reads existing native drafts and exports without rerunning calculation.
-
-`eisledger-odoo artifact-check internal/settlement.json --output internal/inspection`
-checks every XML/PDF financial cell against the immutable Odoo snapshot without
-arithmetic, verifies delivered hashes, retains every page's text/layout diagnostics,
-and prepares first/last plus flagged-page image paths. Open those previews,
-investigate flagged content/layout and inspect additional relevant pages as
-needed. Record actual visual coverage. Mechanical text/bounds checks do not prove
-visual legibility, correct source treatment or external schema acceptance.
-Preserve every required native artifact, including zeros and full snapshots.
-Use native validation/readiness/capability diagnostics, not an invented clearance.
+After the accounting session exits, the runtime generates native VAT and year-end
+drafts and delivers their artifacts unchanged. Configure persistent reporting
+classifications on the native account records while selecting accounting treatment.
+Do not inspect generated PDFs, recheck their figures, supply per-report mappings or
+assess report scopes during routine completion. Native controls and delivery checks
+run in code. Unsupported accounting inputs remain precise source exceptions.
 
 ## Finish once
 
-Use `decide --prepare --settlement internal/settlement.json --receipts
-SELECTED_NATIVE_FILES --output internal/JOB/finish-input`, then its returned
+Use `decide --prepare --output internal/JOB/finish-input`, then its returned
 `decide BUNDLE - --output NEW_DIR` with quoted text commands. Read bounded
 `workbench-help decide --field /request` once. The helper inventories all current
-sources/native scopes, joins source hashes and native receipts, retains original
+sources/native accounting receipts, joins source hashes and native receipts, retains original
 artifacts and builds audit/result JSON. Supply explicit document decisions, actual
-pages, scope state/assessment, exception ownership, checks and review limits once.
-Native blockers cannot be dropped; all scopes require assessment. Use a plain
+pages, accounting exception ownership and source review limits once.
+Accounting blockers remain recorded; generated reports require no Sol assessment. Use a plain
 reply file. No audit/result Python writer or repeated treatment/history payload.
 Use pinned `--previous --previous-sha256` for explicit same-bundle deltas.
 Novel correction/external/payroll-package fields retain the full result API.

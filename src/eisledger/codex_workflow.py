@@ -184,28 +184,21 @@ and retain source-to-record evidence. Resolve supported dependencies and matchin
 Complete supported invoice posting and evidenced payment matches even when a
 supplier-charge query remains; preserve the query separately without altering
 printed amounts. An actual unknown posting input remains a precise blocker.
-After ledger changes prefer eisledger-odoo settle --current --prepare NEW_PRIVATE_DIR
-for one retained native settlement and current-job receipt completion bundle.
-Obtain current scopes once before completion even with no attachments or entries,
-so the automatic draft hook introduces no surprise scope after your handoff.
-Use its returned compose argv and pinned previous source decisions; no manual
-receipt-file enumeration or second prepare is needed unless supported inputs change.
-This ensures affected VAT and annual
-accounts drafts from native configuration and posted activity. Inspect settlement
-readiness, artifacts and precise blockers; complete remaining supported work and
-settle again only if its inputs changed. Odoo owns every calculation and artifact.
-Use eisledger-odoo summary --year YEAR for native financial overview totals and coverage;
-select --field or save and reuse the output. Never assemble scripts or sum ledger lines.
-Before final acceptance the runtime refreshes native drafts, including the current
-working period, again and exports
-supported working copies to the client ledger. Assess every observed report scope,
-including evidenced non-applicability. Working copies remain provisional; they
-do not establish completeness or filing readiness. Verify native scope/snapshot,
-export hashes and diagnostics for provisional copies; routine visual review of
-every provisional PDF is unnecessary and stays unassessed. Completed filing
-packages still require their artifact review. Annual mapping gaps use
-eisledger-odoo annual-context RECORD_ID --search 'label' or --fields FIELD_ID ...
-for installed year/form labels and native gaps, without downloads or custom scripts.
+Configure persistent reporting classifications on the native accounts when choosing
+their accounting treatment: lu_vat_purchase_category, lu_annual_vat_fields and
+lu_pcn_code for custom PCN accounts. Standard PCN defaults are provided by Odoo.
+For completion use eisledger-odoo decide --prepare --output NEW_PRIVATE_DIR,
+with the pinned previous source decisions. The helper discovers current-job receipts;
+use its returned compose argv to retain accounting/source judgments and the reply.
+After this session exits, code generates VAT and year-end drafts, performs native
+controls and delivers the unchanged artifacts to the client ledger. Do not call
+settle, inspect generated reports, author annual report mappings, verify report
+figures/PDFs or assess report scopes as routine completion work. No model review
+pass follows generation. Report failures are retained by the runtime.
+Resolve genuinely missing accounting facts or configuration in the accounting
+work; do not fabricate values to make a report complete. Odoo owns all calculations.
+Only read native financial summary values when needed to answer the client's
+request, not as a routine report-verification step. Never sum ledger lines or build scripts.
 Complete all supported company
 identity fields from retained evidence, including the registered address; distinguish
 native validation/configuration failures from facts actually missing from the client.
@@ -216,7 +209,7 @@ and source-stated inputs. Never calculate missing components independently.
 Keep client, review, configuration and capability exceptions separate. Ask only
 for genuinely missing client facts after checking retained sources. Preserve all
 unaffected work. Base the consolidated correspondence on compact verified
-settlement outcomes and the audit, without rereading a giant operation history.
+accounting outcomes and the audit, without rereading a giant operation history.
 Deliver the complete final result and verified artifact references through the
 runtime's stated output contract. No external
 filing, submission or payment is authorized.

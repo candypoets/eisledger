@@ -1,11 +1,14 @@
 """Evidence-preserving annual classification; no guessed activity/deduction split."""
 from decimal import Decimal
 from odoo.addons.l10n_lu_ecdf_base.services.profiles import load_profile, money
+from odoo.addons.l10n_lu_ecdf_base.services.account_reporting import deduction_field, DEDUCTION_FIELDS
 
 
-def derive_annual_fields(year, entries, mapping, form_type="TVA_DECA", *, cash_basis=False):
+def derive_annual_fields(year, entries, mapping=None, form_type="TVA_DECA", *, cash_basis=False):
     profile=load_profile(form_type,year)
     totals={}; exceptions=[]; trace=[]
+    automatic = mapping is None
+    mapping = mapping or {}
     account_rules=mapping.get('accounts',{})
     tag_rules=mapping.get('tags',{})
     if not isinstance(account_rules,dict) or not isinstance(tag_rules,dict):
@@ -18,7 +21,9 @@ def derive_annual_fields(year, entries, mapping, form_type="TVA_DECA", *, cash_b
         if not balance:
             continue
         contributions=[]
-        rule=account_rules.get(str(entry['account_id']))
+        rule=({'fields': entry.get('annual_fields', []), 'sign': -1 if entry['account_type'] in {'income','income_other'} else 1,
+               'reason': 'Persistent native account reporting configuration'} if automatic and entry.get('annual_fields')
+              else account_rules.get(str(entry['account_id'])))
         if cash_basis and rule is not None and rule.get('fields'):
             exceptions.append({'kind':'cash_account_classification','line_id':line_id,'account_id':entry['account_id'],
                 'detail':'Accrual account balances cannot supply cash activity splits; use Odoo recognized tags or evidenced supplementary amounts.'})
@@ -32,11 +37,18 @@ def derive_annual_fields(year, entries, mapping, form_type="TVA_DECA", *, cash_b
                 raise ValueError('Account classification sign must be 1 or -1')
             for destination in destinations:
                 contributions.append((destination,balance*sign,'account'))
-        elif entry['account_type'] in {'income','income_other','expense','expense_direct_cost','expense_depreciation'}:
+        elif entry['account_type'] in {'income','income_other','expense','expense_direct_cost','expense_depreciation'} and not (automatic and entry.get('stock_purchase_field')):
             exceptions.append({'kind':'unmapped_account','line_id':line_id,'account_id':entry['account_id'],'amount':str(balance)})
         for tag in entry.get('tags',[]):
             key=tag['field']
-            if key in tag_rules:
+            if automatic and key in DEDUCTION_FIELDS:
+                destination = deduction_field(key, entry.get('purchase_category'))
+                if not destination:
+                    exceptions.append({'kind':'purchase_category_missing', 'line_id':line_id,
+                        'account_id':entry['account_id'], 'field':key,
+                        'detail':'Native tax posting has no single evidenced purchase category. Preserve aggregate VAT; mixed-purpose global rounding requires native allocation support, never a report-side split.'})
+                    continue
+            elif key in tag_rules:
                 target=tag_rules[key]
                 if not isinstance(target,dict) or not target.get('reason'):
                     raise ValueError('Each tax-tag classification needs an evidenced reason')
@@ -51,6 +63,8 @@ def derive_annual_fields(year, entries, mapping, form_type="TVA_DECA", *, cash_b
             if destination:
                 amount=balance*tag['sign']*(-1 if entry.get('tax_tag_invert') else 1)
                 contributions.append((destination,amount,'tag'))
+        if automatic and entry.get('stock_purchase_field') and not cash_basis:
+            contributions.append((entry['stock_purchase_field'], balance, 'account'))
         if len({item[0] for item in contributions}) != len(contributions):
             raise ValueError('Duplicate annual field contribution on journal item '+str(line_id))
         for destination,amount,origin in contributions:

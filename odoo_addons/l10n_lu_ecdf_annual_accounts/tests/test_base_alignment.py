@@ -105,7 +105,7 @@ class TestBaseAlignment(TransactionCase):
         self.assertEqual(record._financial_periods(),(date(2023,3,1),date(2024,2,29)))
         accounts=[{'code':'101','current':'-100','previous':'-50'}, {'code':'4021','current':'100','previous':'50'}]
         with patch.object(type(record),'_profile_inputs',return_value=(accounts,False,False)):
-            record.action_compute()
+            record.action_prepare_xml_package()
         version=record.filing_version_id
         snapshot=json.loads(version.snapshot_json)
         rows={row[0]:row for row in version._annual_rows('CA_BILANABR')}

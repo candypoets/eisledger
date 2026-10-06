@@ -2,14 +2,11 @@
 
 Read the relevant section for supported mutations, reconciliation, report/artifact preparation or full-scope result assembly. Sol supplies all judgments; helpers preserve the existing native boundary and durable evidence.
 
-Settlement also ensures annual VAT drafts by posted calendar year. Annual VAT
-uses `lu.annual.vat.declaration` with `year`, `filing_regime`, `source_mode`,
-`preparation_state`, `version_id`, `field_values_json`, `ledger_snapshot_json`
-and `exceptions_json`. Inspect those exact fields; this model has no
-`inspect_preparation` method. Preserve native partial results and precise internal
-mapping/configuration/capability gaps. Future periodic snapshots are draft
-readiness limits. Native `action_prepare` performs computation; do not recompute
-independently or request client documents for internal capability gaps.
+After the accounting session, code ensures affected periodic VAT, annual VAT and
+native fiscal-year drafts. It calculates, applies native controls and delivers
+unchanged artifacts to the client ledger. Sol does not generate or review reports.
+Configure persistent native account reporting fields when classifying accounting
+inputs; internal generator gaps are retained by code, not sent back to Sol.
 
 For ordinary account/tax discovery prefer `inspect --candidates purchase
 --partner-name 'SOURCE NAME' --tax-ids ACTUAL_ID --limit 10 --save internal/candidates.json`;
@@ -120,51 +117,19 @@ source distinctions; no discount inference, arithmetic or trial posting to decid
   or versions. Settlement then retains every bound scope/artifact across jobs.
   Keep trading completeness, first-filing applicability and readiness as explicit
   source judgments; ensuring an empty draft never establishes a nil return.
-- Run `settle --save internal/settlement.json` after ledger changes. Odoo ensures
-  affected VAT/native fiscal-year drafts, reuses unchanged fingerprints/versions
-  and generates all calculations/artifacts. Resolve supported native configuration
-  from source evidence; `inspect --preparation MODEL --ids ...` provides singleton
-  diagnostics. Settle again only after changed inputs. Compact state retains native
-  validation evidence; repeat validation for actual failure/change/uncertainty.
-  Annual developer-schema gaps stay precise internal gaps. No external authority.
-- Use `artifact-check SETTLEMENT --output internal/inspection` for all delivered
-  hashes/XML/PDF fields/page text/bounds and previews. Open supplied previews and
-  flagged pages; investigate discrepancies and record actual coverage. Mechanical
-  checks do not prove visual/expert review or submission acceptance. Keep all
-  required artifacts/snapshots/validation records, zeros and review limitations.
-  Prepared native-work metadata supplies exact artifact-check argv. Preserve its
-  full `inspection.json`; `workbench-help audit --field /preview_review` gives
-  the actual review acknowledgment shape and requires explicit viewed coverage.
-- Finish with `settle --current --prepare NEW_DIR`. Add `--previous PATH
-  --previous-sha256 SHA` for your current source checkpoint; it validates before
-  native dispatch and carries the exact reference into `completion.compose_argv`.
-  `completion.view` joins every report's native state/calculation flag, scope,
-  blocker handles, draft snapshot metadata, hash-checked files and PDF parser/page
-  results. It names recorded exceptions and counts remaining source/native/scope
-  decisions. Read the returned `command_shapes` and use `compose_argv` directly.
-  Supply document/source assessment and
-  actual page coverage, each native scope/state/check, explicit owner-tagged
-  exceptions, actual review limits, native blocker dispositions and plaintext
-  reply file. The helper reuses source excerpts/readbacks/hashes, archives exact
-  originals and assembles validated audit/result JSON. Sol writes each judgment
-  once. Native blockers remain; omitted checks unknown, passed needs selected
-  evidence. All affected scopes require assessment. No JSON/Python audit writer.
-  Automatic local checks do not set those checks, filing readiness or review.
-  Company/currency comparisons stay unassessed unless explicitly selected.
-  Missing files/parser/export remain precise gaps beside unaffected reports.
-  The report view is bounded to 12KiB/20 reports; `continuation_argv` pages exact
-  saved rows locally. `view.evidence` and `exact_pointers` retrieve missing sources,
-  recorded exceptions or global gaps with `inspect --saved PATH --sha256 SHA
-  --field POINTER`. An oversized row needs exact fields or `--rows --columns`,
-  not financial-cell clipping. Full pinned evidence retains every report/gap.
+- Finish with `decide --prepare --output NEW_DIR`. Current job receipts are
+  discovered automatically. Add pinned `--previous PATH --previous-sha256 SHA`
+  for your source checkpoint. The accounting completion view joins source decisions,
+  native readbacks and unresolved accounting outcomes; use its `compose_argv`
+  and `command_shapes` directly. Supply actual source/page judgments, exception
+  ownership, accounting coverage limits, status and a plaintext reply file once.
+  Helper owns audit/result JSON, original archives, hashes and retained readbacks.
+  No settlement, report scope judgment, artifact checks or PDF review is needed.
   After registered native work or changed intake/files, prepare a fresh bundle;
   final composition checks local hashes and receipt-index freshness without RPC.
-  This does not monitor independent Odoo writes; refresh native evidence after
-  such changes. Explicit `decide --prepare --settlement SAVED --receipts FILES
-  --output NEW_DIR` remains available with the same source checkpoint flags.
-  Pinned --previous/--previous-sha256 supports explicit same-bundle deltas.
-  Novel external evidence/payroll-package/correction shapes use the existing full
-  result API; its public help exposes precise contracts without code inspection.
+  Advanced explicit report APIs remain available for a specific requested operation;
+  they are not the routine completion path. Human review before external submission
+  remains separate from native draft calculation and delivery.
 
 For uncertain mutation, `status --key KEY` and native readback precede retry; never
 change keys or replay blindly. `status --deliver` recovers existing exports without
@@ -188,8 +153,8 @@ For subsequent changes, use `--previous PATH --previous-sha256 SHA` with a new
 immutable output directory. Pass the source checkpoint to completion preparation
 to see its recorded sources/exceptions and receive the pinned finish command.
 Final `decide BUNDLE COMMANDS` also accepts that pinned
-source checkpoint and requires current scope assessments, native blocker owners,
-checks, review limits and reply. Changed intake/source/text/selected evidence
+source checkpoint and requires accounting exception owners,
+source review limits, status and reply. Changed intake/source/text/selected evidence
 rejects reuse. Scope judgments from a prior settlement are never transferred by
 a source checkpoint. Early archive paths and authority `work --archive` use the
 same original basename and source ordinal; no filename/hash reconstruction.
@@ -202,8 +167,7 @@ exception INPUT --owner client --source 1 --message 'Provide the missing contrac
 exception CONFIG --owner internal_configuration --message 'Native report configuration needs completion'
 missing --exception INPUT
 risk --exception CONFIG
-native N1,N2 --exception CONFIG
-scope S1 --state needs_input --assessment-exception INPUT --blocker INPUT
+outcome O1 --exception CONFIG
 ```
 
 Native/scope selections belong to final `decide BUNDLE`; early `decide --record`

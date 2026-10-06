@@ -4,3 +4,4 @@ from . import test_annual_cash_integration
 from . import test_periodic_alignment
 
 from . import test_annual_deposit_status
+from . import test_purchase_reporting

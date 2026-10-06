@@ -141,13 +141,17 @@ def test_refresh_runs_each_turn_without_model_prompt_and_retains_private_native_
     assert not any(call[1] in {'create', 'write', 'action_post'} for call in client.calls)
 
 
-def test_missing_scope_requires_assessment_but_exact_non_applicability_is_accepted(tmp_path):
+def test_native_drafts_replace_model_scope_assessments_without_requesting_review(tmp_path):
     client = Client()
-    _, issues = refresh_reports(client, tmp_path, 'job_one', {'filing_preparations': []})
-    assert issues[0]['location'][-2:] == ['2026-04-01', '2026-06-30']
-    assert 'nil return' in issues[0]['message']
-    assert not refresh_reports(client, tmp_path, 'job_one', assessment('not_applicable'))[1]
-    assert refresh_reports(client, tmp_path, 'job_one', assessment('prepared'))[1]
+    result = {'filing_preparations': []}
+    brief, issues = refresh_reports(client, tmp_path, 'job_one', result)
+    assert issues == [] and brief['model_review_requested'] is False
+    case, = result['filing_preparations']
+    assert (case['kind'], case['date_from'], case['date_to']) == ('tva_periodic', '2026-04-01', '2026-06-30')
+    assert case['purpose'] == 'draft' and case['state'] == 'needs_input'
+    assert len(case['artifacts']) == 2
+    assert all(check['status'] == 'unknown' for check in case['checks'])
+    assert not refresh_reports(client, tmp_path, 'job_one', assessment('prepared'))[1]
 
 
 def test_one_export_failure_does_not_hide_other_supported_drafts(tmp_path):
@@ -181,7 +185,7 @@ def native_working_draft(kind='vat', calculated=True, renderer_failure=False, an
     report = Row(id=3, company_id=Row(name='Évidenced SARL', currency_id=Row(name='EUR')),
         calculation_trace_json='{"native":true}', ecdf_field_values=Row(sorted=lambda _: [
             Row(field_id='103', description='Native output', amount='3570.00')]),
-        _profile_inputs=lambda: ([{'code': '342', 'name': 'Native balance', 'current': '18500.00', 'previous': '0.00'}], False, False))
+        working_draft_values=lambda: {'rows': [{'code': 'CA_BILANABR:201', 'label': 'Native assets', 'current': '18500.00', 'previous': '0.00'}], 'basis': 'Native provisional balance sheet, profit and loss, and PCN', 'issues': [{'kind': 'financial_period_open'}], 'native_calculation': {'source_evidence': [], 'forms': {}}})
     if annual_report is not None:
         report = annual_report
     def render(*args):
@@ -196,6 +200,7 @@ def native_working_draft(kind='vat', calculated=True, renderer_failure=False, an
     env = Env(env); env.company = Row(id=1); env.cr = Row(savepoint=nullcontext)
     wb = Row(env=env)
     outcome, _ = example(); outcome.pop('working_draft')
+    outcome['checkpoint_id'] = tracker.id
     outcome['kind'] = kind; outcome['working_calculation_succeeded'] = calculated
     if kind == 'year_end': outcome['model'] = 'lu.annual.accounts'
     if kind == 'annual_vat': outcome['model'] = 'lu.annual.vat.declaration'
@@ -214,10 +219,10 @@ def test_native_preview_never_reuses_stale_periodic_figures_after_failed_calcula
     repeat(); assert len(attachments.rows) == 2
 
 
-def test_native_year_end_working_copy_is_explicitly_trial_balance_and_survives_pdf_failure():
+def test_native_year_end_statements_survive_pdf_failure():
     outcome, _, attachments, _ = native_working_draft(kind='year_end', renderer_failure=True)
     snapshot = json.loads(base64.b64decode(attachments.rows[0].datas))
-    assert 'statutory statements remain incomplete' in snapshot['basis']
+    assert 'balance sheet, profit and loss, and PCN' in snapshot['basis']
     assert snapshot['rows'][0]['current'] == '18500.00'
     assert len(attachments.rows) == 1 and not outcome['working_draft'].get('pdf_attachment_id')
     assert outcome['working_draft']['render_blocker']['reason'] == 'native_working_pdf_unavailable'
@@ -228,7 +233,7 @@ def test_year_end_balances_survive_blocked_filing_without_a_calculation_success_
     outcome, _, attachments, _ = native_working_draft(kind='year_end', calculated=False)
     snapshot = json.loads(base64.b64decode(attachments.rows[0].datas))
     assert snapshot['rows'][0]['current'] == '18500.00'
-    assert 'trial balance' in snapshot['basis']
+    assert 'balance sheet' in snapshot['basis']
     assert snapshot['blockers'] and not snapshot['filing_ready']
 
 
@@ -287,7 +292,8 @@ def test_generated_native_working_copy_reaches_authenticated_client_downloads(tm
         assert anonymous.get('/vault/downloads/' + pdf['handle'], follow_redirects=False).status_code in {401, 403, 303}
 
 
-def test_solo_runner_refreshes_before_accepting_final_result_even_if_model_did_not_settle(tmp_path, monkeypatch):
+@pytest.mark.parametrize('failed_refresh', [False, True])
+def test_solo_runner_refreshes_after_model_exits_without_report_feedback(tmp_path, monkeypatch, failed_refresh):
     from eisledger import agent_runner as runner, codex_workflow, source_identifiers, workbench_bootstrap
     from test_agent_runner import job as example_job, result as example_result
     workspace = tmp_path / 'workspace'; workspace.mkdir()
@@ -303,6 +309,11 @@ def test_solo_runner_refreshes_before_accepting_final_result_even_if_model_did_n
     monkeypatch.setattr(workbench_bootstrap, 'prepare_operator_inputs', lambda *a, **k: None)
     monkeypatch.setattr(runner.OdooCredentials, 'from_file', lambda *a, **k: object())
     native = Client()
+    if failed_refresh:
+        def failed(*args):
+            native.calls.append(('eisledger.accounting.workbench', 'settle', [], {}))
+            raise RuntimeError('Synthetic generator failure')
+        native.execute_kw = failed
     monkeypatch.setattr(runner, 'OdooClient', lambda *a, **k: native)
     monkeypatch.setattr(runner, '_final_validation_feedback', lambda *a: [])
     monkeypatch.setattr(runner, '_validate_final_with_repair', lambda p: json.loads(p.read_text()))
@@ -316,10 +327,33 @@ def test_solo_runner_refreshes_before_accepting_final_result_even_if_model_did_n
         final = directory / 'codex-final.json'
         final.write_text(json.dumps({'schema_version': 1, 'result_path': 'internal/result.json', 'sha256': hashlib.sha256(raw).hexdigest()}))
         assert not options['validation_feedback'](final)
-        assert (directory / 'automatic-report-refresh.json').exists()
-        assert list(workspace.glob('reports/**/*.pdf'))
+        assert not (directory / 'automatic-report-refresh.json').exists()
+        assert not list(workspace.glob('reports/**/*.pdf'))
         return final
     monkeypatch.setattr(codex_workflow, 'run_workflow', run)
     result = runner._run_codex_job(example_job(), job_dir / 'job.json', workspace, {'company': 'Synthetic fixture'})
     assert result['summary']['agent_runtime'] == 'codex-cli'
     assert sum(call[1] == 'settle' for call in native.calls) == 1
+    refresh = json.loads((job_dir / 'automatic-report-refresh.json').read_text())
+    assert refresh['model_review_requested'] is False
+    assert refresh['state'] == ('partial' if failed_refresh else 'refreshed')
+    assert bool(list(workspace.glob('reports/**/*.pdf'))) is not failed_refresh
+    if not failed_refresh:
+        assert len(result['filing_preparations'][0]['artifacts']) == 2
+
+
+def test_refresh_preserves_external_observation_without_duplicate_draft_case(tmp_path):
+    from eisledger.filing_preparation import validated_preparations
+    client = Client()
+    result = {'filing_preparations': []}
+    refresh_reports(client, tmp_path, 'job_one', result)
+    external = {'state': 'client_reported_submitted', 'authority': None,
+        'reference': 'SYNTHETIC reported submission', 'evidence': [
+            {'path': 'internal/client-filing-fact.txt', 'sha256': 'a' * 64}]}
+    result['filing_preparations'][0]['external_evidence'] = [external]
+    result['filing_preparations'][0]['artifacts'][0]['generator_version'] = 'previous-native-version'
+    refresh_reports(client, tmp_path, 'job_one', result)
+    case, = validated_preparations(result)
+    assert case.external_evidence[0].model_dump() == external
+    assert len(case.artifacts) == 2 and case.purpose == 'draft'
+    assert case.state != 'prepared'

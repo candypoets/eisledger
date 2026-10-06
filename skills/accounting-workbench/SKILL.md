@@ -1,6 +1,6 @@
 ---
 name: accounting-workbench
-description: Operate tenant accounting through bounded source inspection, evidenced native batches, fixed-point settlement and compact audited handoff. Sol decides treatment; Odoo calculates.
+description: Operate tenant accounting through bounded source inspection, evidenced native batches and compact audited handoff. Sol classifies accounting; code generates and delivers reports.
 ---
 
 # Accounting workbench
@@ -14,7 +14,7 @@ Reuse its current request, trusted clock, source excerpts/hashes, prior question
 native state, runtime capabilities and public decision contract. Exact fields or
 source lines answer missing/truncated context. Retain raw mail; inspect MIME/base64 only for transport discrepancies. `assigned_work` pins metadata, identity and input/index references.
 Prior states/checks/artifacts are historical observations, not current readiness.
-Settlement compares fresh native inputs. Inspect every relevant original page;
+Inspect every relevant original page;
 extraction is not visual review. Preserve identifiers, conflicting facts and actual
 unreadable/unreviewed coverage. Assess changed request/relevance/configuration.
 
@@ -29,12 +29,9 @@ State the no-supported-work reason once. Preserve every material fact, conflict,
 question, coverage limit and owner; handles retain excerpts without retyping.
 
 Existing work/drafts, unknown capability, changed evidence/configuration or
-supported mutations use inspect/apply/settle/status and [native work](references/native-work.md).
-Reuse prepared native_work paths/source selections/contracts; no second preparation
-or classifier. Inspect candidates before choosing parties/accounts/taxes. Source-bound
+supported mutations use inspect/work/apply/status and [native work](references/native-work.md).
+Reuse prepared native_work paths/source selections/contracts; no repeated preparation. Inspect candidates before choosing parties/accounts/taxes. Source-bound
 batches require idempotency, native readbacks and reconciliation relationships.
-Settlement ensures affected scopes and reuses unchanged fingerprints/versions;
-no new mail proves a no-op.
 Choose taxes by installed reporting tags/ancestry and source treatment, not rate
 or abbreviation alone. Check active and price_include explicitly. Copy the exact
 printed unit/net/gross input appropriate to that native contract; never substitute
@@ -87,19 +84,19 @@ Retain reviewed document treatment with `decide --record - --output NEW_DIR`
 as you work. Use the same document/archive syntax as final decide; no settlement
 is needed. It returns actual archive paths/hashes and remaining source IDs. Reuse
 pinned `--previous PATH --previous-sha256 SHA` for deltas and final composition;
-source judgments survive, current native scope/check judgments stay explicit.
-Record exceptions when established; native/scope/summary references can reuse
+source judgments survive; unresolved accounting outcomes stay explicit.
+Record exceptions when established; native/summary references can reuse
 their reason/owner without retyping. See native work for `--exception` syntax.
 
-For completion prefer `settle --current --prepare NEW_DIR`.
-Use current settlement before completion even for empty intake; assess its scopes.
+For completion use `decide --prepare --output NEW_DIR`.
 Add pinned `--previous PATH --previous-sha256 SHA` for your source checkpoint.
-`completion.view` joins native scopes/blocker handles, automatic local draft
-checks, files and remaining decisions. Use its exact pointers/continuation for
+`completion.view` joins accounting/source decisions and unresolved native outcomes.
+Code generates and delivers VAT/year-end reports after the session, without a model
+review pass. Use the view's exact pointers/continuation for
 omitted detail, `command_shapes` and `compose_argv` to finish. Reprepare after
-changed inputs or registered native work. Supply actual source/page, scope/check,
+changed inputs or registered native work. Supply actual source/page,
 ownership and exception judgments once.
-Assess every scope; retain every native blocker. Helper owns audit/result envelopes,
+Retain accounting blockers. Helper owns audit/result envelopes,
 native references/hashes and exact originals. Author a plain UTF8 reply file.
 Same-bundle deltas reuse judgments; new bundles need assessment. Inventory
 joins selected source texts and verified receipt facts. Add `document --fact`
@@ -113,8 +110,9 @@ Use [completion](../odoo-accounting/references/completing-work.md),
 [archive detail](../luxembourg-accounting/references/evidence-archive.md) or
 [operator method](../../agent_context/workbench-operator.md) for a concrete gap.
 
-Annual mapping gaps use `annual-context RECORD_ID --search 'label'` or `--fields ID ...`:
-installed labels, computed-total constraints and gaps. The completion view checks
-provisional downloads; repeat only for a gap/change or explicit identity comparison.
-Visual/source review and filing readiness stay unassessed. Complete filing packages
-provide full artifact-check argv; inspect them before claiming review.
+Record reporting classifications on `account.account` as part of accounting setup:
+`lu_vat_purchase_category`, `lu_annual_vat_fields` and `lu_pcn_code` for custom accounts.
+Standard PCN defaults are provided. The native tax postings retain purchase purpose.
+Do not classify invoices again through annual report JSON mappings. Do not settle,
+read generated PDFs, verify report figures or assess report scopes during routine
+completion. Native generation, controls and artifact delivery are code-only.

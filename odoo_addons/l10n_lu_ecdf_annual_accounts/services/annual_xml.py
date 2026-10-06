@@ -65,7 +65,7 @@ def pcn_mapping_issues(year, accounts):
     return issues
 
 
-def pcn_values(year, accounts, column):
+def pcn_values(year, accounts, column, *, provisional=False):
     nodes = _pcn_nodes(year)
     balances = {code:Decimal(0) for code in nodes}
     for item in accounts:
@@ -90,12 +90,12 @@ def pcn_values(year, accounts, column):
     values, adjustments = calculate_fields(profile,values)
     # Forbidden field is not emitted, including as an implicit zero.
     values.pop('2955',None)
-    if values['2957'] != values['2958']:
+    if not provisional and values['2957'] != values['2958']:
         raise ValueError(f'Unbalanced {column} PCN: debit {values["2957"]}, credit {values["2958"]}')
     return values
 
 
-def statement_values(year, pcn, form):
+def statement_values(year, pcn, form, *, provisional=False):
     mapping = ET.parse(RESOURCES/f'PCN-mapping-{year}.xml').getroot()
     target = next(t for t in mapping if t.get('type') == form)
     raw = {}
@@ -110,38 +110,59 @@ def statement_values(year, pcn, form):
     # Comparatives are populated from their independently calculated PCN, not zeroed here.
     values = {k:v for k,v in values.items() if int(k)%2 == 1 and profile['fields'].get(k)=='N'}
     errors = validate_fields(profile, values)
-    if errors:
+    if errors and not provisional:
         raise ValueError(form+': '+'; '.join(errors))
     return values
 
 
-def annual_snapshot(*, year, period_start, period_end, accounts, average_staff, small_entity_confirmed, source_evidence, as_of):
+def annual_snapshot(*, year, period_start, period_end, accounts, average_staff, small_entity_confirmed, source_evidence, as_of, provisional=False):
     load_profile('CA_PLANCOMPTA',year)
     start,end,today = (date.fromisoformat(v) for v in (period_start,period_end,as_of))
-    if start.year != year or start > end or end > today:
+    if start.year != year or start > end or (end > today and not provisional):
         raise ValueError('Financial-year dates must start in the form year and end on/before as_of')
     if (end-start).days > 730:
         raise ValueError('Financial years longer than two years are outside this profile')
-    if small_entity_confirmed is not True:
+    if small_entity_confirmed is not True and not provisional:
         raise ValueError('Evidenced small-entity abbreviated presentation is required')
-    staff = money(average_staff)
-    if staff < 0:
+    staff = money(average_staff) if average_staff is not None else None
+    if staff is not None and staff < 0:
         raise ValueError('Average staff cannot be negative')
     validate_source_evidence(source_evidence)
-    current = pcn_values(year,accounts,'current')
-    previous = pcn_values(year,accounts,'previous')
-    current['2939'] = staff
+    issues = []
+    if provisional:
+        if end > today: issues.append({'kind': 'financial_period_open'})
+        if small_entity_confirmed is not True: issues.append({'kind': 'presentation_eligibility_unconfirmed'})
+        if staff is None: issues.append({'kind': 'average_staff_unconfirmed'})
+        gaps = pcn_mapping_issues(year, accounts)
+        issues.extend({'kind': 'pcn_classification_missing', **gap} for gap in gaps)
+        missing = {gap['source_code'] for gap in gaps}
+        classified = [item for item in accounts if item['code'] not in missing]
+    else:
+        if staff is None: raise ValueError('Evidenced average staff value must be confirmed')
+        classified = accounts
+    current = pcn_values(year,classified,'current',provisional=provisional)
+    previous = pcn_values(year,classified,'previous',provisional=provisional)
+    if staff is not None:
+        current['2939'] = staff
+    else:
+        current.pop('2939', None)
+    if provisional:
+        for name, values in [('current', current), ('previous', previous)]:
+            if values['2957'] != values['2958']:
+                issues.append({'kind': 'classified_pcn_unbalanced', 'column': name})
     statements = {}
     for form in ('CA_BILANABR','CA_COMPPABR'):
-        values=statement_values(year,current,form)
-        values.update({str(int(k)+1):v for k,v in statement_values(year,previous,form).items()})
+        values=statement_values(year,current,form,provisional=provisional)
+        values.update({str(int(k)+1):v for k,v in statement_values(year,previous,form,provisional=provisional).items()})
         statements[form]=values
     for suffix in ('','previous'):
         b=statements['CA_BILANABR'];p=statements['CA_COMPPABR'];offset=1 if suffix else 0
         if b[str(201+offset)] != b[str(405+offset)] or b[str(321+offset)] != p[str(669+offset)]:
-            raise ValueError('Cross-statement balance/result controls failed: '+(suffix or 'current'))
+            if not provisional: raise ValueError('Cross-statement balance/result controls failed: '+(suffix or 'current'))
+            issues.append({'kind': 'cross_statement_control_failed', 'column': suffix or 'current'})
     payload = dict(year=year,period_start=period_start,period_end=period_end,currency='EUR',
                    source_evidence=source_evidence,accounts=accounts,
+                   provisional=provisional, issues=issues,
                    field_labels={form:{field.get('id'):((line.get('num','')+' '+(line.findtext('label/EN') or '')).strip()+' '+field.get('type',''))
                        for line in ET.parse(RESOURCES/f'{form}-{year}.fieldlist').getroot().findall('line')
                        for field in line.findall('field')} for form in ('CA_PLANCOMPTA','CA_BILANABR','CA_COMPPABR')},
@@ -152,6 +173,8 @@ def annual_snapshot(*, year, period_start, period_end, accounts, average_staff, 
 
 
 def build_annual_accounts_xml(*, snapshot, file_reference, interface, agent, declarer, language='FR'):
+    if snapshot.get('provisional'):
+        raise ValueError('A provisional calculation is not a filing package')
     if language not in {'FR','DE','EN'}:
         raise ValueError('Unsupported language')
     if set(snapshot['forms']) != {'CA_PLANCOMPTA','CA_BILANABR','CA_COMPPABR'}:

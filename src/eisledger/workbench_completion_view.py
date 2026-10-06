@@ -67,13 +67,16 @@ def build(job, root, folder, native, bundle, template, prior, prior_ref):
     refs = {ref['path']: ref for ref in evidence}
     if any(refs[ref['path']] != ref for ref in evidence): raise ValueError('Conflicting completion evidence hashes')
     view = {'schema_version': 1, 'identity': _identity(job), 'settlement': bundle['settlement'],
+        'reporting_mode': bundle.get('reporting_mode', 'explicit'),
         'receipt_index': snapshot(job, root), 'artifact_inspection': inspection_ref,
         'source_decisions': prior_ref, 'recorded_source_ids': recorded,
         'recorded_exceptions': prior['exceptions'], 'reports': reports,
         'remaining': {'source_ids': remaining_sources, 'scope_handles': list(bundle['scopes']),
             'native_disposition_handles': list(bundle['native_blockers']), 'outcome_handles': list(bundle['outcomes']),
-            'required': ['scope assessments', 'native/blocked-outcome exception ownership', 'actual review coverage',
-                         'status and authored reply'], 'check_codes': sorted(CHECKS), 'check_defaults': 'unknown'},
+            'required': (['blocked-outcome exception ownership', 'source review coverage', 'status and authored reply']
+                         if bundle.get('reporting_mode') == 'automatic' else
+                         ['scope assessments', 'native/blocked-outcome exception ownership', 'actual review coverage', 'status and authored reply']),
+            'check_codes': [] if bundle.get('reporting_mode') == 'automatic' else sorted(CHECKS), 'check_defaults': 'unknown'},
         'delivery_errors': native.get('export_errors', []), 'native_global_blockers': native.get('blockers', []),
         'evidence_refs': list(refs.values()), 'freshness': 'Pinned settlement observation; new registered work requires a fresh bundle. Independent native changes are not monitored by this local view.',
         'semantics': 'Native calculation/delivery facts and local file checks only. No source review, obligation, completeness, ownership or filing-readiness judgment.'}
@@ -89,6 +92,7 @@ def build(job, root, folder, native, bundle, template, prior, prior_ref):
 def brief(view, reference):
     remaining = view['remaining']
     value = {'evidence': reference, 'native_evidence': view['settlement'], 'report_count': len(view['reports']), 'reports': [],
+        'reporting_mode': view.get('reporting_mode', 'explicit'),
         'source_decisions': view['source_decisions'], 'recorded_source_count': len(view['recorded_source_ids']),
         'recorded_exception_keys': list(view['recorded_exceptions'])[:20],
         'exception_count': len(view['recorded_exceptions']), 'exception_pointer': '/recorded_exceptions',

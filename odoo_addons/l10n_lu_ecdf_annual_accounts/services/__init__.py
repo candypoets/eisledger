@@ -1,1 +1,1 @@
-from .annual_profile import prepare_annual_profile
+"""Official annual-account calculation and serialization services."""

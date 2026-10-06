@@ -137,43 +137,20 @@ Neither arrival proves completeness by itself. Check remaining exceptions,
 prior versions and filing evidence before generating or replacing a preparation.
 Do not rerun unrelated periods or promise an unscheduled future job.
 
-## Inspect the deliverable before replying
+## Complete accounting and hand off
 
-Choose the readiness state for each exact period from verified work, not from
-whether a generator produced XML/PDF. `prepared` requires no unresolved blockers,
-every required check passed with evidence, and the applicable verified artifacts;
-it cannot describe a `draft`-purpose assessment. Keep generated partial artifacts
-under `needs_input` for missing client facts, `preparing` for unfinished supported
-work, or `unsupported` for a confirmed capability gap. Preserve the blockers and
-blocked/unknown checks; never remove them merely to make a result validate.
+For routine accounting, finish through the accounting-workbench skill's
+`decide --prepare --output NEW_DIR` path. Verify changed accounting records against
+source evidence. Keep every unresolved accounting fact and client question explicit.
+Code then calculates VAT and annual-account drafts, runs native controls and exports
+unchanged reports after Sol exits. Do not generate, inspect or verify report PDFs,
+assemble per-report mappings, assess report scopes or retry generation during routine
+completion. Internal report failures remain code-owned and preserve available copies.
 
-For completeness, reconcile the period's expected source coverage with received
-records and unresolved items. Company setup, an elapsed period, a balanced ledger
-or an audit file's existence does not prove that all trading records were supplied.
-Update the overall status and client reply to match the assessment: identify partial
-drafts as partial, without claiming the complete package is ready for expert review.
-Human approval before external submission is separate from preparation completeness.
-
-Preparation, review readiness and external submission are separate states. Check
-prior-filing history to select original versus correction work, but do not require
-an external submission receipt for an original draft. An unknown history stays
-unknown; a requested presentation is not proof of eligibility. Missing eligibility
-or employer-specific inputs must not be guessed to satisfy a generator.
-
-For a complete filing/review package, open generated PDFs and inspect company,
-period, content, legibility and required simulation marking. For automatically
-generated provisional working copies with unresolved readiness, use the native
-scope/snapshot, verified export hashes and delivery diagnostics; visual review
-remains unassessed unless you actually inspect pages. Open such pages for a
-concrete content/layout concern, not as a routine requirement on every turn.
-Retain honest blocked/unknown checks and provisional labels. This does not waive
-artifact inspection when claiming a complete filing package.
-Validate XML with the installed generator controls;
-export immutable XML with the documented exact-byte command, not shell text
-serialization. Follow [Artifact export](artifact-export.md) for rendered PDFs too;
-generation inside Odoo does not put a file in the workspace. Compare exported bytes, stored hashes and PDF-printed hashes where
-the generator supplies that relationship. Recompute artifact hashes after the
-last write; preserve earlier versions rather than overwriting reviewed artifacts.
+A generated draft does not prove complete trading records, filing eligibility or
+external submission. Source completeness remains an accounting judgment; explicit
+external filing still requires human review. That human review is separate from Sol.
+Advanced export commands are for explicitly requested operations, not routine handoff.
 
 Confirm each artifact in the result exists at its canonical tenant-relative path
 and corresponds to the cited Odoo version. The orchestrator owns publication,

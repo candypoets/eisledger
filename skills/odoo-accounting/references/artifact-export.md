@@ -1,4 +1,8 @@
-# Export the preparation, not just its metadata
+# Explicit artifact export
+
+Routine VAT/year-end generation and delivery run in code after Sol exits. Do not
+invoke these exports or review reports during routine completion. The commands
+below are for an explicitly requested export or recovery operation.
 
 Generate and validate with the installed Odoo workflow first. Read back its actual
 `filing_version_id`; all paired files must come from that immutable version. These
@@ -37,12 +41,9 @@ payroll. Missing bytes mean the Odoo generation step is unfinished. A missing
 TEST / SIMULATION watermark alone does not block delivery; keep simulation provenance
 in workspace evidence and the handoff instead of modifying an immutable PDF.
 
-For a complete filing package, open exported PDFs, check content and period, and compare printed XML hashes
-where supplied. A byte/signature check is not a semantic or rendering check.
-Register each file in `filing_preparations[].artifacts` with its workspace-relative
-path, exact hash, role, generator and immutable Odoo reference. Readiness still
-depends on the preparation checks. The orchestrator publishes registered artifacts;
-do not invent a vault URL or claim successful delivery from a local file alone.
+Code retains hashes, immutable Odoo references and exact exported bytes. Human
+review of a complete filing package happens separately before external submission;
+Sol does not review generated reports. A byte check does not establish filing readiness.
 
 Provisional working copies use `eisledger-odoo artifact-check SETTLEMENT --working
 --output NEW_PRIVATE_DIR`, optionally selecting exact `--company`/`--currency`.
