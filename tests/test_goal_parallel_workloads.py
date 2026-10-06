@@ -82,6 +82,21 @@ def test_comparison_efforts_are_explicit_route_configuration_not_fixture_content
     assert summary['manual_semantic_audit_required'] is True and not summary['equivalent_work_verified']
 
 
+def test_candidate_only_workload_never_runs_reference(tmp_path, monkeypatch):
+    import goal_parallel_workloads
+    calls = []
+    def run(*args):
+        calls.append(args[2])
+        return {'status': 'execution_completed'}
+    monkeypatch.setattr(goal_parallel_workloads, 'route_run', run)
+    goal_parallel_workloads.workload_run(tmp_path, {'scenario': 'saas'}, 'image', {}, 60, {},
+                                       routes=['candidate'])
+    assert calls == ['candidate']
+    summary = json.loads((tmp_path / 'saas/execution-summary.json').read_text())
+    assert len(summary['routes']) == 1
+    assert summary['equivalent_work_verified'] is False
+
+
 def test_unsupported_effort_rejected_before_disposable_state_creation(tmp_path, monkeypatch):
     import goal_parallel_workloads
     started = []

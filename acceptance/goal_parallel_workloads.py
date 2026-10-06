@@ -399,9 +399,9 @@ def route_run(campaign,fixture,route,source_root,addon_root,image,clock,timeout,
     return manifest
 
 
-def workload_run(campaign,fixture,image,clock,timeout,starting_states,efforts=None):
+def workload_run(campaign,fixture,image,clock,timeout,starting_states,efforts=None,routes=('reference','candidate')):
     result=[]
-    for route in ['reference','candidate']:
+    for route in routes:
         result.append(route_run(campaign,fixture,route,campaign/(route+'-source'),
                       campaign/'candidate-source',image,clock,timeout,starting_states,
                       (efforts or {}).get(route,'medium')))
@@ -416,35 +416,53 @@ def main():
     parser.add_argument('--agent-image',required=True)
     parser.add_argument('--scenarios',nargs='+',choices=SCENARIOS,default=list(RETAINED_SCENARIOS))
     parser.add_argument('--workers',type=int,choices=[1,2,3],default=3)
+    parser.add_argument('--routes',nargs='+',choices=['reference','candidate'],default=['reference','candidate'])
+    parser.add_argument('--stage-limit',action='append',default=[],metavar='SCENARIO=COUNT',
+                        help='Admit only this original email prefix; preserve the full fixture hash and scope separately')
     parser.add_argument('--timeout-seconds',type=int,default=3600)
     parser.add_argument('--reference',default=REFERENCE,help='Explicit local reference commit; default historical solo baseline')
     parser.add_argument('--reference-effort',choices=['medium','low'],default='medium')
     parser.add_argument('--candidate-effort',choices=['medium','low'],default='medium')
     args=parser.parse_args()
-    if len(set(args.scenarios))!=len(args.scenarios) or not 60<=args.timeout_seconds<=7200:
+    if len(set(args.scenarios))!=len(args.scenarios) or len(set(args.routes))!=len(args.routes) or not 60<=args.timeout_seconds<=7200:
         parser.error('Unique scenarios and bounded timeout required')
+    limits={}
+    for item in args.stage_limit:
+        try:
+            name,count=item.split('=',1);count=int(count)
+        except ValueError:
+            parser.error('Stage limit must be SCENARIO=positive COUNT')
+        if name not in args.scenarios or name in limits or count<1:
+            parser.error('Stage limits require unique selected scenarios and positive counts')
+        limits[name]=count
     campaign=ROOT/'runtime'/('goal-workloads-'+secrets.token_hex(8));campaign.mkdir(mode=0o700)
     current=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
     reference=subprocess.check_output(['git','rev-parse',args.reference+'^{commit}'],cwd=ROOT,text=True).strip()
-    freeze(reference,campaign/'reference-source');freeze(current,campaign/'candidate-source')
+    if 'reference' in args.routes:freeze(reference,campaign/'reference-source')
+    freeze(current,campaign/'candidate-source')
     fixtures=[]
     for name in args.scenarios:
         value=load_source_workload(name)
         for mail in value['mails']:checked_sources(mail)
         value['fixture_sha256']=hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
-        save(campaign/'sources'/(name+'.json'),value);fixtures.append(value)
+        save(campaign/'sources'/(name+'.json'),value)
+        count=limits.get(name,len(value['mails']))
+        if count>len(value['mails']):parser.error('Stage limit exceeds original journey')
+        value=dict(value,original_stage_count=len(value['mails']),mails=value['mails'][:count])
+        fixtures.append(value)
     image=docker.from_env().images.get(args.agent_image).id
     clock=preparation_context()
     efforts={'reference':args.reference_effort,'candidate':args.candidate_effort}
     report={'reference':reference,'candidate':current,'agent_image':image,'clock':clock,
         'profiles':{route:{'model':'gpt-6.1-sol','reasoning_effort':effort} for route,effort in efforts.items()},
-        'workers':args.workers,'timeout_seconds':args.timeout_seconds,'started_at':time.time(),
+        'workers':args.workers,'routes':args.routes,'timeout_seconds':args.timeout_seconds,'started_at':time.time(),
+        'admitted_scopes':{f['scenario']:{'original_stages':f['original_stage_count'],'admitted_stages':len(f['mails'])} for f in fixtures},
         'source_fixture_hashes':{f['scenario']:f['fixture_sha256'] for f in fixtures},
         'status':'running','equivalent_work_verified':False,'completed_scenarios':{},'failures':{}}
     save(campaign/'campaign.json',report);print('Campaign '+str(campaign),flush=True)
     starting_states={}
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        tasks={pool.submit(workload_run,campaign,f,image,clock,args.timeout_seconds,starting_states,efforts):f['scenario'] for f in fixtures}
+        tasks={pool.submit(workload_run,campaign,f,image,clock,args.timeout_seconds,starting_states,efforts,args.routes):f['scenario'] for f in fixtures}
         for task in as_completed(tasks):
             name=tasks[task]
             try:report['completed_scenarios'][name]=task.result()
