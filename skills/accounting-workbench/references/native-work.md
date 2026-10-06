@@ -1,5 +1,15 @@
 # Native work and completed-artifact handoff
 
+Invoice deadlines use `--due-date YYYY-MM-DD` only for a source-stated date, or
+`--payment-term ID` for an evidenced term using an inspected installed native ID.
+Omitting both (or `--due-unknown`) records an unknown contractual deadline.
+The helper binds retained source paths/hashes. Odoo computes payment-term dates;
+`lu_due_date_basis` and `lu_verified_due_date` distinguish the evidenced result
+from `invoice_date_due`, which can contain Odoo's required technical fallback.
+Changing the native date or term invalidates stale provenance. Payment dates do
+not establish deadlines. Unknown deadlines do not block posting or matching,
+and paid invoices need no client question solely to replace the fallback.
+
 Read the relevant section for supported mutations, reconciliation, report/artifact preparation or full-scope result assembly. Sol supplies all judgments; helpers preserve the existing native boundary and durable evidence.
 
 After the accounting session, code ensures affected periodic VAT, annual VAT and

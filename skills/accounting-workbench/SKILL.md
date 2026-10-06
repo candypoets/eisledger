@@ -1,18 +1,17 @@
 ---
 name: accounting-workbench
-description: Operate tenant accounting through bounded source inspection, evidenced native batches and compact audited handoff. Sol classifies accounting; code generates and delivers reports.
+description: Operate tenant accounting with source inspection, evidenced native batches and audited handoff. Code generates reports.
 ---
 
 # Accounting workbench
 
-Sol establishes facts/treatment and directs Odoo. Follow AGENTS.md for calculation
-ownership, tenant authority, evidence and external actions.
+Follow AGENTS.md: Sol establishes facts/treatment; Odoo calculates.
 
-Reuse supplied prepared workbench context and editable decisions. Otherwise use
-`eisledger-odoo intake --prepare --output internal/JOB/intake` with this job ID.
-Reuse its current request, trusted clock, source excerpts/hashes, prior questions,
-native state, runtime capabilities and public decision contract. Exact fields or
-source lines answer missing/truncated context. Retain raw mail; inspect MIME/base64 only for transport discrepancies. `assigned_work` pins metadata, identity and input/index references.
+Reuse prepared context and editable decisions. Otherwise run
+`eisledger-odoo intake --prepare --output internal/JOB/intake`.
+It supplies request/clock, source excerpts/hashes, prior questions, native state,
+capabilities and public contract. Use exact fields/source lines for gaps. Retain
+raw mail; inspect MIME/base64 for transport discrepancies. `assigned_work` pins inputs.
 Prior states/checks/artifacts are historical observations, not current readiness.
 Inspect every relevant original page;
 extraction is not visual review. Preserve identifiers, conflicting facts and actual
@@ -37,13 +36,10 @@ or abbreviation alone. Check active and price_include explicitly. Copy the exact
 printed unit/net/gross input appropriate to that native contract; never substitute
 a total for unit price, infer a discount or repair a tax calculation yourself.
 
-For invoices select `--due-date YYYY-MM-DD` only for a stated deadline, or
-`--payment-term ID` for evidenced terms using an inspected native term. Otherwise
-omit both (or use `--due-unknown`). Payment dates do not establish deadlines.
-The helper binds deadline evidence and returns `lu_due_date_basis` and
-`lu_verified_due_date`; only the latter is an evidenced deadline. An unknown
-deadline does not block posting or reconciliation, and an already paid invoice
-needs no client question solely to replace Odoo's technical due-date fallback.
+Invoices: `--due-date SOURCE_DATE` or `--payment-term NATIVE_ID` needs source
+evidence; otherwise `--due-unknown` (default). Only `lu_verified_due_date` is
+verified; payment dates prove no deadline. Unknown deadlines do not block
+posting/matching or require a question for paid invoices.
 
 `workbench-help TOPIC --brief` lists actual section pointers without RPC; load the
 needed `--field`, reuse supplied contracts. Sections differ by topic. Knowledge
@@ -118,9 +114,8 @@ Use [completion](../odoo-accounting/references/completing-work.md),
 [archive detail](../luxembourg-accounting/references/evidence-archive.md) or
 [operator method](../../agent_context/workbench-operator.md) for a concrete gap.
 
-Record reporting classifications on `account.account` as part of accounting setup:
-`lu_vat_purchase_category`, `lu_annual_vat_fields` and `lu_pcn_code` for custom accounts.
-Standard PCN defaults are provided. The native tax postings retain purchase purpose.
-Do not classify invoices again through annual report JSON mappings. Do not settle,
-read generated PDFs, verify report figures or assess report scopes during routine
-completion. Native generation, controls and artifact delivery are code-only.
+Configure `account.account.lu_vat_purchase_category`, `lu_annual_vat_fields` and
+`lu_pcn_code` for custom accounts during accounting setup. Odoo supplies standard
+PCN defaults and retains tax purchase purpose. No annual-report JSON mappings.
+Routine completion never settles, reads PDFs, checks report figures or assesses
+scopes. Native generation, controls and delivery are code-only.
