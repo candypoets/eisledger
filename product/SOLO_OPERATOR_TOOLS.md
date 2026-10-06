@@ -613,3 +613,53 @@ pre-dispatch rejection, partial delivery/parser gaps, evidence tampering, new
 registered work, mixed packages, bounded continuation and empty intake/scopes.
 The skill validator and its 8KiB startup delivery check passed. No new agent
 benchmark or deployment was performed for this interface change.
+
+### Live completion-view replay
+
+Frozen candidate `6fa473a` ran the same two-email GrandRoute prefix against
+`e856372e5fc6c4bb` in fresh disposable native Odoo, campaign `3c014b41f70f0164`.
+Sources, initial state, model, effort, agent image and trusted clock matched.
+Native draft addons changed, so this is a combined diagnostic with the annual
+VAT fix, not an isolated interface experiment. No third email was dispatched.
+
+| Two-email processing measurement | Previous | Current |
+| --- | ---: | ---: |
+| Processing seconds | 981.374 | 802.087 |
+| Uncached input tokens | 194,829 | 220,700 |
+| Output tokens | 20,355 | 24,368 |
+| Document-email shell items | 129 | 182 |
+| Document-email model tool calls | 35 | 35 |
+| Document-email failed shell items | 5 | 8 |
+
+Processing fell 18.27%; uncached input rose 13.28% and output rose 19.72%.
+Usage is complete. Sol used the joined view, pinned seven source decisions into
+both successful document settlements, reused the returned finish interface and
+authored no detected Python JSON request writer. After the first settlement,
+help items fell from seven to four, field items from seven to two, and total
+shell items from 61 to 54. The final authoring command shrank from 11,240 to
+7,190 bytes. The one manual working-artifact check explicitly selected company
+and currency, which automatic checks intentionally leave unassessed.
+
+All four expected invoices are uniquely posted, paid with native residual zero,
+source/receipt-bound and bank-connected. All seven original/archive pairs verify;
+mechanical audit errors and pending native call reviews are empty. Final report
+scope keys match the reference. All 12 provisional downloads verify; annual VAT
+now contains 62 native figure rows instead of zero. Six working scopes remain
+provisional, with source completeness, statutory preparation and visual review
+unresolved. These checks do not certify full accounting precision.
+
+The first document settlement failed with the native one-checkpoint guard after
+an evidenced incorporation-date edit changed the annual report start to 2 March.
+Sol inspected retained state, restored the configured calendar scope and settled
+successfully. Native checkpoint lookup by report ID can conflict with multiple
+period-keyed checkpoints; the failed transaction's checkpoint state was rolled
+back, so that precise failure state is not retained as a native readback. Two
+annual-context calls then used the absent old ID before recovery to actual ID 2.
+Other failures were local pointer/excerpt/source-copy/receipt-query inputs.
+This recovery overhead and stochastic/shared-host variation prevent attributing
+the faster run to the view alone. The checkpoint-period path needs a focused fix.
+
+Private `completion-comparison-audit.json`, `completion-view-live-audit.json`,
+first-document assertions, frozen evidence and compact usage measurements retain
+the observations. Only campaign-owned services were stopped after readback;
+disposable state is preserved. No production deployment or external act occurred.
