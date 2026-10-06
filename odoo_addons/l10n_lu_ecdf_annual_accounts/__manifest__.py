@@ -1,6 +1,6 @@
 {
     "name": "Luxembourg eCDF Annual Accounts",
-    "version": "17.0.3.0.5",
+    "version": "17.0.3.0.6",
     "category": "Accounting/Localizations/Account Charts",
     "summary": "Prepare and locally validate Luxembourg annual-account review PDFs",
     "author": "Eisledger",

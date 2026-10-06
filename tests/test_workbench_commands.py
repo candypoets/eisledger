@@ -40,13 +40,37 @@ def test_multiline_refund_compiles_equivalent_native_inputs_actions_and_all_line
     assert recipe['expected'] == {'state': 'posted', 'amount_total': 117, 'amount_tax': 17}
     operation, = compile_records(plan)
     assert operation['steps'][1]['method'] == 'action_post'
-    assert operation['steps'][0]['args'][0] == recipe['values']
+    inputs=operation['steps'][0]['args'][0]
+    assert all(inputs[key]==value for key,value in recipe['values'].items())
+    assert operation['verify'][0]['expected']['lu_due_date_basis']=='unknown'
+    assert operation['verify'][0]['expected']['lu_verified_due_date'] is False
     assert len(operation['verify']) == 3
     assert [check['expected']['tax_ids'] for check in operation['verify'][1:]] == [[51], []]
     assert operation['verify'][2]['expected']['price_unit'] == 0
     assert len(operation['verify'][0]['expected']['invoice_line_ids']) == 2
     assert all('price_total' in check['fields'] for check in operation['verify'][1:])
     assert 'amount_residual' not in operation['verify'][0]['expected']
+
+
+@pytest.mark.parametrize('flag,basis,field,value', [
+    ('--due-date 2026-06-30','date','lu_source_due_date','2026-06-30'),
+    ('--payment-term 4','payment_term','lu_source_payment_term_id',4),
+    ('--due-unknown','unknown','lu_source_due_date',False)])
+def test_invoice_deadline_flags_keep_source_provenance(flag,basis,field,value):
+    plan=compile_commands(INVOICE.replace('--post','--post '+flag),[SOURCE])
+    operation,=compile_records(plan)
+    inputs=operation['steps'][0]['args'][0]
+    assert inputs[field]==value
+    assert operation['verify'][0]['expected']['lu_due_date_basis']==basis
+    if basis!='unknown':
+        assert json.loads(inputs['lu_due_date_sources_json'])==[{'reference':SOURCE['source_path'],'sha256':SOURCE['sha256']}]
+
+
+@pytest.mark.parametrize('flags', ['--due-date 2026-06-30 --payment-term 4',
+                                  '--due-unknown --id invoice_payment_term_id 4'])
+def test_conflicting_invoice_deadline_inputs_fail_before_native_dispatch(flags):
+    with pytest.raises(ValueError):
+        compile_commands(INVOICE.replace('--post','--post '+flags),[SOURCE])
 
 
 def test_generic_bank_import_payroll_report_configuration_and_journal_child_have_no_inferred_inputs():

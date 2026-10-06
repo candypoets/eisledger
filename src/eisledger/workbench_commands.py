@@ -106,6 +106,10 @@ def _parser(kind):
         reference.add_argument('--ref')
         reference.add_argument('--no-ref', action='store_true')
         parser.add_argument('--journal', type=_positive)
+        deadline = parser.add_mutually_exclusive_group()
+        deadline.add_argument('--due-date')
+        deadline.add_argument('--payment-term', type=_positive)
+        deadline.add_argument('--due-unknown', action='store_true')
         for option in ('total', 'tax-total', 'untaxed'):
             parser.add_argument('--' + option, type=_number)
         _fields(parser)
@@ -243,11 +247,17 @@ def compile_commands(text, manifest):
                     values['ref'] = args.ref
                 if args.journal is not None:
                     values['journal_id'] = args.journal
+                if args.due_date is not None:
+                    values['invoice_date_due'] = args.due_date
+                if args.payment_term is not None:
+                    values['invoice_payment_term_id'] = args.payment_term
                 expected = {'state': 'posted' if args.post else 'draft'}
                 for option, field in [('total', 'amount_total'), ('tax_total', 'amount_tax'), ('untaxed', 'amount_untaxed')]:
                     if getattr(args, option) is not None:
                         expected[field] = getattr(args, option)
                 values, expected = _inputs(args, values, expected)
+                if args.due_unknown and any(values.get(f) for f in ('invoice_date_due', 'invoice_payment_term_id')):
+                    raise WorkCommandError('Unknown deadline conflicts with a selected date or payment term')
                 if args.no_ref and 'ref' in values:
                     raise WorkCommandError('No-ref conflicts with a selected ref input')
                 if 'ref' not in values and not args.no_ref:

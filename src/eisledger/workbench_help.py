@@ -49,7 +49,8 @@ TOPICS = {
     'work': {
         'command': "eisledger-odoo work - --output internal/JOB/work-01 <<'WORK'\nCOMMAND_LINES\nWORK",
         'request': {
-            'invoice': 'invoice KEY --source ID --type in_invoice|out_invoice|in_refund|out_refund --partner ID --currency ID --invoice-date YYYY-MM-DD --date YYYY-MM-DD --ref TEXT|--copy-line ref TEXT_ID LINE|--copy-span ref TEXT_ID LINE START END|--no-ref --post|--draft [--journal ID] [--total SOURCE_GROSS] [--tax-total SOURCE_TAX] [--untaxed SOURCE_NET]',
+            'invoice': 'invoice KEY --source ID --type in_invoice|out_invoice|in_refund|out_refund --partner ID --currency ID --invoice-date YYYY-MM-DD --date YYYY-MM-DD --ref TEXT|--copy-line ref TEXT_ID LINE|--copy-span ref TEXT_ID LINE START END|--no-ref --post|--draft [--journal ID] [--due-date SOURCE_DATE|--payment-term NATIVE_ID|--due-unknown] [--total SOURCE_GROSS] [--tax-total SOURCE_TAX] [--untaxed SOURCE_NET]',
+            'deadline': 'Select only a source-stated deadline or evidenced native payment term; omission means unknown, never infer from a bank payment. Helper binds source hashes. Readback lu_due_date_basis and lu_verified_due_date distinguish evidence from invoice_date_due technical fallback. Odoo computes payment-term dates. Unknown deadlines do not block supported posting/payment matching.',
             'line': 'line --name TEXT --qty SOURCE_QUANTITY --price SOURCE_UNIT_PRICE --account ID --tax ID,ID|--no-tax; follows its invoice; each source line retained and read back separately',
             'record': 'record KEY --source ID --model MODEL --create|--ids ID,ID [FIELD_FLAGS] [--action PUBLIC_NATIVE_METHOD] [--archive CATEGORY/NATIVE_YEAR for one-source authority creates]; any actual native model, no artificial allowlist',
             'child': 'child --field RELATION_FIELD --model MODEL [FIELD_FLAGS]; follows its explicit create record; exact child/cardinality readback',

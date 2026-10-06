@@ -28,7 +28,7 @@ def run(state):
         '--db_password=' + password, '-d', manifest['database'], '--without-demo=all',
         '--addons-path=/goal-addons,/usr/lib/python3/dist-packages/odoo/addons',
         '--data-dir=/var/lib/odoo', '--no-http', '--stop-after-init', '--test-enable',
-        '--test-tags=/l10n_lu_ecdf:TestPurchaseReporting,/l10n_lu_ecdf_annual_accounts:TestAnnualProfile,/l10n_lu_ecdf_annual_accounts:TestBaseAlignment',
+        '--test-tags=/l10n_lu_ecdf_base:TestAccountingMetadata,/l10n_lu_ecdf:TestPurchaseReporting,/l10n_lu_ecdf_annual_accounts:TestAnnualProfile,/l10n_lu_ecdf_annual_accounts:TestBaseAlignment',
         '-u', 'l10n_lu_ecdf_base,l10n_lu_ecdf,l10n_lu_ecdf_annual_accounts', '--log-level=test']
     server.stop(timeout=20)
     runner = None

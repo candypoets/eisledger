@@ -111,7 +111,8 @@ class AnnualAccountsXml(models.Model):
         if set(mapping) - {item['code'] for item in accounts}:
             raise ValueError('Account mapping contains codes absent from source')
         ids = [item['account_id'] for item in accounts if item.get('account_id')]
-        configured = {account.id: account.lu_pcn_code for account in self.env['account.account'].browse(ids)}
+        configured = {account.id: account.lu_pcn_code or account.lu_default_pcn_code
+                      for account in self.env['account.account'].browse(ids)}
         return [{**item, **({'pcn_code': configured.get(item.get('account_id')) or mapping.get(item['code'])}
                 if configured.get(item.get('account_id')) or mapping.get(item['code']) else {})} for item in accounts]
 

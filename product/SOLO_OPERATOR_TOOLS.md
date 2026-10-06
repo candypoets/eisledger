@@ -663,3 +663,24 @@ Private `completion-comparison-audit.json`, `completion-view-live-audit.json`,
 first-document assertions, frozen evidence and compact usage measurements retain
 the observations. Only campaign-owned services were stopped after readback;
 disposable state is preserved. No production deployment or external act occurred.
+
+### Native bank defaults and invoice deadline provenance
+
+Odoo identifies generated LU bank/cash accounts using their native journal role
+and assigns `lu_default_pcn_code` (bank `5131`, cash `516`). An explicit
+`lu_pcn_code` override is preserved and takes precedence. Unlinked/custom account
+codes are not inferred. The annual calculation consumes the effective metadata
+without changing account IDs, journal defaults or prior postings.
+
+Invoice commands accept a source deadline (`--due-date`), an evidenced installed
+term (`--payment-term`) or unknown deadline (`--due-unknown`, also the default).
+The helper retains source paths/hashes; Odoo retains the selected fact and its
+native term-generated date. `lu_due_date_basis` and `lu_verified_due_date` separate
+source evidence from Odoo's required technical date. Changing the native date or
+term invalidates stale provenance. Unknown deadlines do not block supported
+posting or matching. Paid invoices need no question solely to replace a fallback.
+
+Focused validation: 202 Python tests passed in 2.60 seconds, the accounting skill
+validator passed, and all 16 native metadata/VAT/year-end regressions passed in a
+fresh disposable ledger. `acceptance/solo_metadata_assertions.py` adds read-only
+GrandRoute checks for these safeguards and unchanged native report ownership.

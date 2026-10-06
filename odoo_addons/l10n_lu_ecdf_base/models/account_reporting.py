@@ -11,7 +11,24 @@ class AccountReporting(models.Model):
         help='Annual VAT leaf fields, separated by spaces. Configure once on the account; Odoo computes report totals.')
     lu_vat_purchase_category = fields.Selection(PURCHASE_CATEGORIES,
         compute='_compute_lu_purchase_category', store=True, readonly=False)
-    lu_pcn_code = fields.Char(help='Official PCN leaf for a custom account; defaults to its native code. Used by all annual reports.')
+    lu_default_journal_ids = fields.One2many('account.journal', 'default_account_id')
+    lu_pcn_code = fields.Char(help='Explicit official PCN leaf override. Preserved independently of automatic native defaults.')
+    lu_default_pcn_code = fields.Char(compute='_compute_lu_default_pcn_code', store=True,
+        help='Official PCN leaf for native LU generated bank/cash accounts, identified by journal role.')
+
+    @api.depends('code', 'account_type', 'company_id.country_id',
+                 'lu_default_journal_ids', 'lu_default_journal_ids.type')
+    def _compute_lu_default_pcn_code(self):
+        for account in self:
+            journals = account.lu_default_journal_ids.filtered(lambda j: j.company_id == account.company_id)
+            code = account.code or ''
+            account.lu_default_pcn_code = False
+            if account.company_id.country_id.code != 'LU' or account.account_type != 'asset_cash':
+                continue
+            if re.fullmatch(r'5130\d{2}', code) and any(j.type == 'bank' for j in journals):
+                account.lu_default_pcn_code = '5131'
+            elif re.fullmatch(r'5160\d{2}', code) and any(j.type == 'cash' for j in journals):
+                account.lu_default_pcn_code = '516'
 
     @api.depends('code', 'account_type', 'tag_ids', 'tag_ids.name')
     def _compute_lu_annual_fields(self):

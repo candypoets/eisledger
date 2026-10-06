@@ -16,7 +16,7 @@ class TestBaseAlignment(TransactionCase):
         super().setUp()
         self.env['ir.config_parameter'].sudo().set_param('l10n_lu_ecdf.allocator_mode', 'local_test')
 
-    def _case(self):
+    def _case(self, native_default_bank=False):
         company=self.env['res.company'].create({'name':'SYNTHETIC year-end '+uuid4().hex,
             'country_id':self.env.ref('base.lu').id,'currency_id':self.env.ref('base.EUR').id,
             'l10n_lu_ecdf_matricule':'20210000000','l10n_lu_ecdf_file_prefix':'ABCDEF','l10n_lu_ecdf_interface':'ABCDEF'})
@@ -26,6 +26,8 @@ class TestBaseAlignment(TransactionCase):
             found=env['account.account'].search([('company_id','=',company.id),('code','=',code)],limit=1)
             return found or env['account.account'].create({'name':'SYNTHETIC '+code,'code':code,'account_type':kind,'company_id':company.id})
         bank=account('513100','asset_cash'); capital=account('101000','equity'); revenue=account('702100','income')
+        if native_default_bank:
+            bank=env['account.journal'].search([('company_id','=',company.id),('type','=','bank')],limit=1).default_account_id
         unaffected=env['account.account'].search([('company_id','=',company.id),('account_type','=','equity_unaffected')],limit=1)
         retained=account('141200','equity')
         journal=env['account.journal'].create({'name':'SYNTHETIC year-end entries','code':'SYEA','type':'general','company_id':company.id})
@@ -40,6 +42,19 @@ class TestBaseAlignment(TransactionCase):
             'small_entity_confirmed':True,'average_staff_confirmed':True,
             'xml_source_evidence_json':json.dumps([{'reference':'synthetic company facts','sha256':'a'*64}])})
         return env,record,entry,bank,revenue,unaffected,retained,prior,current
+
+    def test_native_default_bank_is_included_without_mapping_or_balance_warnings(self):
+        env,record,entry,bank,*_=self._case(native_default_bank=True)
+        self.assertEqual(bank.lu_default_pcn_code, '5131')
+        record.action_compute()
+        values=record.working_draft_values()
+        self.assertFalse([issue for issue in values['issues'] if issue['kind'] in
+            {'pcn_classification_missing','classified_pcn_unbalanced','cross_statement_control_failed'}])
+        record.action_prepare_xml_package()
+        snapshot=json.loads(record.filing_version_id.snapshot_json)
+        source=next(item for item in snapshot['accounts'] if item.get('account_id')==bank.id)
+        self.assertEqual(source['pcn_code'], '5131')
+        self.assertEqual(snapshot['forms']['CA_BILANABR']['201'], '300.00')
 
     def test_native_unallocated_and_allocated_results(self):
         env,record,entry,bank,revenue,unaffected,retained,prior,current=self._case()

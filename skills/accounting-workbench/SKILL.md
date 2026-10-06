@@ -37,6 +37,14 @@ or abbreviation alone. Check active and price_include explicitly. Copy the exact
 printed unit/net/gross input appropriate to that native contract; never substitute
 a total for unit price, infer a discount or repair a tax calculation yourself.
 
+For invoices select `--due-date YYYY-MM-DD` only for a stated deadline, or
+`--payment-term ID` for evidenced terms using an inspected native term. Otherwise
+omit both (or use `--due-unknown`). Payment dates do not establish deadlines.
+The helper binds deadline evidence and returns `lu_due_date_basis` and
+`lu_verified_due_date`; only the latter is an evidenced deadline. An unknown
+deadline does not block posting or reconciliation, and an already paid invoice
+needs no client question solely to replace Odoo's technical due-date fallback.
+
 `workbench-help TOPIC --brief` lists actual section pointers without RPC; load the
 needed `--field`, reuse supplied contracts. Sections differ by topic. Knowledge
 and targeted fields supply unfamiliar treatment/configuration; full APIs remain

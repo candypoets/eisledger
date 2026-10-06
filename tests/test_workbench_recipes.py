@@ -19,7 +19,9 @@ def test_multiline_refund_preserves_every_source_input_and_native_readback():
     value=invoice();before=copy.deepcopy(value)
     operation,=compile_records({'records':[value]})
     assert value==before
-    assert operation['steps'][0]['args'][0]==value['values']
+    inputs=operation['steps'][0]['args'][0]
+    assert all(inputs[key]==item for key,item in value['values'].items())
+    assert checks_unknown_deadline(operation)
     assert operation['steps'][1]['method']=='action_post'
     checks=operation['verify']
     assert checks[0]['expected']['ref']=={'$source':'exact-credit-ref'}
@@ -28,6 +30,26 @@ def test_multiline_refund_preserves_every_source_input_and_native_readback():
     assert [c['expected']['quantity'] for c in checks[1:]]==[2,1]
     assert [c['expected']['tax_ids'] for c in checks[1:]]==[[5],[6]]
     assert 'amount_total' not in checks[0]['expected']  # No invented/derived total.
+
+
+def checks_unknown_deadline(operation):
+    expected=operation['verify'][0]['expected']
+    return expected['lu_due_date_basis']=='unknown' and expected['lu_verified_due_date'] is False
+
+
+def test_generic_invoice_term_correction_binds_actual_evidence_without_date_arithmetic():
+    source=invoice()['sources']
+    recipe={'key':'correct-term','sources':source,'model':'account.move','ids':[42],
+            'values':{'invoice_payment_term_id':4},'actions':[],'expected':{}}
+    operation,=compile_records({'records':[recipe]})
+    inputs=operation['steps'][0]['args'][1]
+    assert inputs['lu_source_payment_term_id']==4
+    assert inputs['lu_source_due_date'] is False
+    import json
+    assert json.loads(inputs['lu_due_date_sources_json'])==source
+    assert operation['verify'][0]['expected']['lu_due_date_basis']=='payment_term'
+    assert 'invoice_date_due' not in inputs
+    assert 'lu_verified_due_date' in operation['verify'][0]['fields']
 
 
 def test_explicit_related_create_is_verified_in_same_native_transaction():

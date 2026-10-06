@@ -484,7 +484,7 @@ class AccountingWorkbench(models.AbstractModel):
                 account_domain.append(('name', 'ilike', request['account_name']))
             accounts = self._candidate_read('account.account',
                 ['id', 'code', 'name', 'account_type', 'deprecated', 'reconcile', 'group_id', 'company_id', 'company_ids', 'tax_ids',
-                 'lu_vat_purchase_category', 'lu_annual_vat_fields', 'lu_pcn_code'],
+                 'lu_vat_purchase_category', 'lu_annual_vat_fields', 'lu_pcn_code', 'lu_default_pcn_code'],
                 account_domain, limit, ('code', 'name', 'account_type'))
             forbidden = {'income', 'income_other'} if direction == 'purchase' else {'expense', 'expense_direct_cost', 'expense_depreciation'}
             for row in accounts['records']:

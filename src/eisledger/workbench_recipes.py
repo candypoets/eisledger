@@ -5,6 +5,7 @@ invoice child checks reuse JEV's exact source/native line identity invariant;
 the recipe remains usable for any native model and supported lifecycle action.
 """
 from copy import deepcopy
+import json
 import re
 
 from .accounting_workbench import validate_operations
@@ -52,6 +53,28 @@ def compile_records(plan):
         if not isinstance(values, dict) or not isinstance(expected, dict):
             raise ValueError('Supply native input values and explicit final source/output expectations')
         create = recipe['ids'] is None
+        deadline_readback = []
+        if model == 'account.move' and (values.get('move_type') in {'in_invoice', 'out_invoice', 'in_refund', 'out_refund'}
+                or {'invoice_date_due', 'invoice_payment_term_id'} & set(values)):
+            due, term = values.get('invoice_date_due'), values.get('invoice_payment_term_id')
+            if due and term:
+                raise ValueError('Select an evidenced deadline or payment term, not both')
+            if any(name.startswith('lu_source_') or name == 'lu_due_date_sources_json' for name in values):
+                raise ValueError('Deadline provenance is helper-owned; select the native source date or payment term')
+            if due:
+                # A source deadline takes precedence over inherited partner terms.
+                values['invoice_payment_term_id'] = False
+            if due or term:
+                values.update(lu_source_due_date=due or False,
+                              lu_source_payment_term_id=term or False,
+                              lu_due_date_sources_json=json.dumps(recipe['sources'], sort_keys=True))
+            elif create or {'invoice_date_due', 'invoice_payment_term_id'} & set(values):
+                values.update(lu_source_due_date=False, lu_source_payment_term_id=False,
+                              lu_due_date_sources_json='[]')
+            expected = {**expected, 'lu_due_date_basis': 'date' if due else 'payment_term' if term else 'unknown'}
+            if not due and not term:
+                expected['lu_verified_due_date'] = False
+            deadline_readback = ['invoice_date_due', 'invoice_payment_term_id', 'lu_verified_due_date']
         ids = [{'$ref': 'record'}] if create else recipe['ids']
         if not create and (not isinstance(ids, list) or not ids or any(type(i) is not int or i <= 0 for i in ids) or len(ids) != len(set(ids))):
             raise ValueError('Use ids=null for creation or distinct actual native IDs for write')
@@ -84,7 +107,7 @@ def compile_records(plan):
         final = {**_echo(values), **deepcopy(expected)}
         if not isinstance(recipe.get('fields',[]),list):
             raise ValueError('Readback fields must be an explicit array of native field names')
-        fields = list(dict.fromkeys([*final, *recipe.get('fields', [])]))
+        fields = list(dict.fromkeys([*final, *recipe.get('fields', []), *deadline_readback]))
         for name in fields:
             _name(name)
         if not fields:
