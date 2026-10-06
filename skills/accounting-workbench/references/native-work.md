@@ -64,6 +64,24 @@ errors. Do not substitute generic line-number labels for actual bank description
 Source-copy failures identify the generated input field before any ledger call;
 correct that selection, not the accounting treatment or other batch inputs.
 
+For numeric copies add `--as-number FIELD` to any copy selector, for example
+`--copy-column amount s14-text 3 ',' 4 --as-number amount`. The helper preserves
+the exact selector/source and converts a finite numeric literal into both input
+and expected readback before RPC. No separate expectation for that field.
+Plain copy remains text. No formulas, locale inference, whitespace stripping or
+rounding; ambiguous/non-numeric/lossy values fail locally with a field pointer.
+Correct that selection or supply an explicitly supported numeric input.
+
+Bank-line creation can post journal entries immediately; an unreconciled line is
+not a draft. Establish company attribution once per account/statement using source
+or retained prior evidence. Unknown account attribution means preserve evidence,
+record the missing fact and ask before posting its movements. A known company
+account with unknown transaction purpose can still be imported into suspense.
+A personal cardholder name proves neither company nor personal ownership.
+Supported business expenses paid personally can be treated from their evidence
+without importing the personal account's unrelated movements. Reuse the existing
+source-decision/exception trail; an assertion flag is not ownership evidence.
+
 Authority evidence uses help topic `authority`: it advertises the shipped native
 ingest inputs, typed fact fields, provenance and recovery. For text-only work use
 an ordinary document `record --create --source ID --archive CATEGORY/NATIVE_YEAR`,

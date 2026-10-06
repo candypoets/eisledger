@@ -259,6 +259,71 @@ def test_untrusted_unknown_flag_diagnostic_is_bounded():
     assert len(str(error.value)) < 600
 
 
+@pytest.mark.parametrize('selector,line', [
+    ('--copy amount s7-text:L1:T1', '17.50'),
+    ('--copy-line amount s7-text 1', '17.50'),
+    ('--copy-span amount s7-text 1 2 7', 'X 17.50 end'),
+    ("--copy-after amount s7-text 1 'amount='", 'amount=17.50'),
+    ("--copy-between amount s7-text 1 'amount=' ';'", 'amount=17.50;'),
+    ("--copy-column amount s7-text 1 ',' 2", 'date,17.50,ref'),
+])
+def test_numeric_copy_selectors_feed_identical_native_input_and_readback(tmp_path, selector, line):
+    from eisledger.source_identifiers import resolve_work_sources
+    job, checksum = setup_job(tmp_path)
+    snapshot = {'texts': {'s7-text': {'lines': [line]}}}
+    original = copy.deepcopy(snapshot)
+    text = f'record bank --source 7 --model account.bank.statement.line --create {selector} --as-number amount'
+    client = Client()
+    run_commands(text.encode(), job, tmp_path, 'internal/run', lambda: client,
+                 lambda v: resolve_work_sources(v, snapshot))
+    operation, = client.calls[0][2][0]
+    assert operation['steps'][0]['args'][0]['amount'] == 17.5
+    assert operation['verify'][0]['expected']['amount'] == 17.5
+    assert type(operation['verify'][0]['expected']['amount']) is float
+    assert operation['sources'] == [{'reference': SOURCE['source_path'], 'sha256': checksum}]
+    assert snapshot == original
+    assert (tmp_path/'internal/run/commands.txt').read_text() == text
+    plan = json.loads((tmp_path/'internal/run/plan.json').read_text())
+    assert plan['records'][0]['values']['amount']['$as'] == 'number'
+    assert '$source' in plan['records'][0]['values']['amount']
+
+
+@pytest.mark.parametrize('literal', ['1,234','1+2','NaN','Infinity','1e999','17.0000000000000001',' 17.50 '])
+def test_bad_later_numeric_copy_rejects_entire_batch_before_client(tmp_path, literal):
+    from eisledger.source_identifiers import resolve_work_sources
+    job, _ = setup_job(tmp_path)
+    snapshot = {'texts': {'s7-text': {'lines': [literal]}}}
+    text = ('record first --source 7 --model res.partner --create --text name Supported\n'
+            'record bank --source 7 --model account.bank.statement.line --create '
+            '--copy-line amount s7-text 1 --as-number amount')
+    calls = []
+    with pytest.raises(WorkCommandError, match='Source copy at /1/steps/0/args/0/amount'):
+        run_commands(text.encode(),job,tmp_path,'internal/run',lambda:calls.append(True),
+                     lambda v:resolve_work_sources(v,snapshot))
+    assert calls == []
+    assert json.loads((tmp_path/'internal/run/failure.json').read_text())['ledger_dispatch']=='not_called'
+
+
+@pytest.mark.parametrize('flags', [
+    '--as-number absent',
+    '--number amount 17.50 --as-number amount',
+    '--copy-line amount s7-text 1 --as-number amount --as-number amount',
+    '--copy-line amount s7-text 1 --as-number amount --expect-number amount 18',
+])
+def test_numeric_modifier_requires_one_copy_without_conflicting_expectation(flags):
+    with pytest.raises(WorkCommandError):
+        compile_commands('record bank --source 7 --model account.bank.statement.line --create '+flags,[SOURCE])
+
+
+def test_plain_copy_preserves_identifier_and_numeric_copy_preserves_sign():
+    from eisledger.source_identifiers import resolve_work_sources
+    snapshot={'texts':{'s7-text':{'lines':['001234;-1500.00']}}}
+    plan=compile_commands("record bank --source 7 --model account.bank.statement.line --create --copy-column payment_ref s7-text 1 ';' 1 --copy-column amount s7-text 1 ';' 2 --as-number amount",[SOURCE])
+    operation,=resolve_work_sources(compile_records(plan),snapshot)
+    assert operation['steps'][0]['args'][0]=={'payment_ref':'001234','amount':-1500.0}
+    assert operation['verify'][0]['expected']=={'payment_ref':'001234','amount':-1500.0}
+
+
 def test_oversized_input_is_rejected_without_claiming_complete_retention(tmp_path):
     from eisledger.workbench_commands import MAX_INPUT_BYTES
     job, _ = setup_job(tmp_path)

@@ -73,6 +73,7 @@ def _fields(parser):
     parser.add_argument('--copy-after', nargs=4, action='append', default=[])
     parser.add_argument('--copy-between', nargs=5, action='append', default=[])
     parser.add_argument('--copy-column', nargs=5, action='append', default=[])
+    parser.add_argument('--as-number', action='append', default=[])
     parser.add_argument('--read', action='append', default=[])
 
 
@@ -176,6 +177,13 @@ def _inputs(args, values=None, expected=None):
         _put(values, field, {'$source': {'text': text, 'line': _positive(line), 'after': prefix, 'before': suffix}})
     for field, text, line, separator, column in args.copy_column:
         _put(values, field, {'$source': {'text': text, 'line': _positive(line), 'separator': separator, 'column': _positive(column)}})
+    for field in args.as_number:
+        value = values.get(field)
+        if not isinstance(value, dict) or set(value) != {'$source'}:
+            raise WorkCommandError('--as-number requires a distinct source-copied field')
+        if field in expected:
+            raise WorkCommandError('Numeric source copies verify the copied value; omit the separate expectation')
+        values[field] = {**value, '$as': 'number'}
     return values, expected
 
 

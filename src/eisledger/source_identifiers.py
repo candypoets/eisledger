@@ -211,6 +211,9 @@ def resolve_work_sources(value, snapshot: dict):
         if isinstance(node, dict):
             if '$source' in node:
                 try:
+                    if set(node) == {'$source', '$as'} and node['$as'] == 'number':
+                        from .workbench_commands import _number
+                        return _number(select(snapshot, node['$source']))
                     return resolve_sources(node, snapshot)
                 except ValueError as error:
                     # Do not echo selectors, values, operation keys or arguments.

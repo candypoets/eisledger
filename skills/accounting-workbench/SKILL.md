@@ -18,18 +18,15 @@ Inspect every relevant original page;
 extraction is not visual review. Preserve identifiers, conflicting facts and actual
 unreadable/unreviewed coverage. Assess changed request/relevance/configuration.
 
-Empty-ledger intake uses returned compose_stdin.argv or
-`intake BUNDLE DECISIONS --output internal/JOB/result.json`; fill explicit judgments
-and reuse its archive/audit/handoff. Existing work or supported mutations use native work.
+Empty-ledger intake: use returned compose_stdin.argv or
+`intake BUNDLE DECISIONS --output internal/JOB/result.json`; supply judgments,
+reuse archive/audit/handoff. Mutations use native work.
 
-Reuse returned source/archive/result contracts. Keep `summary.odoo_context={}`;
-runtime attaches verified context from evidence. Unknown fiscal year or legal
-relevance uses `undated`. Use `$source`/`$source_excerpt` for exact printed facts.
-State the no-work reason once. Preserve material facts, conflicts,
-question, coverage limit and owner; handles retain excerpts without retyping.
+Reuse source/archive/result contracts; keep `summary.odoo_context={}` for runtime
+evidence. Unknown fiscal year/relevance uses `undated`. Preserve facts, conflicts,
+questions, limits and owners; `$source`/`$source_excerpt` avoids retyping.
 
-Existing work/drafts, unknown capability, changed evidence/configuration or
-supported mutations use inspect/work/apply/status and [native work](references/native-work.md).
+Use inspect/work/apply/status and [native work](references/native-work.md) for mutations or changed context.
 Reuse prepared native_work paths/source selections/contracts. Inspect candidates before choosing parties/accounts/taxes. Source-bound
 batches require idempotency, native readbacks and reconciliation relationships.
 Choose taxes by installed reporting tags/ancestry and source treatment, not rate
@@ -39,6 +36,12 @@ a total for unit price, infer a discount or repair a tax calculation yourself.
 If a treatment condition remains unresolved, retain affected invoice inputs with
 `--draft` and its precise exception; continue supported cash work. Source wording
 and successful native calculation alone do not establish tax eligibility.
+Before importing bank/card activity, establish its company attribution from source
+or prior evidence once per account/statement. If unknown, retain the statement and
+ask; leave movements unposted. A known company account with unclear transaction
+purpose can use suspense. Personal payment may support an evidenced company
+expense/reimbursement, not import of the personal account. A cardholder name alone
+proves neither ownership. Creating bank lines can post entries; unreconciled is not draft.
 
 Invoices: `--due-date SOURCE_DATE` or `--payment-term NATIVE_ID` needs source
 evidence; otherwise `--due-unknown` (default). Only `lu_verified_due_date` is
@@ -49,9 +52,7 @@ posting/matching or require a question for paid invoices.
 needed `--field`, reuse supplied contracts. Sections differ by topic. Knowledge
 and targeted fields supply unfamiliar treatment/configuration; full APIs remain
 available. Transport failure is internal, not absent company or client evidence.
-Authority projections use help `authority` and consumer `evidence-contract`.
-Authority `record --create --archive CATEGORY/NATIVE_YEAR` preserves source bytes
-and binds path/hash before RPC; Odoo generates source keys and fact digests.
+Authority evidence: see native work and help `authority`/consumer `evidence-contract`.
 
 Prefer `work - --output internal/JOB/work-01` with quoted text heredoc. Work help
 documents invoice/line, generic record/child and bank-match syntax. Sol supplies
@@ -59,10 +60,9 @@ source IDs, native selections and source literals; helper owns JSON, hashes,
 readback envelopes and retained commands/receipts. No Python writer or routine
 JSON assembly. Batch independent decided records or matches; inspect returned
 invoice IDs before selecting bank items. Custom signatures use documented generic APIs.
-Read with `records MODEL --fields FIELD ... --where FIELD OP TYPE:VALUE`; repeat
-filters as AND, e.g. `--where partner_id = int:17 --where reconciled = bool:false`.
-Text, number and IDs use `text:VALUE`, `number:VALUE`, `ids:17,18`; IDs are observed,
-not inferred. `--include-inactive` explicitly exposes archived native candidates.
+Read with `records MODEL --fields FIELD ... --where FIELD OP TYPE:VALUE`;
+filters AND together; types include text, number, int, bool, ids. Use actual IDs.
+`--include-inactive` exposes archived native candidates.
 For large fields use `--save FILE --field POINTER`, then inspect the saved hash.
 Oversized saved selections return bounded previews and exact `inspect_argv`/
 `next_argv`; follow those for missing detail. Saved state is historical.
@@ -87,14 +87,15 @@ Direction alone returns chart prefixes. Read omitted fields locally:
 occurrence (TEXT_ID is s1-embedded/actual OCR channel, not document ordinal); choose
 one via `work --copy FIELD HANDLE`. `--copy-line` preserves layout whitespace;
 delimiter/column copies select exact values. Keep actual bank descriptions.
+Add `--as-number FIELD` to a numeric copy; exact literal conversion and readback,
+no formulas, locale guessing or rounding. Invalid copies fail before RPC.
 
 Retain reviewed document treatment with `decide --record - --output NEW_DIR`
 as you work. `review TEXT` here records source limits only; final review is separate.
 It returns archive paths/hashes and remaining source IDs. Reuse
 pinned `--previous PATH --previous-sha256 SHA` for deltas and final composition;
 source judgments survive; unresolved accounting outcomes stay explicit.
-Record exceptions when established; native/summary references can reuse
-their reason/owner without retyping. See native work for `--exception` syntax.
+Reuse native/summary exception references; see native work for `--exception`.
 
 For completion use `decide --prepare --output NEW_DIR`.
 Add pinned `--previous PATH --previous-sha256 SHA` for your source checkpoint.
@@ -106,9 +107,8 @@ changed inputs or registered native work. Supply actual source/page,
 ownership and exception judgments once.
 Retain accounting blockers. Helper owns audit/result envelopes,
 native references/hashes and exact originals. Author a plain UTF8 reply file.
-Same-bundle deltas reuse judgments; new bundles need assessment. Inventory
-joins selected source texts and verified receipt facts. Add `document --fact`
-only for an uncovered field or discrepancy, not to repeat known identifiers.
+Same-bundle deltas reuse judgments; new bundles need assessment. Inventory joins
+source texts and verified receipts. Add `document --fact` only for gaps/discrepancies.
 Local corrections edit retained commands; they need no new accounting pass.
 
 Separate client facts, review and internal gaps. Compose validates its handoff;
