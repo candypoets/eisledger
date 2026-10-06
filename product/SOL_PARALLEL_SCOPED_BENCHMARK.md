@@ -143,12 +143,16 @@ working year-end PDF/JSON is delivered.
    guesses help topics, archive syntax, typed filters and payout-match partner
    inputs. Local errors and native receipt outcomes are retained; no uncertain
    accounting mutation was replayed automatically by the harness.
-3. **Repeated setup/discovery context.** The consulting second turn carries 16
-   prior preparation envelopes (36,646 serialized JSON bytes) even though model
-   report review is disabled. SaaS repeatedly probes tax, account, deferral and
-   partner metadata before batching work. These are context/navigation costs,
-   not report-calculation costs. A smaller current-state projection and exact
-   source/command shapes are appropriate generic improvements.
+3. **Repeated setup/discovery context.** The consulting second turn's retained
+   job contains 16 prior preparation envelopes (36,646 serialized JSON bytes),
+   but the native trace confirms they were **not injected wholesale** into the
+   model prompt. Its inline preparation-history section is only 685 serialized
+   JSON bytes; full details remain behind pointers. The costly behavior was
+   navigating oversized saved history/projection fields. SaaS repeatedly probes
+   tax, account, deferral and partner metadata before batching work. These are
+   navigation/discovery costs, not model report-calculation costs. Exact bounded
+   continuation commands and installed operation contracts are the appropriate
+   generic improvements.
 4. **Uneven handling of unresolved tax facts.** Four tax-conflict sales are held,
    but the French validation failure and company deduction uncertainty still
    lead to posted tax treatment. Better source/exception-to-record visibility
@@ -186,3 +190,9 @@ focused harness/source-admission tests passed; all nine real stages and their
 actual native artifacts were audited. No broad Python or live-client suite was
 run for these harness changes. Campaign-owned containers are stopped afterward;
 databases/volumes and evidence are preserved. Production remains unchanged.
+
+The subsequent causal audit is in
+[SOL_PARALLEL_ROOT_CAUSE_AUDIT.md](SOL_PARALLEL_ROOT_CAUSE_AUDIT.md). It classifies
+every nonzero shell exit, corrects the prior-envelope interpretation, distinguishes
+native VAT syntax validation from evidence of customer status, and specifies
+generic prevention changes and the tests needed to substantiate them.
