@@ -684,3 +684,40 @@ Focused validation: 202 Python tests passed in 2.60 seconds, the accounting skil
 validator passed, and all 16 native metadata/VAT/year-end regressions passed in a
 fresh disposable ledger. `acceptance/solo_metadata_assertions.py` adds read-only
 GrandRoute checks for these safeguards and unchanged native report ownership.
+
+The completed fresh two-email GrandRoute replay (`cf8c9d912110263c`, frozen
+`2cf7e1a`) passed the bank/deadline assertions. All four invoices are uniquely
+posted, paid and connected to actual bank payments; all 20 bank row dates and
+signed amounts match the source-verified reference. Native 513001 maps to 5131,
+retains the source closing balance EUR 32,410.76 and produces no PCN/balance
+control warnings. Ten current native snapshot/PDF artifacts and 133 frozen
+manifest hashes verify. Sol makes no report-generation or report-review calls.
+
+The BMW purchase retains its evidenced native 30-day term and 18 May deadline.
+Property, notary and the sale retain unknown calendar deadlines. The sale says
+payment at delivery without stating its delivery date: a 15 June invoice date
+does not certify that contractual event date. Paid unknown deadlines did not
+block work or add client questions.
+
+| Two-email metric | Previous | Current |
+| --- | ---: | ---: |
+| Processing seconds | 493.786 | 462.365 |
+| Total input tokens | 1,681,071 | 1,853,519 |
+| Uncached input tokens | 144,431 | 150,735 |
+| Output tokens | 14,651 | 12,844 |
+| Shell items | 53 | 38 |
+| Model tool rounds | 19 | 22 |
+
+Correctness improved; token efficiency is mixed. Runtime fell 6.36%, shell
+items 28.30% and output 12.33%, while uncached input rose 4.36%. One retained
+comparison does not isolate causality. A preliminary onboarding attempt was
+cancelled when the skill exceeded the 8KiB startup limit; the corrected skill
+is 7,957 bytes, startup-guidance tests pass and the interrupted run is excluded.
+
+Loan maturity/instalment allocation, missing invoices/payroll, property allocation
+and completeness remain legitimate client inputs. Q3 automatic draft selection
+remains a separate native scope gap. Legacy report-evaluator errors are retained:
+it reads the pre-wrapper handoff and expects strict filing versions. The targeted
+audit verifies current post-wrapper working copies independently, without
+claiming final filing readiness. Only campaign-owned services are stopped;
+state/evidence remain available. No deployment or external action occurred.
