@@ -187,7 +187,7 @@ class Env(dict):
 def native():
     tree = ast.parse((ROOT / 'odoo_addons/l10n_lu_ecdf_base/models/accounting_workbench.py').read_text())
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'AccountingWorkbench')
-    names = {'_scopes', '_coverage_scopes', '_coverage_key', '_coverage_target', '_coverage_binding',
+    names = {'_scopes', '_working_vat_dates', '_coverage_scopes', '_coverage_key', '_coverage_target', '_coverage_binding',
              'ensure_report_coverage', '_bound_coverage_scopes', '_coverage_scope_overlaps', '_annual_vat_authoritative',
              '_settle_annual_vat', 'settle', 'apply'}
     methods = [deepcopy(n) for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in names]
@@ -430,6 +430,35 @@ def test_current_periods_are_native_working_scopes_without_posted_activity(nativ
     assert periodic['scope']['period_end'] == '2030-03-31'
     assert not periodic['filing_ready']
     assert not native.env['account.move'].rows
+
+
+@pytest.mark.parametrize('frequency,starts', [
+    ('quarterly', ['2029-04-01', '2029-07-01', '2029-10-01', '2030-01-01']),
+    ('monthly', ['2029-04-01', '2029-05-01', '2029-06-01', '2029-07-01',
+                 '2029-08-01', '2029-09-01', '2029-10-01', '2029-11-01',
+                 '2029-12-01', '2030-01-01'])])
+def test_routine_refresh_fills_empty_periods_through_today_and_reuses_them(native, frequency, starts):
+    native.company.l10n_lu_vat_filing_regime = frequency
+    native.env['account.move'].create({'company_id': 1, 'state': 'posted', 'date': date(2029, 4, 18)})
+    first = native.wb.settle(include_current=True)
+    periodic = [r for r in first['reports'] if r['kind'] == 'vat']
+    assert sorted(r['scope']['period_start'] for r in periodic) == starts
+    assert all(not r['filing_ready'] and not r.get('version_id') for r in periodic)
+    again = native.wb.settle(include_current=True)
+    assert all(not r['recomputed'] for r in again['reports'] if r['kind'] == 'vat')
+    assert len(native.env['lu.vat.declaration'].rows) == len(starts)
+
+
+def test_future_posting_does_not_fill_future_intervening_periods(native):
+    native.env['account.move'].create({'company_id': 1, 'state': 'posted', 'date': date(2031, 7, 1)})
+    result = native.wb.settle(include_current=True)
+    assert sorted(r['scope']['period_start'] for r in result['reports'] if r['kind'] == 'vat') == ['2030-01-01', '2031-07-01']
+
+
+def test_explicit_filing_preparation_does_not_infer_empty_intervening_returns(native):
+    native.env['account.move'].create({'company_id': 1, 'state': 'posted', 'date': date(2029, 4, 18)})
+    result = native.wb.settle(include_current=True, prepare_filings=True)
+    assert sorted(r['scope']['period_start'] for r in result['reports'] if r['kind'] == 'vat') == ['2029-04-01', '2030-01-01']
 
 
 def test_posted_scope_union_deduplicates_explicit_scope_and_keeps_other_activity(native):

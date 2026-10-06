@@ -27,7 +27,7 @@ def draft_preparations(native, workspace, evidence):
             artifacts.append({**ref.model_dump(), 'role': 'review_pdf' if pdf else 'filing_export' if xml else 'supporting_document',
                 'content_type': 'application/pdf' if pdf else 'application/xml' if xml else 'application/json',
                 'generator': 'Odoo eisledger.accounting.draft' if artifact in working else 'Odoo ecdf.filing.version',
-                'generator_version': 'native-working-draft-v4' if artifact in working else 'immutable-v' + str(report['version_id']),
+                'generator_version': 'native-working-draft-v5' if artifact in working else 'immutable-v' + str(report['version_id']),
                 'schema_id': 'ecdf-v2' if xml else None,
                 'odoo_records': [{'model': report['model'], 'id': report['record_id'], 'payload_sha256': None}]})
         problems = [*report.get('blockers', []), *[row for row in native.get('export_errors', [])

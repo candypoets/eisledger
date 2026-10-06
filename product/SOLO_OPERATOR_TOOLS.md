@@ -721,3 +721,27 @@ it reads the pre-wrapper handoff and expects strict filing versions. The targete
 audit verifies current post-wrapper working copies independently, without
 claiming final filing readiness. Only campaign-owned services are stopped;
 state/evidence remain available. No deployment or external action occurred.
+
+### Empty intervening VAT periods
+
+Routine native refresh now includes all monthly/quarterly working periods between
+the first recorded activity and the current period. Empty Q3 is therefore visible
+alongside Q1, Q2 and Q4. Existing scope configuration, bound coverage and native
+authoritative-record controls continue to apply. Filing preparation and explicit
+coverage do not infer nil returns from this automatic working-period selection.
+
+Periodic snapshots include a native `posted_move_count`. A zero-activity PDF
+states that no posted transactions are recorded and zero figures do not confirm
+no activity: documents and period completeness remain unconfirmed. Completeness
+stays `unassessed`, filing readiness stays false, and normal ledger downloads
+deliver the unchanged native artifacts. The working-draft revision is 5 so old
+checkpoints regenerate with this presentation.
+
+Validation: 155 focused tests passed in 4.57 seconds, including monthly/quarterly
+gap selection, year transitions, checkpoint reuse, future-posting boundaries and
+authenticated zero-Q3 downloads. All 16 native regressions passed in fresh
+disposable Odoo. Actual native delivery produced six current cases/six real PDFs
+(Q1–Q4, annual VAT and year-end); Q3 snapshot and rendered PDF were checked for
+zero posted activity and explicit incomplete status. No Sol calls, export errors,
+deployment or external filing occurred. Prior GrandRoute benchmark artifacts
+remain frozen and retain their original five-scope result.

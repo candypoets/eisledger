@@ -1,8 +1,10 @@
 """Native tax calculation/grouping and report refresh on synthetic LU records."""
 import base64
 import json
+from datetime import date
 from unittest.mock import patch
 
+from odoo import fields
 from odoo.tests import tagged
 from odoo.tests.common import TransactionCase
 
@@ -97,10 +99,14 @@ class TestPurchaseReporting(TransactionCase):
         older_checkpoint = self.env['eisledger.accounting.draft'].create({'company_id': self.env.company.id,
             'key': 'SYNTHETIC older checkpoint', 'report_model': existing._name, 'report_id': existing.id})
         # Rendered bytes are mocked here; all ledger calculations are native.
-        with patch.object(type(self.env['ir.actions.report']), '_render_qweb_pdf', return_value=(b'%PDF-native draft', 'pdf')):
+        with patch.object(fields.Date, 'context_today', return_value=date(2025, 10, 6)), \
+                patch.object(type(self.env['ir.actions.report']), '_render_qweb_pdf', return_value=(b'%PDF-native draft', 'pdf')):
             outcome = workbench.settle(include_current=True)
             self.assertEqual({report['kind'] for report in outcome['reports']}, {'vat', 'annual_vat', 'year_end'})
             self.assertFalse(outcome['blockers'])
+            periodic = [report for report in outcome['reports'] if report['kind'] == 'vat']
+            self.assertEqual(sorted(report['scope']['period_start'] for report in periodic),
+                             ['2025-01-01', '2025-04-01', '2025-07-01', '2025-10-01'])
             for report in outcome['reports']:
                 self.assertTrue(report['working_calculation_succeeded'])
                 self.assertNotIn('version_id', report)
@@ -108,9 +114,19 @@ class TestPurchaseReporting(TransactionCase):
                 tracker = self.env['eisledger.accounting.draft'].browse(report['checkpoint_id'])
                 self.assertEqual(tracker.id, report['working_draft']['tracker_id'])
                 raw = base64.b64decode(self.env['ir.attachment'].browse(report['working_draft']['snapshot_attachment_id']).datas)
-                self.assertTrue(json.loads(raw)['rows'])
+                snapshot = json.loads(raw)
+                self.assertTrue(snapshot['rows'])
                 if report['kind'] == 'year_end':
-                    self.assertIn('forms', json.loads(raw)['native_calculation'])
+                    self.assertIn('forms', snapshot['native_calculation'])
+                if report['kind'] == 'vat' and report['scope']['period_start'] == '2025-07-01':
+                    self.assertEqual(snapshot['posted_move_count'], 0)
+                    self.assertEqual(snapshot['completeness'], 'unassessed')
+                    self.assertFalse(snapshot['filing_ready'])
+                    native = self.env[report['model']].browse(report['record_id'])
+                    self.assertTrue(all(value.amount == 0 for value in native.ecdf_field_values))
+                    html, _ = self.env['ir.actions.report']._render_qweb_html(
+                        'l10n_lu_ecdf_base.report_working_draft_document', tracker.ids)
+                    self.assertIn(b'Zero figures do not confirm no activity', html)
             self.assertEqual(older_checkpoint.result_json, '{}')
             again = workbench.settle(include_current=True)
             self.assertTrue(all(not report['recomputed'] for report in again['reports']))

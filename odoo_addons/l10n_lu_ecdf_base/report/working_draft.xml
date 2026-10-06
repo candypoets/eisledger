@@ -6,6 +6,7 @@
             <div class="page">
                 <h2>PROVISIONAL WORKING DRAFT</h2>
                 <p>Incomplete — based on the supported posted ledger. No filing readiness, review or submission is established.</p>
+                <p t-if="snapshot.get('posted_move_count') == 0">No posted transactions are recorded for this period. Zero figures do not confirm no activity; documents and period completeness remain unconfirmed.</p>
                 <h3 t-esc="snapshot['company']"/>
                 <p><span t-esc="snapshot['kind']"/> — <span t-esc="snapshot['scope']['period_start']"/> to <span t-esc="snapshot['scope']['period_end']"/></p>
                 <p>Generated as of <span t-esc="snapshot['as_of']"/> · <span t-esc="snapshot['currency']"/></p>

@@ -606,6 +606,21 @@ class AccountingWorkbench(models.AbstractModel):
             'has_more': {'partners': len(partners) > limit, 'moves': len(moves) > limit, 'bank': len(bank) > limit},
             'settlement': self.status(limit=limit)}
 
+    def _working_vat_dates(self, company, dates, today):
+        """Fill routine working periods, without asserting activity or coverage."""
+        if company.l10n_lu_vat_filing_regime not in {'monthly', 'quarterly'}:
+            return dates
+        past = [day for day in dates if day <= today]
+        if not past:
+            return dates
+        first = min(past)
+        cursor = date(first.year, first.month, 1)
+        probes = [cursor]
+        while (cursor.year, cursor.month) < (today.year, today.month):
+            cursor = date(cursor.year + 1, 1, 1) if cursor.month == 12 else date(cursor.year, cursor.month + 1, 1)
+            probes.append(cursor)
+        return sorted(set([*dates, *probes]))
+
     def _scopes(self, company, dates, kind):
         model = self.env[REPORTS[kind]]
         existing = model.search([('company_id', '=', company.id)])
@@ -905,7 +920,7 @@ class AccountingWorkbench(models.AbstractModel):
                 domain = [('key', 'in', ['l10n_lu_ecdf.allocator_mode', 'l10n_lu_ecdf.allocator_url',
                                         'l10n_lu_ecdf.allocator_token'])]
             configuration[name] = model.search_read(domain, ['write_date'], order='id')
-        return digest({'working_draft_revision': 4,
+        return digest({'working_draft_revision': 5,
             'moves': moves.read(['state', 'date', 'write_date'], load=False),
             'lines': lines.read(['write_date'], load=False), 'inputs': inputs,
             'company': company.read([f for f, definition in company._fields.items()
@@ -1049,6 +1064,11 @@ class AccountingWorkbench(models.AbstractModel):
             'coverage': 'posted_ledger_only', 'completeness': 'unassessed',
             'filing_ready': False, 'blockers': list(outcome.get('blockers', [])),
             'basis': 'No supported figures available', 'rows': []}
+        if outcome['kind'] == 'vat':
+            snapshot['posted_move_count'] = self.env['account.move'].search_count([
+                ('company_id', '=', report.company_id.id), ('state', '=', 'posted'),
+                ('date', '>=', outcome['scope']['period_start']),
+                ('date', '<=', outcome['scope']['period_end'])])
         try:
             if outcome['kind'] == 'vat' and outcome.get('working_calculation_succeeded') and report.calculation_trace_json:
                 snapshot.update(basis='Native periodic TVA calculation', rows=[
@@ -1125,7 +1145,8 @@ class AccountingWorkbench(models.AbstractModel):
         if include_current:
             # A current working period is not a statement that a return is due
             # or that an empty ledger establishes nil activity.
-            dates = sorted(set([*dates, fields.Date.context_today(self)]))
+            today = fields.Date.context_today(self)
+            dates = sorted(set([*dates, today]))
         checkpoints = self.env['eisledger.accounting.draft']
         results, blockers = [], []
         for kind, name in REPORTS.items():
@@ -1144,7 +1165,9 @@ class AccountingWorkbench(models.AbstractModel):
                                      'model': name, 'missing_fields': missing, 'missing_methods': methods})
                     continue
             try:
-                scopes = self._scopes(company, dates, kind)
+                scope_dates = (self._working_vat_dates(company, dates, today)
+                    if kind == 'vat' and include_current and not prepare_filings else dates)
+                scopes = self._scopes(company, scope_dates, kind)
             except UserError as exc:
                 blockers.append({'owner': 'configuration' if 'configured' in str(exc) else 'review', 'reason': str(exc), 'model': name})
                 continue

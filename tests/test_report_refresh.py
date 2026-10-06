@@ -182,7 +182,7 @@ def native_working_draft(kind='vat', calculated=True, renderer_failure=False, an
         def create(self, values):
             row = Row(id=len(self.rows) + 1, **values); self.rows.append(row); return row
     tracker = Row(id=7, _name='eisledger.accounting.draft', result_json='{}')
-    report = Row(id=3, company_id=Row(name='Évidenced SARL', currency_id=Row(name='EUR')),
+    report = Row(id=3, company_id=Row(id=1, name='Évidenced SARL', currency_id=Row(name='EUR')),
         calculation_trace_json='{"native":true}', ecdf_field_values=Row(sorted=lambda _: [
             Row(field_id='103', description='Native output', amount='3570.00')]),
         working_draft_values=lambda: {'rows': [{'code': 'CA_BILANABR:201', 'label': 'Native assets', 'current': '18500.00', 'previous': '0.00'}], 'basis': 'Native provisional balance sheet, profit and loss, and PCN', 'issues': [{'kind': 'financial_period_open'}], 'native_calculation': {'source_evidence': [], 'forms': {}}})
@@ -194,6 +194,7 @@ def native_working_draft(kind='vat', calculated=True, renderer_failure=False, an
     attachments = Attachments()
     env = {'lu.vat.declaration': Row(browse=lambda _: report), 'lu.annual.accounts': Row(browse=lambda _: report),
            'lu.annual.vat.declaration': Row(browse=lambda _: report),
+           'account.move': Row(search_count=lambda domain: 0),
            'eisledger.accounting.draft': Row(search=lambda *a, **k: Singleton([tracker])),
            'ir.attachment': attachments, 'ir.actions.report': Row(_render_qweb_pdf=render)}
     class Env(dict): pass
@@ -213,6 +214,7 @@ def test_native_preview_never_reuses_stale_periodic_figures_after_failed_calcula
     outcome, tracker, attachments, repeat = native_working_draft(calculated=calculated)
     snapshot = json.loads(base64.b64decode(attachments.rows[0].datas))
     assert snapshot['filing_ready'] is False and snapshot['completeness'] == 'unassessed'
+    assert snapshot['posted_move_count'] == 0
     assert bool(snapshot['rows']) == calculated
     if calculated: assert snapshot['rows'][0]['current'] == '3570.00'
     assert 'pdf_base64' not in tracker.result_json and '3570.00' not in tracker.result_json
@@ -255,7 +257,8 @@ def test_native_template_and_client_pages_expose_provisional_status_without_read
     assert 'not a running account balance' in books
 
 
-def test_generated_native_working_copy_reaches_authenticated_client_downloads(tmp_path):
+@pytest.mark.parametrize('empty_q3', [False, True])
+def test_generated_native_working_copy_reaches_authenticated_client_downloads(tmp_path, empty_q3):
     from fastapi.testclient import TestClient
     from test_vault import configured_service, complete_job, vault_token, DirectControl
     from test_service import mail
@@ -264,6 +267,14 @@ def test_generated_native_working_copy_reaches_authenticated_client_downloads(tm
     tenant = complete_job(service, 'drafts@example.com', '<drafts-initial@example.com>')
     workspace = service.workspaces.workspace(tenant['id'])
     native = Client()
+    if empty_q3:
+        snapshot = json.loads(native.artifacts[11][1])
+        snapshot['scope'].update(period_start='2026-07-01', period_end='2026-09-30')
+        snapshot.update(posted_move_count=0, rows=[{'code': '103', 'current': '0.00'}])
+        content = canonical(snapshot).encode()
+        native.artifacts[11] = ('application/json', content)
+        native.reports[0]['scope'] = snapshot['scope']
+        native.reports[0]['working_draft']['snapshot_sha256'] = hashlib.sha256(content).hexdigest()
     refresh_reports(native, workspace, 'job_first_draft', assessment())
     old_pdf = native.artifacts[12][1]
     newer = json.loads(native.artifacts[11][1]); newer['as_of'] = '2026-10-06'
@@ -282,6 +293,8 @@ def test_generated_native_working_copy_reaches_authenticated_client_downloads(tm
         pdf = next(d for d in documents if d['content_type'] == 'application/pdf' and d['current_working_draft'])
         previous = next(d for d in documents if d['content_type'] == 'application/pdf' and not d['current_working_draft'])
         assert pdf['provisional'] is True and pdf['year'] == 2026
+        if empty_q3:
+            assert '2026-07-01' in pdf['filename']
         download = browser.get('/vault/downloads/' + pdf['handle'])
         assert download.status_code == 200 and download.content == new_pdf
         assert browser.get('/vault/downloads/' + previous['handle']).content == old_pdf

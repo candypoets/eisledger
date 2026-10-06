@@ -107,6 +107,17 @@ def delivery(state):
     assert len(pdfs) >= 3
     assert all(verified_bytes(workspace, artifact).startswith(b'%PDF-') for artifact in pdfs)
     assert {case.kind for case in cases} == {'tva_periodic', 'tva_annual', 'year_end'}
+    q3 = next(case for case in cases if case.kind == 'tva_periodic' and case.date_from == '2026-07-01')
+    original = next(artifact for artifact in q3.artifacts if artifact.content_type == 'application/json')
+    snapshot = json.loads(verified_bytes(workspace, original))
+    assert snapshot['posted_move_count'] == 0 and snapshot['completeness'] == 'unassessed'
+    assert snapshot['filing_ready'] is False
+    assert all(check.status == 'unknown' for check in q3.checks if check.code in {'records_complete', 'scope_confirmed', 'reconciled'})
+    q3_pdf = next(artifact for artifact in q3.artifacts if artifact.content_type == 'application/pdf')
+    import subprocess
+    pdf_text = subprocess.run(['pdftotext', '-', '-'], input=verified_bytes(workspace, q3_pdf),
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout
+    assert b'Zero figures do not confirm no activity' in b' '.join(pdf_text.split())
     (state / 'report-delivery-result.json').write_text(json.dumps(result, indent=2))
     print(json.dumps({'native_posting': posted, 'generated_draft_cases': len(cases),
         'verified_native_pdfs': len(pdfs), 'model_calls': 0, 'export_errors': refreshed['export_errors']}), flush=True)
