@@ -254,15 +254,22 @@ def test_empty_intake_still_returns_native_scopes_for_assessment(tmp_path):
     assert result['view']['reports'][0]['filing_readiness'] == 'operator_unassessed'
 
 
-def test_accounting_only_completion_needs_no_report_scopes_checks_or_rpc(tmp_path, monkeypatch, capsys):
+def test_accounting_completion_checks_native_inputs_without_report_generation(tmp_path, monkeypatch, capsys):
     job, root, _ = fixture(tmp_path)
     register(job, root, evidence(root, 'internal/receipts.json'))
     monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job)); monkeypatch.setenv('EISLEDGER_WORKSPACE', str(root))
-    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda **kwargs: pytest.fail('Accounting-only completion must not call Odoo'))
+    from types import SimpleNamespace
+    calls=[]
+    def execute(model, method, args, kwargs):
+        calls.append(method)
+        assert method == 'completion_check'
+        return {'schema_version':1, 'fingerprint':'a'*64, 'state':'checked', 'issues':[], 'providers':[], 'mutations':False, 'reports_generated':False}
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda **kwargs: SimpleNamespace(execute_kw=execute))
     monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'decide', '--prepare', '--output', 'internal/automatic'])
     odoo_cli.main()
     prepared = json.loads(capsys.readouterr().out)
     assert prepared['view']['reporting_mode'] == 'automatic'
+    assert calls == ['completion_check']
     assert prepared['scopes'] == {} and prepared['view']['report_count'] == 0
     assert not {'scope', 'check', 'native'} & prepared['command_shapes'].keys()
     commands = '\n'.join(line for line in COMMANDS.splitlines() if not line.startswith(('scope ', 'native ', 'check ')))

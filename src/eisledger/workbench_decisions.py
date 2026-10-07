@@ -33,7 +33,7 @@ def _load(root, name, checksum=None):
     return json.loads(raw), {'path': str(path.relative_to(root)), 'sha256': sha}
 
 
-def prepare(job, workspace, settlement, receipts, destination, *, previous=None, previous_sha256=None):
+def prepare(job, workspace, settlement, receipts, destination, *, previous=None, previous_sha256=None, prerequisites=None):
     root = Path(workspace).resolve(); job = Path(job)
     from .workbench_completion import _identity, snapshot
     original_identity, original_receipts = _identity(job), snapshot(job, root)
@@ -50,6 +50,11 @@ def prepare(job, workspace, settlement, receipts, destination, *, previous=None,
     prior, prior_ref = source_checkpoint(job, root, template, previous, previous_sha256)
     folder = private_path(root, destination)
     folder.mkdir(parents=True, mode=0o700, exist_ok=False)
+    prerequisite_ref = None
+    if prerequisites is not None:
+        from .workbench_prerequisites import validate_observation
+        validate_observation(prerequisites)
+        prerequisite_ref = save_private(root, folder / 'native-prerequisites.json', prerequisites)
     template_ref = save_private(root, folder / 'inventory.json', template)
     scaffold_info = result_scaffold(native, root, folder / 'scaffold.json')
     scaffold, _ = _load(root, scaffold_info['scaffold']['path'])
@@ -90,11 +95,15 @@ def prepare(job, workspace, settlement, receipts, destination, *, previous=None,
             case['blockers'].append({'code':code,'message':message})
         scopes['S' + str(i)] = {k: deepcopy(case[k]) for k in ('kind', 'date_from', 'date_to', 'scope')}
         scopes['S' + str(i)]['native_blockers'] = names
+    for issue in (prerequisites or {}).get('issues', []):
+        name = 'N' + str(len(blockers) + 1)
+        blockers[name] = {**deepcopy(issue), 'evidence': prerequisite_ref}
     outcomes = {'O' + str(i): row for i, row in enumerate([*template.get('unverified_receipts', []), *template.get('source_coverage_issues', [])], 1)}
     scoped_scaffold = save_private(root, folder / 'scaffold-scoped.json', scaffold)
     bundle = {'schema_version': 1, 'template': template_ref, 'scaffold': scoped_scaffold,
               'settlement': settlement_ref, 'verified_receipts': verified_ref, 'scopes': scopes,
               'native_blockers': blockers, 'outcomes': outcomes}
+    bundle['native_prerequisites'] = prerequisite_ref
     bundle['reporting_mode'] = 'automatic' if settlement is None else 'explicit'
     view, view_ref = build(job, root, folder, native, bundle, template, prior, prior_ref)
     if (view['identity'] != original_identity or view['receipt_index'] != original_receipts
@@ -108,7 +117,8 @@ def prepare(job, workspace, settlement, receipts, destination, *, previous=None,
     from .workbench_help import TOPICS
     shapes = {key: TOPICS['decide']['request'][key] for key in ('scope', 'exception', 'native', 'outcome', 'check', 'prose', 'syntax')}
     if settlement is None:
-        for key in ('scope', 'native', 'check'): shapes.pop(key)
+        for key in ('scope', 'check'): shapes.pop(key)
+        if not blockers: shapes.pop('native')
     if view['remaining']['source_ids']:
         shapes['document'] = TOPICS['decide']['request']['document']
         shapes['archive_categories'] = TOPICS['decide']['request']['archive_categories']
@@ -117,13 +127,14 @@ def prepare(job, workspace, settlement, receipts, destination, *, previous=None,
                        'verified_keys': [r['key'] for r in d['native_receipts']]} for d in template['plan']['documents']],
         'scopes': scopes, 'native_blockers': {key:{'code':value['code'],
             'detail':value['message'][:320], 'truncated':len(value['message'])>320,
-            'exact_pointer':'/native_blockers/'+key} for key,value in blockers.items()},
+            'exact_pointer':'/native_blockers/'+key, **{field: value[field] for field in ('model', 'ids', 'field', 'year', 'form', 'suggested_owner', 'capability') if field in value}} for key,value in blockers.items()},
+        'native_prerequisites': ({'evidence': prerequisite_ref, 'providers': prerequisites['providers'], 'state': prerequisites['state']} if prerequisites is not None else None),
         'outcomes': {k: {'key': v['receipt']['key'], 'state': v['receipt']['state'], 'evidence': v['evidence'], **{name: v[name] for name in ('kind', 'model', 'id', 'group', 'review') if name in v}} for k, v in outcomes.items()},
         'view': brief(view, view_ref), 'command_shapes': shapes,
         'status_values': TOPICS['result']['decisions_contract']['status_values'],
         'compose_argv': argv,
         'help_argv': ['eisledger-odoo', 'workbench-help', 'decide'],
-        'semantics': 'Sol supplies each source/scope judgment, actual coverage and exception ownership. Unknown checks stay unknown; all native blockers retained. No RPC or accounting calculation.'}
+        'semantics': 'Sol supplies each source/scope judgment, actual coverage and exception ownership. Unknown checks stay unknown; all native blockers retained. Native prerequisites are observed separately; no application accounting calculation or report generation.'}
 
 
 def _names(value):
@@ -311,7 +322,7 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
     phase = 'local_validation'
     try:
         bundle, bundle_ref = _load(root, bundle_name)
-        for name in ('template', 'scaffold', 'settlement', 'verified_receipts'):
+        for name in ('template', 'scaffold', 'settlement', 'verified_receipts', 'native_prerequisites'):
             if bundle.get(name): verified_bytes(root, Evidence(**bundle[name]))
         if bundle.get('completion_view'):
             from .workbench_completion_view import validate
@@ -343,7 +354,7 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
             if 'exception' in value: value = decisions['exceptions'][value['exception']]
             blocker = bundle['native_blockers'][key]
             exceptions.append({'code': key, 'owner': value['owner'], 'reason': value['message'],
-                'native_blocker': blocker, 'evidence': bundle['settlement']})
+                'native_blocker': blocker, 'evidence': blocker.get('evidence') or bundle['settlement']})
         for key, exception in decisions['outcomes'].items():
             exceptions.append({'code': key, 'exception': exception, 'owner': decisions['exceptions'][exception]['owner'],
                 'native_outcome': bundle['outcomes'][key]})

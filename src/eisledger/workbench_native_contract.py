@@ -67,7 +67,7 @@ def native_work_contract(workspace, destination, *, source_manifest):
             'candidate_context': ['eisledger-odoo', 'inspect', '--candidates', 'SELECT_purchase_OR_sale', '--limit', '10', '--save', paths['candidates']],
             'apply_recipes': ['eisledger-odoo', 'apply', paths['records'], '--recipes', '--save', paths['receipts']],
             'status': ['eisledger-odoo', 'status', '--save', paths['status']],
-            'decide_prepare': ['eisledger-odoo', 'decide', '--prepare', '--output', paths['finish']],
+            'decide_prepare': ['eisledger-odoo', 'finish', '--output', paths['finish']],
         },
         'input_retention': 'Prefer work with quoted text heredoc: invoice/line, record/child or match; helper owns JSON/source hashes/native readbacks. Never write Python plan builders. Uncertain: status --key KEY/native readback; no blind retry.',
         'candidate_query': {
@@ -88,7 +88,7 @@ def native_work_contract(workspace, destination, *, source_manifest):
             'generic_apply': ['eisledger-odoo', 'workbench-help', 'apply', '--field', '/request_schema'],
             'coverage': ['eisledger-odoo', 'workbench-help', 'reports', '--field', '/coverage_apply'],
         },
-        'settlement': 'Runtime generates VAT/year-end drafts after the model exits. Routine completion uses decide_prepare without settlement; no report verification or scope assessment by Sol.',
+        'settlement': 'Runtime generates VAT/year-end drafts after the model exits. Routine completion uses finish: native prerequisites first, code reports after handoff; no report review by Sol.',
         'review': 'Sol verifies source documents and changed accounting records. Code calculates and delivers native reports unchanged, retaining generation failures; no model report-review pass.',
     }
     payload = json.dumps(contract, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')

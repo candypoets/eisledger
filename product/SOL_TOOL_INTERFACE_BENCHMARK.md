@@ -267,3 +267,39 @@ retained for review.
 Cleanup verified all 18 campaign-owned containers stopped (six running native
 services), zero OOM events, zero remaining owned workers/services. Evidence and
 databases retained; unrelated services untouched.
+
+### Native prerequisites and routine finish — implementation, 2026-10-07
+
+`finish --output NEW_DIR` prepares a completion view from existing receipts,
+retained source judgments and a read-only Odoo prerequisite observation. The
+returned composition command binds that observation by hash and rechecks native
+freshness before handoff. A changed ledger returns `needs_refresh`; uncertain
+operations still require their existing receipt review. `decide` remains an alias
+for existing integrations, and generic native operations remain available.
+
+Installed addons extend one native prerequisite interface. VAT shares annual
+ledger extraction and classification with its generator; year-end shares its PCN
+validator and uses native balance aggregation; payroll exposes retained native
+preparation outcomes without recalculating them. Gaps carry affected native IDs,
+period, configuration field and ownership. Sol resolves supported inputs or owns
+the precise exception. This does not certify source completeness, fiscal
+eligibility, filing readiness or capabilities without a provider. Asset coverage
+is explicitly unsupported when no provider is installed. Generated reports stay
+in the automatic code-owned delivery phase; no Sol report review is added.
+
+Standard annual mappings are effective defaults on three exact, unchanged Odoo
+chart identities: service sales (004), IT services (188), and other bank expenses
+(328). They require the original account name/type/code, LU company, and a leaf
+present in the effective 2023–2026 form profile. Explicit configuration wins;
+renamed/custom accounts and opt-outs remain untouched. General subcontracting
+6121 is deliberately not assigned an office-expense default. The chart identifies
+its broader purpose, so source-specific use still needs a supported classification.
+Sources: [Odoo 17 Luxembourg chart](https://raw.githubusercontent.com/odoo/odoo/17.0/addons/l10n_lu/data/template/account.account-lu.csv)
+and the repository's pinned annual field lists, including the
+[official 2025 form changes](https://ecdf.b2g.etat.lu/ecdf/formdocs/communications/20240902-eCDF_modifications_formulaires_2025-FR.pdf).
+
+Regression coverage exercises actual native provider method bodies with an offline
+ORM and the real annual/PCN validators, effective-year defaults and overrides,
+missing mappings, payroll ownership, changed native inputs, evidence tampering,
+and completion RPC journaling. Tests do not connect to live Odoo. The benchmark
+must additionally exercise real addon installation and all nine workload stages.

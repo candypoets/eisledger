@@ -255,6 +255,7 @@ def test_final_receipt_veto_replaces_successful_composition_instruction(tmp_path
     from eisledger import odoo_cli, workbench_decisions, odoo_receipts
     job = tmp_path / 'job'; job.mkdir()
     commands = tmp_path / 'commands.txt'; commands.write_text('retained authored decisions')
+    (tmp_path/'internal').mkdir(); (tmp_path/'internal/bundle.json').write_text('{}')
     monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job))
     monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
     monkeypatch.setattr(workbench_decisions, 'compose', lambda *a, **k: {

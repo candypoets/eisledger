@@ -518,7 +518,9 @@ class AccountingWorkbench(models.AbstractModel):
                     account_domain, limit, ('code', 'name', 'account_type'))
                 forbidden = {'income', 'income_other'} if direction == 'purchase' else {'expense', 'expense_direct_cost', 'expense_depreciation'}
                 resolutions = self.env['account.account'].browse([r['id'] for r in accounts['records']])._lu_pcn_resolution(accounting_day.year)
+                effective = self.env['account.account'].browse([r['id'] for r in accounts['records']])._lu_annual_reporting_fields(accounting_day.year, request.get('reporting_form', 'TVA_DECA'))
                 for row in accounts['records']:
+                    row['effective_annual_fields'] = effective[row['id']]
                     row['direction_compatible'] = row['account_type'] not in forbidden
                     row['pcn_resolution'] = resolutions[row['id']]
                 accounts['reporting_context'] = reporting_context(accounting_day.year, accounts['records'],
@@ -1003,7 +1005,7 @@ class AccountingWorkbench(models.AbstractModel):
                 domain = [('key', 'in', ['l10n_lu_ecdf.allocator_mode', 'l10n_lu_ecdf.allocator_url',
                                         'l10n_lu_ecdf.allocator_token'])]
             configuration[name] = model.search_read(domain, ['write_date'], order='id')
-        return digest({'working_draft_revision': 5,
+        return digest({'working_draft_revision': 6,
             'moves': moves.read(['state', 'date', 'write_date'], load=False),
             'lines': lines.read(['write_date'], load=False), 'inputs': inputs,
             'company': company.read([f for f, definition in company._fields.items()

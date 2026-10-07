@@ -12,3 +12,5 @@ from . import lu_engine
 from . import ccss_reconciliation
 
 from . import payroll_setup
+
+from . import completion

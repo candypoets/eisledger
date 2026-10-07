@@ -278,7 +278,7 @@ def _run_with_diagnostics():
         _main()
     except WorkCommandError as error:
         command = next((arg for arg in sys.argv[1:] if arg != '--pretty'), None)
-        topic = 'decide' if command == 'decide' else 'work'
+        topic = 'decide' if command in {'decide', 'finish'} else 'work'
         print(json.dumps({'error': 'invalid_decision_command' if topic == 'decide' else 'invalid_work_command', 'reason': str(error)[:768],
             'ledger_dispatch': getattr(error, 'ledger_dispatch', 'not_called'), 'retried': False,
             **({'recovery_argv': error.recovery_argv} if hasattr(error, 'recovery_argv') else {}),
@@ -517,7 +517,7 @@ def _main() -> None:
     compose.add_argument('scaffold', type=Path)
     compose.add_argument('decisions', type=Path)
     compose.add_argument('--output', type=Path, required=True)
-    decide = subcommands.add_parser('decide', help='Retain text judgments once and assemble source audit/native scope result; no RPC')
+    decide = subcommands.add_parser('decide', aliases=['finish'], help='Complete supported work with native prerequisites and source judgments; finish without a bundle prepares the view')
     decide.add_argument('bundle', type=Path, nargs='?')
     decide.add_argument('commands', type=Path, nargs='?')
     mode = decide.add_mutually_exclusive_group()
@@ -635,6 +635,10 @@ def _main() -> None:
     for target in set(subcommands.choices.values()):
         target.commands = subcommands.choices
     args = parser.parse_args()
+    if args.command == 'finish':
+        args.command = 'decide'
+        if not args.bundle and not args.commands and not args.record:
+            args.prepare = True
     parser.arguments_parsed = True
     parser.selected_command = args.command
     route_stdin(args, parser, Path(os.environ.get('EISLEDGER_WORKSPACE','/workspace')),
@@ -663,8 +667,11 @@ def _main() -> None:
                 parser.error('Prepare accepts an optional settlement and pinned source decisions; no decision input')
             from .workbench_completion import receipts
             selected = args.receipts if args.receipts is not None else receipts(job, workspace)
+            from .workbench_prerequisites import observe
+            prerequisites = observe(_recorded_client())
             result = prepare(job, workspace, args.settlement, selected, args.output,
-                             previous=args.previous, previous_sha256=args.previous_sha256)
+                             previous=args.previous, previous_sha256=args.previous_sha256, prerequisites=prerequisites)
+            result['compose_argv'][1] = 'finish'
         else:
             if not args.bundle or not args.commands or args.settlement or args.receipts or args.previous_sha256 and not args.previous:
                 parser.error('Compose requires BUNDLE COMMANDS|-; preparation flags are separate')
@@ -674,10 +681,19 @@ def _main() -> None:
                 if isinstance(payload, str): payload = payload.encode('utf-8')
             else:
                 with args.commands.open('rb') as stream: payload = stream.read(MAX_INPUT_BYTES + 1)
+            from .workbench_prerequisites import validate_current
+            from .workbench_decisions import _load
+            current_bundle, _ = _load(workspace, args.bundle)
+            if current_bundle.get('native_prerequisites'):
+                if not validate_current(_recorded_client(), workspace, args.bundle):
+                    _print_json({'valid': False, 'state': 'needs_refresh', 'mutation_performed': False,
+                        'next_action': 'Native inputs changed. Run finish --output NEW_DIR, then use the new completion view.'}, args.pretty)
+                    return
             result = compose(job, workspace, args.bundle, payload, args.output,
                 previous=args.previous, previous_sha256=args.previous_sha256)
             from .odoo_receipts import feedback
-            issues = feedback(job, workspace, exclude_current_local_check=True)
+            issues = feedback(job, workspace, exclude_current_local_check=True,
+                exclude_current_completed_operations=('eisledger.accounting.workbench.completion_validate',))
             if issues:
                 result.pop('handoff', None)
                 result.update(valid=False, issues=issues,

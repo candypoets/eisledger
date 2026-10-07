@@ -195,12 +195,19 @@ def review(job: Path, workspace: Path, receipt_id: str, outcome: str,
     return value
 
 
-def feedback(job: Path, workspace: Path, *, exclude_current_local_check=False) -> list[str]:
+def feedback(job: Path, workspace: Path, *, exclude_current_local_check=False, exclude_current_completed_operations=()) -> list[str]:
     try:
         current=CURRENT.get() if exclude_current_local_check else None
         rows = summaries(job, workspace)
+        def is_current_check(row):
+            if current is None or row['id'] != current.id:
+                return False
+            if current.rpc_started == 0:
+                return True
+            return (bool(exclude_current_completed_operations) and row['rpc_started'] == row['rpc_succeeded']
+                    and bool(row['operations']) and set(row['operations']) <= set(exclude_current_completed_operations))
         running = [row['id'] for row in rows if row['state'] == 'in_progress'
-                   and not (current is not None and row['id'] == current.id and current.rpc_started == 0)]
+                   and not is_current_check(row)]
         pending = [row['id'] for row in rows
                    if row['failed_or_uncertain'] and not row['ledger_rpc_proven_not_called'] and row['review'] is None
                    and not (current is not None and row['id']==current.id and current.rpc_started==0 and row['rpc_started']==0)]

@@ -67,6 +67,7 @@ def build(job, root, folder, native, bundle, template, prior, prior_ref):
     refs = {ref['path']: ref for ref in evidence}
     if any(refs[ref['path']] != ref for ref in evidence): raise ValueError('Conflicting completion evidence hashes')
     view = {'schema_version': 1, 'identity': _identity(job), 'settlement': bundle['settlement'],
+        'native_prerequisites': bundle.get('native_prerequisites'),
         'reporting_mode': bundle.get('reporting_mode', 'explicit'),
         'receipt_index': snapshot(job, root), 'artifact_inspection': inspection_ref,
         'source_decisions': prior_ref, 'recorded_source_ids': recorded,
@@ -93,6 +94,7 @@ def build(job, root, folder, native, bundle, template, prior, prior_ref):
 def brief(view, reference):
     remaining = view['remaining']
     value = {'evidence': reference, 'native_evidence': view['settlement'], 'report_count': len(view['reports']), 'reports': [],
+        'native_prerequisites': view.get('native_prerequisites'),
         'reporting_mode': view.get('reporting_mode', 'explicit'),
         'source_decisions': view['source_decisions'], 'recorded_source_count': len(view['recorded_source_ids']),
         'coverage_scope': view['coverage_scope'],

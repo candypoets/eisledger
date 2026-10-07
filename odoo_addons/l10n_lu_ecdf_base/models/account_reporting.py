@@ -43,3 +43,24 @@ class AccountReporting(models.Model):
     def _compute_lu_purchase_category(self):
         for account in self:
             _, account.lu_vat_purchase_category = account_defaults(account.code or '', account.account_type)
+
+    lu_standard_reporting_defaults = fields.Boolean(default=True,
+        help='Use installed standard chart identity defaults when no explicit annual mapping exists. Disable for repurposed accounts.')
+
+    def _lu_annual_reporting_fields(self, year, form='TVA_DECA'):
+        """Effective native configuration; explicit overrides always take precedence."""
+        from ..services.reporting_defaults import standard_fields, STANDARD_NAMES
+        identities = self.get_external_id()
+        result = {}
+        for account in self:
+            explicit = (account.lu_annual_vat_fields or '').split()
+            result[account.id] = explicit
+            if explicit or not account.lu_standard_reporting_defaults or account.company_id.country_id.code != 'LU':
+                continue
+            xmlid = identities.get(account.id, '')
+            known_name = next((label for key, label in STANDARD_NAMES.items() if xmlid.endswith('_' + key)), None)
+            if not known_name or account.with_context(lang='en_US').name != known_name:
+                continue  # Renamed/repurposed accounts require explicit classification.
+            result[account.id] = standard_fields(xmlid, account.code,
+                                                account.account_type, year, form)
+        return result

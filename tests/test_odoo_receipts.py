@@ -180,6 +180,32 @@ def test_local_preflight_exclusion_never_hides_an_rpc_in_current_receipt(paths):
         CURRENT.reset(token);receipt.event('failed');receipt.output.close()
 
 
+@pytest.mark.parametrize('other_state', ['active', 'failed'])
+def test_completed_freshness_exclusion_preserves_other_native_blockers(paths, other_state):
+    from eisledger.odoo_receipts import CURRENT
+    job, workspace = paths
+    other = CommandReceipt(job)
+    other.event('rpc_started', operation='account.move.write')
+    if other_state == 'failed':
+        other.event('rpc_uncertain', operation='account.move.write')
+        other.event('failed')
+    current = CommandReceipt(job)
+    current.rpc_started = 1
+    operation = 'eisledger.accounting.workbench.completion_validate'
+    current.event('rpc_started', operation=operation)
+    current.event('rpc_succeeded', operation=operation)
+    token = CURRENT.set(current)
+    try:
+        issues = feedback(job, workspace, exclude_current_local_check=True,
+                          exclude_current_completed_operations=(operation,))
+        assert other.id in str(issues)
+        assert current.id not in str(issues)
+    finally:
+        CURRENT.reset(token)
+        current.event('succeeded'); current.output.close()
+        other.output.close()
+
+
 def test_compose_pending_native_review_leaves_destination_untouched_for_correction(paths,monkeypatch,capsys):
     from eisledger.workbench_artifacts import result_scaffold
     job,workspace=paths

@@ -15,6 +15,13 @@ INTAKE_ARCHIVE_POLICY = {
     'detail':'skills/luxembourg-accounting/references/evidence-archive.md contains document-boundary, authority, allocation and detailed naming rules; load the relevant section for those cases.'}
 
 TOPICS = {
+    'finish': {
+        'command': 'eisledger-odoo finish --output NEW_DIR [--previous PATH --previous-sha256 SHA]; then use returned compose_argv with explicit decisions',
+        'request': {'prepare': 'No bundle means preparation: discover current receipts and query native prerequisites. Source decisions may be carried by pinned --previous. Odoo returns configuration/evidence gaps for recorded work; no report generation/review.',
+            'resolve': 'Use native_blockers actual model/IDs/field/year and the relevant source/metadata. Resolve supported configuration with work or record precise exception ownership with native N --exception KEY. New work needs a fresh finish view.',
+            'compose': 'finish BUNDLE COMMANDS|- --output NEW_DIR reuses pinned source decisions; native fingerprint is checked before handoff. Existing decide commands remain compatible. No automatic mutation retry.',
+            'limits': 'Provider coverage is explicit. These checks do not prove unseen documents, source classification, unsupported capabilities or external filing readiness.'},
+    },
     'form': {
         'command': 'eisledger-odoo form MODEL [--ids ID ...] [--fields FIELD ...] [--save FILE]',
         'contract': 'Native metadata and defaults/existing values; no mutation. res.partner has reusable identity/address/tax_identity groups. Defaults are not evidence. For other models select actual fields; generic native APIs remain available.',
@@ -45,7 +52,7 @@ TOPICS = {
         'capabilities': 'inspect --capabilities deferred asset revenue --limit 10 --save NEW_FILE searches deployed model/module metadata and account.move fields together. Explicit 1..5 terms, <=64 chars each. Presence/module state is not proof of calculation support; use exact fields/knowledge for its operation.'},
     'decide': {
         'provenance': 'Use note field_sources TEXT for identity field facts, source Message-ID/path/hash/date and verification status. Retained at /decisions/notes/field_sources in decisions evidence, not result/audit summaries. record/compose returns provenance with its verified evidence pointer; reuse pinned decisions. Successful valid handoff ends composition unless inputs change or a precise issue remains.',
-        'command': 'eisledger-odoo decide --prepare --output internal/JOB/finish-input; then decide BUNDLE - --output internal/JOB/finish',
+        'command': 'eisledger-odoo finish --output internal/JOB/finish-input; then use returned compose_argv',
         'request': {
             'archive_categories': INTAKE_ARCHIVE_POLICY['categories'],
             'document': 'document ID[,ID] --archive CATEGORY/NATIVE_YEAR[/PERIOD] --disposition TEXT --assessment TEXT --pages 1,2|none [--unreadable 3] [--fact NAME SOURCE_HANDLE]; actual original basename, source excerpts/hashes and verified native links are helper-owned',
@@ -343,7 +350,7 @@ TOPICS = {
 
 TOPICS['decide']['accounting_request'] = {
     key: value for key, value in TOPICS['decide']['request'].items()
-    if key in {'document', 'archive_categories', 'exception', 'outcome', 'prose', 'syntax', 'payroll'}
+    if key in {'document', 'archive_categories', 'exception', 'native', 'outcome', 'prose', 'syntax', 'payroll'}
 }
 
 
@@ -394,3 +401,5 @@ def brief_help(topics):
                          if key not in {'schema_version', 'topic'}],
             'detail_argv': ['eisledger-odoo', 'workbench-help', topic, '--field', 'ACTUAL_SECTION_POINTER']})
     return entries[0] if len(entries) == 1 else {'topics': entries}
+
+TOPICS['form']['request'] = {key: TOPICS['form'][key] for key in ('contract', 'work', 'review', 'recovery')}

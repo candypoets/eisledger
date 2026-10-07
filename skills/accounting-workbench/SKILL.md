@@ -10,7 +10,7 @@ localization gaps. Reuse supplied contracts.
 
 ## Establish evidence and independent work
 
-Reuse prepared context and editable decisions. Otherwise run
+Reuse prepared context; otherwise run
 `eisledger-odoo intake --prepare --output internal/JOB/intake`.
 It supplies request/clock, sources, prior questions, native state and contracts.
 `assigned_work` pins inputs. `source_index`
@@ -36,7 +36,7 @@ Creating bank lines can post entries; unreconciled is not draft.
 ## Inspect only what the decision needs
 
 `workbench-help TOPIC --brief` lists actual section pointers without RPC; load the
-needed `--field`. Use knowledge for unfamiliar treatment/configuration. Native gaps stay internal.
+needed `--field`. Use knowledge for unfamiliar treatment.
 
 Read `records MODEL --fields FIELD ... --eq FIELD VALUE` or `--in FIELD VALUE ...`;
 filters AND using native field types. `workbench-help query` covers advanced queries.
@@ -61,11 +61,11 @@ formulas. For delimiter failure follow the returned `recovery_argv`.
 
 ## Apply, verify and recover
 
-Use [native work](references/native-work.md) for the needed mutation contract.
+Mutation details: [native work](references/native-work.md).
 Use `work - --output internal/JOB/work-01` with a quoted text heredoc. Sol supplies
 source IDs and literals; use `--set FIELD VALUE` / `--expect FIELD VALUE` with native
-types. The helper owns JSON, hashes and receipts. Batch independent decided records/matches. Inspect returned invoice IDs
-before selecting bank items. Custom signatures use documented generic APIs.
+types. The helper owns JSON, hashes and receipts. Batch independent records. Inspect returned invoice IDs
+before selecting bank items. Native APIs remain available.
 
 Record scoped [evidence conditions](references/evidence-conditions.md) once.
 Pinned `work --decisions PATH --decisions-sha256 SHA` and `--depends-on KEY`
@@ -73,8 +73,8 @@ check declared dependencies. Retain affected invoice inputs with `--draft` and a
 precise exception; apply only actual dependencies. VAT registration, deduction,
 counterparty status and filing frequency differ. Printed placeholders stay in
 evidence. Validate relevant partner inputs before dependent posting/matching;
-native VAT validation alone proves no eligibility. Choose account role and
-persistent native reporting classifications during setup; details in native work.
+native VAT validation alone proves no eligibility. Choose account role and source treatment. Odoo supplies supported standard reporting
+configuration; finish exposes unresolved requirements.
 
 Invoice `--due-date SOURCE_DATE` or `--payment-term NATIVE_ID` needs evidence;
 otherwise `--due-unknown` is the default. Only `lu_verified_due_date` is verified;
@@ -111,12 +111,11 @@ Pinned `--previous PATH --previous-sha256 SHA` carries decisions into later delt
 and completion. `review TEXT` records source limits; final review is separate.
 Add `document --fact` only for gaps in supplied source/receipt data.
 
-Use `decide --prepare --output NEW_DIR`, with pinned `--previous` for your source
-checkpoint. `completion.view` joins source decisions and submitted native work;
+Use `finish --output NEW_DIR`, with pinned `--previous` for your source checkpoint.
+It discovers receipts and checks native prerequisites. Resolve returned account/input
+gaps from evidence or own a precise exception; provider limits stay explicit. `completion.view` joins source decisions and submitted native work;
 it cannot detect unsubmitted source transactions or establish accounting completeness.
-Account for supported operations and precise blockers before handoff. Use returned
-pointers, `command_shapes` and `compose_argv`; reprepare after changed inputs or
-registered native work. Supply source/page, ownership and exception judgments once.
+Own every returned native gap before handoff. Use returned `command_shapes` and `compose_argv`; reprepare after changed work. Supply source/page, ownership and exception judgments once.
 Helper owns audit/result envelopes, hashes and originals. Author a plain UTF8 reply.
 
 Code generates/checks/delivers VAT and year-end drafts after the session. Routine completion needs no Sol report review or per-report readiness assessment. Retain accounting blockers. A valid handoff ends

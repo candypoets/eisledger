@@ -49,7 +49,7 @@ def domain_match(row, domain):
 class Model:
     def browse(self, ids):
         assert self.name == 'account.account'
-        return SimpleNamespace(_lu_pcn_resolution=lambda year: {
+        return SimpleNamespace(_lu_annual_reporting_fields=lambda year,form: {i: [] for i in ids}, _lu_pcn_resolution=lambda year: {
             i: {'state': 'unknown', 'year': year, 'reason': 'test_native_resolver'} for i in ids})
 
     def __init__(self, env, name, rows, fields):

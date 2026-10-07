@@ -252,3 +252,19 @@ source-supported field; never invent missing fields to satisfy a group. Partial
 or unknown groups retain supported writes and return owned completion outcomes.
 For existing source-verified values use --expect without rewriting them.
 A correction supersedes only its reviewed groups by native operation ID.
+
+## Native completion prerequisites
+
+`finish --output NEW_DIR` discovers saved receipts and queries installed native
+prerequisite providers. Its response lists only actionable gaps, exact native
+IDs/fields, effective year and suggested ownership, plus provider coverage.
+Standard chart identity defaults are resolved inside Odoo; explicit account
+overrides take precedence. General subcontracting and custom accounts may require
+source-specific annual classification. Use actual year/form metadata for a gap;
+no report creation or generated-report review is needed.
+
+Fix an evidenced input with `work`, then prepare a fresh finish view. Otherwise
+assign `native N --exception KEY` to a precise existing owned exception. Draft work
+and unrelated records can proceed. Finish checks its native fingerprint before
+handoff, including native writes outside registered work receipts. Unsupported
+providers never certify the associated accounting capability.

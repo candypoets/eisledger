@@ -3,3 +3,5 @@ from . import annual_xml
 
 from . import filing_version
 from . import account_context
+
+from . import completion

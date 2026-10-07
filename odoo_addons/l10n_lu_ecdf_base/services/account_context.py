@@ -12,12 +12,13 @@ def reporting_context(year, accounts, *, form='TVA_DECA', search=None, limit=20,
                            'purchase_categories': PURCHASE_CATEGORIES,
                            'meaning': 'Configure evidenced classification once on the account; Odoo calculates reports. Defaults describe standard accounts, not source treatment. Missing source facts remain client questions; missing mapping is operator configuration.'},
               'accounts': []}
-    configured = sorted({field for account in accounts for field in (account.get('lu_annual_vat_fields') or '').split()})
+    configured = sorted({field for account in accounts for field in account.get('effective_annual_fields', (account.get('lu_annual_vat_fields') or '').split())})
     for account in accounts:
         defaults, category = account_defaults(account['code'], account['account_type'])
-        mapping = (account.get('lu_annual_vat_fields') or '').split()
+        mapping = account.get('effective_annual_fields', (account.get('lu_annual_vat_fields') or '').split())
         result['accounts'].append({'id': account['id'],
             'native_standard_defaults': {'annual_fields': defaults.split(), 'purchase_category': category},
+            'effective_annual_fields': mapping,
             'annual_mapping_review': (not mapping and account['account_type'] in
                 {'income', 'income_other', 'expense', 'expense_direct_cost', 'expense_depreciation'})})
     try:

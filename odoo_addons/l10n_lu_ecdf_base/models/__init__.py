@@ -9,3 +9,5 @@ from . import financial_summary
 from . import account_reporting
 from . import invoice_deadline
 from . import workbench_context
+
+from . import completion

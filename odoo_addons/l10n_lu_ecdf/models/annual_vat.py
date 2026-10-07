@@ -127,6 +127,28 @@ class LuAnnualVatDeclaration(models.Model):
             self.write(values)
         return {'deposited': deposited, 'year': self.year, 'choices': status}
 
+    @api.model
+    def _ledger_reporting_inputs(self, year, form_type='TVA_DECA'):
+        lines=self.env['account.move.line'].search([('company_id','=',self.env.company.id),('parent_state','=','posted'),('date','>=',date(year,1,1)),('date','<=',date(year,12,31))],order='id')
+        # Delegate recognition to Odoo, including native cash-basis entries.
+        eligible_ids=set(self.env['account.move.line'].search(
+            [('id','in',lines.ids)] + self.env['account.move.line']._get_tax_exigible_domain()).ids)
+        account_fields = lines.account_id._lu_annual_reporting_fields(year, form_type)
+        entries=[]; issues=[]
+        for line in lines:
+            tags=[]
+            for tag in line.with_context(lang='en_US').tax_tag_ids if line.id in eligible_ids else []:
+                match=re.fullmatch(r'([+-])(\d{3})',(tag.name or '').strip())
+                if match:
+                    tags.append({'id':tag.id,'field':match[2],'sign':1 if match[1]=='+' else -1})
+                elif line.balance and tag.country_id.code=='LU':
+                    issues.append({'kind':'unrecognized_tax_tag','line_id':line.id,'tag_id':tag.id})
+            entries.append({'id':line.id,'move_id':line.move_id.id,'date':str(line.date),'account_id':line.account_id.id,'account_type':line.account_id.account_type,'balance':str(line.balance),'tax_tag_invert':line.tax_tag_invert,'tags':tags,'tax_report_eligible':line.id in eligible_ids,
+                'annual_fields': account_fields[line.account_id.id],
+                'purchase_category':line._lu_purchase_category() if line.tax_line_id else line.account_id.lu_vat_purchase_category,
+                'stock_purchase_field':line._lu_stock_purchase_field()})
+        return entries, issues
+
     def action_compute(self):
         """Complete classified work and persist precise exceptions without rollback."""
         self.ensure_one()
@@ -139,23 +161,7 @@ class LuAnnualVatDeclaration(models.Model):
         try:
             if self.year not in range(2023,2027):
                 raise ValueError('Annual TVA year must have a pinned 2023–2026 profile')
-            lines=self.env['account.move.line'].search([('company_id','=',self.company_id.id),('parent_state','=','posted'),('date','>=',date(self.year,1,1)),('date','<=',date(self.year,12,31))],order='id')
-            # Delegate recognition to Odoo, including native cash-basis entries.
-            eligible_ids=set(self.env['account.move.line'].search(
-                [('id','in',lines.ids)] + self.env['account.move.line']._get_tax_exigible_domain()).ids)
-            entries=[]; issues=[]
-            for line in lines:
-                tags=[]
-                for tag in line.with_context(lang='en_US').tax_tag_ids if line.id in eligible_ids else []:
-                    match=re.fullmatch(r'([+-])(\d{3})',(tag.name or '').strip())
-                    if match:
-                        tags.append({'id':tag.id,'field':match[2],'sign':1 if match[1]=='+' else -1})
-                    elif line.balance and tag.country_id.code=='LU':
-                        issues.append({'kind':'unrecognized_tax_tag','line_id':line.id,'tag_id':tag.id})
-                entries.append({'id':line.id,'move_id':line.move_id.id,'date':str(line.date),'account_id':line.account_id.id,'account_type':line.account_id.account_type,'balance':str(line.balance),'tax_tag_invert':line.tax_tag_invert,'tags':tags,'tax_report_eligible':line.id in eligible_ids,
-                    'annual_fields': (line.account_id.lu_annual_vat_fields or '').split(),
-                    'purchase_category':line._lu_purchase_category() if line.tax_line_id else line.account_id.lu_vat_purchase_category,
-                    'stock_purchase_field':line._lu_stock_purchase_field()})
+            entries, issues = self._ledger_reporting_inputs(self.year, self.form_type)
             cash_basis=bool(json.loads(self.choice_fields_json).get('205'))
             values,unmapped,trace=derive_annual_fields(self.year,entries,None,self.form_type,cash_basis=cash_basis)
             issues.extend(unmapped)
