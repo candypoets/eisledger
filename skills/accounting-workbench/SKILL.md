@@ -42,8 +42,8 @@ needed `--field`. Sections differ by topic. Use knowledge for unfamiliar treatme
 
 Read `records MODEL --fields FIELD ... --eq FIELD VALUE` or `--in FIELD VALUE ...`;
 filters AND using native field types. `workbench-help query` covers advanced queries.
-Saved responses give `result_handle`; use `result HANDLE --operation KEY
---model MODEL --fields FIELD ...` for retained readbacks without JSON navigation.
+Saved responses give `result_handle`; use `result HANDLE --model MODEL --fields FIELD ...` for batch readbacks,
+with optional `--operation KEY` to narrow selection.
 Omit selectors to discover keys/models. Saved observations are historical.
 
 Target `inspect --candidates purchase|sale` by source name or actual IDs; repeated

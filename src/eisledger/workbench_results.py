@@ -55,8 +55,18 @@ def inspect_result(workspace, handle, *, operation=None, model=None, fields=None
     semantics = ('Exact historical saved observation; no RPC, new verification or treatment. '
                  'Blocked operations remain blocked. Refresh only state affected by later work.')
     base = {'result_handle': handle, 'evidence': reference, 'semantics': semantics}
+    paths = None
     if any(key in value for key in ('receipts', 'operations', 'receipt')):
-        paths = _receipt_paths(value)
+        try:
+            paths = _receipt_paths(value)
+        except ValueError as error:
+            # Other saved objects (e.g. transport call history) may use these
+            # keys too. Expose their real pointers without certifying them as
+            # native work receipts or preventing exact local inspection.
+            if operation or model or fields or ids:
+                raise ValueError('No validated native receipt envelope; omit selectors to list saved fields, then use --field') from None
+            base['native_receipt_projection'] = {'state': 'unavailable', 'reason': str(error)}
+    if paths is not None:
         if operation is not None:
             paths = [(row, pointer) for row, pointer in paths if row['key'] == operation]
             if not paths:
@@ -65,8 +75,10 @@ def inspect_result(workspace, handle, *, operation=None, model=None, fields=None
             selections = [(row, pointer, readback, i) for row, pointer in paths
                           for i, readback in enumerate(row.get('readbacks', []))
                           if model is None or readback['model'] == model]
-            if len(selections) != 1:
-                raise ValueError('Select one actual operation/model readback; omit --fields/--ids to list available readbacks, or use --field for repeated models')
+            if not selections:
+                raise ValueError('No matching saved readback; omit selectors to list actual operations/models')
+            if len(selections) > 1:
+                return _batch_records(base, paths, selections, fields, ids, limit, after, operation)
             row, pointer, readback, index = selections[0]
             result = _records(readback['records'], reference, pointer + f'/readbacks/{index}/records', fields, ids, limit, after)
             return {**base, **result, 'operation': row['key'], 'state': row['state'],
@@ -98,7 +110,8 @@ def inspect_result(workspace, handle, *, operation=None, model=None, fields=None
             raise ValueError('Selected operation/model is absent from this saved record page')
         return {**base, **_records(value['records'], reference, '/records', fields, ids, limit, after),
                 'model': value.get('model'),
-                'native_coverage': {k: value[k] for k in ('count', 'has_more', 'next_after', 'scope', 'query') if k in value}}
+                'native_coverage': {k: value[k] for k in ('count', 'has_more', 'next_after', 'scope') if k in value},
+                'query_pointer': '/query' if 'query' in value else None}
     if operation or model or fields or ids:
         raise ValueError('This saved result has no native record/receipt envelope; use a listed --field pointer')
     return {**base, 'fields': [{'pointer': '/' + key.replace('~', '~0').replace('/', '~1'),
@@ -122,4 +135,58 @@ def _records(rows, reference, pointer, fields, ids, limit, after):
             index = int(stopped.rsplit('/', 1)[1])
             result['array_view']['stopped_at_pointer'] = pointer + '/' + str(original_indices[index])
     result['selected_ids'] = ids
+    return result
+
+
+def _batch_records(base, paths, selections, fields, ids, limit, after, operation):
+    """Page one model across receipts without merging historical observations."""
+    models = {rb['model'] for _, _, rb, _ in selections}
+    if len(models) != 1:
+        raise ValueError('Select --model to disambiguate different native record types')
+    model = next(iter(models))
+    if fields is not None and (not fields or len(fields) > 100 or len(set(fields)) != len(fields)):
+        raise ValueError('Select 1..100 distinct actual record fields')
+    available = {record['id'] for _, _, rb, _ in selections for record in rb['records']}
+    if ids and set(ids) - available:
+        raise ValueError('Requested IDs absent from saved readbacks; no live query dispatched')
+    rows = []
+    metadata = {}
+    for receipt, pointer, readback, index in selections:
+        metadata[receipt['key']] = {key: receipt[key] for key in ('state', 'request_sha256')}
+        for offset, record in enumerate(readback['records']):
+            if ids and record['id'] not in ids:
+                continue
+            exact = pointer + f'/readbacks/{index}/records/{offset}'
+            if fields and any(field not in record for field in fields):
+                raise ValueError('Requested field absent from a selected saved record at ' + exact)
+            rows.append({'operation': receipt['key'], 'pointer': exact,
+                         'values': {field: record[field] for field in fields} if fields else record})
+    blocked = [row['key'] for row, _ in paths if row['state'] != 'verified']
+    represented = {row['operation'] for row in rows}
+    result = {**base, 'model': model, 'operations': {}, 'records': [],
+              'coverage': {'selected_operation_count': len(paths), 'selected_model_readbacks': len(selections),
+                           'selected_record_observations': len(rows),
+                           'operations_without_selected_records': len(paths) - len(represented),
+                           'blocked_operation_count': len(blocked), 'blocked_keys': blocked[:5],
+                           'blocked_keys_has_more': len(blocked) > 5,
+                           'operation_index_argv': ['eisledger-odoo', 'result', base['result_handle']]},
+              'after': after, 'selected_ids': ids,
+              'observation_order': 'Saved receipt/readback/record order; repeated IDs remain separate historical observations'}
+    for row in rows[after:after + limit]:
+        selected_operations = {**result['operations'], row['operation']: metadata[row['operation']]}
+        candidate = {**result, 'operations': selected_operations, 'records': result['records'] + [row]}
+        if len(json.dumps(candidate, ensure_ascii=False).encode()) > 12000:
+            result['stopped_at_pointer'] = row['pointer']
+            result['detail_argv'] = ['eisledger-odoo', 'result', base['result_handle'], '--field', row['pointer']]
+            break
+        result = candidate
+    more = after + len(result['records']) < len(rows)
+    result.update(has_more=more, next_after=after + len(result['records']) if more and result['records'] else None)
+    argv = ['eisledger-odoo', 'result', base['result_handle'], '--model', model, '--limit', str(limit)]
+    if operation: argv += ['--operation', operation]
+    if fields: argv += ['--fields', *fields]
+    if ids: argv += ['--ids', *map(str, ids)]
+    result['next_argv'] = argv + ['--after', str(result['next_after'])] if result['next_after'] is not None else None
+    if len(json.dumps(result, ensure_ascii=False).encode()) > 16 * 1024:
+        raise ValueError('Result selection metadata exceeds display budget; select fewer fields or IDs')
     return result

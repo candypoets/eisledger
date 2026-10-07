@@ -17,7 +17,7 @@ INTAKE_ARCHIVE_POLICY = {
 TOPICS = {
     'result': {
         'command': 'eisledger-odoo result HANDLE [--operation KEY] [--model MODEL --fields FIELD ...] [--ids ID ...]',
-        'contract': 'Saved responses emit result_handle=internal/PATH@SHA256. Omit selectors to list actual operation keys/models or retained record rows. --operation selects the same native key across apply, status and bank helper envelopes. --model/--fields select one readback; repeated models use the listed exact --field pointer. Generic saved objects list top-level pointers. No RPC or script needed.',
+        'contract': 'Saved responses emit result_handle=internal/PATH@SHA256. Omit selectors to list actual operation keys/models or retained record rows. --operation selects the same native key across apply, status and bank helper envelopes. --model/--fields select retained records across the batch; --operation narrows to one key. Repeated record IDs retain separate observations with exact pointers and operation states/hashes. Generic saved objects list top-level pointers. No RPC or script needed.',
         'coverage': '--limit 1..100 --after OFFSET pages local rows; --ids requires all selected IDs present. Missing columns fail locally. Native page completeness remains separate in native_coverage. Oversized cells need narrower fields. Exact --field supports bounded nested detail via inspect continuations. Tampered hashes and non-private paths fail. Observations are historical; blocked outcomes retain their state.',
     },
     'authority': {

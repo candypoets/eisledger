@@ -123,7 +123,9 @@ absent, while text `false` remains text. `workbench-help query` covers advanced
 
 Save pages with `--save NEW_FILE`. Every saved response supplies `result_handle`.
 Use `result HANDLE --operation KEY --model MODEL --fields id ref amount_total`
-for invoice, generic work or bank receipts; omit selectors to discover keys/models.
+for invoice, generic work or bank receipts. Omit --operation to read one model
+across the saved batch; each observation keeps its operation state/hash and pointer.
+Omit all selectors to discover keys/models.
 A saved record page accepts `result HANDLE --fields id ref --ids 17 18` directly.
 `--limit`/`--after` page saved rows; native coverage remains separate. Missing fields
 or IDs fail locally. `--field POINTER` reads other saved objects; top-level pointers
