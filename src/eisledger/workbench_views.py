@@ -10,7 +10,7 @@ import json
 MAX_PUBLIC_BYTES = 16 * 1024
 _DETAIL_FIELDS = {'native_query', 'fallback_query', 'fields', 'meaning', 'continuation'}
 CANDIDATE_SECTIONS = {
-    'partners': {'partners'}, 'accounts': {'accounts', 'accounting_date', 'accounting_date_basis'}, 'history': {'history'},
+    'partners': {'partners'}, 'accounts': {'accounts', 'chart', 'accounting_date', 'accounting_date_basis'}, 'history': {'history'},
     'bank': {'bank_context', 'accounting_date', 'accounting_date_basis'},
     # Tax rates alone do not establish reporting or fiscal-position meaning.
     'taxes': {'taxes', 'repartition_field', 'repartitions', 'signed_tags',
@@ -67,6 +67,10 @@ def _candidate_node(value, pointer, limit):
                 omitted.append(key)
                 continue
             target = _pointer(pointer, key)
+            if key == 'chart' and pointer == '/candidate_context' and isinstance(child, dict):
+                # One chart level is already bounded natively; show every child node.
+                result[key] = deepcopy(child)
+                continue
             if key == 'records' and isinstance(child, list):
                 selected = child[:limit]
                 columns = list(selected[0]) if selected and isinstance(selected[0], dict) else []

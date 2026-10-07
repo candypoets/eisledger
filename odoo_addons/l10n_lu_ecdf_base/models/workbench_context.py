@@ -51,3 +51,6 @@ class AccountReportingContext(models.Model):
     def _lu_pcn_resolution(self, year):
         return {account.id: {'state': 'unknown', 'year': year, 'reason': 'annual_accounts_addon_unavailable'}
                 for account in self}
+
+    def _lu_pcn_navigation(self, year, prefix, company, limit):
+        return {'state': 'unknown', 'year': year, 'reason': 'annual_accounts_addon_unavailable'}

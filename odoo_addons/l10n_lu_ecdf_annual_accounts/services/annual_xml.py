@@ -79,11 +79,41 @@ def pcn_resolutions(year, codes):
     return result
 
 
+def pcn_tree(year):
+    """Official PCN hierarchy for a year: labels, parents, children and posting role.
+
+    Read from the pinned CA_PLANCOMPTA field list, the same profile reports use.
+    A leaf is a valid account classification target; an intermediate node is a
+    heading whose balance must be allocated to one of its leaves.
+    """
+    load_profile('CA_PLANCOMPTA', year)
+    root = ET.parse(RESOURCES / f'CA_PLANCOMPTA-{year}.fieldlist').getroot()
+    nodes = {}
+    for line in root.findall('line'):
+        code = line.get('num')
+        if not code or not code.isdigit():
+            continue
+        nodes[code] = {'code': code, 'level': int(line.get('level') or 0),
+                       'label': {lang: ' '.join((line.findtext(f'label/{lang}') or '').split()) for lang in ('EN', 'FR')},
+                       'parent': None, 'children': []}
+    for code, node in nodes.items():
+        parents = [other for other in nodes if other != code and code.startswith(other)]
+        if parents:
+            node['parent'] = max(parents, key=len)
+            nodes[node['parent']]['children'].append(code)
+    for node in nodes.values():
+        node['children'].sort()
+        _, problem = _pcn_leaf({k: {} for k in nodes}, node['code'])
+        node['postable'] = problem is None
+    return nodes
+
+
 def pcn_presentations(year, nodes_wanted):
     """Official statement lines each resolved PCN leaf feeds; labels only, no amounts.
 
-    A leaf feeds every mapped row that lists it or one of its ancestors. A debit
-    balance adds to those rows and a credit balance subtracts from them.
+    A leaf feeds every mapped row that lists it or one of its ancestors; a heading
+    covers the rows of its descendants. A debit balance adds to those rows and a
+    credit balance subtracts from them.
     """
     nodes = _pcn_nodes(year)
     by_id = {}
@@ -115,7 +145,8 @@ def pcn_presentations(year, nodes_wanted):
     for node in nodes_wanted:
         if not node:
             continue
-        lines = [line for code, items in rows.items() if node.startswith(code) for line in items]
+        # A leaf feeds rows mapped at it or an ancestor; a heading also covers its descendants.
+        lines = [line for code, items in rows.items() if node.startswith(code) or code.startswith(node) for line in items]
         result[node] = sorted({(l['form'], l['field']): l for l in lines}.values(), key=lambda l: (l['form'], l['field']))
     return result
 

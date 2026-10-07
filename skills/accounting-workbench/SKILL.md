@@ -37,8 +37,8 @@ Saved responses give `result_handle`; `result HANDLE --model MODEL --fields FIEL
 reads retained evidence without RPC. Optional `--operation KEY` narrows selection;
 omit selectors to discover keys/models.
 
-To choose an account, prefer `inspect --candidates purchase|sale --account-code 61`
-(or names/IDs) over browsing the chart: it adds reporting consequences. Scope by
+To choose an account, walk the official chart: `inspect --candidates purchase|sale
+--chart [CODE]` lists classes, then child codes, then the accounts. Scope by
 `--candidate-section partners|history|accounts|taxes|bank`. `--accounting-date` pins
 reporting context; `--reporting-search LABEL` finds annual labels without a report.
 Rows join native purpose, history pointers, PCN, statement lines, effective annual mappings and

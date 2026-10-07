@@ -404,3 +404,27 @@ def test_explicit_candidate_sections_reach_native_query(tmp_path, monkeypatch, c
     odoo_cli.main()
     assert calls[0]['sections'] == ['accounts', 'bank']
     assert json.loads(capsys.readouterr().out)['missing_selected_sections'] == []
+
+
+@pytest.mark.parametrize('argv,prefix', [(['--chart'], ''), (['--chart', '613'], '613')])
+def test_chart_flag_walks_the_official_chart_and_shows_every_child(tmp_path, monkeypatch, capsys, argv, prefix):
+    job = tmp_path / 'job'; job.mkdir()
+    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job)); monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
+    calls = []
+    children = [{'code': '613' + str(i), 'label': {'EN': 'Node ' + str(i), 'FR': 'Noeud ' + str(i)}, 'tenant_accounts': i}
+                for i in range(1, 10)]
+    class Client:
+        def execute_kw(self, *args):
+            calls.append(args)
+            return {'candidate_context': {'direction': 'purchase', 'chart': {'state': 'resolved', 'children': children,
+                    'account_ids': []}, 'accounts': {'state': 'not_listed', 'records': [], 'has_more': None}}}
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: Client())
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--candidates', 'purchase', *argv,
+                                      '--limit', '3', '--save', 'internal/chart.json'])
+    odoo_cli.main(); value = json.loads(capsys.readouterr().out)
+    assert calls[0][2] == [{'candidate_context': {'direction': 'purchase', 'chart_prefix': prefix, 'sections': ['accounts']},
+                            'limit': 3, 'after': 0}]
+    assert value['candidate_context']['chart']['children'] == children
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--chart', '61'])
+    with pytest.raises(SystemExit): odoo_cli.main()
+    assert len(calls) == 1

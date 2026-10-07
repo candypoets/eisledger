@@ -384,11 +384,16 @@ class AccountingWorkbench(models.AbstractModel):
     def _candidate_context(self, company, request, limit):
         """Operator-selected context, not a classifier or automatic treatment lane."""
         if not isinstance(request, dict) or set(request) - {
-                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'account_code', 'tax_ids', 'mapping_selection', 'accounting_date', 'sections', 'reporting_search', 'reporting_form', 'reporting_after'}:
+                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'account_code', 'chart_prefix', 'tax_ids', 'mapping_selection', 'accounting_date', 'sections', 'reporting_search', 'reporting_form', 'reporting_after'}:
             raise UserError('candidate_context requires the documented native selectors')
         if 'account_code' in request and (not isinstance(request['account_code'], str)
                 or not re.fullmatch(r'[0-9]{1,12}', request['account_code'])):
             raise UserError('candidate_context account_code requires a 1..12 digit chart code prefix')
+        if 'chart_prefix' in request:
+            if not isinstance(request['chart_prefix'], str) or not re.fullmatch(r'[0-9]{0,12}', request['chart_prefix']):
+                raise UserError('candidate_context chart_prefix requires an empty root or a 1..12 digit PCN code')
+            if any(key in request for key in ('account_ids', 'account_name', 'account_code')):
+                raise UserError('chart_prefix navigates the official chart; select accounts by IDs, name or code separately')
         if any(k in request for k in ('reporting_search', 'reporting_form', 'reporting_after')) and not request.get('accounting_date'):
             raise UserError('Reporting metadata selection requires the actual accounting_date')
         if request.get('reporting_form', 'TVA_DECA') not in {'TVA_DECA', 'TVA_DECAS'}:
@@ -442,8 +447,11 @@ class AccountingWorkbench(models.AbstractModel):
         rid = lambda value: value[0] if isinstance(value, (list, tuple)) and value else value
         # History is a dependency only when requested or needed to find candidates.
         need_history = ('history' in sections
-                        or 'accounts' in sections and not (request.get('account_ids') or request.get('account_name') or request.get('account_code'))
+                        or 'accounts' in sections and not (request.get('account_ids') or request.get('account_name') or request.get('account_code') or 'chart_prefix' in request)
                         or 'taxes' in sections and not request.get('tax_ids'))
+        if 'chart_prefix' in request and 'accounts' not in sections:
+            raise UserError('chart_prefix navigation requires the accounts section')
+        chart = None
         partners = {'state': 'not_requested', 'records': [], 'has_more': None}
         if ('partners' in sections or need_history) and (request.get('partner_ids') or request.get('partner_name')):
             domain = ['|', ('company_id', '=', False), ('company_id', '=', company.id)]
@@ -505,7 +513,15 @@ class AccountingWorkbench(models.AbstractModel):
             else:
                 account_domain = None
             account_ids = request.get('account_ids') or [row['account_id'] for row in history['votes']]
-            if not account_ids and not request.get('account_name') and not request.get('account_code'):
+            if 'chart_prefix' in request:
+                chart = self.env['account.account']._lu_pcn_navigation(
+                    accounting_day.year, request['chart_prefix'], company, limit)
+                account_ids = chart.get('account_ids') or []
+            if 'chart_prefix' in request and not account_ids:
+                accounts = {'state': 'not_listed', 'records': [], 'has_more': None,
+                            'reason': 'chart_level_lists_nodes_only' if chart.get('state') == 'resolved' else chart.get('reason'),
+                            'next_action': 'Narrow with a child chart code; accounts appear at a leaf or when few remain.'}
+            elif not account_ids and not request.get('account_name') and not request.get('account_code'):
                 accounts = {'state': 'not_selected', 'reason': 'no_selected_accounts_or_posted_history',
                             'records': [], 'has_more': None,
                             'next_action': 'Select actual account IDs, an account name or a chart code prefix; a listed account is a candidate, not a treatment.'}
@@ -533,7 +549,8 @@ class AccountingWorkbench(models.AbstractModel):
                     row['effective_annual_fields'] = effective[row['id']]
                     row['direction_compatible'] = row['account_type'] not in forbidden
                     row['pcn_resolution'] = resolutions[row['id']]
-                    row['selection_basis'] = ('explicit_id' if request.get('account_ids') else
+                    row['selection_basis'] = ('chart_node' if 'chart_prefix' in request else
+                        'explicit_id' if request.get('account_ids') else
                         'native_name_match' if request.get('account_name') else
                         'native_code_prefix' if request.get('account_code') else 'posted_partner_history')
                     row['posted_history'] = [vote for vote in history['votes'] if vote['account_id'] == row['id']]
@@ -596,6 +613,7 @@ class AccountingWorkbench(models.AbstractModel):
         if 'partners' in sections: result['partners'] = partners
         if 'history' in sections: result['history'] = history
         if 'accounts' in sections: result['accounts'] = accounts
+        if 'accounts' in sections and chart is not None: result['chart'] = chart
         if 'taxes' in sections:
             result.update(taxes=taxes, repartition_field=repartition_field, repartitions=repartitions,
                           signed_tags=tags, reporting=reporting, fiscal_positions=positions, fiscal_mappings=mappings)

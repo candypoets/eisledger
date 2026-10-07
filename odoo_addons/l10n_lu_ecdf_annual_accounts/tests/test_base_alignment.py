@@ -100,6 +100,59 @@ class TestBaseAlignment(TransactionCase):
         self.assertIn('Deferred income', parked['lines'][0]['label'])
         self.assertNotIn('opposite_partner_balances', parked)
 
+    def test_chart_navigation_walks_official_pcn_with_company_accounts_placed(self):
+        env,record,*_=self._case()
+        company=record.company_id
+        Account=env['account.account']
+        override=Account.create({'name':'SYNTHETIC office support','code':'618890','account_type':'expense',
+            'company_id':company.id,'lu_pcn_code':'61348'})
+        stray=Account.create({'name':'SYNTHETIC unmapped','code':'999990','account_type':'expense','company_id':company.id})
+        navigate=lambda prefix, limit=10: Account._lu_pcn_navigation(2024, prefix, company, limit)
+        root=navigate('')
+        self.assertEqual([child['code'] for child in root['children']], list('1234567'))
+        self.assertIsNone(root['node']); self.assertEqual(root['account_ids'], [])
+        self.assertGreaterEqual(root['unplaced_accounts']['count'], 1)
+        nines=navigate('9')
+        self.assertEqual(nines['requested_prefix_state'], 'not_a_pcn_node')
+        self.assertIn(stray.id, [a['id'] for a in nines['unplaced_accounts']['accounts']])
+        self.assertTrue(all(a['code'].startswith('9') for a in nines['unplaced_accounts']['accounts']))
+        self.assertEqual(next(a for a in nines['unplaced_accounts']['accounts'] if a['id']==stray.id)['reason'], 'unmapped_code')
+        classes={child['code']:child for child in root['children']}
+        self.assertTrue(classes['6']['tenant_accounts'] and classes['6']['label']['FR'].startswith('Classe 6'))
+        self.assertEqual(classes['6']['annual_lines'], [])
+        self.assertGreater(classes['6']['annual_line_count'], 3)
+        external=navigate('61')
+        self.assertEqual(external['path'], [{'code':'6','label':'Class 6. CHARGES ACCOUNTS'},{'code':'61','label':'Other external charges'}])
+        self.assertEqual([c['code'] for c in external['children']], ['611','612','613','614','615','616','617','618','619'])
+        self.assertTrue(all(c['annual_lines'] and c['annual_lines'][0].startswith('CA_COMPPABR') for c in external['children']))
+        self.assertEqual(external['account_ids'], [])
+        # Placement follows the effective PCN resolution reports use, not the code prefix.
+        resolution=(Account.search([('company_id','=',company.id)]))._lu_pcn_resolution(2024)
+        fees=navigate('6134')
+        if fees['tenant_accounts_here'] <= 5:
+            self.assertIn(override.id, fees['account_ids'])
+        else:
+            self.assertEqual(fees['account_ids'], [])
+        self.assertIn('61348', [c['code'] for c in fees['children'] if c['tenant_accounts']])
+        self.assertEqual(fees['tenant_accounts_here'], sum(1 for row in resolution.values() if (row.get('resolved_code') or '').startswith('6134')))
+        self.assertNotIn(override.id, navigate('6188')['account_ids'])
+        leaf=navigate('61348')
+        self.assertTrue(leaf['node']['postable'] and not leaf['children'])
+        self.assertIn(override.id, leaf['account_ids'])
+        approximate=navigate('613999')
+        self.assertEqual((approximate['requested_prefix_state'], approximate['node']['code']), ('not_a_pcn_node', '613'))
+        # Full candidate path: a leaf returns account rows with their reporting consequences.
+        workbench=env['eisledger.accounting.workbench']
+        # The production single-tenant guard is satisfied by the test's own company only.
+        with patch.object(type(workbench), '_company', lambda self: company):
+            value=workbench.inspect({'candidate_context':{'direction':'purchase',
+                'chart_prefix':'61348','sections':['accounts'],'accounting_date':'2024-12-31'},'limit':10})['candidate_context']
+        row=next(r for r in value['accounts']['records'] if r['id']==override.id)
+        self.assertEqual(row['selection_basis'], 'chart_node')
+        self.assertEqual(row['pcn_resolution']['resolved_code'], '61348')
+        self.assertTrue(row['pcn_resolution']['annual_presentation']['lines'])
+        self.assertEqual(value['chart']['node']['code'], '61348')
+
     def test_native_default_bank_is_included_without_mapping_or_balance_warnings(self):
         env,record,entry,bank,*_=self._case(native_default_bank=True)
         self.assertEqual(bank.lu_default_pcn_code, '5131')

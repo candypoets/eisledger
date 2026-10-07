@@ -469,3 +469,25 @@ def test_pcn_presentation_names_the_official_statement_lines(services, year):
     assert lines['70'] == [] or {l['form'] for l in lines['70']} == {'CA_COMPPABR'}
     assert 'Debtors' in lines['4011'][0]['label'] and 'Creditors' in lines['4015'][0]['label']
     assert 'Deferred income' in lines['485'][0]['label'] and 'TOTAL' not in lines['485'][0]['label']
+
+
+@pytest.mark.parametrize('year', range(2023, 2027))
+def test_pcn_tree_is_the_official_hierarchy_with_posting_roles(services, year):
+    _, annual, _ = services
+    tree = annual.pcn_tree(year)
+    assert sorted(c for c, n in tree.items() if n['parent'] is None) == list('1234567')
+    for code, node in tree.items():
+        assert node['label']['EN'] and node['label']['FR']
+        if node['parent']:
+            assert code.startswith(node['parent']) and code in tree[node['parent']]['children']
+            assert node['level'] > tree[node['parent']]['level']
+        # Leaves are the only valid classification targets, except the excluded 106*/142.
+        assert node['postable'] == (not node['children'] and not code.startswith('106') and code != '142')
+    assert tree['613']['children'] == ['6131', '6132', '6133', '6134', '6135', '6138']
+    assert tree['6132']['label'] == {'EN': 'IT services', 'FR': 'Services informatiques'}
+    assert not tree['613']['postable'] and not tree['6134']['postable'] and tree['61341']['postable']
+    # Each leaf the annual exporter accepts is a postable tree leaf, and vice versa.
+    nodes = {code: {} for code in tree}
+    assert {c for c in tree if annual._pcn_leaf(nodes, c)[1] is None} == {c for c, n in tree.items() if n['postable']}
+    heading = annual.pcn_presentations(year, {'61'})['61']
+    assert heading and {line['form'] for line in heading} == {'CA_COMPPABR'}

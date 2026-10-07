@@ -704,3 +704,50 @@ def test_reporting_unknown_year_never_substitutes_current_profile(native):
 def test_reporting_lookup_requires_actual_date_before_native_reads(native):
     with pytest.raises(UserError): inspect(native, reporting_search='services')
     assert native.env.calls == []
+
+
+def chart(native, prefix, **extra):
+    return native.workbench.inspect({'candidate_context': {'direction': 'purchase', 'chart_prefix': prefix,
+        'sections': ['accounts'], **extra}, 'limit': 10})['candidate_context']
+
+
+def test_chart_level_lists_nodes_without_account_rows_or_history(native):
+    calls = []
+    def navigate(year, prefix, company, limit):
+        calls.append((year, prefix, company.id, limit))
+        return {'state': 'resolved', 'requested_prefix': prefix, 'children': [{'code': '61', 'tenant_accounts': 4}],
+                'account_ids': [], 'next_step': 'Select a child code to narrow'}
+    native.env['account.account']._lu_pcn_navigation = navigate
+    value = chart(native, '6', accounting_date='2025-06-30')
+    assert calls == [(2025, '6', 7, 10)]
+    assert value['chart']['children'] == [{'code': '61', 'tenant_accounts': 4}]
+    assert value['accounts']['state'] == 'not_listed' and value['accounts']['records'] == []
+    assert not [call for call in native.env.calls if call['model'] == 'account.move.line']
+
+
+def test_chart_leaf_lists_its_accounts_with_full_candidate_detail(native):
+    native.env['account.account']._lu_pcn_navigation = lambda *a: {
+        'state': 'resolved', 'requested_prefix': '6132', 'children': [], 'account_ids': [10]}
+    value = chart(native, '6132')
+    row, = value['accounts']['records']
+    assert row['id'] == 10 and row['selection_basis'] == 'chart_node'
+    assert 'pcn_resolution' in row and 'effective_annual_fields' in row and 'direction_compatible' in row
+    assert value['chart']['account_ids'] == [10]
+
+
+@pytest.mark.parametrize('extra', [{'chart_prefix': '6x'}, {'chart_prefix': 6}, {'chart_prefix': '6' * 13},
+                                   {'chart_prefix': '6', 'account_code': '61'}, {'chart_prefix': '6', 'account_ids': [10]},
+                                   {'chart_prefix': '6', 'sections': ['partners']}])
+def test_chart_navigation_rejects_ambiguous_or_invalid_requests(native, extra):
+    native.env['account.account']._lu_pcn_navigation = lambda *a: pytest.fail('No navigation for invalid input')
+    request = {'direction': 'purchase', 'partner_ids': [42], 'sections': ['accounts'], **extra}
+    with pytest.raises(UserError):
+        native.workbench.inspect({'candidate_context': request, 'limit': 10})
+
+
+def test_root_chart_is_an_empty_prefix(native):
+    seen = []
+    native.env['account.account']._lu_pcn_navigation = lambda year, prefix, company, limit: seen.append(prefix) or {
+        'state': 'resolved', 'children': [], 'account_ids': []}
+    chart(native, '')
+    assert seen == ['']
