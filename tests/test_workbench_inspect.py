@@ -424,7 +424,55 @@ def test_chart_flag_walks_the_official_chart_and_shows_every_child(tmp_path, mon
     odoo_cli.main(); value = json.loads(capsys.readouterr().out)
     assert calls[0][2] == [{'candidate_context': {'direction': 'purchase', 'chart_prefix': prefix, 'sections': ['accounts']},
                             'limit': 3, 'after': 0}]
-    assert value['candidate_context']['chart']['children'] == children
+    shown = value['candidate_context']['chart']['children']
+    assert [{k: v for k, v in c.items() if k != 'next_argv'} for c in shown] == children
+    assert shown[0]['next_argv'] == ['eisledger-odoo', 'inspect', '--candidates', 'purchase', '--chart', '6131',
+                                     '--save', 'internal/chart-6131.json']
+    assert 'post_with' not in value['candidate_context']['chart']
     monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--chart', '61'])
+    with pytest.raises(SystemExit): odoo_cli.main()
+    assert len(calls) == 1
+
+
+def test_chart_listing_names_the_account_id_and_fresh_save_paths(tmp_path, monkeypatch, capsys):
+    job = tmp_path / 'job'; job.mkdir()
+    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job)); monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
+    (tmp_path / 'internal').mkdir(); (tmp_path / 'internal/chart-61348.json').write_text('{}')
+    class Client:
+        def execute_kw(self, *args):
+            return {'candidate_context': {'direction': 'purchase', 'chart': {'state': 'resolved',
+                    'children': [{'code': '61348', 'has_children': False, 'tenant_accounts': 1}], 'account_ids': [77]},
+                    'accounts': {'state': 'resolved', 'records': [{'id': 77, 'code': '613480'}], 'has_more': False}}}
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: Client())
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--candidates', 'purchase', '--chart', '6134',
+                                      '--accounting-date', '2026-08-31', '--save', 'internal/chart-6134.json'])
+    odoo_cli.main(); chart = json.loads(capsys.readouterr().out)['candidate_context']['chart']
+    assert chart['children'][0]['next_argv'][-4:] == ['--accounting-date', '2026-08-31', '--save', 'internal/chart-61348-2.json']
+    assert 'work line --account ID' in chart['post_with']
+
+
+def test_tax_menu_sends_only_chosen_account_and_evidenced_filters(tmp_path, monkeypatch, capsys):
+    job = tmp_path / 'job'; job.mkdir()
+    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job)); monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
+    calls = []
+    families = [{'family': 'a' * 8, 'vat_return_effect': ['tax +Total input tax > Invoiced by other taxable persons'],
+                 'taxes': [[27, '17% G', 17]], 'has_more': False} for _ in range(12)]
+    class Client:
+        def execute_kw(self, *args):
+            calls.append(args)
+            return {'candidate_context': {'direction': 'purchase', 'tax_menu': {'state': 'observed', 'families': families,
+                    'defaults': [{'id': 51, 'name': '17% S'}]}}}
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: Client())
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--candidates', 'purchase', '--tax-menu', '--account-ids', '77',
+                                      '--tax-rate', '17', '--limit', '3', '--save', 'internal/taxes.json'])
+    odoo_cli.main(); menu = json.loads(capsys.readouterr().out)['candidate_context']['tax_menu']
+    assert calls[0][2] == [{'candidate_context': {'direction': 'purchase', 'account_ids': [77], 'tax_menu': {'rate': 17}},
+                            'limit': 3, 'after': 0}]
+    assert len(menu['families']) == 12
+    assert menu['families'][0]['next_argv'] == ['eisledger-odoo', 'inspect', '--candidates', 'purchase', '--tax-family', 'a' * 8,
+        '--account-ids', '77', '--tax-rate', '17', '--save', 'internal/tax-aaaaaaaa.json']
+    assert 'work line --tax ID' in menu['post_with']
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--candidates', 'purchase', '--tax-menu', '--partner-name', 'X',
+                                      '--save', 'internal/t2.json'])
     with pytest.raises(SystemExit): odoo_cli.main()
     assert len(calls) == 1

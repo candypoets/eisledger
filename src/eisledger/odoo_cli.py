@@ -336,6 +336,49 @@ def _print_source_selector_error(error):
         ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
 
 
+def _fresh_save(args, workspace, stem):
+    from .workbench_artifacts import private_path
+    base = Path(args.save).with_name(stem)
+    for index in range(1, 100):
+        candidate = base.with_name(base.name + ('' if index == 1 else '-' + str(index)) + '.json')
+        if not private_path(workspace, candidate).exists():
+            return str(candidate)
+    return str(base) + '-NEW.json'
+
+
+def _tax_next_steps(menu, args, workspace):
+    """Ready-to-run command for each family, keeping the evidenced filters."""
+    for family in menu.get('families') or []:
+        family['next_argv'] = (['eisledger-odoo', 'inspect', '--candidates', args.candidates, '--tax-family', family['family']]
+            + [flag for ids in ([['--account-ids', *map(str, args.account_ids)]] if args.account_ids else []) for flag in ids]
+            + (['--tax-rate', ('%g' % args.tax_rate)] if args.tax_rate is not None else [])
+            + (['--include-archived-taxes'] if args.include_archived_taxes else [])
+            + ['--save', _fresh_save(args, workspace, 'tax-' + family['family'])])
+    if menu.get('family') or menu.get('defaults'):
+        menu['post_with'] = 'Post with the chosen tax id (work line --tax ID); taxes come from installed configuration only.'
+
+
+def _chart_next_steps(chart, args, workspace):
+    """Ready-to-run commands for the next chart level and the ID to post with."""
+    from .workbench_artifacts import private_path
+    def fresh(code):
+        base = Path(args.save).with_name('chart-' + (code or 'root'))
+        for index in range(1, 100):
+            candidate = base.with_name(base.name + ('' if index == 1 else '-' + str(index)) + '.json')
+            if not private_path(workspace, candidate).exists():
+                return str(candidate)
+        return str(base) + '-NEW.json'
+    def argv(code):
+        return (['eisledger-odoo', 'inspect', '--candidates', args.candidates, '--chart', code]
+                + (['--accounting-date', args.accounting_date] if args.accounting_date else [])
+                + ['--save', fresh(code)])
+    for child in chart.get('children') or []:
+        child['next_argv'] = argv(child['code'])
+    if chart.get('account_ids'):
+        chart['post_with'] = ('Post with an account row id from candidate_context.accounts '
+                              '(work line --account ID). Chart codes are PCN codes, not account IDs.')
+
+
 def main() -> None:
     job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
     if 'EISLEDGER_JOB_DIR' in os.environ and not job.is_dir():
@@ -442,6 +485,12 @@ def _main() -> None:
     inspect.add_argument('--partner-name')
     inspect.add_argument('--account-name')
     inspect.add_argument('--account-code', help='Chart code prefix, e.g. 61; lists candidates with reporting consequences')
+    inspect.add_argument('--tax-menu', action='store_true',
+                         help='Installed taxes for this direction grouped by native VAT-return effect; '
+                              'with --account-ids the chosen account\'s default taxes are marked')
+    inspect.add_argument('--tax-family', metavar='KEY', help='List one family returned by --tax-menu')
+    inspect.add_argument('--tax-rate', type=float, metavar='PERCENT', help='Evidenced printed rate; also lists archived taxes at that rate')
+    inspect.add_argument('--include-archived-taxes', action='store_true', help='Also list archived taxes (earlier rates)')
     inspect.add_argument('--chart', dest='chart_prefix', nargs='?', const='', metavar='PCN_CODE',
                          help='Walk the official PCN chart: no code lists the classes; a code lists its child nodes '
                               'with this company\'s accounts placed on them, and lists the accounts once few remain')
@@ -925,7 +974,7 @@ def _main() -> None:
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
         if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation,args.saved,args.candidates,args.bank_context,args.capabilities))>1:
             parser.error('Select one native query, source text or retained facts projection')
-        if args.command=='inspect' and (any((args.partner_name,args.account_name,args.account_code,args.partner_ids,args.account_ids,args.tax_ids)) or args.chart_prefix is not None) and not args.candidates:
+        if args.command=='inspect' and (any((args.partner_name,args.account_name,args.account_code,args.partner_ids,args.account_ids,args.tax_ids)) or args.chart_prefix is not None or args.tax_menu) and not args.candidates:
             parser.error('Candidate selector flags require --candidates purchase|sale')
         if args.command=='inspect' and any(v is not None for v in (args.reporting_search, args.reporting_form, args.reporting_after)) and not (args.candidates and args.accounting_date):
             parser.error('Reporting metadata requires --candidates and the actual --accounting-date')
@@ -1027,6 +1076,17 @@ def _main() -> None:
                         if args.tax_ids: sections.append('taxes')
                         if not sections: sections = ['partners', 'history']
                     context['sections'] = list(dict.fromkeys(sections))
+                    if args.tax_family or args.tax_rate is not None or args.include_archived_taxes:
+                        args.tax_menu = True
+                    if args.tax_menu:
+                        if any((args.partner_name, args.account_name, args.account_code, args.partner_ids, args.tax_ids)) or args.chart_prefix is not None:
+                            parser.error('--tax-menu takes only the chosen --account-ids; select the account first')
+                        context = {'direction': args.candidates,
+                                   **({'account_ids': list(dict.fromkeys(args.account_ids))} if args.account_ids else {}),
+                                   **({'accounting_date': args.accounting_date} if args.accounting_date else {}),
+                                   'tax_menu': {k: v for k, v in (('family', args.tax_family),
+                                       ('rate', int(args.tax_rate) if args.tax_rate is not None and args.tax_rate == int(args.tax_rate) else args.tax_rate),
+                                       ('include_archived', True if args.include_archived_taxes else None)) if v is not None}}
                     if args.tax_ids and 'taxes' in sections: context['mapping_selection'] = {'scope': 'selected_taxes'}
                     query = {'candidate_context': context}
                 query.setdefault('limit', args.limit)
@@ -1116,7 +1176,15 @@ def _main() -> None:
                     result['completion'] = completion
                 if args.command == 'inspect' and args.candidates and not args.field:
                     from .workbench_views import candidate_view
-                    result = candidate_view(result, reference, args.limit, query['candidate_context']['sections'])
+                    request = query['candidate_context']
+                    result = candidate_view(result, reference, args.limit,
+                        request.get('sections') or (['tax_menu'] if 'tax_menu' in request else None))
+                    chart = (result.get('candidate_context') or {}).get('chart')
+                    if isinstance(chart, dict) and chart.get('state') == 'resolved':
+                        _chart_next_steps(chart, args, workspace)
+                    menu = (result.get('candidate_context') or {}).get('tax_menu')
+                    if isinstance(menu, dict):
+                        _tax_next_steps(menu, args, workspace)
         _print_json(select_fields(result, getattr(args, 'field', None)), args.pretty)
         return
     if args.command in {"search-read", "search_read"}:

@@ -91,9 +91,10 @@ class AccountContext(models.Model):
         # the caller asked for, with the resolver's reason, rather than guessed onto a node.
         unplaced = [a for a in accounts if not resolved[a.id].get('resolved_code') and a.id not in deprecated
                     and (a.lu_pcn_code or a.lu_default_pcn_code or a.code or '').startswith(requested)]
-        # A leaf lists its accounts; a heading lists them only when few remain, so one
-        # level plus its account rows stays within the bounded candidate view.
-        list_accounts = bool(node) and (not node['children'] or len(here_resolved) <= min(limit, HEADING_ACCOUNT_ROWS))
+        # A leaf, or a four-digit menu parent, lists its accounts (up to the page limit);
+        # a broader heading lists them only when few remain, keeping one view bounded.
+        threshold = limit if len(prefix) >= 4 else min(limit, HEADING_ACCOUNT_ROWS)
+        list_accounts = bool(node) and (not node['children'] or len(here_resolved) <= threshold)
         path = []
         cursor = node
         while cursor:
@@ -115,4 +116,57 @@ class AccountContext(models.Model):
                          '(unmapped code, or a heading needing allocation to a leaf such as 106*/142/4311).'}}
         if not list_accounts:
             result['next_step'] = 'Select a child code to narrow; accounts are listed at a leaf or when few remain.'
+        elif node['postable'] and not here_resolved:
+            # Information only: whether and how to classify remains the operator's decision.
+            taken = {account.code for account in accounts}
+            free = next((code for code in (prefix.ljust(width, '0') for width in (6, 7, 8)) if code not in taken), None)
+            result['no_company_account'] = {
+                'leaf': prefix, 'free_resolving_code': free,
+                'native_options': 'No active company account resolves to this leaf. '
+                    + ('A new account with code ' + free + ' (the leaf followed by zeros) resolves here; ' if free else
+                       'Every leaf-plus-zeros code is already used, including by deprecated accounts; ')
+                    + 'any account can instead carry lu_pcn_code ' + prefix + '.'}
         return result
+
+    def _lu_account_menu(self, year, company):
+        """Official chart menu for invoice lines: kind > group > parent, with account counts.
+
+        Purchases list classes 2, 3 and 6, sales class 7, each down to four-digit
+        PCN parents (or shallower leaves). Counts are active company accounts placed
+        by effective PCN resolution. Labels are official; nothing is selected here.
+        """
+        tree = pcn_tree(year)
+        Account = self.with_context(active_test=False)
+        fields = Account._fields
+        domain = ([('company_ids', 'in', [company.id])] if 'company_ids' in fields
+                  else [('company_id', '=', company.id)] if 'company_id' in fields else None)
+        if domain is None:
+            return {'state': 'unknown', 'reason': 'native_account_company_scope_unavailable', 'year': year}
+        if 'deprecated' in fields:
+            domain = domain + [('deprecated', '=', False)]
+        accounts = Account.search(domain)
+        leaves = [row.get('resolved_code') for row in accounts._lu_pcn_resolution(year).values() if row.get('resolved_code')]
+
+        def count(code):
+            return sum(1 for leaf in leaves if leaf.startswith(code))
+
+        def parents(code):
+            rows = []
+            for child in tree[code]['children']:
+                if len(child) >= 4 or not tree[child]['children']:
+                    rows.append([child, tree[child]['label']['EN'], count(child)])
+                else:
+                    rows.extend(parents(child))
+            return rows
+
+        def kinds(classes):
+            return [[kind, tree[kind]['label']['EN'], count(kind),
+                     [[group, tree[group]['label']['EN'], count(group), parents(group) if tree[group]['children'] else []]
+                      for group in tree[kind]['children']]]
+                    for cls in classes for kind in tree[cls]['children']]
+
+        return {'state': 'resolved', 'year': year,
+                'format': '[code, official EN label, active company accounts, children]; kind > group > parent',
+                'purchase': kinds(('2', '3', '6')), 'sale': kinds(('7',)),
+                'next': 'inspect --candidates purchase|sale --chart PARENT --accounting-date DATE --save NEW_FILE lists '
+                        'the accounts under a parent; other classes (1, 4, 5) are reachable with --chart.'}

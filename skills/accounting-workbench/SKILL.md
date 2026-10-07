@@ -37,13 +37,16 @@ Saved responses give `result_handle`; `result HANDLE --model MODEL --fields FIEL
 reads retained evidence without RPC. Optional `--operation KEY` narrows selection;
 omit selectors to discover keys/models.
 
-To choose an account, walk the official chart: `inspect --candidates purchase|sale
---chart [CODE]` lists classes, then child codes, then the accounts. Scope by
-`--candidate-section partners|history|accounts|taxes|bank`. `--accounting-date` pins
-reporting context; `--reporting-search LABEL` finds annual labels without a report.
-Rows join native purpose, history pointers, PCN, statement lines, effective annual mappings and
-selection reasons. History/defaults establish no treatment. Record reporting
-overrides with reason/evidence; reassess `lu_reporting_review_required` gaps.
+Choose each line's account, then its tax, as successive decisions
+([account and tax selection](references/account-selection.md)):
+1. In the prepared `account_menu` (official PCN by direction) pick kind > group > parent.
+2. `inspect --candidates purchase|sale --chart PARENT --accounting-date DATE --save NEW_FILE`
+   lists its accounts; post with the row `id`, not the PCN code.
+3. `--tax-menu --account-ids ID [--tax-rate R]` groups installed taxes by VAT-return
+   effect and marks account/company defaults; pick the family the evidence supports.
+4. Run that family's `next_argv`; post with the tax `id`.
+No fitting or several equally fitting options is a precise exception, not a forced
+choice. Defaults/history establish no treatment; record reporting overrides with reason/evidence.
 For bank balances use `inspect --bank-context --accounting-date YYYY-MM-DD`.
 `inspect --capabilities deferred asset revenue` discovers metadata, not proven support.
 
@@ -90,7 +93,7 @@ it cannot detect unsubmitted source transactions or establish accounting complet
 Own every returned native gap before handoff. Use returned `command_shapes` and `compose_argv`; reprepare after changed work. Supply source/page, ownership and exception judgments once.
 Helper owns audit/result envelopes, hashes and originals. Author a plain UTF8 reply; `reply --language fr|en|de|lb` sets the language for code-owned delivery notices.
 
-Code generates/checks/delivers VAT and year-end drafts after the session. Routine completion needs no Sol report review or per-report readiness assessment. Retain accounting blockers. A valid handoff ends
+Retain accounting blockers. A valid handoff ends
 composition; revalidate only changed inputs or a precise issue. Draft delivery and
 external review/filing are separate states.
 
@@ -107,8 +110,7 @@ WORK
 
 Use source-copy handles for printed identifiers/numbers. `--post` requires supported
 treatment; otherwise retain a draft and precise scoped exception. Generic native
-APIs remain available. `finish` is canonical completion; `decide --prepare` is a
-compatibility alias. Full result schema 2 and file handoff schema 1 are distinct.
+APIs remain available. Full result schema 2 and file handoff schema 1 are distinct.
 
 Details: [completion](../odoo-accounting/references/completing-work.md),
 [explicit exports](../odoo-accounting/references/artifact-export.md),

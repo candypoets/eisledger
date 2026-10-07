@@ -76,7 +76,7 @@ def test_current_body_and_precise_prior_check_blocker_artifact_selectors_zero_rp
     job, root, value, raw = assigned(tmp_path, rows=14)
     client = Client()
     prepared = prepare_operator_inputs(client, job, root, 'job-bootstrap', tenant_id='tnt-test')
-    assert len(client.calls) == 6
+    assert len(client.calls) == 7
     # Existing prepare_sources owns current body selection, not prior summaries.
     assert prepared['sources']['current_request']['text'] == value['message']['text']
     selected = prepared['assigned_work']['input']
@@ -86,7 +86,7 @@ def test_current_body_and_precise_prior_check_blocker_artifact_selectors_zero_rp
     assert exact['selected']['/message/body'] == 'Fresh current body'
     assert exact['selected'][pointers[2]] == value['previous_preparations'][13]['blockers'][0]
     assert exact['selected'][pointers[3]] == value['previous_preparations'][13]['artifacts'][0]
-    assert len(client.calls) == 6
+    assert len(client.calls) == 7
     assert (root / selected['evidence']['path']).read_bytes() == raw
     assert prepared['editable_decisions']['value']['result']['status'] is None
     assert prepared['editable_decisions']['value']['audit']['checks'] is None
@@ -150,7 +150,7 @@ def test_oversized_input_does_not_block_supported_current_source_native_preparat
     (job / 'job.json').write_text(json.dumps(value))
     client = Client()
     result = prepare_operator_inputs(client, job, root, 'job-bootstrap', tenant_id='tnt-test')
-    assert result['eligible'] and len(client.calls) == 6
+    assert result['eligible'] and len(client.calls) == 7
     assert result['sources']['current_request']['text'] == value['message']['text']
     assert result['assigned_work']['input']['status'] == 'unknown'
     assert not (root / 'internal/job-bootstrap/bootstrap/job-input.admitted').exists()
@@ -229,7 +229,7 @@ def test_actual_native_snapshot_blockers_artifacts_and_checkpoint_caveat_no_extr
             return value
     client = Existing()
     prepared = prepare_operator_inputs(client, job, root, 'job-bootstrap', tenant_id='tnt-test')
-    assert not prepared['eligible'] and len(client.calls) == 6
+    assert not prepared['eligible'] and len(client.calls) == 7
     row = prepared['projection']['settlement']['drafts'][0]
     assert row['blockers'] == native_row['blockers'] and row['artifacts'] == native_row['artifacts']
     assert prepared['projection']['settlement']['draft_projection_has_more']
@@ -357,7 +357,7 @@ def test_full_native_snapshot_exact_omitted_draft_row_remains_selectable_without
     selected = saved_projection(root, ref['path'], fields, ref['sha256'])
     assert selected['selected'][fields[0]] == actual[5]['blockers']
     assert selected['selected'][fields[1]] == actual[5]['artifacts']
-    assert len(client.calls) == 6
+    assert len(client.calls) == 7
 
 
 def test_unreadable_prior_rows_keep_original_ordinals_and_bounded_counts(tmp_path):
@@ -389,7 +389,7 @@ def test_prepared_input_exact_argv_works_through_existing_cli_without_native_dis
     selected = json.loads(capsys.readouterr().out)
     assert selected['evidence'] == selection['evidence']
     assert selected['selected']['/previous_preparations/0/artifacts/0'] == value['previous_preparations'][0]['artifacts'][0]
-    assert len(client.calls) == 6
+    assert len(client.calls) == 7
 
 
 def test_near_limit_admitted_mirrors_preserve_verified_history_discovery_budget(tmp_path):

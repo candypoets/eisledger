@@ -384,7 +384,7 @@ class AccountingWorkbench(models.AbstractModel):
     def _candidate_context(self, company, request, limit):
         """Operator-selected context, not a classifier or automatic treatment lane."""
         if not isinstance(request, dict) or set(request) - {
-                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'account_code', 'chart_prefix', 'tax_ids', 'mapping_selection', 'accounting_date', 'sections', 'reporting_search', 'reporting_form', 'reporting_after'}:
+                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'account_code', 'chart_prefix', 'account_menu', 'tax_menu', 'tax_ids', 'mapping_selection', 'accounting_date', 'sections', 'reporting_search', 'reporting_form', 'reporting_after'}:
             raise UserError('candidate_context requires the documented native selectors')
         if 'account_code' in request and (not isinstance(request['account_code'], str)
                 or not re.fullmatch(r'[0-9]{1,12}', request['account_code'])):
@@ -451,6 +451,17 @@ class AccountingWorkbench(models.AbstractModel):
                         or 'taxes' in sections and not request.get('tax_ids'))
         if 'chart_prefix' in request and 'accounts' not in sections:
             raise UserError('chart_prefix navigation requires the accounts section')
+        if request.get('account_menu') is not None:
+            if request['account_menu'] is not True or set(request) - {'direction', 'account_menu', 'accounting_date', 'sections'}:
+                raise UserError('account_menu is a standalone true selector with an optional accounting_date')
+            return {'company_id': company.id, 'direction': direction, 'accounting_date': str(accounting_day),
+                    'account_menu': self.env['account.account']._lu_account_menu(accounting_day.year, company)}
+        if request.get('tax_menu') is not None:
+            if set(request) - {'direction', 'move_type', 'tax_menu', 'account_ids', 'accounting_date', 'sections'}:
+                raise UserError('tax_menu combines only with direction, move_type and the chosen account_ids')
+            return {'company_id': company.id, 'direction': direction, 'move_type': move_type,
+                    'tax_menu': self._candidate_tax_menu(company, direction, move_type, request['tax_menu'],
+                                                         request.get('account_ids', []), limit)}
         chart = None
         partners = {'state': 'not_requested', 'records': [], 'has_more': None}
         if ('partners' in sections or need_history) and (request.get('partner_ids') or request.get('partner_name')):
@@ -632,6 +643,119 @@ class AccountingWorkbench(models.AbstractModel):
                     'fallback_queries': {key: value.get('fallback_query') for key, value in result.items()
                                          if isinstance(value, dict) and value.get('fallback_query')},
                     'fallback': 'Inspect exact native fields/domains; observation hash is not a retained artifact or treatment.'}
+        return result
+
+    def _candidate_tax_menu(self, company, direction, move_type, selection, account_ids, limit):
+        """Installed taxes grouped by their native VAT-return effect, for one transaction.
+
+        A family is the set of VAT-return boxes a tax's base and tax lines feed, with
+        rates and box numbers removed: taxes that differ only by rate share a family;
+        business and non-business, goods and services, domestic, intra-Community,
+        import and reverse-charge effects stay apart. Names are not interpreted.
+        The account's and company's default taxes are marked, never preferred.
+        """
+        if not isinstance(selection, dict) or set(selection) - {'family', 'rate', 'include_archived'}:
+            raise UserError('tax_menu accepts family, rate and include_archived')
+        family_wanted, rate = selection.get('family'), selection.get('rate')
+        if family_wanted is not None and (not isinstance(family_wanted, str) or not re.fullmatch(r'[0-9a-f]{8}', family_wanted)):
+            raise UserError('tax_menu family is an 8-character key returned by the family list')
+        if rate is not None and (type(rate) not in (int, float) or not 0 <= rate <= 100):
+            raise UserError('tax_menu rate is the evidenced percentage, 0..100')
+        Tax = self.env['account.tax'].with_context(active_test=False)
+        taxes = Tax.search([('company_id', '=', company.id), ('type_tax_use', '=', direction)], order='sequence, id')
+        if len(taxes) > 400:
+            return {'state': 'unknown', 'reason': 'tax_catalog_exceeds_bound', 'count': len(taxes)}
+        refund = move_type.endswith('_refund')
+        lines = taxes.mapped('refund_repartition_line_ids' if refund else 'invoice_repartition_line_ids')
+        tags = lines.mapped('tag_ids')
+        reporting = self._candidate_tax_reporting([{'id': t.id, 'name': t.name, 'applicability': t.applicability,
+            'country_id': [t.country_id.id, t.country_id.name] if t.country_id else False} for t in tags], company)
+        paths = {row['tag_id']: [[part['name'] for part in meaning['path']] for meaning in row['meanings']]
+                 for row in reporting.get('tag_meanings', [])}
+
+        def neutral(name):
+            # "713 - base 14%" -> "base": drop box numbers and rates, keep the meaning.
+            name = re.sub(r'^\s*[0-9]{3}\s*-\s*', '', name or '')
+            return ' '.join(re.sub(r'\b[0-9]+(?:[.,][0-9]+)?\s*%', '', name).split()).strip(' :-')
+
+        def effects(tax):
+            rows = []
+            for line in (tax.refund_repartition_line_ids if refund else tax.invoice_repartition_line_ids):
+                for tag in line.tag_ids:
+                    for path in paths.get(tag.id) or [[]]:
+                        rows.append({'kind': line.repartition_type, 'sign': (tag.name or ' ')[0] if (tag.name or '')[:1] in '+-' else '',
+                                     'box': ' > '.join(path[-2:]) if path else (tag.name or ''),
+                                     'meaning': ' > '.join(neutral(part) for part in path[-2:]) if path else 'unresolved tag ' + (tag.name or '')})
+            return rows
+
+        # Native provenance and downstream effect, shown as data: the localization
+        # template a tax was created from and the fiscal positions that map it.
+        templates = {row['res_id']: row['module'] + '.' + row['name'] for row in self.env['ir.model.data'].search_read(
+            [('model', '=', 'account.tax'), ('res_id', 'in', taxes.ids)], ['module', 'name', 'res_id'])}
+        mapped = {}
+        for mapping in self.env['account.fiscal.position.tax'].search([('position_id.company_id', '=', company.id),
+                ('tax_src_id', 'in', taxes.ids)]):
+            mapped.setdefault(mapping.tax_src_id.id, []).append(
+                mapping.position_id.name + ': ' + (mapping.tax_dest_id.name if mapping.tax_dest_id else 'no tax'))
+        defaults = {}
+        accounts = self.env['account.account'].browse([i for i in account_ids if isinstance(i, int)]).exists()
+        for account in accounts:
+            for tax in account.tax_ids:
+                defaults.setdefault(tax.id, []).append('account ' + (account.code or str(account.id)))
+        company_default = company['account_purchase_tax_id' if direction == 'purchase' else 'account_sale_tax_id'] \
+            if ('account_purchase_tax_id' if direction == 'purchase' else 'account_sale_tax_id') in company._fields else False
+        if company_default:
+            defaults.setdefault(company_default.id, []).append('company default')
+        families = {}
+        for tax in taxes:
+            rows = effects(tax)
+            signature = sorted({(row['kind'], row['sign'], row['meaning']) for row in rows})
+            key = hashlib.sha256(json.dumps(signature).encode()).hexdigest()[:8]
+            family = families.setdefault(key, {'family': key, 'vat_return_effect': [
+                f"{kind} {sign}{meaning}".strip() for kind, sign, meaning in signature] or ['no VAT-return line'],
+                'taxes': [], 'active': 0, 'archived': 0})
+            family['active' if tax.active else 'archived'] += 1
+            family['taxes'].append((tax, rows))
+        def row(tax, rows):
+            return {'id': tax.id, 'name': tax.name, 'rate': tax.amount, 'amount_type': tax.amount_type,
+                    'price_include': tax.price_include, 'active': tax.active,
+                    'label': tax.invoice_label or tax.description or None, 'defaults': defaults.get(tax.id, []),
+                    'template': templates.get(tax.id), 'fiscal_position_mappings': mapped.get(tax.id, [])[:6],
+                    'vat_return': [f"{r['kind']} {r['sign']}{r['box']}" for r in rows]}
+        def keep(tax):
+            return ((rate is None or tax.amount == rate)
+                    and (tax.active or selection.get('include_archived') or rate is not None or tax.id in defaults))
+        result = {'state': 'observed' if reporting.get('state') == 'observed' else 'partial',
+                  'direction': direction, 'document_type': 'refund' if refund else 'invoice',
+                  'filters': {'family': family_wanted, 'rate': rate, 'include_archived': bool(selection.get('include_archived'))},
+                  'defaults': [{**row(tax, effects(tax)), 'family': next(k for k, f in families.items() if any(t == tax for t, _ in f['taxes']))}
+                               for tax in Tax.browse(sorted(defaults)) if tax.exists() and tax.type_tax_use == direction],
+                  'reporting_state': reporting.get('state'), 'reporting_limits': reporting.get('reason')}
+        if family_wanted:
+            family = families.get(family_wanted)
+            if family is None:
+                raise UserError('Unknown tax family for this company, direction and document type')
+            listed = [row(tax, rows) for tax, rows in family['taxes'] if keep(tax)]
+            result['family'] = {'family': family_wanted, 'vat_return_effect': family['vat_return_effect'],
+                                'taxes': listed[:60], 'has_more': len(listed) > 60,
+                                'not_listed_archived': sum(1 for tax, _ in family['taxes'] if not keep(tax))}
+            return result
+        summary, hidden = [], 0
+        for key, family in families.items():
+            kept = [tax for tax, _ in family['taxes'] if keep(tax)]
+            if not kept:
+                hidden += 1
+                continue
+            summary.append({'family': key, 'vat_return_effect': family['vat_return_effect'],
+                            'active': family['active'], 'archived': family['archived'],
+                            'rates': sorted({tax.amount for tax in kept}),
+                            'taxes': [[tax.id, tax.name, tax.amount] for tax in kept][:8],
+                            'has_more': len(kept) > 8})
+        result['families'] = summary
+        result['families_not_listed'] = {'count': hidden, 'reason': 'Only archived taxes, or none at the selected rate; '
+            'add --include-archived-taxes or the evidenced --tax-rate to list them (archived rates may apply to earlier dates).'}
+        result['next'] = ('Choose the family whose VAT-return effect matches the evidenced treatment; list it with '
+                          '--tax-family KEY (add --tax-rate R for the printed rate). Defaults are configuration, not evidence.')
         return result
 
     def _candidate_capabilities(self, terms, limit):

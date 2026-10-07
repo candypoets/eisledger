@@ -139,6 +139,18 @@ class TestBaseAlignment(TransactionCase):
         leaf=navigate('61348')
         self.assertTrue(leaf['node']['postable'] and not leaf['children'])
         self.assertIn(override.id, leaf['account_ids'])
+        # An empty leaf states the native options; the suggested code really resolves there.
+        # The standard chart covers every class-6 leaf, so retire 6132's accounts to empty it.
+        empty='6132'
+        Account.browse(navigate(empty)['account_ids']).write({'deprecated': True})
+        self.assertEqual(navigate(empty)['account_ids'], [])
+        hint=navigate(empty)['no_company_account']
+        self.assertEqual(hint['leaf'], empty)
+        self.assertNotIn(hint['free_resolving_code'], Account.search([('company_id','=',company.id)]).mapped('code'))
+        self.assertTrue(hint['free_resolving_code'].startswith('6132'))
+        created=Account.create({'name':'SYNTHETIC new leaf account','code':hint['free_resolving_code'],'account_type':'expense','company_id':company.id})
+        self.assertIn(created.id, navigate(empty)['account_ids'])
+        self.assertNotIn('no_company_account', navigate(empty))
         approximate=navigate('613999')
         self.assertEqual((approximate['requested_prefix_state'], approximate['node']['code']), ('not_a_pcn_node', '613'))
         # Full candidate path: a leaf returns account rows with their reporting consequences.
@@ -152,6 +164,42 @@ class TestBaseAlignment(TransactionCase):
         self.assertEqual(row['pcn_resolution']['resolved_code'], '61348')
         self.assertTrue(row['pcn_resolution']['annual_presentation']['lines'])
         self.assertEqual(value['chart']['node']['code'], '61348')
+
+    def test_account_menu_and_tax_menu_describe_the_native_choices(self):
+        env,record,*_=self._case()
+        company=record.company_id
+        menu=env['account.account']._lu_account_menu(2026, company)
+        self.assertLess(len(json.dumps(menu, separators=(',', ':')).encode()), 28 * 1024)
+        kinds={kind[0]: kind for kind in menu['purchase']}
+        self.assertEqual(set(kinds), {'20','21','22','23','30','31','32','36','37','60','61','62','63','64','65','67','68'})
+        self.assertEqual([kind[0][0] for kind in menu['sale']], ['7'] * len(menu['sale']))
+        groups={group[0]: group for group in kinds['61'][3]}
+        parents={parent[0]: parent for parent in groups['613'][3]}
+        self.assertEqual(parents['6134'][1], 'Professional fees')
+        self.assertGreaterEqual(parents['6134'][2], 3)
+        self.assertEqual(kinds['61'][2], sum(group[2] for group in kinds['61'][3]))
+        workbench=env['eisledger.accounting.workbench']
+        legal=env['account.account'].search([('company_id','=',company.id),('code','=','613410')])
+        taxes=workbench._candidate_tax_menu(company, 'purchase', 'in_invoice', {}, legal.ids, 10)
+        self.assertEqual(taxes['state'], 'observed')
+        by_effect={' | '.join(f['vat_return_effect']): f for f in taxes['families']}
+        domestic=next(f for e, f in by_effect.items() if 'Invoiced by other taxable persons' in e)
+        self.assertIn(17.0, domestic['rates'])
+        # Taxes differing only by rate share a family; business and non-business imports do not.
+        names={family['family']: {t[1] for t in family['taxes']} for family in taxes['families']}
+        self.assertTrue(any({'17% IC G', '14% IC G'} <= group for group in names.values()))
+        self.assertFalse(any({'17% EC G', '17% EC(P) G'} <= group for group in names.values()))
+        listed=workbench._candidate_tax_menu(company, 'purchase', 'in_invoice', {'family': domestic['family'], 'rate': 17}, legal.ids, 10)
+        rows={row['name']: row for row in listed['family']['taxes']}
+        self.assertTrue({'17% G', '17% S'} <= set(rows))
+        self.assertTrue(all(row['rate'] == 17 for row in rows.values()))
+        self.assertTrue(rows['17% G']['template'].endswith('lu_2015_tax_AB-PA-17'))
+        self.assertTrue(any('17% IC G' in m for m in rows['17% G']['fiscal_position_mappings']))
+        self.assertTrue(any(not row['active'] for row in rows.values()))
+        with self.assertRaises(UserError):
+            workbench._candidate_tax_menu(company, 'purchase', 'in_invoice', {'family': 'ffffffff'}, [], 10)
+        sales=workbench._candidate_tax_menu(company, 'sale', 'out_invoice', {}, [], 10)
+        self.assertTrue(sales['families'] and all(row['direction'] == 'sale' for row in [sales]))
 
     def test_native_default_bank_is_included_without_mapping_or_balance_warnings(self):
         env,record,entry,bank,*_=self._case(native_default_bank=True)

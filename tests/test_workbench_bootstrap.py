@@ -33,9 +33,11 @@ def test_eager_prepare_retains_public_facts_templates_and_readonly_receipts(tmp_
     decisions=json.loads((workspace/result['decisions_template']['path']).read_text())
     assert decisions['no_supported_mutation'] is None and decisions['result']['status'] is None
     assert decisions['audit']['checks'] is None  # Nothing automatically classified or passed.
-    assert len(client.calls)==6 and {c[1] for c in client.calls}=={'inspect','search_count'}
+    assert len(client.calls) == 7 and {c[1] for c in client.calls}=={'inspect','search_count'}
+    # The seventh read is the once-per-job official chart menu, nothing else.
+    assert client.calls[-1][2][0]['candidate_context']['account_menu'] is True
     rows=summaries(job,workspace)
-    assert len(rows)==1 and rows[0]['rpc_succeeded']==6 and not rows[0]['failed_or_uncertain']
+    assert len(rows)==1 and rows[0]['rpc_succeeded']==7 and not rows[0]['failed_or_uncertain']
     assert CURRENT.get() is None
     evidence=result['entry_projection']['evidence']
     import hashlib
@@ -67,7 +69,7 @@ def test_empty_ledger_native_contract_is_exact_local_selection_not_reprepared(tm
     odoo_cli.main()
     native=json.loads(capsys.readouterr().out)['selected']['/native_work']
     retained=json.loads((workspace/selection['evidence']['path']).read_text())
-    assert native==retained['native_work'] and len(client.calls)==6
+    assert native==retained['native_work'] and len(client.calls) == 7
 
 
 def test_nonempty_ledger_prepares_same_native_contract_without_extra_dispatch(tmp_path):
@@ -80,7 +82,7 @@ def test_nonempty_ledger_prepares_same_native_contract_without_extra_dispatch(tm
     result=prepare_operator_inputs(client,job,workspace,'job-bootstrap')
     assert not result['eligible'] and result['fallback']=='ordinary_workbench'
     assert result['native_work']['sources']['manifest']==result['sources']['document_manifest']['evidence']
-    assert len(client.calls)==6 and {c[1] for c in client.calls}=={'inspect','search_count'}
+    assert len(client.calls) == 7 and {c[1] for c in client.calls}=={'inspect','search_count'}
     evidence=result['entry_projection']['evidence']
     retained=json.loads((workspace/evidence['path']).read_text())
     assert retained['native_work']==result['native_work']
@@ -183,3 +185,37 @@ def test_oversized_essential_inputs_require_exact_inspection_without_empty_lane(
     assert not result['eligible'] and result['fallback']=='ordinary_workbench'
     assert result['entry_projection']['evidence']==evidence and result['entry_projection']['exact_pointer']==''
     assert len(json.dumps(result).encode())<ENTRY_BYTES
+
+
+class MenuClient(Client):
+    def __init__(self, menu):
+        super().__init__(); self.menu = menu
+    def execute_kw(self, model, method, args, kwargs):
+        if method == 'inspect' and 'candidate_context' in args[0]:
+            self.calls.append((model, method, args, kwargs))
+            return {'candidate_context': {'account_menu': self.menu}}
+        return super().execute_kw(model, method, args, kwargs)
+
+
+def test_official_chart_menu_is_prepared_once_and_retained(tmp_path):
+    job, workspace = job_fixture(tmp_path)
+    data = json.loads((job / 'job.json').read_text()); data['preparation_context'] = {'current_date': '2026-10-07'}
+    (job / 'job.json').write_text(json.dumps(data))
+    menu = {'state': 'resolved', 'year': 2026, 'purchase': [['61', 'Other external charges', 71, []]], 'sale': []}
+    client = MenuClient(menu)
+    result = prepare_operator_inputs(client, job, workspace, 'job-bootstrap')
+    request = client.calls[-1][2][0]['candidate_context']
+    assert request == {'direction': 'purchase', 'account_menu': True, 'accounting_date': '2026-10-07'}
+    assert result['account_menu']['purchase'] == menu['purchase']
+    retained = json.loads((workspace / result['account_menu']['evidence']['path']).read_text())
+    assert retained == menu
+
+
+def test_oversized_or_unavailable_menu_never_blocks_preparation(tmp_path):
+    job, workspace = job_fixture(tmp_path)
+    big = {'state': 'resolved', 'year': 2026, 'purchase': [['61', 'x' * 40000, 1, []]], 'sale': []}
+    result = prepare_operator_inputs(MenuClient(big), job, workspace, 'job-bootstrap')
+    assert result['eligible'] and result['account_menu']['state'] == 'retained_only'
+    (tmp_path / 'second').mkdir(); job2, workspace2 = job_fixture(tmp_path / 'second')
+    result = prepare_operator_inputs(MenuClient({'state': 'unknown', 'reason': 'annual_accounts_addon_unavailable'}), job2, workspace2, 'job-bootstrap')
+    assert result['eligible'] and result['account_menu']['state'] == 'unknown' and 'fallback' in result['account_menu']
