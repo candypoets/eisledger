@@ -454,3 +454,18 @@ def test_pinned_2025_fieldlist_supports_actual_rcs_deposit_semantics():
     text = (ADDONS / 'l10n_lu_ecdf_base/resources/forms/TVA_DECA-2025.fieldlist').read_text()
     assert 'Dépôt effectué au Registre de Commerce et des Sociétés (RCS)' in text
     assert 'oui;998;non;999' in text
+
+
+@pytest.mark.parametrize('year', range(2023, 2027))
+def test_pcn_presentation_names_the_official_statement_lines(services, year):
+    _, annual, _ = services
+    lines = annual.pcn_presentations(year, {'4011', '4015', '485', '6132', '70'})
+    debtors = {(l['form'], l['field']) for l in lines['4011']}
+    assert ('CA_BILANABR', '203') in debtors
+    assert ('CA_BILANABR', '453') in {(l['form'], l['field']) for l in lines['4015']}
+    assert ('CA_BILANABR', '203') not in {(l['form'], l['field']) for l in lines['4015']}
+    assert lines['485'] and all(l['label'] for l in lines['485'])
+    assert {l['form'] for l in lines['6132']} == {'CA_COMPPABR'}
+    assert lines['70'] == [] or {l['form'] for l in lines['70']} == {'CA_COMPPABR'}
+    assert 'Debtors' in lines['4011'][0]['label'] and 'Creditors' in lines['4015'][0]['label']
+    assert 'Deferred income' in lines['485'][0]['label'] and 'TOTAL' not in lines['485'][0]['label']

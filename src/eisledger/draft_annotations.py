@@ -19,20 +19,21 @@ MAX_NOTE = 3000
 
 
 def plan(decisions, template, root):
-    """Draft invoice notes from documented dispositions and source-linked exceptions."""
+    """Draft invoice notes from documented dispositions and source-linked exceptions.
+
+    One invoice can be linked to several sources (its own document and, say, a
+    processor report). Its note combines every linked source's disposition and
+    exceptions, each listed once with its source provenance.
+    """
     root = Path(root)
     hashes = {row['path']: row['sha256'] for row in template.get('receipt_evidence', [])}
     files = {}
-    annotations = []
+    moves = {}
     for document in template.get('plan', {}).get('documents', []):
         source_id = document['source_id']
         exceptions = [(key, value['message']) for key, value in sorted(decisions['exceptions'].items())
                       if source_id in value.get('source', [])]
-        if not exceptions:
-            continue
-        decided = decisions['documents'].get(str(source_id), {})
-        note = 'Draft pending review. ' + (decided.get('disposition') or '').strip()
-        note = (note.rstrip() + '\nOpen items: ' + ' | '.join(f'{key}: {message}' for key, message in exceptions))[:MAX_NOTE]
+        disposition = (decisions['documents'].get(str(source_id), {}).get('disposition') or '').strip()
         for link in document.get('native_receipts', []):
             path = link['path']
             if path not in hashes:
@@ -45,15 +46,29 @@ def plan(decisions, template, root):
                 for readback in receipt.get('readbacks', []):
                     if readback.get('model') != 'account.move':
                         continue
-                    for record in readback.get('records', []):
-                        if record.get('state') == 'draft' and record.get('move_type') in INVOICE_TYPES:
-                            annotations.append({'move_id': record['id'], 'ref': record.get('ref'),
-                                'source_id': source_id, 'exceptions': [key for key, _ in exceptions],
-                                'receipt': {'path': path, 'key': link['key']}, 'narration': note})
-    unique = {}
-    for item in annotations:
-        unique.setdefault(item['move_id'], item)
-    return list(unique.values())
+                    for row in readback.get('records', []):
+                        if row.get('state') != 'draft' or row.get('move_type') not in INVOICE_TYPES:
+                            continue
+                        move = moves.setdefault(row['id'], {'move_id': row['id'], 'ref': row.get('ref'),
+                            'sources': [], 'exceptions': {}, 'dispositions': [], 'receipts': []})
+                        if source_id not in move['sources']:
+                            move['sources'].append(source_id)
+                            if disposition:
+                                move['dispositions'].append(f'Source {source_id}: {disposition}')
+                        for key, message in exceptions:
+                            move['exceptions'].setdefault(key, message)
+                        receipt_link = {'path': path, 'key': link['key']}
+                        if receipt_link not in move['receipts']:
+                            move['receipts'].append(receipt_link)
+    annotations = []
+    for move in moves.values():
+        if not move['exceptions']:
+            continue
+        note = ('Draft pending review. ' + ' '.join(move['dispositions'])).rstrip()
+        note += '\nOpen items: ' + ' | '.join(f'{key}: {message}' for key, message in move['exceptions'].items())
+        annotations.append({'move_id': move['move_id'], 'ref': move['ref'], 'source_ids': move['sources'],
+            'exceptions': list(move['exceptions']), 'receipts': move['receipts'], 'narration': note[:MAX_NOTE]})
+    return annotations
 
 
 def record(job, root, folder, decisions, template):

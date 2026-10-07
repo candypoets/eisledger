@@ -81,6 +81,25 @@ class TestBaseAlignment(TransactionCase):
         self.assertEqual(forms['CA_BILANABR']['201'], forms['CA_BILANABR']['405'])
         self.assertEqual(env['account.move'].search_count([('journal_id','=',journal.id)]), 6)
 
+    def test_account_resolution_names_annual_presentation_and_opposite_balance_lines(self):
+        env,record,*_=self._case()
+        company=record.company_id
+        def account(code,kind):
+            found=env['account.account'].search([('company_id','=',company.id),('code','=',code)],limit=1)
+            return found or env['account.account'].create({'name':'SYNTHETIC '+code,'code':code,'account_type':kind,
+                'reconcile':kind=='asset_receivable','company_id':company.id})
+        receivable=account('401100','asset_receivable'); suspense=account('485000','liability_current')
+        resolved=(receivable|suspense)._lu_pcn_resolution(2024)
+        customer=resolved[receivable.id]['annual_presentation']
+        self.assertEqual([line['field'] for line in customer['lines']], ['203'])
+        self.assertIn('Debtors', customer['lines'][0]['label'])
+        self.assertEqual(customer['opposite_partner_balances']['pcn_code'], '4015')
+        self.assertIn('Creditors', customer['opposite_partner_balances']['lines'][0]['label'])
+        parked=resolved[suspense.id]['annual_presentation']
+        self.assertEqual([line['field'] for line in parked['lines']], ['403'])
+        self.assertIn('Deferred income', parked['lines'][0]['label'])
+        self.assertNotIn('opposite_partner_balances', parked)
+
     def test_native_default_bank_is_included_without_mapping_or_balance_warnings(self):
         env,record,entry,bank,*_=self._case(native_default_bank=True)
         self.assertEqual(bank.lu_default_pcn_code, '5131')

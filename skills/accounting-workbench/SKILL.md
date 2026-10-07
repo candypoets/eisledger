@@ -41,7 +41,7 @@ To choose an account, prefer `inspect --candidates purchase|sale --account-code 
 (or names/IDs) over browsing the chart: it adds reporting consequences. Scope by
 `--candidate-section partners|history|accounts|taxes|bank`. `--accounting-date` pins
 reporting context; `--reporting-search LABEL` finds annual labels without a report.
-Rows join native purpose, history pointers, PCN, effective annual mappings and
+Rows join native purpose, history pointers, PCN, statement lines, effective annual mappings and
 selection reasons. History/defaults establish no treatment. Record reporting
 overrides with reason/evidence; reassess `lu_reporting_review_required` gaps.
 For bank balances use `inspect --bank-context --accounting-date YYYY-MM-DD`.

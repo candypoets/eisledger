@@ -79,6 +79,47 @@ def pcn_resolutions(year, codes):
     return result
 
 
+def pcn_presentations(year, nodes_wanted):
+    """Official statement lines each resolved PCN leaf feeds; labels only, no amounts.
+
+    A leaf feeds every mapped row that lists it or one of its ancestors. A debit
+    balance adds to those rows and a credit balance subtracts from them.
+    """
+    nodes = _pcn_nodes(year)
+    by_id = {}
+    for code, pair in nodes.items():
+        by_id[pair['debit']] = code
+    mapping = ET.parse(RESOURCES / f'PCN-mapping-{year}.xml').getroot()
+    rows = {}
+    for target in mapping:
+        form = target.get('type')
+        if form not in ('CA_BILANABR', 'CA_COMPPABR'):
+            continue
+        labels, stack = {}, {}
+        for line in ET.parse(RESOURCES / f'{form}-{year}.fieldlist').getroot().findall('line'):
+            level = int(line.get('level') or 0)
+            stack = {k: v for k, v in stack.items() if k < level}
+            stack[level] = ' '.join((line.get('num', '') + ' ' + ' '.join((line.findtext('label/EN') or '').split())).split())
+            # Full section path, e.g. Current assets > Debtors > within one year.
+            path = ' > '.join(stack[k] for k in sorted(stack)
+                              if k == level or not stack[k].upper().startswith('TOTAL'))
+            for field in line.findall('field'):
+                labels[field.get('id')] = path
+        for row in target.findall('Mapping'):
+            for pair in row:
+                code = by_id.get(pair.get('debitId'))
+                if code:
+                    rows.setdefault(code, []).append({'form': form, 'field': row.get('fieldId'),
+                                                      'label': labels.get(row.get('fieldId'), '')})
+    result = {}
+    for node in nodes_wanted:
+        if not node:
+            continue
+        lines = [line for code, items in rows.items() if node.startswith(code) for line in items]
+        result[node] = sorted({(l['form'], l['field']): l for l in lines}.values(), key=lambda l: (l['form'], l['field']))
+    return result
+
+
 def pcn_values(year, accounts, column, *, provisional=False):
     nodes = _pcn_nodes(year)
     balances = {code:Decimal(0) for code in nodes}
