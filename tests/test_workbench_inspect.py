@@ -30,7 +30,7 @@ def test_native_candidate_query_never_reads_or_attaches_prepared_sources(tmp_pat
     odoo_cli.main()
     result=json.loads(capsys.readouterr().out)
     assert calls==[(accounting_workbench.MODEL,'inspect',[{**query,'after':0}],{})]
-    assert set(result)=={'candidate_context','saved'} and result['candidate_context']==native['candidate_context']
+    assert set(result)=={'candidate_context','saved','result_handle'} and result['candidate_context']==native['candidate_context']
     assert json.loads((tmp_path/'internal/candidates.json').read_text())==native
 
 

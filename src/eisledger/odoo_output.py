@@ -100,13 +100,15 @@ def payroll_view(result):
     return output
 
 
-def records_page(client, model, fields, domain, limit=40, after=0, *, include_inactive=False):
+def records_page(client, model, fields, domain, limit=40, after=0, *, include_inactive=False, selectors=None):
     """Keyset pagination; never silently call an incomplete page the full set."""
     if not fields or not 1 <= limit <= 100 or after < 0:
         raise ValueError('Select fields, a limit from 1 to 100, and a nonnegative --after ID')
-    metadata=client.execute_kw(model,'fields_get',[fields],{'attributes':['type','relation']})
+    requested = list(dict.fromkeys([*fields, *(row[0] for row in selectors or [])]))
+    attributes = ['type', 'relation', 'selection'] if selectors else ['type', 'relation']
+    metadata=client.execute_kw(model,'fields_get',[requested],{'attributes':attributes})
     if not isinstance(metadata,dict):raise ValueError('Native field metadata is unavailable; record query was not dispatched')
-    missing=[name for name in fields if name not in metadata]
+    missing=[name for name in requested if name not in metadata]
     if missing:
         return {'model':model,'state':'blocked','query_executed':False,'records':None,'count':None,
             'has_more':None,'next_after':None,
@@ -114,6 +116,16 @@ def records_page(client, model, fields, domain, limit=40, after=0, *, include_in
             'supported_requested_fields':{name:metadata[name] for name in fields if name in metadata},
             'scope':'Native metadata checked; original record query never dispatched. No fields substituted, retry, completeness or accounting-capability inference.',
             'hint':'Choose actual supported names explicitly; fields MODEL --match TEXT exposes other native names. This is an invalid query input, not a client missing fact.'}
+    if selectors:
+        from .odoo_query_inputs import metadata_filters
+        try:
+            domain = metadata_filters(selectors, metadata)
+        except ValueError as error:
+            return {'model': model, 'state': 'blocked', 'query_executed': False,
+                    'records': None, 'count': None, 'has_more': None, 'next_after': None,
+                    'blocker': {'owner': 'internal_query_input', 'reason': 'invalid_native_filter', 'detail': str(error)},
+                    'scope': 'Metadata read only; search_read never dispatched',
+                    'help_argv': ['eisledger-odoo', 'records', '--help']}
     page_domain = ['&', ['id', '>', after], *domain] if domain else [['id', '>', after]]
     kwargs = {'fields': fields, 'order': 'id asc', 'limit': limit + 1}
     if include_inactive:
@@ -126,6 +138,6 @@ def records_page(client, model, fields, domain, limit=40, after=0, *, include_in
         raise ValueError('Record page did not respect the requested ordered ID boundary')
     more = len(rows) > limit
     page = rows[:limit]
-    return {'model': model, 'records': page, 'count': len(page), 'has_more': more,
+    return {**({'resolved_domain': domain} if selectors else {}), 'model': model, 'records': page, 'count': len(page), 'has_more': more,
             'next_after': page[-1]['id'] if more else None,
             'scope': 'One page of a live query, not a transaction snapshot or total count'}

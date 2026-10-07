@@ -12,6 +12,7 @@ import json
 from odoo import api, fields, models
 from odoo.api import call_kw
 from odoo.exceptions import UserError, ValidationError
+from ..services.account_context import reporting_context
 from ..services.workbench import canonical, compare_readback, digest, resolve, validate_operations, validate_report_coverage
 
 
@@ -377,8 +378,12 @@ class AccountingWorkbench(models.AbstractModel):
     def _candidate_context(self, company, request, limit):
         """Operator-selected context, not a classifier or automatic treatment lane."""
         if not isinstance(request, dict) or set(request) - {
-                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'tax_ids', 'mapping_selection', 'accounting_date', 'sections'}:
+                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'tax_ids', 'mapping_selection', 'accounting_date', 'sections', 'reporting_search', 'reporting_form', 'reporting_after'}:
             raise UserError('candidate_context requires the documented native selectors')
+        if any(k in request for k in ('reporting_search', 'reporting_form', 'reporting_after')) and not request.get('accounting_date'):
+            raise UserError('Reporting metadata selection requires the actual accounting_date')
+        if request.get('reporting_form', 'TVA_DECA') not in {'TVA_DECA', 'TVA_DECAS'}:
+            raise UserError('Select an installed annual TVA form')
         direction = request.get('direction')
         accounting_day = self._context_date(request.get('accounting_date'))
         if direction not in {'purchase', 'sale'} or limit > 20:
@@ -511,6 +516,9 @@ class AccountingWorkbench(models.AbstractModel):
                 for row in accounts['records']:
                     row['direction_compatible'] = row['account_type'] not in forbidden
                     row['pcn_resolution'] = resolutions[row['id']]
+                accounts['reporting_context'] = reporting_context(accounting_day.year, accounts['records'],
+                    form=request.get('reporting_form', 'TVA_DECA'), search=request.get('reporting_search'),
+                    limit=limit, after=request.get('reporting_after', 0))
                 accounts['meaning'] = 'Actual chart fields; contrary-direction accounts require a supported exception, not label matching.'
         if 'taxes' in sections:
             history_tax_ids = sorted({tax for row in history['votes'] for tax in row['tax_ids']})

@@ -7,8 +7,7 @@ description: Operate tenant accounting with source inspection, evidenced native 
 
 Follow AGENTS.md: Sol establishes facts/treatment; Odoo calculates. This skill owns
 routine execution, recovery and handoff. The Odoo skill supplies unfamiliar native
-contracts; the Luxembourg skill supplies localization guidance. Load references
-for concrete gaps; reuse guidance and contracts already supplied.
+contracts; the Luxembourg skill supplies localization guidance. Load references for concrete gaps; reuse supplied contracts.
 
 ## Establish evidence and independent work
 
@@ -26,8 +25,7 @@ Treat each meaningful source item and its operations separately. Missing invoice
 tax treatment can block posting/allocation while evidenced customer collections,
 fees and processor clearing proceed. Scope each blocker to the operation needing
 the missing fact. A reviewed CSV is not proof its transactions were recorded.
-Keep dispositions and native references in the existing source assessment, not
-another checklist. Use [completion boundaries](../odoo-accounting/references/completing-work.md)
+Keep dispositions and native references in the source assessment. Use [completion boundaries](../odoo-accounting/references/completing-work.md)
 for mixed cases and blocker ownership.
 
 Before importing bank/card activity, establish company attribution once per
@@ -40,17 +38,18 @@ Creating bank lines can post entries; unreconciled is not draft.
 ## Inspect only what the decision needs
 
 `workbench-help TOPIC --brief` lists actual section pointers without RPC; load the
-needed `--field`. Sections differ by topic. Use installed knowledge for unfamiliar
-treatment/configuration. Full native APIs remain available; transport failures
-and missing calculation capabilities are internal gaps.
+needed `--field`. Sections differ by topic. Use knowledge for unfamiliar treatment/configuration. Native APIs remain available; capability gaps stay internal.
 
-Read `records MODEL --fields FIELD ... --where FIELD OP TYPE:VALUE`; filters AND.
-Save large results and follow exact pointers/continuations. Query types and
-paging details are in `workbench-help query`; saved observations are historical.
+Read `records MODEL --fields FIELD ... --eq FIELD VALUE` or `--in FIELD VALUE ...`;
+filters AND using native field types. `workbench-help query` covers advanced queries.
+Saved responses give `result_handle`; use `result HANDLE --operation KEY
+--model MODEL --fields FIELD ...` for retained readbacks without JSON navigation.
+Omit selectors to discover keys/models. Saved observations are historical.
 
 Target `inspect --candidates purchase|sale` by source name or actual IDs; repeated
 ID flags accumulate. `--candidate-section partners|history|accounts|taxes|bank`
-selects needed sections. Use `--accounting-date YYYY-MM-DD` for PCN.
+selects needed sections. `--accounting-date YYYY-MM-DD` pins PCN/reporting context;
+`--reporting-search LABEL` finds annual field labels without a report ID.
 `inspect --bank-context --accounting-date YYYY-MM-DD --save FILE` supplies journal
 accounts and native balances. `inspect --capabilities deferred asset revenue`
 combines metadata discovery; presence does not prove calculation support.

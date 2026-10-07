@@ -1,5 +1,6 @@
 """Bounded public helper contracts, progressively disclosed without code reads."""
 from typing import get_args
+from .odoo_query_inputs import SIMPLE_FILTERS
 from .accounting_workbench import transport_contract
 from .contracts import AccountingStatus, Preparation
 
@@ -14,6 +15,11 @@ INTAKE_ARCHIVE_POLICY = {
     'detail':'skills/luxembourg-accounting/references/evidence-archive.md contains document-boundary, authority, allocation and detailed naming rules; load the relevant section for those cases.'}
 
 TOPICS = {
+    'result': {
+        'command': 'eisledger-odoo result HANDLE [--operation KEY] [--model MODEL --fields FIELD ...] [--ids ID ...]',
+        'contract': 'Saved responses emit result_handle=internal/PATH@SHA256. Omit selectors to list actual operation keys/models or retained record rows. --operation selects the same native key across apply, status and bank helper envelopes. --model/--fields select one readback; repeated models use the listed exact --field pointer. Generic saved objects list top-level pointers. No RPC or script needed.',
+        'coverage': '--limit 1..100 --after OFFSET pages local rows; --ids requires all selected IDs present. Missing columns fail locally. Native page completeness remains separate in native_coverage. Oversized cells need narrower fields. Exact --field supports bounded nested detail via inspect continuations. Tampered hashes and non-private paths fail. Observations are historical; blocked outcomes retain their state.',
+    },
     'authority': {
         'command': 'eisledger-odoo workbench-help authority; eisledger-odoo evidence-contract CONSUMER_MODEL',
         'recording': 'Use work record --model eisledger.authority.document --create with actual provenance/classification fields; child --field fact_ids --model eisledger.authority.fact with each explicit typed source fact. Optional --action action_record freezes the reviewed projection in that atomic operation. Helper owns JSON/child IDs/readbacks; Sol owns every classification, fact and effective period.',
@@ -24,6 +30,7 @@ TOPICS = {
         'review': 'Recording does not authenticate the issuer or apply facts to consumers. Select classifications/fact keys from the source and the actual consumer evidence-contract; source locator/effective periods remain explicit. Use existing evidence-apply/record_and_apply for supported consumer application, not guessed field bindings.',
         'recovery': 'Inspect source-bound receipt/status and actual document/facts after failure or uncertain response. The same work operation key with changed inputs is rejected. Preserve original blocked outcome and explicitly reviewed corrected inputs; a changed output directory or key alone is not a safe retry. Recorded evidence is immutable; supported correction uses supersession, never silent edits.'},
     'candidates': {
+        'reporting': 'Accounts include reporting_context for the accounting year: configured annual field labels, standard defaults, purchase categories and mapping review flags. --accounting-date YYYY-MM-DD --reporting-search LABEL [--reporting-form TVA_DECA|TVA_DECAS --reporting-after OFFSET] supplies exact paged labels without a declaration ID. Default metadata form TVA_DECA is not a filing-regime decision; unsupported profiles remain unknown. Select actual account IDs/name and accounts section. Odoo owns calculations; Sol supplies evidence-backed classifications once.',
         'command': 'eisledger-odoo inspect --candidates purchase|sale --limit 10 --save internal/CANDIDATES.json',
         'selectors': '--partner-name NAME, --account-name NAME, --partner-ids ID ID, --account-ids ID ID, --tax-ids ID ID, --accounting-date YYYY-MM-DD. ID flags accumulate and deduplicate when repeated; max20 distinct positive IDs/selector. Names <=160 chars, limit1..20. Date selects native PCN year; no source attribution inferred.',
         'semantics': 'Defaults query selected partner/history, accounts or taxes only. --candidate-section partners|accounts|history|taxes|bank repeats to select native work AND output. Taxes includes signed tags, report ancestry and fiscal mappings. No history/account selector yields no account candidates, never an arbitrary chart prefix. Requested full observations stay saved; not_requested_sections were not fetched and have no saved pointers. Display-omitted fetched detail has exact pointers. Reuse unchanged observations; refresh after relevant native changes. No classification or retry.',
@@ -183,8 +190,10 @@ TOPICS = {
         'scope':'Selected items on the same reconcilable account/currency/partner. Partial native outcomes are preserved when require_full=false. A helper-shape mismatch does not establish a native capability gap; generic native APIs remain available.',
         'recovery':'status --key KEY, compare native selection intent and current record readbacks. Never rerun uncertain reconciliation blindly.'},
     'query': {
-        'command': 'eisledger-odoo records MODEL --fields FIELD ... [--where FIELD OP TYPE:VALUE] [--save FILE --field POINTER]',
+        'command': 'eisledger-odoo records MODEL --fields FIELD ... [--eq FIELD VALUE | --in FIELD VALUE ...] [--save FILE --field POINTER]',
         'request': {
+            'simple_filters': {flag: {'operator': op, 'arguments': count} for flag, (op, count) in SIMPLE_FILTERS.items()},
+            'literal_contract': 'Repeat simple filters as AND. Native fields_get validates field types, selection values and exact literals before search_read. Text stays text (including leading zeros/false); relations use positive IDs, booleans true/false, dates ISO. --unset FIELD explicitly selects absent values. Direct fields only; advanced --where/native domains remain available separately.',
             'where': 'Repeat FIELD OP TYPE:VALUE triples as implicit AND; values are literal, never formulas or inferred field types.',
             'types': {'text:VALUE': 'Exact text, including leading zeros/false/colons; quote spaces.',
                       'texts:FR,DE,IE': '1..100 exact CSV strings for in/not in; quote embedded commas with CSV quotes. No trimming or retyping.',
@@ -221,7 +230,7 @@ TOPICS = {
             'native_observation': 'Hash-bound retained actual native response and draft row pointers; absent/truncated data remain unknown. Stored checkpoint fingerprints and prior passing checks/artifacts do not establish fresh ledger comparison, current readiness or actual review. Native settle owns recomputation/reuse.',
         },
         'projection':'Use exact JSON Pointers from keys actually returned, e.g. /company, /current_request, /trusted_preparation_context. Never guess aliases such as preparation_context/retained_evidence. Empty pointer selects the whole projection. Exact fields remain available for native records and retained facts.',
-        'native_pages':'records MODEL --fields FIELD ... --where FIELD OP TYPE:VALUE --limit 40 --after LAST_ID. Typed selectors, explicit inactive context, saved full pages/exact output fields and complex JSON domains: workbench-help query. Follow has_more/next_after with unchanged domain/context; no broad chart dump.',
+        'native_pages':'records MODEL --fields FIELD ... --eq FIELD VALUE --limit 40 --after LAST_ID. Typed selectors, explicit inactive context, saved full pages/exact output fields and complex JSON domains: workbench-help query. Follow has_more/next_after with unchanged domain/context; no broad chart dump.',
         'native_page_preflight':'records checks requested names with native fields_get first. Missing names return state=blocked,query_executed=false,records/count/has_more=null and exact internal_query_input missing fields. Record query was never called: no substituted fields, automatic retry, false empty dataset or native-calculation gap. Choose actual names explicitly. Metadata or dispatched-query failures still require native call review.',
         'preparation':'eisledger-odoo inspect --preparation lu.annual.accounts --ids ACTUAL_ID1 ACTUAL_ID2 --save internal/annual-diagnostics.json. Each ID invokes native inspect_preparation as a singleton; no non-singleton recordset and no mutation.',
         'field_copy':{'$source':{'text':'ACTUAL_TEXT_ID','line':8,'after':'EXACT_SOURCE_LABEL: ','before':'EXACT_OPTIONAL_DELIMITER'}},

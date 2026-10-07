@@ -23,6 +23,7 @@ from .source_identifiers import SourceSelectorSyntaxError, SourceTextIdError, de
 
 
 CLI_EXAMPLES = {
+    'result': 'eisledger-odoo result SAVED_RESULT_HANDLE [--operation KEY] [--model MODEL --fields FIELD ...]\nLists actual operation keys/readback models; --ids selects retained records. No RPC. Saved bytes are historical.',
     'context': 'eisledger-odoo context',
     'summary': 'eisledger-odoo summary --year 2024 --save internal/financial-overview.json\nOdoo owns totals and rounding. --year selects a returned period by its start year; no agent calculations.',
     'receipts': 'eisledger-odoo receipts',
@@ -46,7 +47,10 @@ CLI_EXAMPLES = {
     'search-read': ('eisledger-odoo search-read res.partner --args-json \'[[["name","ilike","Example"]]]\' '
                     '--kwargs-json \'{"fields":["name"],"limit":10}\'\n'
                     'Returns the raw Odoo list. Prefer records for explicit continuation metadata.'),
-    'records': ('eisledger-odoo records account.account --fields code name account_type '
+    'records': ('eisledger-odoo records res.country --fields id name --in code FR DE IE\n'
+                'eisledger-odoo records account.move.line --fields account_id balance --eq move_id 13\n'
+                'Simple filters use native field types; text identifiers preserve leading zeros. --unset FIELD selects absent values.\n'
+                'eisledger-odoo records account.account --fields code name account_type '
                 '--where code =like text:62% --limit 40\n'
                 'eisledger-odoo records account.move --fields ref state amount_total '
                 '--where id in ids:17,18 --save internal/moves.json --field /records\n'
@@ -259,7 +263,10 @@ def _field_error_details(model, field):
 
 
 def _print_json(value, pretty=False):
-    # Formatting only: retain every key/value and exact string, including --full.
+    # Add a local inspection handle without changing retained evidence.
+    if isinstance(value, dict) and isinstance(value.get('saved'), dict) and {'path', 'sha256'} <= value['saved'].keys():
+        from .workbench_results import result_handle
+        value = {**value, 'result_handle': result_handle(value['saved'])}
     print(json.dumps(value, ensure_ascii=False, default=str,
                      indent=2 if pretty else None,
                      separators=None if pretty else (',', ':')))
@@ -432,6 +439,9 @@ def _main() -> None:
     inspect.add_argument('--capabilities', nargs='+', help='Bounded installed model/module and account.move field discovery for explicit terms, e.g. deferred asset revenue')
     inspect.add_argument('--partner-name')
     inspect.add_argument('--account-name')
+    inspect.add_argument('--reporting-search', help='Literal annual form label search for the selected accounting date; no report record needed')
+    inspect.add_argument('--reporting-form', choices=['TVA_DECA', 'TVA_DECAS'], help='Metadata form; default standard TVA_DECA, not an eligibility decision')
+    inspect.add_argument('--reporting-after', type=int, help='Reporting label continuation offset')
     inspect.add_argument('--accounting-date', help='Source accounting date YYYY-MM-DD for native PCN year/balances; requires --candidates or --bank-context')
     inspect.add_argument('--partner-ids', type=int, nargs='+', action='extend')
     inspect.add_argument('--account-ids', type=int, nargs='+', action='extend')
@@ -555,6 +565,15 @@ def _main() -> None:
     _rpc_inputs(search, default_args=[[]])
     search.add_argument('--domain', type=_json_array, help='Read-only domain shorthand; cannot mix with explicit RPC args')
     search.add_argument('--fields', type=_json_array, help='Exact field-name JSON array; cannot mix with explicit RPC kwargs')
+    result_reader = subcommands.add_parser('result', help='Read a saved result handle locally; no Odoo call')
+    result_reader.add_argument('handle')
+    result_reader.add_argument('--operation', help='Actual native operation key, independent of envelope layout')
+    result_reader.add_argument('--model', help='Actual readback model')
+    result_reader.add_argument('--fields', nargs='+', help='Exact record field names')
+    result_reader.add_argument('--ids', nargs='+', type=int)
+    result_reader.add_argument('--field', action='append', help='Exact pointer for other saved objects')
+    result_reader.add_argument('--limit', type=int, default=20)
+    result_reader.add_argument('--after', type=int, default=0)
     records = subcommands.add_parser('records', help='Read selected fields in bounded ID-ordered pages; no mutations')
     records.add_argument('model')
     records.add_argument('--fields', nargs='+', required=True)
@@ -563,6 +582,10 @@ def _main() -> None:
     domain.add_argument('--domain-file', type=Path)
     records.add_argument('--where', nargs=3, action='append', metavar=('FIELD', 'OP', 'TYPE:VALUE'),
                          help='Explicit typed literal filter; repeat as AND, separate from JSON domains')
+    from .odoo_query_inputs import SIMPLE_FILTERS
+    for flag, (_, count) in SIMPLE_FILTERS.items():
+        records.add_argument('--' + flag, dest='filter_' + flag.replace('-', '_'), nargs=count, action='append',
+                             metavar='LITERAL', help='Native metadata-typed AND filter: FIELD' + (' VALUE ...' if count == '+' else ' VALUE' if count == 2 else ''))
     records.add_argument('--include-inactive', action='store_true', help='Explicit native context active_test=false')
     records.add_argument('--save', type=Path, help='Retain full native page in a new private file before selecting output')
     records.add_argument('--field', action='append', help='With --save, print an exact JSON Pointer plus saved hash/page coverage')
@@ -703,6 +726,16 @@ def _main() -> None:
         if args.field and len(json.dumps(selected, ensure_ascii=False, separators=(',', ':')).encode()) > 8192:
             parser.error('Selected public fields exceed 8KiB; select narrower actual JSON pointers or one full topic')
         _print_json(selected, args.pretty)
+        return
+    if args.command == 'result':
+        from .workbench_results import inspect_result
+        try:
+            result = inspect_result(Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), args.handle,
+                operation=args.operation, model=args.model, fields=args.fields, ids=args.ids,
+                pointers=args.field, limit=args.limit, after=args.after)
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            parser.error(str(error), ledger_dispatch='not_called')
+        _print_json(result, args.pretty)
         return
     if args.command in {'reconcile-items','match-bank'}:
         from .jev_helpers import reconcile_items, match_bank, match_banks
@@ -863,6 +896,8 @@ def _main() -> None:
             parser.error('Select one native query, source text or retained facts projection')
         if args.command=='inspect' and any((args.partner_name,args.account_name,args.partner_ids,args.account_ids,args.tax_ids)) and not args.candidates:
             parser.error('Candidate selector flags require --candidates purchase|sale')
+        if args.command=='inspect' and any(v is not None for v in (args.reporting_search, args.reporting_form, args.reporting_after)) and not (args.candidates and args.accounting_date):
+            parser.error('Reporting metadata requires --candidates and the actual --accounting-date')
         if args.command=='inspect' and args.accounting_date and not (args.candidates or args.bank_context):
             parser.error('--accounting-date requires --candidates or --bank-context')
         if args.command=='inspect' and args.candidate_section and (not args.candidates or args.field):
@@ -948,7 +983,7 @@ def _main() -> None:
                     if private_path(workspace, args.save).exists():
                         raise FileExistsError('Candidate evidence destination exists; inspect pinned fields or select a new path before another native read')
                     context = {'direction': args.candidates}
-                    for name in ('partner_name', 'account_name', 'partner_ids', 'account_ids', 'tax_ids', 'accounting_date'):
+                    for name in ('partner_name', 'account_name', 'partner_ids', 'account_ids', 'tax_ids', 'accounting_date', 'reporting_search', 'reporting_form', 'reporting_after'):
                         value = getattr(args, name)
                         if name.endswith('_ids') and value is not None:
                             value = list(dict.fromkeys(value))
@@ -1074,6 +1109,13 @@ def _main() -> None:
             parser.error(message, ledger_dispatch='not_called')
         if not 1 <= args.limit <= 100 or args.after < 0:
             query_error('Use --limit 1..100 and a nonnegative --after ID')
+        from .odoo_query_inputs import simple_selectors
+        try:
+            args.simple_filters = simple_selectors(args)
+        except ValueError as error:
+            query_error(str(error))
+        if args.simple_filters and (args.where or args.domain_json is not None or args.domain_file):
+            query_error('Use simple filters, --where, or an explicit domain separately')
         if args.where and (args.domain_json is not None or args.domain_file):
             query_error('Use repeated --where filters or one explicit JSON domain, not both')
         if args.field and not args.save:
@@ -1186,14 +1228,15 @@ def _main() -> None:
             parser.error(str(error))
     elif args.command == 'records':
         result = records_page(client, args.model, args.fields, args.domain_json, args.limit, args.after,
-                              include_inactive=args.include_inactive)
+                              include_inactive=args.include_inactive, selectors=args.simple_filters)
         receipt=CURRENT.get()
         if result.get('query_executed') is False and receipt is not None:
-            receipt.event('preflight_blocked',target_model=args.model,target_method='search_read',reason='requested_native_fields_unavailable')
+            receipt.event('preflight_blocked',target_model=args.model,target_method='search_read',reason=result['blocker']['reason'])
         if args.save:
             from .workbench_artifacts import save_private
             from .accounting_workbench import select_fields
-            result['query'] = {'model': args.model, 'fields': args.fields, 'domain': args.domain_json,
+            result['query'] = {'model': args.model, 'fields': args.fields, 'domain': result.get('resolved_domain', args.domain_json),
+                               **({'simple_filters': args.simple_filters} if args.simple_filters else {}),
                                'limit': args.limit, 'after': args.after,
                                'context': {'active_test': False} if args.include_inactive else {}}
             reference = save_private(Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), args.save, result)

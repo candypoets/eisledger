@@ -105,22 +105,31 @@ The existing `ingest_document(payload)` is an atomic idempotent alternative for
 generic calls. Read the actual consumer's `evidence-contract` before applying
 facts: recording alone does not authenticate the source or apply its facts.
 
+For annual reporting classification, account candidates return `reporting_context`
+for `--accounting-date YYYY-MM-DD`. Select `--reporting-search LABEL` for paged
+installed labels without creating or selecting a declaration. Metadata defaults to
+`TVA_DECA`; `--reporting-form TVA_DECAS` explicitly selects the simplified form.
+That selection does not establish eligibility. Current mappings, standard defaults,
+and account-level review needs are distinct; source ambiguities remain exceptions.
+Unsupported profiles stay unknown. These are setup inputs, not report review.
+
 ## Selected records and saved queries
 
-For selected native records, use `records MODEL --fields FIELD ... --where FIELD
-OP TYPE:VALUE`; repeated filters are AND. `workbench-help query --field /request`
-gives explicit text/integer/number/boolean/ID literals, complex-domain fallback,
-continuation and inactive-record context. For large native snapshots, select the
-needed native field once with `--save FILE --field /records/0/EXACT_SUBFIELD`.
-Full page/query/hash remain private; coverage/blockers stay visible. Inspect
-other exact saved pointers locally, rather than print/rg a whole minified file or
-repeat the RPC. Retained observations do not establish current native freshness.
-For saved arrays, use `inspect --saved FILE --sha256 HASH --field /records --rows
---columns id ref state --limit 20 --after 0`. Select actual literal column names
-and follow the returned `array_view.next_after` while `has_more`. This cursor is
-an offset into the retained array, separate from the native ID cursor or native
-`has_more`. Full cells are never clipped; omitted columns and stopped row pointers
-remain explicit. A row too large to display needs narrower columns/exact fields.
+Use `records MODEL --fields FIELD ... --eq FIELD VALUE` or `--in FIELD VALUE ...`.
+Native metadata preserves text identifiers and validates relation IDs, booleans,
+selection values and dates before searching. Filters AND; `--unset FIELD` means
+absent, while text `false` remains text. `workbench-help query` covers advanced
+`--where` and JSON domains, paging and inactive records.
+
+Save pages with `--save NEW_FILE`. Every saved response supplies `result_handle`.
+Use `result HANDLE --operation KEY --model MODEL --fields id ref amount_total`
+for invoice, generic work or bank receipts; omit selectors to discover keys/models.
+A saved record page accepts `result HANDLE --fields id ref --ids 17 18` directly.
+`--limit`/`--after` page saved rows; native coverage remains separate. Missing fields
+or IDs fail locally. `--field POINTER` reads other saved objects; top-level pointers
+are listed automatically. Follow bounded continuations for large nested values.
+Handles pin bytes, not freshness; later mutations can require a fresh native read.
+
 ## Native batches and readbacks
 
 Use `workbench-help work --field /request` for invoice/line and record/child
@@ -128,7 +137,7 @@ commands. The helper generates source-bound requests and native readbacks. For
 saved apply receipts, `verified_expected_fields` lists native equality checks
 against the request; `observed_fields` lists returned values needing relevant
 source comparison. Values omitted from the compact view remain in the saved file.
-Inspect additional fields with `inspect --saved FILE --field POINTER` locally.
+Inspect additional fields with `result HANDLE --operation KEY --model MODEL --fields FIELD ...` locally.
 Use the workbench skill's recovery contract for failures.
 
 For a proven selected bank relationship use `match-bank`; verify actual native

@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from test_ecdf_generators import services
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,7 +88,8 @@ class Env(dict):
 
 
 @pytest.fixture
-def native():
+def native(services):
+    from odoo.addons.l10n_lu_ecdf_base.services.account_context import reporting_context
     tree = ast.parse((ROOT / 'odoo_addons/l10n_lu_ecdf_base/models/accounting_workbench.py').read_text())
     original = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'AccountingWorkbench')
     methods = [node for node in original.body if isinstance(node, ast.FunctionDef)
@@ -97,7 +99,7 @@ def native():
     methods += [node for node in context_cls.body if isinstance(node, ast.FunctionDef) and node.name == '_context_date']
     for method in methods:
         method.decorator_list = []
-    namespace = {'UserError': UserError, 'canonical': lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'))}
+    namespace = {'reporting_context': reporting_context, 'UserError': UserError, 'canonical': lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'))}
     namespace['fields'] = SimpleNamespace(Date=SimpleNamespace(to_date=date.fromisoformat, context_today=lambda record: date(2026, 10, 6)))
     namespace['digest'] = lambda value: hashlib.sha256(namespace['canonical'](value).encode()).hexdigest()
     module = ast.Module(body=[ast.ClassDef(name='Workbench', bases=[], keywords=[], body=methods, decorator_list=[])], type_ignores=[])
@@ -653,4 +655,25 @@ def test_capability_discovery_is_bounded_deployed_metadata(native):
 def test_invalid_capability_terms_make_no_native_reads(native, terms):
     with pytest.raises(UserError):
         native.workbench.inspect({'capabilities': terms})
+    assert native.env.calls == []
+
+
+def test_reporting_labels_use_actual_year_without_a_declaration_query(native):
+    result = inspect(native, accounting_date='2025-03-31', account_ids=[10], sections=['accounts'], reporting_search='services')
+    context = result['accounts']['reporting_context']
+    assert context['year'] == context['field_context']['year'] == 2025
+    assert any(row['field'] == '004' for row in context['field_context']['fields'])
+    assert context['accounts'][0]['annual_mapping_review']
+    assert {call['model'] for call in native.env.calls} == {'account.account'}
+    assert context['read_only'] and context['classification_owner'] == 'operator'
+
+
+def test_reporting_unknown_year_never_substitutes_current_profile(native):
+    context = inspect(native, accounting_date='2027-03-31', account_ids=[10], sections=['accounts'])['accounts']['reporting_context']
+    assert context['state'] == 'unknown' and context['year'] == 2027
+    assert 'field_context' not in context
+
+
+def test_reporting_lookup_requires_actual_date_before_native_reads(native):
+    with pytest.raises(UserError): inspect(native, reporting_search='services')
     assert native.env.calls == []

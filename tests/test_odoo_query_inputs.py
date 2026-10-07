@@ -206,3 +206,45 @@ def test_text_membership_preserves_string_values_and_csv_quoting():
 def test_invalid_text_lists_fail_without_guessing(operator, value):
     with pytest.raises(ValueError):
         native_filters([['code', operator, 'texts:' + value]])
+
+
+def test_native_simple_filters_validate_metadata_once_and_preserve_text(environment, monkeypatch, capsys):
+    workspace, _ = environment
+    calls = []
+    def execute(model, method, args, kwargs):
+        calls.append((method, args, kwargs))
+        if method == 'fields_get':
+            return {'id': {'type': 'integer'}, 'code': {'type': 'char'}, 'parent_id': {'type': 'many2one'},
+                    'active': {'type': 'boolean'}}
+        assert args == [['&', ['id', '>', 0], ['parent_id', '=', 13], ['active', '=', False], ['code', 'in', ['001', 'false']]]]
+        return [{'id': 7, 'code': '001'}]
+    monkeypatch.setattr(odoo_cli, '_client', lambda: SimpleNamespace(execute_kw=execute))
+    invoke(monkeypatch, 'records', 'res.country', '--fields', 'id', 'code', '--in', 'code', '001', 'false',
+           '--eq', 'parent_id', '13', '--eq', 'active', 'false', '--save', 'internal/country.json')
+    result = json.loads(capsys.readouterr().out)
+    assert [c[0] for c in calls] == ['fields_get', 'search_read']
+    assert result['records'] == [{'id': 7, 'code': '001'}]
+    retained = json.loads((workspace / result['saved']['path']).read_text())
+    assert retained['query']['domain'] == result['resolved_domain']
+
+
+@pytest.mark.parametrize('kind,value', [('many2one','abc'), ('many2one','0'), ('integer','1+2'),
+    ('boolean','False'), ('date','2026-02-30'), ('date','2026-1-1'), ('float','NaN'),
+    ('float','0.1234567890123456789'), ('selection','invented'), ('json','anything')])
+def test_invalid_simple_filter_never_dispatches_record_query(environment, monkeypatch, capsys, kind, value):
+    calls = []
+    def execute(model, method, args, kwargs):
+        calls.append(method)
+        assert method == 'fields_get'
+        return {'id': {'type': 'integer'}, 'target': {'type': kind, 'selection': [['actual','Actual']]}}
+    monkeypatch.setattr(odoo_cli, '_client', lambda: SimpleNamespace(execute_kw=execute))
+    invoke(monkeypatch, 'records', 'test.model', '--fields', 'id', '--eq', 'target', value)
+    result = json.loads(capsys.readouterr().out)
+    assert result['query_executed'] is False and result['records'] is None
+    assert result['blocker']['reason'] == 'invalid_native_filter' and calls == ['fields_get']
+
+
+@pytest.mark.parametrize('extra', [('--in','code'), ('--eq','foo.bar','1'), ('--eq','id','1','--where','id','=','int:1')])
+def test_simple_syntax_rejects_before_any_rpc(environment, monkeypatch, extra):
+    monkeypatch.setattr(odoo_cli, '_client', lambda: pytest.fail('No client for invalid local input'))
+    with pytest.raises(SystemExit): invoke(monkeypatch, 'records','test.model','--fields','id', *extra)
