@@ -303,3 +303,86 @@ ORM and the real annual/PCN validators, effective-year defaults and overrides,
 missing mappings, payroll ownership, changed native inputs, evidence tampering,
 and completion RPC journaling. Tests do not connect to live Odoo. The benchmark
 must additionally exercise real addon installation and all nine workload stages.
+
+### Native prerequisite benchmark — 2026-10-07
+
+Frozen candidate `dd01746`, campaign `runtime/goal-workloads-2335eab5803ebb9b`,
+compared with `2b5162a` / `goal-workloads-d890ad361fbf4695`. Same image, model,
+reasoning effort, clock, fixtures and email scopes; matching initial native
+snapshots with fresh tenant/database identities. All nine emails completed in
+three parallel workers, all first-email assertions passed, and native usage
+reconciles exactly. Candidate validation: **1,314 regression tests passed** and
+the accounting-workbench skill validated. No benchmark ledger was repaired.
+
+| Scenario | Uncached input, previous → current | Output tokens, previous → current | Shells | Model tool calls |
+|---|---:|---:|---:|---:|
+| Cignite | 147,613 → 124,166 (−15.88%) | 10,860 → 11,219 (+3.31%) | 24 → 31 | 21 → 25 |
+| SaaS | 200,177 → 209,901 (+4.86%) | 20,365 → 20,871 (+2.48%) | 74 → 82 | 33 → 27 |
+| Consulting | 200,009 → 199,723 (−0.14%) | 13,656 → 14,439 (+5.73%) | 65 → 97 | 28 → 24 |
+
+Aggregate uncached input fell 2.56% (547,799 → 533,790); output rose 3.67%
+(44,881 → 46,529). Input including cache fell 15.27%; cache behavior and different
+work make this unsuitable as an isolated tool improvement claim. Shells rose
+163 → 210, while model tool calls fell 82 → 76. Processing seconds rose in each
+scenario: Cignite 371.471 → 423.532, SaaS 690.195 → 699.162, Consulting 480.396 →
+538.940. This is a completeness improvement with mixed efficiency, not a speed win.
+
+**Supported accounting checks pass; the previous reporting regression is fixed.**
+
+- Cignite: all four semantic/source checks pass. Card ownership/business-purpose
+  gaps and invoices addressed to PromoVie remain scoped client questions;
+  unsupported transactions are unposted and no company identifier is invented.
+- SaaS: all 41 preserved financial checks and 49 source master-data checks pass.
+  All supported processor collections, fees and bank payout are recorded and
+  reconciled; seven invoice drafts retain their tax blockers. Three rejected
+  source VAT identifiers remain in comments/evidence. All seven addresses and
+  legal forms were entered upfront. Completion exposes the missing VAT filing
+  regime plus the existing failed-operation/source-coverage exceptions, all
+  explicitly owned. A different standard bank-charge account, 613330, receives
+  supported explicit field 328; IT 613200 receives native effective default 188.
+  Five initial evaluator flags are retained in `semantic-audit-initial.json`:
+  four were case-sensitive matching of “Incomplete draft” despite retained
+  source amounts, and one assumed there must be no mapping writes. The explicit
+  review verifies the actual source discrepancies and supported mapping; no
+  accounting requirement was removed.
+- Consulting: all 67 preserved checks and 21 master-data checks pass. Ten paid
+  invoices, fifteen bank movements, eleven reconciliation links, native balances,
+  and all 18 scopes/36 artifacts remain supported. Annual 2025 VAT warnings fall
+  **14 → 0**. Native effective defaults provide services 004 and IT 188; Sol
+  configures office support 332 and bank charges 328 before completion. This run
+  avoids the prior general-subcontracting account. “Office support services”
+  still does not uniquely establish an expense subcategory: the selected
+  professional-services account/office-reporting field is plausible, with that
+  judgment limit documented separately from the passing mechanical checks.
+
+The real addons installed and the native prerequisite/freshness calls succeeded:
+eight observations and seven final validations cost **4.962 seconds of RPC time
+combined**. Every routine completion included native checks even when the agent
+used the compatible `decide --prepare` spelling; all seven final compositions
+used `finish`. SaaS exercised ownership of an actual native missing-regime gap.
+Consulting configured mappings before its first check, so this live run does not
+prove missing-mapping recovery; offline tests exercise that branch. No Sol report
+generation/review or commands after a valid handoff occurred. No agent Python
+commands were observed.
+
+The remaining waste is measurable: Cignite had one local missing-page-argument
+error; SaaS six local errors; Consulting eight. Repeated `--where` quoting/type
+guesses, unsupported limit/depth/help flags, and account/mapping discovery dominate
+the avoidable loops. Consulting made 29 native-read shell commands, 12 candidate
+queries and 22 documentation/schema/knowledge commands; actual CLI invocations
+rose 79 → 90 and native RPCs 159 → 183. SaaS had 18 documentation/schema/knowledge
+commands returning about 78 KB. Native form help's `/request` alias worked and
+saved result reads succeeded. These observations support simplifying query and
+metadata discovery next; they do not justify weakening accounting checks.
+
+The failing baseline omitted reporting setup, so equal-work causal performance
+is not established. These three fixtures also do not validate every accounting
+treatment, payroll case or asset workflow. Missing-provider limits remain explicit.
+
+Evidence: campaign `audit-verdict.json`, `audit-contract-verification.json`,
+`audit-metrics.json`, `aggregate-usage-comparison.json`, `usage-reconciliation.json`,
+`prerequisite-audit.json`, `priority-audit.json`, `initial-comparison-controls.json`,
+`isolation-proof.json`, and scenario semantic/master-data/evaluation/source-
+classification audits. Cleanup verified all 18 owned containers stopped, including
+six native services, zero OOM, zero owned workers/services remaining. Databases,
+source evidence and traces retained; unrelated services untouched.
