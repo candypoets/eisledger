@@ -39,9 +39,10 @@ omit selectors to discover keys/models.
 
 Choose each line's account, then its tax, as successive decisions
 ([account and tax selection](references/account-selection.md)):
-1. In the prepared `account_menu` (official PCN by direction) pick kind > group > parent.
-2. `inspect --candidates purchase|sale --chart PARENT --accounting-date DATE --save NEW_FILE`
-   lists its accounts; post with the row `id`, not the PCN code.
+1. `inspect --candidates purchase|sale --account-menu --save NEW_FILE` (once per job;
+   reuse it): pick kind > group > parent.
+2. `--chart PARENT --accounting-date DATE --save NEW_FILE` lists its accounts; post
+   with the row `id`, not the PCN code.
 3. `--tax-menu --account-ids ID [--tax-rate R]` groups installed taxes by VAT-return
    effect and marks account/company defaults; pick the family the evidence supports.
 4. Run that family's `next_argv`; post with the tax `id`.

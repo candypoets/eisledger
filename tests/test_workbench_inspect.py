@@ -476,3 +476,27 @@ def test_tax_menu_sends_only_chosen_account_and_evidenced_filters(tmp_path, monk
                                       '--save', 'internal/t2.json'])
     with pytest.raises(SystemExit): odoo_cli.main()
     assert len(calls) == 1
+
+
+def test_account_menu_is_an_on_demand_standalone_read(tmp_path, monkeypatch, capsys):
+    job = tmp_path / 'job'; job.mkdir()
+    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job)); monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
+    calls = []
+    kinds = [[str(60 + i), 'Kind ' + str(i), i, [['6' + str(i) + '1', 'Group', 1, [['6' + str(i) + '11', 'Parent', 1]]]]] for i in range(12)]
+    class Client:
+        def execute_kw(self, *args):
+            calls.append(args)
+            return {'candidate_context': {'direction': 'purchase', 'accounting_date': '2026-08-31',
+                    'account_menu': {'state': 'resolved', 'year': 2026, 'purchase': kinds}}}
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: Client())
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--candidates', 'purchase', '--account-menu',
+                                      '--accounting-date', '2026-08-31', '--limit', '3', '--save', 'internal/menu.json'])
+    odoo_cli.main(); value = json.loads(capsys.readouterr().out)
+    assert calls[0][2] == [{'candidate_context': {'direction': 'purchase', 'account_menu': True, 'accounting_date': '2026-08-31'},
+                            'limit': 3, 'after': 0}]
+    assert value['candidate_context']['account_menu']['purchase'] == kinds
+    for extra in (['--chart', '61'], ['--tax-menu'], ['--account-ids', '7']):
+        monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--candidates', 'purchase', '--account-menu', *extra,
+                                          '--save', 'internal/menu-x.json'])
+        with pytest.raises(SystemExit): odoo_cli.main()
+    assert len(calls) == 1

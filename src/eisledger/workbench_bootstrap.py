@@ -67,33 +67,6 @@ def bounded_entry(value, evidence, limit=ENTRY_BYTES):
     return result
 
 
-MENU_BYTES = 28 * 1024
-
-
-def account_menu(client, job, workspace, destination):
-    """Official chart menu for this company, once per job; reading it needs no call.
-
-    Unavailable or oversized menus are reported, never guessed; account choice then
-    uses ordinary --chart navigation.
-    """
-    try:
-        clock = json.loads((Path(job) / 'job.json').read_text()).get('preparation_context', {}).get('current_date')
-        response = client.execute_kw('eisledger.accounting.workbench', 'inspect',
-            [{'candidate_context': {'direction': 'purchase', 'account_menu': True,
-                                    **({'accounting_date': clock} if clock else {})}, 'limit': 10}], {})
-        menu = response['candidate_context']['account_menu']
-        evidence = _atomic(workspace, destination / 'account-menu.json', menu)
-    except Exception as error:  # Preparation aid only; account choice stays available natively.
-        return {'state': 'unavailable', 'error_type': type(error).__name__,
-                'fallback': 'Use inspect --candidates purchase|sale --chart [CODE].'}
-    if menu.get('state') != 'resolved':
-        return {**menu, 'evidence': evidence, 'fallback': 'Use inspect --candidates purchase|sale --chart [CODE].'}
-    if len(json.dumps(menu, ensure_ascii=False, separators=(',', ':')).encode()) > MENU_BYTES:
-        return {'state': 'retained_only', 'evidence': evidence, 'reason': 'menu_exceeds_prompt_budget',
-                'fallback': 'Read the retained menu file or use --chart.'}
-    return {**menu, 'evidence': evidence}
-
-
 def prepare_operator_inputs(client, job, workspace, job_id, *, tenant_id=None):
     """Return the ordinary public projection with durable native-call telemetry.
 
@@ -135,15 +108,9 @@ def prepare_operator_inputs(client, job, workspace, job_id, *, tenant_id=None):
         result['native_work'] = native_work_contract(workspace, destination / 'native-work',
             source_manifest=result['sources']['document_manifest']['evidence'])
         evidence = _atomic(workspace, destination / 'public-projection.json', result)
-        # Only after a successful native observation: an uncertain read gets no follow-up calls.
-        menu = (account_menu(RecordedClient(client, receipt), job, workspace, destination)
-                if observations and receipt.rpc_uncertain == 0 else
-                {'state': 'not_loaded', 'reason': 'native_preparation_unobserved',
-                 'fallback': 'Use inspect --candidates purchase|sale --chart [CODE].'})
         receipt.event('succeeded')
         return {**bounded_entry(result, evidence, ENTRY_BYTES - 512),'runtime_preparation':{'receipt_id':receipt.id,
-                'semantics':'Facts/contract preparation only; Sol selects accounting treatment and the work lane.'},
-                'account_menu': menu}
+                'semantics':'Facts/contract preparation only; Sol selects accounting treatment and the work lane.'}}
     except Exception as error:
         receipt.event('failed',error_type=type(error).__name__,
                       ledger_dispatch='not_called' if receipt.rpc_started==0 else 'recorded')

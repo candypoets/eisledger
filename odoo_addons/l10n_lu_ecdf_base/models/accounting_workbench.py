@@ -14,6 +14,7 @@ from odoo import api, fields, models
 from odoo.api import call_kw
 from odoo.exceptions import UserError, ValidationError
 from ..services.account_context import reporting_context
+from ..services.profiles import field_labels
 from ..services.workbench import canonical, compare_readback, digest, resolve, validate_operations, validate_report_coverage, source_coverage
 
 
@@ -454,8 +455,12 @@ class AccountingWorkbench(models.AbstractModel):
         if request.get('account_menu') is not None:
             if request['account_menu'] is not True or set(request) - {'direction', 'account_menu', 'accounting_date', 'sections'}:
                 raise UserError('account_menu is a standalone true selector with an optional accounting_date')
+            menu = self.env['account.account']._lu_account_menu(accounting_day.year, company)
+            if menu.get('state') == 'resolved':
+                # One direction per call: purchases (classes 2/3/6) or sales (class 7).
+                menu = {key: value for key, value in menu.items() if key not in ({'purchase', 'sale'} - {direction})}
             return {'company_id': company.id, 'direction': direction, 'accounting_date': str(accounting_day),
-                    'account_menu': self.env['account.account']._lu_account_menu(accounting_day.year, company)}
+                    'account_menu': menu}
         if request.get('tax_menu') is not None:
             if set(request) - {'direction', 'move_type', 'tax_menu', 'account_ids', 'accounting_date', 'sections'}:
                 raise UserError('tax_menu combines only with direction, move_type and the chosen account_ids')
@@ -556,8 +561,16 @@ class AccountingWorkbench(models.AbstractModel):
                 forbidden = {'income', 'income_other'} if direction == 'purchase' else {'expense', 'expense_direct_cost', 'expense_depreciation'}
                 resolutions = self.env['account.account'].browse([r['id'] for r in accounts['records']])._lu_pcn_resolution(accounting_day.year)
                 effective = self.env['account.account'].browse([r['id'] for r in accounts['records']])._lu_annual_reporting_fields(accounting_day.year, request.get('reporting_form', 'TVA_DECA'))
+                try:
+                    annual_labels = field_labels(request.get('reporting_form', 'TVA_DECA'), accounting_day.year,
+                                                 sorted({f for fields in effective.values() for f in fields}))
+                except (ValueError, KeyError, OSError):
+                    annual_labels = {}
                 for row in accounts['records']:
                     row['effective_annual_fields'] = effective[row['id']]
+                    # Same official-label treatment as chart and tax rows: code next to its meaning.
+                    row['annual_vat_fields'] = [{'field': field, 'label': annual_labels.get(field)}
+                                                for field in effective[row['id']]]
                     row['direction_compatible'] = row['account_type'] not in forbidden
                     row['pcn_resolution'] = resolutions[row['id']]
                     row['selection_basis'] = ('chart_node' if 'chart_prefix' in request else

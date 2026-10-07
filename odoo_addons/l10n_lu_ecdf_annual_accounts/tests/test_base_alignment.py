@@ -201,6 +201,45 @@ class TestBaseAlignment(TransactionCase):
         sales=workbench._candidate_tax_menu(company, 'sale', 'out_invoice', {}, [], 10)
         self.assertTrue(sales['families'] and all(row['direction'] == 'sale' for row in [sales]))
 
+    def test_zero_balance_custom_account_without_pcn_leaf_is_a_completion_gap(self):
+        env,record,entry,bank,revenue,*_=self._case()
+        company=record.company_id
+        Account=env['account.account']
+        clearing=Account.create({'name':'SYNTHETIC processor clearing','code':'484001','account_type':'asset_current',
+                                 'reconcile':True,'company_id':company.id})
+        resolving=Account.create({'name':'SYNTHETIC classified custom','code':'618891','account_type':'expense',
+                                  'company_id':company.id,'lu_pcn_code':'61348'})
+        entry('2024-07-01',clearing,revenue,50); entry('2024-07-02',bank,clearing,50)
+        entry('2024-07-03',resolving,revenue,10); entry('2024-07-04',bank,resolving,10)
+        standard=env['account.account'].search([('company_id','=',company.id),('code','=','513002')])
+        if standard:
+            entry('2024-07-05',standard,revenue,5); entry('2024-07-06',bank,standard,5)
+        self.assertFalse(clearing._lu_pcn_resolution(2024)[clearing.id].get('resolved_code'))
+        self.assertTrue(resolving._lu_pcn_resolution(2024)[resolving.id].get('resolved_code'))
+        lines=env['account.move.line'].search([('company_id','=',company.id),('parent_state','=','posted')])
+        year_end=next(p for p in env['eisledger.accounting.workbench']._completion_providers(company, lines) if p['capability']=='year_end')
+        flagged={i for issue in year_end['issues'] if issue['code']=='pcn_mapping_missing' for i in issue['ids']}
+        self.assertIn(clearing.id, flagged)
+        gap=next(issue for issue in year_end['issues'] if issue['ids']==[clearing.id])
+        self.assertTrue(gap['custom_account']); self.assertEqual(gap['reason'], 'unmapped_code')
+        self.assertNotIn(resolving.id, flagged)
+        if standard:
+            self.assertNotIn(standard.id, flagged)
+
+    def test_candidate_rows_label_annual_vat_fields_and_menu_is_one_direction(self):
+        env,record,*_=self._case()
+        company=record.company_id
+        office=env['account.account'].search([('company_id','=',company.id),('code','=like','6185%')], limit=1)
+        office.write({'lu_annual_vat_fields':'332'})
+        workbench=env['eisledger.accounting.workbench']
+        with patch.object(type(workbench), '_company', lambda self: company):
+            rows=workbench.inspect({'candidate_context':{'direction':'purchase','account_ids':office.ids,
+                'sections':['accounts'],'accounting_date':'2024-12-31'},'limit':10})['candidate_context']['accounts']['records']
+            menu=workbench.inspect({'candidate_context':{'direction':'sale','account_menu':True,
+                'accounting_date':'2024-12-31'},'limit':10})['candidate_context']['account_menu']
+        self.assertEqual(rows[0]['annual_vat_fields'], [{'field':'332','label':'A. Total frais généraux > 30. Frais de bureau'}])
+        self.assertIn('sale', menu); self.assertNotIn('purchase', menu)
+
     def test_native_default_bank_is_included_without_mapping_or_balance_warnings(self):
         env,record,entry,bank,*_=self._case(native_default_bank=True)
         self.assertEqual(bank.lu_default_pcn_code, '5131')

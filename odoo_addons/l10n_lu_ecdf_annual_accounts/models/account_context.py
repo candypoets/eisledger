@@ -168,5 +168,6 @@ class AccountContext(models.Model):
         return {'state': 'resolved', 'year': year,
                 'format': '[code, official EN label, active company accounts, children]; kind > group > parent',
                 'purchase': kinds(('2', '3', '6')), 'sale': kinds(('7',)),
-                'next': 'inspect --candidates purchase|sale --chart PARENT --accounting-date DATE --save NEW_FILE lists '
-                        'the accounts under a parent; other classes (1, 4, 5) are reachable with --chart.'}
+                'next': 'Reuse this saved menu for later lines. inspect --candidates purchase|sale --chart PARENT '
+                        '--accounting-date DATE --save NEW_FILE lists the accounts under a parent; other classes '
+                        '(1, 4, 5) are reachable with --chart.'}

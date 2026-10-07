@@ -491,3 +491,19 @@ def test_pcn_tree_is_the_official_hierarchy_with_posting_roles(services, year):
     assert {c for c in tree if annual._pcn_leaf(nodes, c)[1] is None} == {c for c, n in tree.items() if n['postable']}
     heading = annual.pcn_presentations(year, {'61'})['61']
     assert heading and {line['form'] for line in heading} == {'CA_COMPPABR'}
+
+
+
+@pytest.mark.parametrize('year', range(2023, 2027))
+def test_annual_vat_field_labels_carry_their_official_outline(services, year):
+    *_, profiles = services
+    labels = profiles.field_labels('TVA_DECA', year, ['004', '188', '115', '332', '155'])
+    assert labels['332'] == 'A. Total frais généraux > 30. Frais de bureau'
+    assert labels['188'] == 'A. Total frais généraux > 34. b) Dépenses pour autres travaux exécutés par des tiers'
+    assert labels['115'].endswith('34. a) Dépenses pour travaux exécutés par des tiers en sous-traitance')
+    assert labels['004'].startswith("A. Chiffre d'affaires global > ") and 'Total des Ventes' in labels['004']
+    assert labels['004'].endswith('b) Prestations de services')
+    assert labels['155'].endswith('dont destinées à la revente en état')
+    every = profiles.field_labels('TVA_DECA', year, list(profiles.load_profile('TVA_DECA', year)['fields']))
+    assert len(every) >= len(profiles.load_profile('TVA_DECA', year)['fields']) - 5
+    assert profiles.field_labels('TVA_DECA', year, []) == {}

@@ -58,7 +58,10 @@ def test_explicit_override_and_disabled_defaults_survive(services):
 
 class Lines:
     def __init__(self,days):self.days=days
-    def mapped(self,field):assert field=='date';return self.days
+    def mapped(self,field):
+        # Custom-account placement is exercised on real Odoo; this fake has no used accounts.
+        if field=='account_id':return []
+        assert field=='date';return self.days
 
 
 class Known(list):

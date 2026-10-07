@@ -65,7 +65,6 @@ class CommandReceipt:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         self.output = os.fdopen(fd, 'w')
         self.rpc_started = 0
-        self.rpc_uncertain = 0
         self.event('started', receipt_id=self.id)
         _sync_directory(path.parent)
 
@@ -81,7 +80,6 @@ class CommandReceipt:
         try:
             result = operation()
         except BaseException:
-            self.rpc_uncertain += 1
             self.event('rpc_uncertain', operation=method)
             raise
         self.event('rpc_succeeded', operation=method)

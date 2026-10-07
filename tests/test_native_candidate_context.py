@@ -103,7 +103,8 @@ def native(services):
     for method in methods:
         method.decorator_list = []
     import re
-    namespace = {'re': re, 'reporting_context': reporting_context, 'UserError': UserError, 'canonical': lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'))}
+    from odoo.addons.l10n_lu_ecdf_base.services.profiles import field_labels
+    namespace = {'re': re, 'field_labels': field_labels, 'reporting_context': reporting_context, 'UserError': UserError, 'canonical': lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'))}
     namespace['fields'] = SimpleNamespace(Date=SimpleNamespace(to_date=date.fromisoformat, context_today=lambda record: date(2026, 10, 6)))
     namespace['digest'] = lambda value: hashlib.sha256(namespace['canonical'](value).encode()).hexdigest()
     module = ast.Module(body=[ast.ClassDef(name='Workbench', bases=[], keywords=[], body=methods, decorator_list=[])], type_ignores=[])

@@ -485,6 +485,9 @@ def _main() -> None:
     inspect.add_argument('--partner-name')
     inspect.add_argument('--account-name')
     inspect.add_argument('--account-code', help='Chart code prefix, e.g. 61; lists candidates with reporting consequences')
+    inspect.add_argument('--account-menu', action='store_true',
+                         help='Official PCN menu for the direction: kind > group > parent with company account counts; '
+                              'call once per job and reuse the saved file')
     inspect.add_argument('--tax-menu', action='store_true',
                          help='Installed taxes for this direction grouped by native VAT-return effect; '
                               'with --account-ids the chosen account\'s default taxes are marked')
@@ -974,7 +977,7 @@ def _main() -> None:
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
         if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation,args.saved,args.candidates,args.bank_context,args.capabilities))>1:
             parser.error('Select one native query, source text or retained facts projection')
-        if args.command=='inspect' and (any((args.partner_name,args.account_name,args.account_code,args.partner_ids,args.account_ids,args.tax_ids)) or args.chart_prefix is not None or args.tax_menu) and not args.candidates:
+        if args.command=='inspect' and (any((args.partner_name,args.account_name,args.account_code,args.partner_ids,args.account_ids,args.tax_ids)) or args.chart_prefix is not None or args.tax_menu or args.account_menu) and not args.candidates:
             parser.error('Candidate selector flags require --candidates purchase|sale')
         if args.command=='inspect' and any(v is not None for v in (args.reporting_search, args.reporting_form, args.reporting_after)) and not (args.candidates and args.accounting_date):
             parser.error('Reporting metadata requires --candidates and the actual --accounting-date')
@@ -1076,6 +1079,12 @@ def _main() -> None:
                         if args.tax_ids: sections.append('taxes')
                         if not sections: sections = ['partners', 'history']
                     context['sections'] = list(dict.fromkeys(sections))
+                    if args.account_menu:
+                        if any((args.partner_name, args.account_name, args.account_code, args.partner_ids, args.account_ids,
+                                args.tax_ids, args.tax_menu, args.tax_family)) or args.chart_prefix is not None:
+                            parser.error('--account-menu is a standalone read; use --chart PARENT next')
+                        context = {'direction': args.candidates, 'account_menu': True,
+                                   **({'accounting_date': args.accounting_date} if args.accounting_date else {})}
                     if args.tax_family or args.tax_rate is not None or args.include_archived_taxes:
                         args.tax_menu = True
                     if args.tax_menu:
@@ -1178,7 +1187,8 @@ def _main() -> None:
                     from .workbench_views import candidate_view
                     request = query['candidate_context']
                     result = candidate_view(result, reference, args.limit,
-                        request.get('sections') or (['tax_menu'] if 'tax_menu' in request else None))
+                        request.get('sections') or (['tax_menu'] if 'tax_menu' in request else
+                                                    ['account_menu'] if 'account_menu' in request else None))
                     chart = (result.get('candidate_context') or {}).get('chart')
                     if isinstance(chart, dict) and chart.get('state') == 'resolved':
                         _chart_next_steps(chart, args, workspace)

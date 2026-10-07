@@ -1,5 +1,6 @@
 """Offline, year-specific public eCDF form controls, not authority validation."""
 import hashlib
+import re
 import json
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import lru_cache
@@ -29,6 +30,48 @@ def load_profile(form, year, model='1'):
     profile = json.loads(path.read_text())
     profile['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
     return profile
+
+
+OUTLINE = ((re.compile(r'^[A-Z]\.\s'), 0), (re.compile(r'^[0-9]+\.'), 1), (re.compile(r'^[a-z]\)'), 2),
+           (re.compile(r'^[0-9]+\)'), 3), (re.compile(r'^dont\b', re.I), 4))
+
+
+def field_labels(form, year, field_ids):
+    """Official label for each annual form field with its outline path.
+
+    The field list is an outline (A. > 1. > a) > 1) > dont). Each label carries
+    its ancestors, shortened, e.g. "1. Total des Ventes / Recettes … > b)
+    Prestations de services". Labels are text only; no field is selected.
+    """
+    wanted = set(field_ids)
+    if not wanted:
+        return {}
+    profile = load_profile(form, year)
+    raw = (RESOURCES / f'{form}-{year}.fieldlist').read_bytes()
+    short = lambda text: text if len(text) <= 60 else text[:59].rstrip() + '…'
+    labels, stack = {}, {}
+    for line in raw.decode('utf-8-sig').splitlines():
+        cells = [cell.strip() for cell in line.split(';')]
+        keys = [cell for cell in cells if cell in profile['fields']]
+        text = ' '.join(cell for cell in cells if cell and cell not in profile['fields'])
+        level = next((depth for pattern, depth in OUTLINE if pattern.match(text)), None)
+        if level is not None:
+            stack = {depth: value for depth, value in stack.items() if depth < level}
+            # "34. a) ..." opens item 34 and its first sub-item; later "b)" lines belong to 34.
+            number = re.match(r'^([0-9]+\.)\s*([a-z]\).*)$', text) if level == 1 else None
+            stack[level] = number[1] if number else text
+            if number:
+                stack[2] = number[2]
+        path = [short(stack[depth]) for depth in sorted(stack) if level is None or depth < level]
+        label = ' > '.join(path + [text]) if text else ' > '.join(path)
+        if level == 1 and number:
+            label = ' > '.join([short(stack[d]) for d in sorted(stack) if d < 1] + [text])
+        elif level == 2 and stack.get(1, '').endswith('.') and len(stack[1]) <= 4:
+            label = ' > '.join([short(stack[d]) for d in sorted(stack) if d < 1] + [stack[1] + ' ' + text])
+        for key in keys:
+            if key in wanted and key not in labels:
+                labels[key] = label or key
+    return labels
 
 
 def field_context(form, year, *, search=None, field_ids=None, limit=20, after=0):

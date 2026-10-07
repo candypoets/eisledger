@@ -12,6 +12,7 @@ _DETAIL_FIELDS = {'native_query', 'fallback_query', 'fields', 'meaning', 'contin
 CANDIDATE_SECTIONS = {
     'partners': {'partners'}, 'accounts': {'accounts', 'chart', 'accounting_date', 'accounting_date_basis'}, 'history': {'history'},
     'tax_menu': {'tax_menu', 'move_type'},
+    'account_menu': {'account_menu', 'accounting_date'},
     'bank': {'bank_context', 'accounting_date', 'accounting_date_basis'},
     # Tax rates alone do not establish reporting or fiscal-position meaning.
     'taxes': {'taxes', 'repartition_field', 'repartitions', 'signed_tags',
@@ -68,7 +69,7 @@ def _candidate_node(value, pointer, limit):
                 omitted.append(key)
                 continue
             target = _pointer(pointer, key)
-            if key in ('chart', 'tax_menu') and pointer == '/candidate_context' and isinstance(child, dict):
+            if key in ('chart', 'tax_menu', 'account_menu') and pointer == '/candidate_context' and isinstance(child, dict):
                 # One chart level is already bounded natively; show every child node.
                 result[key] = deepcopy(child)
                 continue

@@ -11,11 +11,16 @@ not the company's general activity or another line. If no option fits, or severa
 fit equally and the difference matters, record a precise exception for that line
 instead of forcing a choice.
 
-## Step 1 — kind, group, parent: the prepared account menu
+## Step 1 — kind, group, parent: `--account-menu`
 
-The prepared job context contains `account_menu`, the official Luxembourg chart
-(PCN, pinned `CA_PLANCOMPTA` profile of the year) for this company. Reading it
-needs no command.
+```sh
+eisledger-odoo inspect --candidates purchase --account-menu --accounting-date 2026-08-31 --save internal/JOB/menu-purchase.json
+```
+
+Returns the official Luxembourg chart (PCN, pinned `CA_PLANCOMPTA` profile of the
+year) for this company and direction. Call it once per job, the first time a line
+needs an account, and reuse the saved file for later lines; call it again with
+`sale` for income lines.
 
 - `purchase` lists classes 2 (formation expenses, fixed assets), 3 (inventories)
   and 6 (charges); `sale` lists class 7 (income).
@@ -26,9 +31,8 @@ needs no command.
 - Counts are this company's active accounts placed under the node by effective
   PCN resolution (see placement below). A zero count means no company account
   sits there yet.
-- `evidence` is the retained file. Classes 1, 4 and 5 (equity and liabilities,
-  debtors/creditors, financial accounts) are not in the menu; use `--chart` for
-  them (step 2).
+- Classes 1, 4 and 5 (equity and liabilities, debtors/creditors, financial
+  accounts) are not in the menu; use `--chart` for them (step 2).
 - If `account_menu.state` is not `resolved`, use `--chart` from the root.
 
 ## Step 2 — account: `--chart PARENT`
@@ -72,9 +76,12 @@ Listed accounts appear in `candidate_context.accounts` (`record_view`):
   supplier accounts `annual_presentation.opposite_partner_balances` (customers with
   a credit balance: 4015, creditors; suppliers with a debit balance: 44113/44123,
   debtors).
-- `effective_annual_fields`, `lu_vat_purchase_category`, `reporting_basis`,
-  `lu_reporting_review_required` — annual VAT classification and whether it is a
-  native default or an explicit override to reassess.
+- `annual_vat_fields` — the account's effective annual VAT form fields, each with
+  its official label and outline path (e.g. `332`: "A. Total frais généraux > 30.
+  Frais de bureau"); `effective_annual_fields` lists the codes alone.
+- `lu_vat_purchase_category`, `reporting_basis`, `lu_reporting_review_required` —
+  purchase category and whether the classification is a native default or an
+  explicit override to reassess.
 - `posted_history` (when partner history is requested), `selection_basis`
   (`chart_node`).
 
@@ -127,6 +134,11 @@ to a leaf when it equals the leaf or is the leaf followed only by zeros
 (`613480` and `6134800` resolve to `61348`; `613481` does not). An explicit
 override therefore appears under its classified leaf. Deprecated accounts are
 counted separately and not listed.
+
+A custom account (one not created from the localization chart template) that has
+posted lines but resolves to no leaf is returned by `finish` as a
+`pcn_mapping_missing` gap even when its balance nets to zero, so a clearing account
+created during the work is classified before it carries a balance.
 
 Accounts that resolve to no leaf appear in `unplaced_accounts` with their reason:
 `unmapped_code` (no PCN position, e.g. `703001`), or
