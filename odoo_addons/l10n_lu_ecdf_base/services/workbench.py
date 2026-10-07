@@ -20,6 +20,9 @@ def operation_schema():
     step = obj({'id': text, 'model': identifier, 'method': identifier,
                 'args': {'type': 'array'}, 'kwargs': {'type': 'object'}})
     check = obj({'model': identifier, 'ids': {}, 'fields': array(text), 'expected': {'type': 'object'}})
+    check['properties']['source_review'] = {'type': 'object', 'properties': {
+        'mode': {'enum': ['create', 'update']}, 'groups': {'type': 'object'}},
+        'required': ['mode', 'groups'], 'additionalProperties': False}
     operation = obj({'key': {'type': 'string', 'pattern': '^[A-Za-z0-9_.:-]{1,160}$'},
                      'sources': array(source), 'steps': array(step), 'verify': array(check)})
     return {'$schema': 'https://json-schema.org/draft/2020-12/schema', **obj({'operations': array(operation)})}
@@ -240,7 +243,7 @@ def validate_operations(operations):
         if not isinstance(op['verify'], list) or not 1 <= len(op['verify']) <= 100:
             raise ValueError('Native readback required for every operation')
         for check in op['verify']:
-            if not isinstance(check, dict) or set(check) != {'model', 'ids', 'fields', 'expected'}:
+            if not isinstance(check, dict) or not {'model', 'ids', 'fields', 'expected'} <= set(check) or set(check) - {'model', 'ids', 'fields', 'expected', 'source_review'}:
                 raise ValueError('Readback needs model, ids, fields, expected')
             if not isinstance(check['model'], str) or not re.fullmatch('[A-Za-z][A-Za-z0-9_.]*', check['model']):
                 raise ValueError('Invalid readback model')
@@ -248,6 +251,78 @@ def validate_operations(operations):
                 raise ValueError('Exact readback fields required')
             if not isinstance(check['expected'], dict) or not set(check['expected']) <= set(check['fields']):
                 raise ValueError('Expected values must use selected fields')
+            if 'source_review' in check:
+                validate_source_review(check['model'], check['source_review'])
             references([check['ids'], check['expected']])
     canonical(operations)
     return operations
+
+
+# Small input contracts, not accounting classifications. Shared by CLI and Odoo.
+RECORD_FORMS = {
+    'res.partner': {
+        'identity': {'fields': ['name', 'company_type', 'is_company'],
+                     'required_sets': [['name'], ['company_type', 'is_company']]},
+        'address': {'fields': ['street', 'street2', 'zip', 'city', 'state_id', 'country_id'],
+                    'required_sets': [['street', 'street2'], ['city'], ['country_id']]},
+        'tax_identity': {'fields': ['vat'], 'required_sets': [['vat']]},
+    },
+}
+SOURCE_REVIEW_STATES = ['supported', 'partial', 'unknown', 'conflicting', 'not_applicable']
+
+
+def record_form_fields(model):
+    return list(dict.fromkeys(field for group in RECORD_FORMS.get(model, {}).values() for field in group['fields']))
+
+
+def validate_source_review(model, review):
+    if (model not in RECORD_FORMS or not isinstance(review, dict) or set(review) != {'mode', 'groups'}
+            or review['mode'] not in {'create', 'update'} or not isinstance(review['groups'], dict)
+            or set(review['groups']) - set(RECORD_FORMS[model])):
+        raise ValueError('Source review requires an installed record form, create/update mode and actual group names')
+    for name, item in review['groups'].items():
+        if (not isinstance(item, dict) or set(item) != {'state', 'reason'}
+                or item['state'] not in SOURCE_REVIEW_STATES
+                or not isinstance(item['reason'], str) or not 1 <= len(item['reason'].strip()) <= 1000):
+            raise ValueError('Each reviewed group requires supported/partial/unknown/conflicting/not_applicable and a bounded source reason')
+        if name == 'identity' and item['state'] == 'not_applicable':
+            raise ValueError('Counterparty identity cannot be not_applicable')
+
+
+def source_coverage(check, rows, expected):
+    """Compare declared source review with verified inputs, never read documents."""
+    model = check['model']
+    form = RECORD_FORMS.get(model)
+    if not form:
+        return []
+    review = check.get('source_review', {'mode': 'create', 'groups': {}})
+    validate_source_review(model, review)
+    result = []
+    for row in rows:
+        groups = {}
+        for name, definition in form.items():
+            fields = definition['fields']
+            supplied = {field: expected[field] for field in fields if field in expected}
+            declared = review['groups'].get(name)
+            if review['mode'] == 'update' and not supplied and declared is None:
+                continue
+            state = declared['state'] if declared else 'unassessed'
+            # False is meaningful for is_company. Empty identifiers/addresses are
+            # absence, not source-supported values. Expected values passed Odoo's
+            # equality checks before this function is called.
+            present = {field for field, value in supplied.items()
+                       if value not in (None, '', False) or field == 'is_company' and type(value) is bool}
+            missing = [alternatives for alternatives in definition['required_sets']
+                       if not present.intersection(alternatives)]
+            accounted = state == 'supported' and not missing or state == 'not_applicable' and not present
+            groups[name] = {'state': 'accounted' if accounted else 'needs_review',
+                'source_state': state, 'reason': declared['reason'] if declared else 'Relevant source group was not reviewed',
+                'verified_fields': sorted(supplied), 'missing_supported_inputs': missing if state == 'supported' else [],
+                'observed_without_source_check': {field: row[field] for field in fields if field in row and field not in supplied},
+                'unobserved_fields': [field for field in fields if field not in row]}
+            if state == 'not_applicable' and present:
+                groups[name]['reason'] = 'not_applicable contradicts nonempty verified inputs: ' + declared['reason']
+        if groups:
+            result.append({'model': model, 'id': row['id'], 'groups': groups,
+                'semantics': 'Operator source-review declaration plus native input equality. Observed defaults/existing values are not source evidence; undiscovered source facts remain outside this check.'})
+    return result

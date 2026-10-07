@@ -26,6 +26,7 @@ def saved_apply_brief(value,operations,reference):
                     raise ValueError('Source reference has conflicting retained hashes')
                 source_hashes[source['reference']]=source['sha256']
             row={k:deepcopy(receipt[k]) for k in ('key','state','request_sha256')}
+            row.update({k: deepcopy(receipt[k]) for k in ('operation_id', 'source_coverage') if k in receipt})
             row['source_refs']=[s['reference'] for s in receipt['sources']]
             row['readbacks']=[]
             for readback,check in zip(receipt['readbacks'],op['verify']):

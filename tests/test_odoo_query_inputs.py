@@ -244,7 +244,31 @@ def test_invalid_simple_filter_never_dispatches_record_query(environment, monkey
     assert result['blocker']['reason'] == 'invalid_native_filter' and calls == ['fields_get']
 
 
-@pytest.mark.parametrize('extra', [('--in','code'), ('--eq','foo.bar','1'), ('--eq','id','1','--where','id','=','int:1')])
+@pytest.mark.parametrize('extra', [('--in','code'), ('--eq','foo.bar','1'), ('--eq','id','1','--domain-json','[]')])
 def test_simple_syntax_rejects_before_any_rpc(environment, monkeypatch, extra):
     monkeypatch.setattr(odoo_cli, '_client', lambda: pytest.fail('No client for invalid local input'))
     with pytest.raises(SystemExit): invoke(monkeypatch, 'records','test.model','--fields','id', *extra)
+
+
+def test_simple_and_typed_filters_compose_as_native_and(environment, monkeypatch, capsys):
+    def execute(model,method,args,kwargs):
+        if method=='fields_get': return {'id':{'type':'integer'},'name':{'type':'char'}}
+        assert args==[['&',['id','>',0],['name','=','Exact'],['id','=',17]]]
+        return []
+    monkeypatch.setattr(odoo_cli,'_client',lambda:SimpleNamespace(execute_kw=execute))
+    invoke(monkeypatch,'records','res.partner','--fields','id','name','--eq','id','17','--where','name','=','text:Exact')
+    assert json.loads(capsys.readouterr().out)['count']==0
+
+
+def test_native_form_cli_saves_observations_without_source_claim(environment, monkeypatch, capsys):
+    calls=[]
+    def execute(model,method,args,kwargs):
+        calls.append(method)
+        return {'company_type':{'type':'selection','selection':[['person','Person'],['company','Company']]}} if method=='fields_get' else {'company_type':'person'}
+    monkeypatch.setattr(odoo_cli,'_client',lambda:SimpleNamespace(execute_kw=execute))
+    invoke(monkeypatch,'form','res.partner','--save','internal/partner-form.json')
+    result=json.loads(capsys.readouterr().out)
+    assert calls==['fields_get','default_get']
+    assert result['native_defaults']['company_type']=='person'
+    assert result['result_handle'].startswith('internal/partner-form.json@')
+    assert 'not source evidence' in result['semantics']

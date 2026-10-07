@@ -280,7 +280,7 @@ def _run_with_diagnostics():
         command = next((arg for arg in sys.argv[1:] if arg != '--pretty'), None)
         topic = 'decide' if command == 'decide' else 'work'
         print(json.dumps({'error': 'invalid_decision_command' if topic == 'decide' else 'invalid_work_command', 'reason': str(error)[:768],
-            'ledger_dispatch': 'not_called', 'retried': False,
+            'ledger_dispatch': getattr(error, 'ledger_dispatch', 'not_called'), 'retried': False,
             **({'recovery_argv': error.recovery_argv} if hasattr(error, 'recovery_argv') else {}),
             'help_argv': ['eisledger-odoo', 'workbench-help', topic],
             'correction': 'Retain failed input; correct only the explicit local issue into a new unused output directory.'},
@@ -453,6 +453,11 @@ def _main() -> None:
     apply.add_argument('plan', type=Path)
     apply.add_argument('--save', type=Path)
     apply.add_argument('--recipes', action='store_true', help='Compile explicit generic native record recipes into the same atomic source-bound batches; no classification or calculation')
+    form = subcommands.add_parser('form', help='Compact native input form; defaults are observations, not source facts')
+    form.add_argument('model')
+    form.add_argument('--ids', nargs='+', type=int)
+    form.add_argument('--fields', nargs='+')
+    form.add_argument('--save', type=Path)
     work = subcommands.add_parser('work', help='Concise invoice/record/child or bank-match commands; helper owns source bindings, JSON and native readback envelopes')
     work.add_argument('commands', type=Path, help='Line-command file or - for a quoted text heredoc; no JSON or Python writer')
     work.add_argument('--output', type=Path, required=True, help='New private run directory retaining exact text, generated native request and receipts')
@@ -1104,6 +1109,17 @@ def _main() -> None:
                 ((args.document or args.section is not None) and not args.topic) or
                 (args.section is not None and (not args.document or args.section < 1))):
             parser.error('Use knowledge TOPIC --full, or --document RESOURCE [--section NUMBER]')
+    if args.command == 'form':
+        from .workbench_record_inputs import record_form
+        from .workbench_artifacts import private_path, save_private
+        root = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
+        if args.save and private_path(root, args.save).exists():
+            parser.error('Form destination exists; select a new private path', ledger_dispatch='not_called')
+        result = record_form(_recorded_client(), args.model, args.ids, args.fields)
+        if args.save:
+            result['saved'] = save_private(root, args.save, result)
+        _print_json(result)
+        return
     if args.command == 'records':
         def query_error(message):
             parser.error(message, ledger_dispatch='not_called')
@@ -1114,8 +1130,8 @@ def _main() -> None:
             args.simple_filters = simple_selectors(args)
         except ValueError as error:
             query_error(str(error))
-        if args.simple_filters and (args.where or args.domain_json is not None or args.domain_file):
-            query_error('Use simple filters, --where, or an explicit domain separately')
+        if args.simple_filters and (args.domain_json is not None or args.domain_file):
+            query_error('Use simple/typed filters or an explicit domain separately')
         if args.where and (args.domain_json is not None or args.domain_file):
             query_error('Use repeated --where filters or one explicit JSON domain, not both')
         if args.field and not args.save:

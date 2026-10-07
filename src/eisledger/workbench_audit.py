@@ -161,12 +161,13 @@ def audit_template(job, workspace, receipt_paths=(), *, retain_unverified=False)
     for text_id,item in catalog['texts'].items():
         if item['lines']:texts.setdefault((item['source_path'],item['source_sha256']),[]).append((text_id,item))
     sources=[{'path':s['source_path'],'sha256':s['sha256']} for s in manifest]
-    by_hash={s['sha256']:[] for s in manifest};evidence=[];unverified=[]
+    by_hash={s['sha256']:[] for s in manifest};evidence=[];unverified=[];coverage_observations=[]
     for name in receipt_paths:
         path=private_path(root,name)
         if not path.is_file() or path.stat().st_size>25*1024*1024:raise ValueError('Missing/oversized selected native receipt')
         raw=path.read_bytes();evidence.append({'path':str(path.relative_to(root)),'sha256':hashlib.sha256(raw).hexdigest()})
         for receipt in native_receipts(json.loads(raw)):
+            coverage_observations.append((receipt, evidence[-1]))
             if receipt['state']!='verified':
                 if not retain_unverified:raise ValueError('Template selects verified receipts only; retain blocked operations as explicit exceptions')
                 unverified.append({'evidence':evidence[-1], 'receipt':deepcopy(receipt)})
@@ -190,7 +191,9 @@ def audit_template(job, workspace, receipt_paths=(), *, retain_unverified=False)
             facts['retained_source_text']={'$source_excerpt':{'text':text_id,'first':1,'count':min(40,len(item['lines']))}}
         documents.append({'source_id':sid,'archive_path':None,'disposition':'needs_review','facts':facts,
             'reviewed_pages':[],'unreadable_pages':[],'native_receipts':deepcopy(by_hash[source['sha256']])})
+    from .workbench_source_coverage import unresolved_coverage
     return {'schema_version':1,'source_message_id':message.get('message',{}).get('message_id'),
+        'source_coverage_issues': unresolved_coverage(coverage_observations),
         'source_inventory':sources,'receipt_evidence':evidence,
         **({'unverified_receipts':unverified} if retain_unverified else {}),
         'plan':{'documents':documents,'checks':{},'exceptions':[], 'scope_assessment':{},'review_limits':{}},

@@ -237,3 +237,18 @@ HTML fields such as `account.move.narration` use Odoo's field normalization for
 readback comparison. Receipts retain original expected text, actual stored HTML
 and normalized comparison. Other text fields remain exact; differing descriptions
 still fail and roll back the source operation.
+
+## Native forms and source coverage
+
+Prefer `--set FIELD VALUE` and `--expect FIELD VALUE`; Odoo metadata supplies types.
+`--clear FIELD` explicitly unsets a value. Existing typed flags remain available.
+Use `form res.partner` once for reusable identity/address/tax identity groups and
+actual native defaults. Defaults are observations, never source evidence.
+For each partner record, declare `--review identity supported "printed company"`,
+`--review address supported "printed billing address"`, and a source-supported
+tax_identity state. Legal form/address do not depend on VAT eligibility.
+States: supported, partial, unknown, conflicting, not_applicable. Supply every
+source-supported field; never invent missing fields to satisfy a group. Partial
+or unknown groups retain supported writes and return owned completion outcomes.
+For existing source-verified values use --expect without rewriting them.
+A correction supersedes only its reviewed groups by native operation ID.

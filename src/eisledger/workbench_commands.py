@@ -65,6 +65,9 @@ def _boolean(value):
 
 
 def _fields(parser):
+    parser.add_argument('--set', nargs=2, action='append', default=[])
+    parser.add_argument('--expect', nargs=2, action='append', default=[])
+    parser.add_argument('--clear', action='append', default=[])
     for option in ('text', 'number', 'id', 'boolean', 'many', 'expect-text', 'expect-number', 'expect-id', 'expect-boolean'):
         parser.add_argument('--' + option, nargs=2, action='append', default=[])
     parser.add_argument('--copy-line', nargs=3, action='append', default=[])
@@ -88,6 +91,7 @@ def _parser(kind):
         parser.add_argument('--model', required=True)
         _fields(parser)
         if kind == 'record':
+            parser.add_argument('--review', nargs=3, action='append', default=[])
             choice = parser.add_mutually_exclusive_group(required=True)
             choice.add_argument('--create', action='store_true')
             choice.add_argument('--ids', type=_ids)
@@ -164,6 +168,11 @@ def _inputs(args, values=None, expected=None):
     for option in ('text', 'number', 'id', 'boolean'):
         for field, value in getattr(args, 'expect_' + option):
             _put(expected, field, converters[option](value))
+    for option, target in [('set', values), ('expect', expected)]:
+        for field, value in getattr(args, option):
+            _put(target, field, {'$literal': value})
+    for field in args.clear:
+        _put(values, field, {'$clear': True})
     for field, text, line in args.copy_line:
         _put(values, field, {'$source': {'text': text, 'line': _positive(line)}})
     for field, handle in args.copy:
@@ -297,6 +306,10 @@ def compile_commands(text, manifest, *, conditions=None):
                     reads = [*reads, 'archive_path', 'source_sha256']
             current = {'key': args.key, 'sources': sources, 'model': model, 'ids': ids,
                        'values': values, 'actions': actions, 'expected': expected, 'fields': reads}
+            if kind == 'record' and args.review:
+                current['source_review'] = {}
+                for group, state, reason in args.review:
+                    _put(current['source_review'], group, {'state': state, 'reason': reason})
             recipes.append(current)
         except (ValueError, TypeError) as error:
             raise WorkCommandError(f'Line {lineno}: {error}') from None
@@ -310,7 +323,9 @@ def compile_commands(text, manifest, *, conditions=None):
     if any(r['key'] in invoice_keys and not r.get('children', {}).get('invoice_line_ids') for r in recipes):
         raise WorkCommandError('Every invoice needs its explicit source lines')
     # Compile now so every recipe error is known before dispatch.
-    compile_records({'records': recipes})
+    from .workbench_record_inputs import has_literals
+    if not has_literals(recipes):
+        compile_records({'records': recipes})
     return {'records': recipes}
 
 
@@ -358,6 +373,20 @@ def run_commands(payload, job, workspace, destination, client_factory, copy_sour
         plan = compile_commands(text, manifest, conditions=conditions)
         save_private(workspace, root / 'plan.json', plan)
         records = 'records' in plan
+        client = None
+        from .workbench_record_inputs import has_literals, resolve_literals
+        if has_literals(plan):
+            def placeholder(value):
+                if isinstance(value, dict):
+                    if set(value) in ({'$literal'}, {'$clear'}): return False
+                    return {k: placeholder(v) for k, v in value.items()}
+                if isinstance(value, list): return [placeholder(v) for v in value]
+                return value
+            bound_sources(validate_operations(copy_sources(compile_records(placeholder(plan)))), workspace)
+            phase = 'native_metadata_read'
+            client = client_factory()
+            plan = resolve_literals(plan, client)
+            save_private(workspace, root / 'resolved-plan.json', plan)
         request = (bound_sources(validate_operations(copy_sources(compile_records(plan))), workspace)
                    if records else {'matches': bound_sources(plan['matches'], workspace)})
         keys = [op['key'] for op in (request if records else request['matches'])]
@@ -373,7 +402,7 @@ def run_commands(payload, job, workspace, destination, client_factory, copy_sour
             if retained_archives:
                 save_private(workspace, root / 'provenance.json', {'archives': retained_archives})
         phase = 'native_dispatch_outcome_uncertain'
-        client = client_factory()
+        client = client or client_factory()
         if records:
             result = client.execute_kw(MODEL, 'apply', [request], {})
         else:
@@ -394,10 +423,11 @@ def run_commands(payload, job, workspace, destination, client_factory, copy_sour
     except Exception as error:
         save_private(workspace, root / 'failure.json', {
             'phase': phase, 'keys': keys, 'input': input_ref, 'error_type': type(error).__name__,
-            'ledger_dispatch': 'not_called' if phase == 'local_validation' else 'inspect_native_receipts_and_status',
+            'ledger_dispatch': 'not_called' if phase == 'local_validation' else 'metadata_only' if phase == 'native_metadata_read' else 'inspect_native_receipts_and_status',
             'retried': False})
-        if phase == 'local_validation':
+        if phase in {'local_validation', 'native_metadata_read'}:
             failure = WorkCommandError(str(error))
+            failure.ledger_dispatch = 'metadata_only' if phase == 'native_metadata_read' else 'not_called'
             if hasattr(error, 'recovery_argv'):
                 failure.recovery_argv = error.recovery_argv
             raise failure from None

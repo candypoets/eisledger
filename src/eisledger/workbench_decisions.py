@@ -61,7 +61,7 @@ def prepare(job, workspace, settlement, receipts, destination, *, previous=None,
                 # Retain unchanged verified native receipts, not synthetic successes.
                 if any(r['key'] == receipt['key'] for r in verified):
                     old = next(r for r in verified if r['key'] == receipt['key'])
-                    if old != receipt: raise ValueError('Conflicting observations for a selected native key')
+                    if {k:v for k,v in old.items() if k != 'reused'} != {k:v for k,v in receipt.items() if k != 'reused'}: raise ValueError('Conflicting observations for a selected native key')
                 else: verified.append(receipt)
     verified_ref = save_private(root, folder / 'verified-receipts.json', {'receipts': verified}) if verified else None
     scopes = {}; blockers = {}; by_blocker = {}
@@ -90,7 +90,7 @@ def prepare(job, workspace, settlement, receipts, destination, *, previous=None,
             case['blockers'].append({'code':code,'message':message})
         scopes['S' + str(i)] = {k: deepcopy(case[k]) for k in ('kind', 'date_from', 'date_to', 'scope')}
         scopes['S' + str(i)]['native_blockers'] = names
-    outcomes = {'O' + str(i): row for i, row in enumerate(template.get('unverified_receipts', []), 1)}
+    outcomes = {'O' + str(i): row for i, row in enumerate([*template.get('unverified_receipts', []), *template.get('source_coverage_issues', [])], 1)}
     scoped_scaffold = save_private(root, folder / 'scaffold-scoped.json', scaffold)
     bundle = {'schema_version': 1, 'template': template_ref, 'scaffold': scoped_scaffold,
               'settlement': settlement_ref, 'verified_receipts': verified_ref, 'scopes': scopes,
@@ -118,7 +118,7 @@ def prepare(job, workspace, settlement, receipts, destination, *, previous=None,
         'scopes': scopes, 'native_blockers': {key:{'code':value['code'],
             'detail':value['message'][:320], 'truncated':len(value['message'])>320,
             'exact_pointer':'/native_blockers/'+key} for key,value in blockers.items()},
-        'outcomes': {k: {'key': v['receipt']['key'], 'state': v['receipt']['state'], 'evidence': v['evidence']} for k, v in outcomes.items()},
+        'outcomes': {k: {'key': v['receipt']['key'], 'state': v['receipt']['state'], 'evidence': v['evidence'], **{name: v[name] for name in ('kind', 'model', 'id', 'group', 'review') if name in v}} for k, v in outcomes.items()},
         'view': brief(view, view_ref), 'command_shapes': shapes,
         'status_values': TOPICS['result']['decisions_contract']['status_values'],
         'compose_argv': argv,

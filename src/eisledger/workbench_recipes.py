@@ -8,7 +8,7 @@ from copy import deepcopy
 import json
 import re
 
-from .accounting_workbench import validate_operations
+from .accounting_workbench import validate_operations, transport_contract
 
 
 def _name(value):
@@ -46,7 +46,7 @@ def compile_records(plan):
     operations = []
     for recipe in plan['records']:
         required = {'key', 'sources', 'model', 'ids', 'values', 'actions', 'expected'}
-        if not isinstance(recipe, dict) or not required <= set(recipe) or set(recipe) - required - {'fields', 'children', 'related'}:
+        if not isinstance(recipe, dict) or not required <= set(recipe) or set(recipe) - required - {'fields', 'children', 'related', 'source_review'}:
             raise ValueError('Record recipe needs key,sources,model,ids,values,actions,expected; optional fields,children')
         model = _name(recipe['model'])
         values, expected = deepcopy(recipe['values']), recipe['expected']
@@ -113,6 +113,12 @@ def compile_records(plan):
         if not fields:
             raise ValueError('Readback needs actual selected fields/expected source inputs')
         checks = [{'model': model, 'ids': ids, 'fields': fields, 'expected': final}]
+        contract = transport_contract()
+        if model in contract.RECORD_FORMS:
+            checks[0]['fields'] = list(dict.fromkeys([*fields, *contract.record_form_fields(model)]))
+            checks[0]['source_review'] = {'mode': 'create' if create else 'update', 'groups': recipe.get('source_review', {})}
+        elif recipe.get('source_review'):
+            raise ValueError('Source review groups require an installed record form')
         children = recipe.get('children', {})
         if not isinstance(children, dict) or children and not create:
             raise ValueError('Child-input recipe describes explicit native creation only; use generic apply for existing line corrections')
@@ -147,6 +153,10 @@ def compile_records(plan):
             # comparator after commit: additional native lines block atomically.
             checks[0]['fields'].append(field)
             checks[0]['expected'][field] = [{'$ref': 'children', 'path': [0, field, index]} for index in range(len(commands))]
+        for check in related_checks:
+            if check['model'] in contract.RECORD_FORMS:
+                check['fields'] = list(dict.fromkeys([*check['fields'], *contract.record_form_fields(check['model'])]))
+                check['source_review'] = {'mode': 'create', 'groups': {}}
         checks.extend(related_checks)
         operations.append({'key': recipe['key'], 'sources': deepcopy(recipe['sources']), 'steps': steps, 'verify': checks})
     validate_operations(operations)

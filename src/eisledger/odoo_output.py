@@ -119,7 +119,7 @@ def records_page(client, model, fields, domain, limit=40, after=0, *, include_in
     if selectors:
         from .odoo_query_inputs import metadata_filters
         try:
-            domain = metadata_filters(selectors, metadata)
+            domain = [*domain, *metadata_filters(selectors, metadata)]
         except ValueError as error:
             return {'model': model, 'state': 'blocked', 'query_executed': False,
                     'records': None, 'count': None, 'has_more': None, 'next_after': None,

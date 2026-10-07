@@ -13,7 +13,7 @@ from odoo import api, fields, models
 from odoo.api import call_kw
 from odoo.exceptions import UserError, ValidationError
 from ..services.account_context import reporting_context
-from ..services.workbench import canonical, compare_readback, digest, resolve, validate_operations, validate_report_coverage
+from ..services.workbench import canonical, compare_readback, digest, resolve, validate_operations, validate_report_coverage, source_coverage
 
 
 AUTHORITATIVE = {'expert_reviewed', 'authority_platform_validated', 'externally_submitted'}
@@ -109,12 +109,13 @@ class AccountingWorkbench(models.AbstractModel):
             if prior:
                 if prior.request_sha256 != identity:
                     raise UserError('Operation key reused with different source-bound inputs')
-                result.append({**json.loads(prior.receipt_json), 'reused': True})
+                result.append({**json.loads(prior.receipt_json), 'operation_id': prior.id, 'reused': True})
                 continue
             values = {}
             readbacks = []
             monetary_comparisons = []
             field_comparisons = []
+            coverage = []
             try:
                 # Each source operation is atomic; failures retain unaffected operations.
                 with self.env.cr.savepoint():
@@ -150,9 +151,13 @@ class AccountingWorkbench(models.AbstractModel):
                                     detail = ' (' + comparison.get('reason', 'native_currency_comparison_failed') + ')' if target._fields[field].type == 'monetary' else ''
                                     raise ValidationError('Native readback differs from source-bound expected field: ' + field + detail)
                         readbacks.append({'model': check['model'], 'records': rows})
+                        if check['model'] == 'res.partner':
+                            coverage.extend(source_coverage(check, rows, expected))
                     canonical([values, readbacks])  # Verify RPC transport is serializable before commit.
                 receipt = {'key': op['key'], 'state': 'verified', 'request_sha256': identity,
                            'sources': op['sources'], 'results': values, 'readbacks': readbacks}
+                if coverage:
+                    receipt['source_coverage'] = coverage
                 if monetary_comparisons:
                     receipt['monetary_comparisons'] = monetary_comparisons
                 if field_comparisons:
@@ -166,9 +171,9 @@ class AccountingWorkbench(models.AbstractModel):
                     receipt['verification_observations_before_rollback'] = {
                         'persisted_record_claim': False, 'comparisons': monetary_comparisons + field_comparisons,
                         'meaning': 'Observed before the source operation rolled back; use current native readback for persisted state.'}
-            receipts.create({'company_id': company.id, 'key': op['key'], 'request_sha256': identity,
+            operation_record = receipts.create({'company_id': company.id, 'key': op['key'], 'request_sha256': identity,
                 'sources_json': canonical(op['sources']), 'request_json': canonical(op), 'state': receipt['state'], 'receipt_json': canonical(receipt)})
-            result.append(receipt)
+            result.append({**receipt, 'operation_id': operation_record.id})
         return {'receipts': result}
 
     @api.model
@@ -181,7 +186,7 @@ class AccountingWorkbench(models.AbstractModel):
             domain.append(('key', 'in', keys))
         rows = self.env['eisledger.accounting.operation'].search(domain, order='id', limit=limit + 1)
         operations = [{'id': r.id, 'key': r.key, 'state': r.state, 'request_sha256': r.request_sha256,
-                       **({'receipt': json.loads(r.receipt_json)} if keys is not None else {})}
+                       **({'receipt': {**json.loads(r.receipt_json), 'operation_id': r.id}} if keys is not None else {})}
                       for r in rows[:limit]]
         drafts = self.env['eisledger.accounting.draft'].search([('company_id', '=', company.id)], order='id', limit=101)
         return {'operations': operations, 'has_more': len(rows) > limit,

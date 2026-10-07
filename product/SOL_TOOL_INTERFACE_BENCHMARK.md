@@ -155,3 +155,25 @@ All 18 campaign-owned containers are stopped, including six running Odoo/Postgre
 services after audit readbacks. No OOM occurred. Evidence and disposable data are
 retained; unrelated services and the shared checkout were untouched. No production
 deployment, external email, filing or payment occurred.
+
+### Next candidate: native forms and explicit source coverage
+
+The routine `work` input accepts `--set FIELD VALUE`, `--expect FIELD VALUE` and
+`--clear FIELD`, resolved from native metadata once per model per batch before
+mutation. Existing typed inputs, source-copy selectors and native APIs remain
+available. Simple read filters can compose with typed `--where` filters using AND.
+`form MODEL` supplies selected native metadata and observed defaults/existing
+values; the reusable counterparty form covers identity, address and tax identity.
+
+Counterparty receipts now distinguish native equality from declared source
+coverage. `--review GROUP STATE REASON` retains supported, partial, unknown,
+conflicting or inapplicable information. Unassessed/partial groups keep supported
+writes and become explicit owned completion outcomes. A later verified correction
+supersedes only its groups, using native operation IDs rather than local receipt
+registration order. Defaults are observations, never automatically source-backed
+inputs. This cannot discover a printed fact that the operator never noticed.
+
+The candidate also includes the previously unbenchmarked saved batch-result reader
+from `7e4dcd5`. The forthcoming three-scenario comparison therefore measures both
+changes together. Original fixture bytes, pinned model/image/accounting clock and
+email scope remain fixed; source master data joins the financial verdict.
