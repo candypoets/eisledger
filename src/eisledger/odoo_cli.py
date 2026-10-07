@@ -365,7 +365,7 @@ def main() -> None:
 class _ArgumentParser(argparse.ArgumentParser):
     """Concise local diagnostics without confusing later RPCs with preflight."""
 
-    def error(self, message, *, ledger_dispatch=None):
+    def error(self, message, *, ledger_dispatch=None, recovery_argv=None):
         receipt = CURRENT.get()
         parsing = not getattr(self, 'arguments_parsed', False)
         dispatched = ledger_dispatch or ('not_called' if parsing or receipt is not None and not receipt.rpc_started
@@ -381,7 +381,9 @@ class _ArgumentParser(argparse.ArgumentParser):
             first = next((arg for arg in sys.argv[1:] if arg != '--pretty'), None)
             command = first if first in getattr(self, 'commands', {}) else None
         help_argv = ['eisledger-odoo', *([command] if command else []), '--help']
-        recovery = {}
+        recovery = {'recovery_argv': recovery_argv} if recovery_argv else {}
+        if command == 'records':
+            recovery['contract_argv'] = ['eisledger-odoo', 'workbench-help', 'query']
         if '--candidate-section' in message:
             from .workbench_views import CANDIDATE_SECTIONS
             recovery['available_candidate_sections'] = sorted(CANDIDATE_SECTIONS)
@@ -1137,8 +1139,8 @@ def _main() -> None:
         _print_json(result)
         return
     if args.command == 'records':
-        def query_error(message):
-            parser.error(message, ledger_dispatch='not_called')
+        def query_error(message, recovery_argv=None):
+            parser.error(message, ledger_dispatch='not_called', recovery_argv=recovery_argv)
         if not 1 <= args.limit <= 100 or args.after < 0:
             query_error('Use --limit 1..100 and a nonnegative --after ID')
         from .odoo_query_inputs import simple_selectors
@@ -1158,7 +1160,8 @@ def _main() -> None:
         try:
             typed_domain = native_filters(args.where)
         except ValueError as error:
-            query_error(str(error))
+            from .odoo_query_inputs import recover_untyped_filters
+            query_error(str(error), recover_untyped_filters(sys.argv[1:]))
         try:
             if args.save:
                 from .workbench_artifacts import private_path

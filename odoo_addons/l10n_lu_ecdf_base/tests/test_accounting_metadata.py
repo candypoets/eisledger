@@ -83,3 +83,44 @@ class TestAccountingMetadata(TransactionCase):
                         'lu_due_date_sources_json': self.source}):
             with self.assertRaises(ValidationError), self.cr.savepoint():
                 self.bill(**values)
+
+    def test_reporting_override_survives_native_dependency_recomputation(self):
+        account = self.env['account.account'].create({'code': '606991', 'name': 'Synthetic reporting lifecycle',
+            'account_type': 'expense', 'company_id': self.env.company.id})
+        self.assertEqual(account.lu_annual_vat_fields, '155')
+        self.assertEqual(account.lu_vat_purchase_category, 'stocks')
+        account.write({'lu_annual_vat_fields': '188', 'lu_vat_purchase_category': 'fixed_assets',
+                       'lu_reporting_reason': 'Synthetic evidence-backed override', 'lu_reporting_evidence_json': self.source})
+        account.write({'code': '609991', 'name': 'Changed purpose', 'account_type': 'expense_direct_cost'})
+        tag = self.env['account.account.tag'].create({'name': 'TVA_DECA:155', 'applicability': 'accounts'})
+        account.tag_ids = [(4, tag.id)]
+        self.env.flush_all()
+        self.env.invalidate_all()
+        self.assertEqual(account.lu_annual_vat_fields, '188')
+        self.assertEqual(account.lu_vat_purchase_category, 'fixed_assets')
+        self.assertTrue(account.lu_reporting_review_required)
+        self.assertEqual(account.lu_default_annual_vat_fields, '155')
+        self.assertEqual(account.lu_reporting_evidence_json, self.source)
+        account.write({'lu_annual_vat_fields': False})
+        self.assertEqual(account._lu_annual_reporting_fields(2025)[account.id], [])
+        account.write({'lu_annual_vat_override_set': False})
+        self.assertEqual(account.lu_annual_vat_fields, '155')
+
+    def test_upgrade_preserves_existing_stored_classification_without_claiming_intent(self):
+        import importlib.util
+        from pathlib import Path
+        migration = Path(__file__).parents[1] / 'migrations/17.0.6.0.16/pre-migration.py'
+        spec = importlib.util.spec_from_file_location('reporting_migration', migration)
+        module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+        account = self.env['account.account'].create({'code': '609992', 'name': 'Synthetic legacy account',
+            'account_type': 'expense', 'company_id': self.env.company.id})
+        self.env.flush_all()
+        self.cr.execute('UPDATE account_account SET lu_annual_vat_fields=%s, lu_vat_purchase_category=%s, lu_annual_vat_override_set=NULL WHERE id=%s', ('188', 'stocks', account.id))
+        module.migrate(self.cr, '17.0.6.0.15')
+        self.env.invalidate_all()
+        account.write({'code': '606992'})
+        self.env.flush_all(); self.env.invalidate_all()
+        self.assertEqual(account.lu_annual_vat_fields, '188')
+        self.assertEqual(account.lu_vat_purchase_category, 'stocks')
+        self.assertTrue(account.lu_reporting_review_required)
+        self.assertIn('original override/default intent unavailable', account.lu_reporting_reason)

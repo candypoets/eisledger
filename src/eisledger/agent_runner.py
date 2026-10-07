@@ -671,6 +671,8 @@ def _codex_prompt(
         (f"Process the assigned Eisledger accounting work for tenant {job['tenant']['id']} and case {job['id']} using the prepared current facts below.\n"
          "The raw admitted input at /run/job/job.json remains evidence. Use the supplied private input hash/pointers only for precise missing or truncated fields; do not start with a whole-job read.\n\n"
          if prepared_work is not None else "Process the Eisledger accounting job stored at /run/job/job.json.\n\n")
+        + ("Prior failed-job recovery evidence (not accepted results): " + json.dumps(job['prior_recoveries']) +
+           "\nInspect referenced native outcomes before retrying affected work.\n" if job.get('prior_recoveries') else "")
         + policy_intro +
         ("Prepared current_request and trusted preparation_context supply the request and clock; "
          "do not substitute email dates for that clock. Prior preparations/checks/artifacts are historical observations, not current readiness or fresh ledger fingerprints.\n\n"
@@ -679,31 +681,11 @@ def _codex_prompt(
         + f"The wrapper verified this Odoo context before starting: {json.dumps(context)}\n"
         f"The assigned tenant is {job['tenant']['id']} and case is {job['id']}.\n\n"
         + (start_work +
-         "Sol decides whether supported ledger work is ready; helper eligibility is only "
-         "a native empty-state guard, never classification or permission to skip work. "
-         "For native records/invoices/bank matches prefer concise work text commands; "
-         "the helper owns JSON/source bindings/native readback envelopes. Do not write "
-         "Python plan builders. Native candidates use inspect --candidates purchase|sale with selector flags. "
-         "For completion use decide --prepare --output NEW_PRIVATE_DIR, then its returned text decide argv "
-         "to retain judgments once and assemble audit/result; no JSON completion scripts. "
-         "Reports are generated and delivered by code after your session; do not inspect or verify them. "
-         "For supported accounting use the workbench skill's work/apply "
-         "path and generic native APIs for gaps. For positively verified empty-state "
-         "intake, author the explicit decisions and compose through intake; no separate "
-         "empty settlement or audit/result formatting script is needed. Complete all "
-         "unaffected supported work and every source/page/archive/owner judgment. "
-         "Use decoded request/source excerpts and hashes; read raw MIME only for an "
-         "actual transport discrepancy, keeping originals durable. Reuse verified "
-         "native readbacks and retained audit facts; select exact missing fields. "
-         "Write each treatment and precise remaining question once. "
-         "Leave summary.odoo_context={} in authored helper decisions; the verified "
-         "native context is retained in evidence and attached by the runtime. "
-         "Use job-specific evidence paths and keep previous versions. The returned compact contracts "
-         "cover routine composition; load /opt/eisledger/agent_context/result.schema.json "
-         "only for novel fields or a precise validation question. Retain the complete "
-         "result and evidence under /workspace/internal/. Your final message is ONLY the small "
-         "the schema_version=1, result_path (tenant-relative), sha256 handoff; the "
-         "runtime validates the full file. Do not reprint it or a giant history. "
+         "Follow the supplied workflow skill. Preserve original evidence and use job-specific "
+         "private paths for new versions. Leave summary.odoo_context={} in authored results; "
+         "the runtime attaches its verified context. The complete result file uses schema_version=2. "
+         "Your final message contains only the schema_version=1 file handoff: result_path "
+         "(tenant-relative) and sha256. The runtime validates the referenced complete file. "
          if file_handoff else "Return JSON only, conforming to the supplied result schema. ")
         + "Follow AGENTS.md for the client reply, accounting audit and preparation evidence."
     )
@@ -782,7 +764,8 @@ def _run_codex_job(
             try:
                 resolve_handoff(final_path,workspace)
             except (OSError,ValueError,TypeError) as exc:
-                return ['Invalid complete-result file handoff: '+str(exc)[:1000]]
+                return [{'code': 'invalid_result_handoff', 'location': ['result_path'],
+                         'message': 'Retain the rejected handoff; correct its schema, private path and exact file hash. No candidate contents were accepted.'}]
         issues = _final_validation_feedback(final_path)
         if source_snapshot is not None:
             report = check_identifiers(source_client, source_snapshot, workspace)
@@ -821,19 +804,31 @@ def _run_codex_job(
         from .workbench_bootstrap import prepare_operator_inputs
         prepared_work = prepare_operator_inputs(source_client,job_path.parent,workspace,job['id'],
                                                 tenant_id=job['tenant']['id'])
-    final_path = run_workflow(
-        job_path.parent, workspace, _codex_prompt(job, context, documents.manifest_path,
-            file_handoff=strategy=='solo',prepared_work=prepared_work,guidance=guidance),
-        lambda final, session: _codex_command(
-            final, workspace, documents.image_paths if session is None else (), session,
-            output_schema=HANDOFF_SCHEMA if strategy=='solo' else None),
-        # Only the orchestrator-owned tenant flag enables synthetic evidence;
-        # never infer permission from email text, attachments, or company profiles.
-        simulation_mode=job.get("tenant", {}).get("simulation_mode") is True,
-        validation_feedback=final_feedback,
-        strategy=strategy,
-    )
-    result = _validate_final_with_repair(final_path)
+    try:
+        final_path = run_workflow(
+            job_path.parent, workspace, _codex_prompt(job, context, documents.manifest_path,
+                file_handoff=strategy=='solo',prepared_work=prepared_work,guidance=guidance),
+            lambda final, session: _codex_command(
+                final, workspace, documents.image_paths if session is None else (), session,
+                output_schema=HANDOFF_SCHEMA if strategy=='solo' else None),
+            # Only the orchestrator-owned tenant flag enables synthetic evidence;
+            # never infer permission from email text, attachments, or company profiles.
+            simulation_mode=job.get("tenant", {}).get("simulation_mode") is True,
+            validation_feedback=final_feedback,
+            strategy=strategy,
+        )
+        result = _validate_final_with_repair(final_path)
+    except Exception as error:
+        from .job_recovery import preserve
+        try:
+            preserve(job_path.parent, workspace, job, source_client, error)
+        except Exception as recovery_error:
+            # Preserve failure attribution without replacing the original error
+            # or accepting any result claims after an integrity failure.
+            (job_path.parent / 'recovery-failure.json').write_text(json.dumps({
+                'state': 'recovery_required', 'error_type': type(recovery_error).__name__,
+                'accepted_result': False}) + '\n')
+        raise
     if source_client is not None:
         from .report_refresh import refresh_reports
         try:
@@ -846,15 +841,17 @@ def _run_codex_job(
     refreshed_path = job_path.parent / 'automatic-report-refresh.json'
     if refreshed_path.exists():
         refreshed = json.loads(refreshed_path.read_text())
-        if refreshed['state'] in {'partial', 'blocked'}:
+        if refreshed['state'] in {'partial', 'blocked'} or refreshed.get('delivery_failures'):
             result['summary']['risks'].append(
                 'needs_review: Automatic draft refresh has configuration/capability or export gaps; '
                 'see retained automatic-report-refresh.json and native settlement.')
             if result['status'] == 'ready_for_expert_review':
                 result['status'] = 'bookkeeping_in_progress'
-            result['reply']['body'] = (
-                'Some draft reports could not be refreshed completely. Available working copies '
-                'remain provisional.\n\n' + result['reply']['body'])
+            # Missing accounting inputs already belong in the authored reply.
+            # Only actual calculation/export failures require another notice.
+            if refreshed['state'] == 'partial' or refreshed.get('delivery_failures'):
+                from .client_notices import notice
+                result['reply']['body'] = notice('report_delivery', result['reply']) + '\n\n' + result['reply']['body']
     result["summary"]["odoo_context"] = context
     result["summary"]["agent_runtime"] = "codex-cli"
     return result
@@ -863,20 +860,61 @@ def _run_codex_job(
 def _final_validation_feedback(final_path: Path) -> list[dict]:
     """Only bounded, static contract diagnostics; never echo candidate/secret data."""
     from pydantic import ValidationError
-    allowed = {
-        'Value error, Period is not an exact calendar month',
-        'Value error, Period is not an exact calendar quarter',
-        'Value error, Prepared package requires exact period and no blockers',
-        'Value error, Prepared package requires all evidenced preparation checks',
-        'Value error, Prepared package requires a review PDF',
+    from .contracts import AgentResult
+    schema = AgentResult.model_json_schema()
+    fields = set()
+    def collect(node):
+        if isinstance(node, dict):
+            fields.update(node.get('properties', {}))
+            for value in node.values(): collect(value)
+        elif isinstance(node, list):
+            for value in node: collect(value)
+    collect(schema)
+    messages = {
+        'missing': 'Required contract field is missing.',
+        'extra_forbidden': 'Remove an unsupported contract field; preserve its evidence separately.',
+        'literal_error': 'Use a documented schema value for this field.',
+        'string_type': 'This contract field requires text.',
+        'list_type': 'This contract field requires a list.',
+        'dict_type': 'This contract field requires an object.',
+        'bool_type': 'This contract field requires a boolean.',
+        'int_type': 'This contract field requires an integer.',
+        'string_too_short': 'Required text is empty or too short.',
+        'string_too_long': 'Text exceeds the contract limit; retain full evidence separately.',
+        'too_long': 'Collection exceeds the contract limit; retain detailed evidence separately.',
+        'too_short': 'Collection lacks required entries.',
+        'string_pattern_mismatch': 'Text does not match the contract format.',
+        'greater_than': 'Number is below the contract bound.',
+        'model_type': 'This contract field requires an object.',
+    }
+    # Value-error strings come from our own validators only. Never forward an
+    # arbitrary custom error, input, context, extra key or rejected candidate.
+    static = {
+        'Period is not an exact calendar month', 'Period is not an exact calendar quarter',
+        'Period is not an exact calendar year', 'Invalid exact period',
+        'Both exact period dates must be supplied or unknown',
+        'Prepared package requires exact period and no blockers',
+        'Prepared package requires all evidenced preparation checks',
+        'Prepared package requires a review PDF',
+        'Corrections require their prior filing reference',
+        'Record each preparation artifact path once', 'Duplicate readiness check',
+        'Prepared declaration requires its applicable export/schema',
     }
     try:
         _validate_final_with_repair(final_path)
     except ValidationError as exc:
-        errors = exc.errors(include_input=False, include_context=False, include_url=False)
-        if not errors or any(e['msg'] not in allowed for e in errors):
-            raise
-        return [{'location': list(e['loc']), 'message': e['msg']} for e in errors]
+        diagnostics = []
+        for error in exc.errors(include_input=False, include_context=False, include_url=False):
+            message = messages.get(error['type'])
+            custom = error['msg'].removeprefix('Value error, ')
+            if error['type'] == 'value_error' and custom in static:
+                message = custom
+            if message is None:
+                raise
+            diagnostics.append({'code': error['type'],
+                'location': [part if type(part) is int or part in fields else '<unknown-field>'
+                             for part in error['loc']], 'message': message})
+        return diagnostics[:30]
     return []
 
 

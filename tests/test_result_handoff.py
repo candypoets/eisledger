@@ -44,6 +44,6 @@ def test_symlink_result_is_rejected(tmp_path):
 
 def test_handoff_uses_same_complete_contract_with_small_final_message():
     prompt=_codex_prompt({'tenant':{'id':'tnt_test'},'id':'job_test'},None,file_handoff=True)
-    assert 'result.schema.json' in prompt and 'ONLY the small' in prompt
+    assert 'schema_version=2' in prompt and 'only the schema_version=1 file handoff' in prompt
     command=_codex_command(Path('/job/final.json'),Path('/workspace'),output_schema=Path('/job/handoff.schema.json'))
     assert command[command.index('--output-schema')+1]=='/job/handoff.schema.json'

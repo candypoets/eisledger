@@ -1,5 +1,6 @@
 """Use the annual report PCN validator on relevant native balances."""
 from odoo import models
+from odoo.exceptions import UserError
 from ..services.annual_xml import pcn_mapping_issues
 
 
@@ -10,6 +11,8 @@ class AnnualCompletion(models.AbstractModel):
         providers = super()._completion_providers(company, lines)
         issues = []; observations = []
         periods = {tuple(company.compute_fiscalyear_dates(day)[key] for key in ('date_from', 'date_to')) for day in set(lines.mapped('date'))}
+        existing = self.env['lu.annual.accounts'].search([('company_id', '=', company.id)])
+        periods.update((report.period_start, report.period_end) for report in existing)
         for start, end in sorted(periods):
             balances = self.env['account.move.line'].read_group([
                 ('company_id', '=', company.id), ('parent_state', '=', 'posted'), ('date', '<=', end)],
@@ -20,17 +23,26 @@ class AnnualCompletion(models.AbstractModel):
                 'name': by_id[row['account_id'][0]].name, 'account_id': row['account_id'][0],
                 'pcn_code': by_id[row['account_id'][0]].lu_pcn_code or by_id[row['account_id'][0]].lu_default_pcn_code,
                 'current': row['balance']} for row in balances]
-            observations.append({'start': start, 'end': end, 'accounts': inputs})
             try:
-                for gap in pcn_mapping_issues(start.year, inputs):
-                    ids = [row['account_id'] for row in inputs if row['code'] == gap['source_code']]
-                    issues.append({'code': 'pcn_mapping_missing', 'model': 'account.account', 'ids': ids,
-                        'field': 'lu_pcn_code', 'year': start.year, 'suggested_owner': 'internal_configuration',
-                        'message': gap['problem'], 'source_code': gap['source_code']})
-            except (ValueError, KeyError) as error:
+                reports = self.env['lu.annual.accounts'].search([
+                    ('company_id', '=', company.id), ('period_start', '=', start), ('period_end', '=', end)])
+                selections = []
+                for report in reports:
+                    source, _, _ = report._profile_inputs()
+                    selections.append((report.id, report._classified_accounts(source)))
+                if not selections:
+                    selections = [(None, inputs)]
+                for report_id, resolved in selections:
+                    observations.append({'start': start, 'end': end, 'report_id': report_id, 'accounts': resolved})
+                    for gap in pcn_mapping_issues(start.year, resolved):
+                        ids = [row['account_id'] for row in resolved if row.get('account_id') and row['code'] == gap['source_code']]
+                        issues.append({'code': 'pcn_mapping_missing', 'model': 'account.account' if ids else 'lu.annual.accounts', 'ids': ids or ([report_id] if report_id else []),
+                        'field': 'lu_pcn_code' if ids else 'pcn_account_mapping_json', 'year': start.year, 'suggested_owner': 'internal_configuration',
+                        'message': gap['problem'], 'source_code': gap['source_code'], 'report_id': report_id})
+            except (UserError, ValueError, KeyError, TypeError) as error:
                 issues.append({'code': 'year_end_profile_unavailable', 'year': start.year,
                     'suggested_owner': 'internal_configuration', 'message': str(error)})
         providers.append({'capability': 'year_end', 'state': 'issues' if issues else 'checked' if periods else 'no_recorded_work',
             'issues': issues, 'fingerprint_inputs': observations,
-            'limits': 'PCN mappings for native balances; presentation/staff evidence, takeover and closing policies remain explicit report inputs.'})
+            'limits': 'PCN mappings use existing report source profiles and report-scoped comparative mappings, or native balances when no report exists. Presentation/staff evidence and closing policies remain explicit report inputs.'})
         return providers

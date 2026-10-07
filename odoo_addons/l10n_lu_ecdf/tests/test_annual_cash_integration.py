@@ -50,6 +50,8 @@ class TestAnnualCashIntegration(TransactionCase):
             ('company_id', '=', company.id), ('account_type', '=', 'income'),
             ('id', '!=', base_account.id), ('deprecated', '=', False)], limit=1)
         self.assertTrue(revenue)
+        revenue.write({'lu_annual_vat_fields': '002',
+            'lu_reporting_reason': 'Synthetic goods activity; cash activity allocation still requires supplementary facts'})
         partner = env['res.partner'].create({'name': 'SYNTHETIC cash customer',
                                              'country_id': env.ref('base.lu').id})
 
@@ -91,12 +93,6 @@ class TestAnnualCashIntegration(TransactionCase):
             'name': 'SYNTHETIC annual cash adapter only', 'year': 2024,
             'source_mode': 'ledger', 'filing_regime': 'annual_only',
             'choice_fields_json': '{"205":1,"999":1}',
-            'annual_mapping_json': json.dumps({'accounts': {
-                str(revenue.id): {'fields': ['002'], 'sign': -1,
-                    'reason': 'Synthetic goods activity; cash allocation requires supplementary facts'},
-                str(base_account.id): {'fields': [],
-                    'reason': 'Native cash-basis balancing account, not additional turnover'},
-            }, 'tags': {}}),
         })
 
         def assert_adapter():

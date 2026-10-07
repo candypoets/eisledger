@@ -8,7 +8,13 @@ class Completion(models.AbstractModel):
 
     def _completion_providers(self, company, lines):
         """Addon extension point. Never infer a missing provider passed."""
-        providers = []
+        review = lines.mapped('account_id').filtered('lu_reporting_review_required')
+        providers = [{'capability': 'reporting_classification',
+            'state': 'issues' if review else 'checked',
+            'issues': [{'code': 'reporting_classification_review', 'model': 'account.account',
+                'ids': review.ids, 'field': 'lu_reporting_review_required',
+                'suggested_owner': 'internal_configuration',
+                'message': 'An account changed purpose or has migrated classification of unknown intent. Reassess retained overrides and evidence before clearing the review flag.'}] if review else []}]
         for capability, model in [('vat', 'lu.annual.vat.declaration'),
                                   ('year_end', 'lu.annual.accounts'),
                                   ('payroll', 'eisledger.lu.payroll.case'), ('assets', 'account.asset')]:
@@ -56,7 +62,9 @@ class Completion(models.AbstractModel):
         observed = {'company': company.read(['write_date', 'l10n_lu_vat_filing_regime', 'country_id'])[0],
             'lines': lines.read(['write_date', 'account_id', 'move_id', 'date', 'parent_state']),
             'accounts': accounts.read(['write_date', 'code', 'account_type', 'lu_annual_vat_fields',
-                'lu_pcn_code', 'lu_default_pcn_code', 'lu_vat_purchase_category', 'lu_standard_reporting_defaults']),
+                'lu_pcn_code', 'lu_default_pcn_code', 'lu_vat_purchase_category', 'lu_standard_reporting_defaults',
+                'lu_annual_vat_override_set', 'lu_purchase_category_override_set',
+                'lu_reporting_review_required', 'lu_reporting_reason', 'lu_reporting_evidence_json']),
             'providers': providers}
         return {'schema_version': 1, 'company_id': company.id, 'fingerprint': digest(observed),
             'state': 'issues' if issues else 'checked', 'issues': issues,

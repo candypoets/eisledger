@@ -59,10 +59,10 @@ def register(job, workspace, ref):
     return {'state': 'indexed'}
 
 
-def snapshot(job, workspace):
+def snapshot(job, workspace, *, verify=True):
     with _index(job, workspace) as (_, data):
         refs = list(data['receipts'])
-    for ref in refs:
+    for ref in refs if verify else []:
         verified_bytes(Path(workspace).resolve(), Evidence(**ref))
     return refs
 

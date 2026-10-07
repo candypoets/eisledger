@@ -11,7 +11,7 @@ class VatCompletion(models.AbstractModel):
         providers = super()._completion_providers(company, lines)
         years = sorted(set(lines.mapped('date')))
         years = sorted({day.year for day in years})
-        issues = []; observations = []
+        issues = []; observations = []; assumptions = []
         if years and company.l10n_lu_vat_filing_regime == 'unknown':
             issues.append({'code': 'vat_filing_regime_missing', 'model': 'res.company', 'ids': [company.id],
                 'field': 'l10n_lu_vat_filing_regime', 'suggested_owner': 'client',
@@ -20,6 +20,8 @@ class VatCompletion(models.AbstractModel):
         for year in years:
             known = annual.search([('company_id', '=', company.id), ('year', '=', year)])
             profiles = {(r.form_type, bool(json.loads(r.choice_fields_json or '{}').get('205'))) for r in known}
+            assumptions.append({'year': year, 'basis': 'retained_declaration_choices' if profiles else 'default_accrual_profile',
+                'meaning': 'Absent declaration choices use standard accrual reporting; this does not establish an evidenced cash-basis election.'})
             profiles = profiles or {('TVA_DECA', False)}
             observations.extend(known.read(['write_date', 'form_type', 'choice_fields_json']))
             for form, cash in sorted(profiles):
@@ -46,6 +48,6 @@ class VatCompletion(models.AbstractModel):
                     issues.append({'code': 'vat_input_profile_unavailable', 'year': year, 'form': form,
                         'suggested_owner': 'internal_configuration', 'message': str(error)})
         providers.append({'capability': 'vat', 'state': 'issues' if issues else 'checked' if years else 'no_recorded_work',
-            'issues': issues, 'years': years, 'fingerprint_inputs': observations,
+            'issues': issues, 'years': years, 'profile_assumptions': assumptions, 'fingerprint_inputs': observations,
             'limits': 'Checks account/tag classification, profile support and filing regime. Does not establish source tax eligibility or filing readiness.'})
         return providers

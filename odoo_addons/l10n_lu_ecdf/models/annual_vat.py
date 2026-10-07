@@ -19,7 +19,8 @@ class LuAnnualVatDeclaration(models.Model):
     form_type = fields.Selection([('TVA_DECA','Standard annual'),('TVA_DECAS','Simplified annual')],default='TVA_DECA',required=True)
     choice_fields_json = fields.Text(default='{}',required=True)
     source_mode = fields.Selection([('manual','Evidenced field inputs'),('ledger','Odoo ledger')],default='ledger',required=True)
-    annual_mapping_json = fields.Text(default='{}',required=True)
+    legacy_annual_mapping_json = fields.Text(readonly=True, copy=False,
+        help='Archived pre-upgrade report mapping; never used for ledger classification. See native account overrides.')
     field_values_json = fields.Text(required=True,default='{}')
     adjustment_fields_json = fields.Text(default='{}',required=True)
     text_fields_json = fields.Text(default='{}',required=True)
@@ -53,7 +54,7 @@ class LuAnnualVatDeclaration(models.Model):
             self.filing_regime = self.company_id._lu_vat_declaration_regime()
 
     def write(self, values):
-        inputs={'form_type','choice_fields_json','company_id','year','filing_regime','source_mode','annual_mapping_json','field_values_json','adjustment_fields_json','text_fields_json','expense_rows_json','source_evidence_json','periodic_snapshots_json','periodic_version_ids','reconciliation_notes_json'}
+        inputs={'form_type','choice_fields_json','company_id','year','filing_regime','source_mode','field_values_json','adjustment_fields_json','text_fields_json','expense_rows_json','source_evidence_json','periodic_snapshots_json','periodic_version_ids','reconciliation_notes_json'}
         if set(values) & inputs:
             values={**values,'version_id':False,'file_reference':False,'preparation_state':'draft','ledger_snapshot_json':False,'exceptions_json':False}
         return super().write(values)
@@ -97,7 +98,9 @@ class LuAnnualVatDeclaration(models.Model):
                 mapping_provider='persistent_native_account_configuration',
                 mapping_contract={'model': 'account.account', 'annual_fields': 'lu_annual_vat_fields',
                     'purchase_category': 'lu_vat_purchase_category',
-                    'classification': 'Configure from accounting evidence once; no per-report mappings.'})
+                    'reason': 'lu_reporting_reason', 'evidence': 'lu_reporting_evidence_json',
+                    'reassessment': 'lu_reporting_review_required',
+                    'classification': 'Native defaults and explicit overrides are separate. Reassess retained overrides after purpose changes.'})
             return context
         except (ValueError, KeyError, TypeError) as exc:
             raise UserError(str(exc)) from exc
@@ -154,6 +157,11 @@ class LuAnnualVatDeclaration(models.Model):
         self.ensure_one()
         if self.company_id != self.env.company:
             raise UserError('Select the declaration company before preparation.')
+        if self.source_mode == 'manual':
+            # Explicit imported/source inputs are not ledger outputs. Validate
+            # and calculate them natively without erasing them on draft refresh.
+            self.working_draft_values()
+            return True
         old_reference=self.file_reference
         old_ledger=self.ledger_snapshot_json
         old_periods=self.periodic_snapshots_json
@@ -230,6 +238,15 @@ class LuAnnualVatDeclaration(models.Model):
         displayed = set(raw) | set(profile['formulas']) | {key for key, value in values.items() if value}
         return {'fields': {key: str(value) for key, value in values.items() if key in displayed},
                 'profile_sha256': profile['sha256'], 'source_evidence': evidence,
+                'input_provenance': {
+                    'base': {'kind': 'native_ledger_output' if self.source_mode == 'ledger' else 'evidenced_external_input',
+                             'fields': sorted(json.loads(self.field_values_json)),
+                             'evidence': evidence if self.source_mode != 'ledger' else [],
+                             'literal_copy_proven': False if self.source_mode != 'ledger' else None},
+                    'adjustments': {'kind': 'evidenced_external_adjustment', 'fields': sorted(adjustments),
+                                    'evidence': evidence if adjustments else []},
+                    'calculation_owner': 'Odoo',
+                    'limits': 'External evidence binding is required; exact source-copy selectors and treatment justification remain in operation receipts. No independent agent calculations are authorized.'},
                 'adjustment_fields': adjustments, 'expense_rows': expenses,
                 'text_fields': json.loads(self.text_fields_json), 'choices': json.loads(self.choice_fields_json),
                 'rounding_adjustments': rounding, 'issues': json.loads(self.exceptions_json or '[]'),

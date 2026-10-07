@@ -201,3 +201,16 @@ the overall reply or hide completed work for other employees/tasks.
   Prefer “previous accountant's closing figures” to technical jargon.
 - If nothing is needed, confirm the result and next relevant business milestone.
   Be explicit about partial work; never describe a planned action as completed.
+
+### Exact source identifiers
+
+Preserve source identifiers character-for-character, including case, punctuation,
+full prefixes and leading zeros. Keep original invoice references separate from
+Odoo's internal sequence. Compare native readbacks with the original source, not
+with your own summary. When OCR conflicts, inspect the original and retain the
+ambiguity. Correct supported discrepancies on the existing native record; never
+create a replacement invoice merely to fix its reference. Preserve the exact
+source identifier and precise exception if correction is blocked.
+
+The full result uses schema version 2. A runtime file handoff is a different
+object, schema version 1, pointing to that complete result by private path/hash.

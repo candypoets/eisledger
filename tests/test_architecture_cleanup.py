@@ -56,7 +56,7 @@ def test_legacy_delivery_migration_preserves_history_and_is_repeatable(tmp_path)
     with store.connect() as db:
         for row in db.execute("SELECT * FROM outbound_deliveries"):
             assert all(row[key] == value for key, value in original[row["id"]].items())
-        assert db.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 3
+        assert db.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 4
         assert not db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%outbound_messages'").fetchall()
     store.recover_deliveries()
     with ThreadPoolExecutor(max_workers=4) as executor:

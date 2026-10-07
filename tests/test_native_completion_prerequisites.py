@@ -46,7 +46,7 @@ def test_explicit_override_and_disabled_defaults_survive(services):
         def get_external_id(self):return {r.id:'account.1_lu_2020_account_7033' for r in self.rows}
     accounts=Accounts()
     def row(id,explicit='',enabled=True,country='LU'):
-        value = SimpleNamespace(id=id, name='Sales of services not mentioned above',lu_annual_vat_fields=explicit,lu_standard_reporting_defaults=enabled,
+        value = SimpleNamespace(id=id, name='Sales of services not mentioned above',lu_annual_vat_fields=explicit,lu_annual_vat_override_set=bool(explicit),lu_standard_reporting_defaults=enabled,
             code='703300',account_type='income',company_id=SimpleNamespace(country_id=SimpleNamespace(code=country)))
         value.with_context=lambda **kw:value
         return value
@@ -118,14 +118,15 @@ def test_pcn_provider_reuses_report_validator_and_native_aggregation(services):
     class Base:
         def _completion_providers(self,c,l):return []
     cls=methods('odoo_addons/l10n_lu_ecdf_annual_accounts/models/completion.py','AnnualCompletion',Base,
-                {'pcn_mapping_issues':services[1].pcn_mapping_issues})
+                {'pcn_mapping_issues':services[1].pcn_mapping_issues, 'UserError': ValueError})
     calls=[]
     accounts=[SimpleNamespace(id=1,code='703300',name='Services',lu_pcn_code=False,lu_default_pcn_code=False),
               SimpleNamespace(id=2,code='CUSTOM',name='Custom',lu_pcn_code=False,lu_default_pcn_code=False)]
     def read_group(domain,fields,groupby,lazy):
         calls.append((domain,fields,groupby));return [{'account_id':[r.id,r.name],'balance':10} for r in accounts]
     native=cls();native.env={'account.move.line':SimpleNamespace(read_group=read_group),
-                             'account.account':SimpleNamespace(browse=lambda ids:accounts)}
+                             'account.account':SimpleNamespace(browse=lambda ids:accounts),
+                             'lu.annual.accounts':SimpleNamespace(search=lambda domain:[])}
     company=SimpleNamespace(id=1,compute_fiscalyear_dates=lambda day:{'date_from':date(day.year,1,1),'date_to':date(day.year,12,31)})
     result=native._completion_providers(company,Lines([date(2025,1,2)]))[-1]
     assert len(result['issues'])==1 and result['issues'][0]['ids']==[2]

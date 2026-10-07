@@ -63,7 +63,7 @@ def test_native_context_requires_company_singleton_and_retains_unresolved_gaps(s
     exec(compile(ast.fix_missing_locations(ast.Module(body=[method], type_ignores=[])), '<native-context>', 'exec'), namespace)
     company = SimpleNamespace(id=1)
     record = SimpleNamespace(id=7, company_id=company, env=SimpleNamespace(company=company),
-        form_type='TVA_DECA', year=2026, annual_mapping_json='{"accounts":{},"tags":{}}',
+        form_type='TVA_DECA', year=2026, legacy_annual_mapping_json='{"accounts":{},"tags":{}}',
         exceptions_json='[{"kind":"unmapped_account","account_id":17}]', ensure_one=lambda: None)
     result = namespace['mapping_context'](record, field_ids=['002'])
     assert result['unresolved'] == [{'kind': 'unmapped_account', 'account_id': 17}]

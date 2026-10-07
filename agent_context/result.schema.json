@@ -504,6 +504,23 @@
     "Reply": {
       "additionalProperties": false,
       "properties": {
+        "language": {
+          "anyOf": [
+            {
+              "enum": [
+                "en",
+                "fr",
+                "de",
+                "lb"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Language"
+        },
         "subject": {
           "minLength": 1,
           "title": "Subject",
@@ -516,6 +533,7 @@
         }
       },
       "required": [
+        "language",
         "subject",
         "body"
       ],

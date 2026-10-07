@@ -190,6 +190,7 @@ def _parser(kind):
     elif kind == 'status': p.add_argument('value')
     elif kind == 'reply':
         p.add_argument('--subject', required=True); p.add_argument('--body', required=True)
+        p.add_argument('--language', choices=('en', 'fr', 'de', 'lb'))
     elif kind in {'action', 'missing', 'risk'}:
         p.add_argument('text', nargs='?')
         p.add_argument('--exception', help='Reuse the exact recorded reason in this explicitly selected summary list')
@@ -367,7 +368,7 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
                 'inspection': preview['inspection'], 'findings': preview['findings'], 'reviewed_preview_paths': preview['path']}
         audit_plan = template_plan(audit_decisions, bundle['template']['path'], job, root)
         result_decisions = {'status': decisions['status'], 'reply': {'subject': decisions['reply']['subject'],
-            'body': {'$text': decisions['reply']['body']}}, 'blocker_catalog': catalog,
+            'body': {'$text': decisions['reply']['body']}, 'language': decisions['reply'].get('language')}, 'blocker_catalog': catalog,
             'summary': {'actions': _summary_reasons(decisions, 'actions') + ['Source audit: ' + str((folder / 'audit.json').relative_to(root)) + '; operator decisions: ' + checkpoint['path']],
                 'missing_information': _summary_reasons(decisions, 'missing'), 'risks': _summary_reasons(decisions, 'risks'),
                 'odoo_records': {'$draft_refs': True, '$readback_refs': [bundle['verified_receipts']['path']] if bundle['verified_receipts'] else []},

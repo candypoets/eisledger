@@ -62,7 +62,7 @@ TOPICS = {
             'native': 'native N1[,N2] (--owner OWNER --message TEXT | --exception KEY); recorded exception reuses exact owner/reason, never changes native evidence or chooses readiness',
             'outcome': 'outcome O1[,O2] --exception KEY; every blocked receipt needs a selected owner-tagged exception; no retry or verified-reference conversion',
             'check': 'check S1[,S2] CODE passed|blocked|unknown [--evidence PATH] [--artifact BASENAME_STEM]; seven existing check codes, omitted=unknown, passed requires explicitly selected evidence',
-            'prose': 'note KEY TEXT; review TEXT (actual limits, mandatory); action TEXT; missing TEXT (real client fact); risk TEXT. action/missing/risk may use --exception KEY instead of TEXT to reuse the exact recorded reason. status STATUS; reply --subject TEXT --body internal/AUTHORED_REPLY.txt (mandatory plain UTF8 text)',
+            'prose': 'note KEY TEXT; review TEXT (actual limits, mandatory); action TEXT; missing TEXT (real client fact); risk TEXT. action/missing/risk may use --exception KEY instead of TEXT to reuse the exact recorded reason. status STATUS; reply --subject TEXT --body internal/AUTHORED_REPLY.txt [--language fr|en|de|lb] (mandatory plain UTF8 text)',
             'preview': 'preview --inspection internal/INSPECTION/inspection.json --findings TEXT --path ACTUALLY_VIEWED_PREVIEW; repeat --path, no implicit visual review',
             'payroll': 'payroll-case ACTUAL_ID; payroll-issue ACTUAL_CASE_ID ACTUAL_ISSUE_ID. Novel review package/correction/external evidence shapes use existing full result API',
             'syntax': 'One command per line, shell quoting, never executed. Quoted text heredoc, no Python or JSON authoring. Distinct source/scope handles can share explicitly identical decisions; no inferred grouping. All required judgments must be explicit.',
@@ -377,6 +377,7 @@ def help_contract(topic=None):
                 'accountant': 'one continuous Sol operator; helpers make no classifications or accounting calculations',
                 'topics': {name: value.get('command', value.get('scaffold')) for name, value in TOPICS.items()},
                 'detail': 'eisledger-odoo workbench-help TOPIC',
+                'routing': {'query': 'Read records with literal selectors', 'records': 'Mutation recipe schema, not records CLI reads', 'finish': 'Canonical completion; decide --prepare is the compatibility alias'},
                 'native_api': 'eisledger.accounting.workbench: inspect(query), apply(operations), settle(), status(keys=None,limit=40,after=0). contract() on current native versions.',
                 'generic_escape_hatch': 'Tenant call/batch/evidence APIs remain available; helper topics are not a permission allowlist.'}
     value = {'schema_version': 1, 'topic': topic, **TOPICS[topic]}

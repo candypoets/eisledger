@@ -134,6 +134,7 @@ class Preparation(StrictModel):
 
 
 class Reply(StrictModel):
+    language: Literal["en", "fr", "de", "lb"] | None = None
     subject: str = Field(min_length=1)
     body: str = Field(min_length=1)
 

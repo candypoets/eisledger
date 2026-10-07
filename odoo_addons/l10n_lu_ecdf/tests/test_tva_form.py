@@ -209,7 +209,7 @@ class TestTvaForm(TransactionCase):
         self.assertIn('unmapped_account',annual.exceptions_json)
         self.assertEqual(json.loads(annual.field_values_json)['701'],'100.00')
         annual.write({'adjustment_fields_json':'{"702":"17"}', 'source_evidence_json':'[{"reference":"synthetic posted tax supplement","sha256":"'+('a'*64)+'"}]'})
-        annual.annual_mapping_json=json.dumps({'accounts':{str(income.id):{'fields':['004'],'sign':-1,'reason':'Synthetic service revenue classification'}}})
+        income.write({'lu_annual_vat_fields': '004', 'lu_reporting_reason': 'Synthetic service revenue classification'})
         self.assertTrue(annual.action_prepare(),annual.exceptions_json)
         self.assertEqual(annual.preparation_state,'prepared')
         snapshot=json.loads(annual.version_id.snapshot_json)
@@ -251,17 +251,12 @@ class TestTvaForm(TransactionCase):
         sale, credit, outside, bill = (fixture[key] for key in ('sale','credit','outside','bill'))
         income = sale.invoice_line_ids.filtered(lambda line: line.display_type == 'product').account_id
         expense = bill.invoice_line_ids.filtered(lambda line: line.display_type == 'product').account_id
-        mapping = {'accounts': {
-            str(income.id): {'fields':['004'],'sign':-1,'reason':'Synthetic taxable goods activity'},
-            str(expense.id): {'fields':[],'reason':'Expense detail supplied separately in synthetic annex'},
-        }, 'tags': {
-            '472': {'field':None,'reason':'Turnover already classified from income accounts'},
-            '458': {'field':'077','reason':'Synthetic fully deductible purchase category'},
-        }}
+        income.write({'lu_annual_vat_fields': '002', 'lu_reporting_reason': 'Synthetic ordinary domestic goods activity'})
+        expense.write({'lu_annual_vat_fields': False, 'lu_vat_purchase_category': 'stocks',
+                       'lu_reporting_reason': 'Synthetic goods purchase; expense detail retained separately'})
         annual = env['lu.annual.vat.declaration'].create({
             'name':'Native annual invoice export','year':2024,'source_mode':'ledger',
             'filing_regime':'annual_only','choice_fields_json':'{"999":1}',
-            'annual_mapping_json':json.dumps(mapping),
         })
         self.assertTrue(annual.action_prepare(), annual.exceptions_json)
         snapshot = json.loads(annual.version_id.snapshot_json)

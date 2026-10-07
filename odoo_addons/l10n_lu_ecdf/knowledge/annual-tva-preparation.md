@@ -51,8 +51,14 @@ section F, page 11/13; SHA-256
 `d36761a8513338babf0664c4a3ec05d56c6470f95d4d97b032dc2296b02ce1b5`.
 The pinned 2025 fieldlist independently labels “Dépôt effectué” and “oui;998;non;999”.
 
-Supply `annual_mapping_json` for activity and deduction classifications not
-established by shared annual/periodic tax-tag definitions. Format:
+Configure native account overrides (`lu_annual_vat_fields`,
+`lu_vat_purchase_category`) with retained reason/evidence. Defaults and explicit
+overrides are separate; `lu_reporting_review_required` flags repurposed accounts.
+The obsolete report mapping is archived as `legacy_annual_mapping_json` and has
+no calculation effect. Never promote a historical report mapping to an account
+without evidence establishing its continuing scope. Historical reproduction scripts
+in `product/examples/ecdf/annual-expanded` and `annual-restored` target their original
+addon schema; they are retained evidence, not current operator recipes.
 
 Inspect installed annual labels and current mapping gaps directly with
 `eisledger-odoo annual-context ACTUAL_RECORD_ID --search 'literal label'` or
@@ -67,17 +73,8 @@ labels. This is read-only; Sol still chooses account/tag treatment from source
 evidence. No filesystem search, external fieldlist download or Python writer is
 needed for supported installed years. Unsupported profiles stay configuration gaps.
 
-```json
-{
-  "accounts": {"ODOO_ACCOUNT_ID": {"fields": ["004"], "sign": -1, "reason": "Evidence establishing the activity classification"}},
-  "tags": {"458": {"field": "077", "reason": "Evidence establishing this annual deduction category"}}
-}
-```
-
-This is an illustrative contract, not a universal mapping. An empty `fields` array
-or a null tag `field` requires a reason and records intentional exclusion; never
-ignore a nonzero amount merely to make a return generate. An unresolved mapping
-appears in `exceptions_json` and the computed supported amounts remain inspectable.
+Unresolved native mappings appear in `exceptions_json`; supported amounts remain
+inspectable. Explicitly clearing an override is distinct from enabling defaults.
 In cash mode, accrual account balances cannot automatically provide cash activity
 splits: use recognized tagged results with evidenced mappings or supplementary
 amounts, and explicitly explain any account exclusion.

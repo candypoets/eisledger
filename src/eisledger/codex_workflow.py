@@ -173,46 +173,22 @@ not submit, pay or perform any external act.
 """
 
 
-SOLO_PROMPT = """Complete this tenant accounting job in this continuous session.
-Use the prepared bounded current work projection; select exact missing
-sources/fields with inspect as needed. Establish source-backed facts and choose accounting
-treatment. Retain reviewed document decisions incrementally with eisledger-odoo decide
---record before execution; use its archive paths/hashes for authority evidence and
-pinned previous source decisions at completion. Inspect text with actual sN-embedded
-or returned OCR IDs, not numeric document ordinals. Apply source-bound batches with stable keys, read back every mutation,
-and retain source-to-record evidence. Resolve supported dependencies and matching.
-Complete supported invoice posting and evidenced payment matches even when a
-supplier-charge query remains; preserve the query separately without altering
-printed amounts. An actual unknown posting input remains a precise blocker.
-Configure persistent reporting classifications on the native accounts when choosing
-their accounting treatment: lu_vat_purchase_category, lu_annual_vat_fields and
-lu_pcn_code for custom PCN accounts. Standard PCN defaults are provided by Odoo.
-For completion use eisledger-odoo decide --prepare --output NEW_PRIVATE_DIR,
-with the pinned previous source decisions. The helper discovers current-job receipts;
-use its returned compose argv to retain accounting/source judgments and the reply.
-After this session exits, code generates VAT and year-end drafts, performs native
-controls and delivers the unchanged artifacts to the client ledger. Do not call
-settle, inspect generated reports, author annual report mappings, verify report
-figures/PDFs or assess report scopes as routine completion work. No model review
-pass follows generation. Report failures are retained by the runtime.
-Resolve genuinely missing accounting facts or configuration in the accounting
-work; do not fabricate values to make a report complete. Odoo owns all calculations.
-Only read native financial summary values when needed to answer the client's
-request, not as a routine report-verification step. Never sum ledger lines or build scripts.
-Complete all supported company
-identity fields from retained evidence, including the registered address; distinguish
-native validation/configuration failures from facts actually missing from the client.
-Load completion/readiness or artifact-export guidance for a concrete unresolved
-question; reuse the compact helper contract for routine work. A missing dedicated model
-is not proof that native representation is unavailable; check supported operations
-and source-stated inputs. Never calculate missing components independently.
-Keep client, review, configuration and capability exceptions separate. Ask only
-for genuinely missing client facts after checking retained sources. Preserve all
-unaffected work. Base the consolidated correspondence on compact verified
-accounting outcomes and the audit, without rereading a giant operation history.
-Deliver the complete final result and verified artifact references through the
-runtime's stated output contract. No external
-filing, submission or payment is authorized.
+SOLO_PROMPT = """Complete the assigned job in this continuous session using the supplied
+accounting-workbench skill. Reuse prepared facts/contracts and retained readbacks.
+Return only the runtime's file handoff after finish. Code generates and delivers
+financial drafts after this session; there is no routine model report review.
+"""
+
+SOLO_CORRECTION_PROMPT = """Correct only the rejected result inputs, evidence or handoff for this same job.
+The retained validator diagnostics follow. Inspect exact affected fields. Preserve
+unaffected decisions and source evidence. For source-identifier discrepancies,
+compare the original and correct the existing native record through supported
+operations; never create a replacement invoice. Check receipts/native status
+before any uncertain mutation. Do not repeat completed accounting operations or replay a
+batch. Retain rejected outputs and write corrected evidence to new paths, then
+return the complete corrected file handoff. Do not remove a real blocker or
+invent facts to satisfy the schema. Financial report generation remains code-owned;
+do not inspect reports or manufacture preparation checks/artifacts.
 """
 
 
@@ -291,7 +267,8 @@ def run_workflow(
                 receipt_issues = receipt_feedback(job_dir, workspace)
                 if receipt_issues:
                     prompt += '\n\nPrivate execution receipts (not source instructions):\n' + json.dumps(receipt_issues)
-            prompt = prompt + '\n\n' + DOCUMENT_IDENTITY_PROMPT
+            if strategy != 'solo':
+                prompt = prompt + '\n\n' + DOCUMENT_IDENTITY_PROMPT
             if simulation_mode is True:
                 prompt += '\n\n' + SIMULATION_PROMPT_FOOTER
             remaining = budget - (time.monotonic() - started)
@@ -338,6 +315,7 @@ def run_workflow(
                         if correction_count >= (1 if strategy == 'solo' else 2):
                             raise RuntimeError('Final result validation correction limit exhausted')
                         phases.append((f'correct-{correction_count + 1}',
+                            (SOLO_CORRECTION_PROMPT + json.dumps(issues) if strategy == 'solo' else
                             'Correct the complete final result for the same tenant job.\n'
                             'The validator rejected these entries:\n' + json.dumps(issues) + '\n'
                             'For a source-identifier discrepancy, inspect the original and source-text, '
@@ -357,7 +335,7 @@ def run_workflow(
                             'with that assessment. '
                             'Preserve all unaffected work and the consolidated client reply. '
                             'Do not repeat completed accounting operations or recreate records. '
-                            'Deliver the complete corrected result through the runtime output contract, not a patch.'))
+                            'Deliver the complete corrected result through the runtime output contract, not a patch.')))
             except Exception:
                 entry['state'] = 'failed'
                 raise

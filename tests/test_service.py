@@ -465,3 +465,41 @@ def test_unrelated_payroll_refusal_delivers_without_payroll_ledger_access(tmp_pa
     assert len(replies) == 1
     assert replies[0]["body"] == completed["result"]["reply"]["body"]
     assert "Payroll review notice" not in replies[0]["body"]
+
+
+def test_late_failure_retains_recovery_metadata_and_does_not_replay_on_redelivery(tmp_path):
+    import json
+    from eisledger.job_recovery import preserve
+    from eisledger.workbench_artifacts import save_private
+    from eisledger.workbench_completion import register
+    service = EisledgerService(settings(tmp_path))
+    service.create_client('client@example.com')
+    calls = []
+    class FailedRuntime:
+        def run(self, job_path, host_job_dir, host_workspace, secret=None):
+            job = json.loads(job_path.read_bytes())
+            receipt = {'key': 'posted-invoice-1', 'state': 'verified', 'request_sha256': 'a' * 64,
+                'sources': [{'reference': 'archive/source.pdf', 'sha256': 'b' * 64}],
+                'readbacks': [{'model': 'account.move', 'records': [{'id': 17, 'state': 'posted'}]}]}
+            ref = save_private(host_workspace, host_workspace / 'internal/posted-receipt.json', {'receipts': [receipt]})
+            register(host_job_dir, host_workspace, ref)
+            class Client:
+                def execute_kw(self, model, method, args, kwargs):
+                    calls.append(method)
+                    assert method == 'status'
+                    return {'operations': [{k: receipt[k] for k in ('key', 'state', 'request_sha256')} | {'receipt': receipt}]}
+            error = RuntimeError('Final result validation correction limit exhausted')
+            preserve(host_job_dir, host_workspace, job, Client(), error)
+            raise error
+    service.runtime = FailedRuntime()
+    incoming = mail('<late-failure@example>').model_copy(update={'text': 'Bonjour, voici mes factures.'})
+    job, _ = service.receive_mail(incoming)
+    failed = service.process_job(job['id'])
+    assert failed['status'] == 'failed' and failed['result'] is None
+    assert failed['recovery']['verified_operation_count'] == 1
+    assert failed['recovery']['accepted_result'] is False
+    assert service.store.prior_recoveries(job['tenant_id'])[0]['job_id'] == job['id']
+    assert 'Le traitement' in service.store.list_outbound(job['tenant_id'])[0]['body']
+    service.process_job(job['id'])
+    assert calls == ['status']
+    assert len(service.store.list_outbound(job['tenant_id'])) == 1

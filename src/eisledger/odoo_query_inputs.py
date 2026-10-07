@@ -143,3 +143,23 @@ def metadata_filters(selectors, metadata):
             raise ValueError('This operator requires a native scalar ordered/text field: ' + field)
         result.append([field, operator, parsed if operator in {'in', 'not in'} else parsed[0]])
     return result
+
+
+def recover_untyped_filters(argv):
+    """Executable equivalent for legacy untyped triples; never change an operator.
+
+    Only direct fields and scalar operators with an exact simple equivalent can
+    be translated. Native typed/dotted/complex filters keep their original form.
+    """
+    replacements = {'=': '--eq', '!=': '--ne', '>': '--gt', '>=': '--ge',
+                    '<': '--lt', '<=': '--le', 'ilike': '--like'}
+    result = ['eisledger-odoo']; changed = False; i = 0
+    while i < len(argv):
+        if argv[i] == '--where' and i + 3 < len(argv):
+            field, operator, literal = argv[i + 1:i + 4]
+            if (re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', field) and operator in replacements
+                    and ':' not in literal and not literal.startswith('-')):
+                result.extend([replacements[operator], field, literal])
+                changed = True; i += 4; continue
+        result.append(argv[i]); i += 1
+    return result if changed else None

@@ -5,3 +5,5 @@ from . import test_periodic_alignment
 
 from . import test_annual_deposit_status
 from . import test_purchase_reporting
+
+from . import test_reporting_upgrade

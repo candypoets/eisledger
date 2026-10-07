@@ -168,11 +168,11 @@ def test_one_export_failure_does_not_hide_other_supported_drafts(tmp_path):
 def native_working_draft(kind='vat', calculated=True, renderer_failure=False, annual_report=None):
     tree = ast.parse((ROOT / 'odoo_addons/l10n_lu_ecdf_base/models/accounting_workbench.py').read_text())
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'AccountingWorkbench')
-    method = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == '_retain_working_draft')
+    methods = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name in {'_retain_working_draft', '_render_working_pdf'}]
     namespace = {'json': json, 'base64': base64, 'hashlib': hashlib, 'canonical': canonical,
         'fields': SimpleNamespace(Date=SimpleNamespace(context_today=lambda _: date(2026, 10, 5))),
         'UserError': ValueError}
-    exec(compile(ast.fix_missing_locations(ast.Module(body=[method], type_ignores=[])), '<native-working-draft>', 'exec'), namespace)
+    exec(compile(ast.fix_missing_locations(ast.Module(body=methods, type_ignores=[])), '<native-working-draft>', 'exec'), namespace)
     class Row(SimpleNamespace):
         def write(self, values): self.__dict__.update(values)
     class Singleton(list):
@@ -200,6 +200,7 @@ def native_working_draft(kind='vat', calculated=True, renderer_failure=False, an
     class Env(dict): pass
     env = Env(env); env.company = Row(id=1); env.cr = Row(savepoint=nullcontext)
     wb = Row(env=env)
+    wb._render_working_pdf = lambda tracker, outcome: namespace['_render_working_pdf'](wb, tracker, outcome)
     outcome, _ = example(); outcome.pop('working_draft')
     outcome['checkpoint_id'] = tracker.id
     outcome['kind'] = kind; outcome['working_calculation_succeeded'] = calculated
@@ -370,3 +371,38 @@ def test_refresh_preserves_external_observation_without_duplicate_draft_case(tmp
     assert case.external_evidence[0].model_dump() == external
     assert len(case.artifacts) == 2 and case.purpose == 'draft'
     assert case.state != 'prepared'
+
+
+def test_export_transient_failure_retries_only_same_native_reads(tmp_path):
+    client = Client(); original = client.execute_kw; calls = []
+    def transient(model, method, args, kwargs):
+        calls.append((model, method, args, kwargs))
+        if model == 'ir.attachment' and len([c for c in calls if c[0] == model]) == 1:
+            raise RuntimeError('Transient transport error')
+        return original(model, method, args, kwargs)
+    client.execute_kw = transient
+    result = assessment(); refreshed, feedback = refresh_reports(client, tmp_path, 'job_retry', result)
+    assert refreshed['state'] == 'refreshed' and not feedback
+    assert sum(c[1] == 'settle' for c in calls) == 1
+    assert all(c[1] in {'settle', 'read'} for c in calls)
+    assert len(result['filing_preparations'][0]['artifacts']) == 2
+
+
+def test_renderer_retry_uses_same_snapshot_without_recalculating(tmp_path):
+    client = Client(); original = client.execute_kw
+    draft = client.reports[0]['working_draft']
+    pdf_id, pdf_sha = draft.pop('pdf_attachment_id'), draft.pop('pdf_sha256')
+    draft['render_blocker'] = {'reason': 'native_working_pdf_unavailable'}
+    calls = []
+    def retry(model, method, args, kwargs):
+        calls.append(method)
+        if method == 'retry_working_pdf':
+            report = deepcopy(client.reports[0]); target = report['working_draft']
+            target.pop('render_blocker'); target.update(pdf_attachment_id=pdf_id, pdf_sha256=pdf_sha)
+            return [report]
+        return original(model, method, args, kwargs)
+    client.execute_kw = retry
+    result = assessment(); refreshed, feedback = refresh_reports(client, tmp_path, 'job_render_retry', result)
+    assert refreshed['render_retries'] == [{'tracker_id': 7, 'state': 'recovered'}]
+    assert refreshed['delivery_failures'] == [] and not feedback
+    assert calls.count('settle') == 1 and calls.count('retry_working_pdf') == 1

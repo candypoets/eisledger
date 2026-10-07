@@ -454,7 +454,15 @@ class Store(ContributorStoreMixin):
         elif job:
             job["result"] = None
             job.pop("result_json", None)
+        if job:
+            raw = job.pop('recovery_json', None)
+            job['recovery'] = json.loads(raw) if raw else None
         return job
+
+    def prior_recoveries(self, tenant_id):
+        with self.connect() as connection:
+            rows = connection.execute("SELECT id, recovery_json FROM jobs WHERE tenant_id = ? AND recovery_json IS NOT NULL ORDER BY created_at DESC LIMIT 10", (tenant_id,)).fetchall()
+        return [{'job_id': row['id'], **json.loads(row['recovery_json'])} for row in rows]
 
     def start_job(self, job_id: str) -> bool:
         with self.connect() as connection:
@@ -476,12 +484,12 @@ class Store(ContributorStoreMixin):
                 (json.dumps(result, sort_keys=True), utcnow(), job_id),
             )
 
-    def fail_job(self, job_id: str, error: str) -> None:
+    def fail_job(self, job_id: str, error: str, recovery=None) -> None:
         with self.connect() as connection:
             connection.execute(
-                """UPDATE jobs SET status = 'failed', error = ?, finished_at = ?
+                """UPDATE jobs SET status = 'failed', error = ?, finished_at = ?, recovery_json = ?
                    WHERE id = ?""",
-                (error[:4000], utcnow(), job_id),
+                (error[:4000], utcnow(), json.dumps(recovery) if recovery else None, job_id),
             )
 
     def recoverable_jobs(self) -> list[str]:

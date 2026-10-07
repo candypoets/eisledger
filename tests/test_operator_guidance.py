@@ -64,3 +64,23 @@ def test_native_codex_document_budget_includes_current_complete_policy(tmp_path)
     command = _codex_command(tmp_path / 'final.json', tmp_path)
     assert f'project_doc_max_bytes={PROJECT_DOC_BYTES}' in command
     assert 'model_reasoning_effort="medium"' in command
+
+
+def test_current_skill_example_compiles_and_prompt_has_one_workflow():
+    import re
+    from eisledger.codex_workflow import SOLO_PROMPT
+    from eisledger.workbench_commands import compile_commands
+    root = Path(__file__).resolve().parents[1]
+    policy, skill = root / 'agent_context/AGENTS.md', root / 'skills/accounting-workbench/SKILL.md'
+    assert skill.stat().st_size <= SKILL_BYTES - 900  # Headroom for future compact instructions.
+    block = re.search(r"<<'WORK'\n(.*?)\nWORK", skill.read_text(), re.S).group(1)
+    plan = compile_commands(block, [{'source_id': 7, 'source_path': 'inbox/source.pdf', 'sha256': 'a' * 64}])
+    assert len(plan['records']) == 1
+    assert plan['records'][0]['expected']['state'] == 'posted'
+    prompt = _codex_prompt({'id': 'job-safe', 'tenant': {'id': 'tenant-safe'}}, {},
+        file_handoff=True, guidance=prepared_guidance(policy, skill)) + SOLO_PROMPT
+    assert 'finish --output NEW_DIR' in prompt
+    assert 'call/batch JSON' not in prompt
+    assert 'decide --prepare --output' not in prompt
+    for invariant in ('leading zeros', 'existing native record', 'original invoice references'):
+        assert invariant in policy.read_text()

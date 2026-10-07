@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': "Luxembourg eCDF TVA Declaration",
-    'version': "17.0.10.0.7",
+    'version': "17.0.10.0.8",
     'category': "Accounting/Localizations/Account Charts",
     'summary': "Monthly, quarterly and annual TVA XML with review PDF",
     'description': """

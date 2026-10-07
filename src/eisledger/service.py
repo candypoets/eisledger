@@ -946,12 +946,8 @@ class EisledgerService:
         domain = sender.rsplit("@", 1)[-1]
         external_message_id = f"<reply-{job['id']}@{domain}>"
         subject = _reply_subject(message.get("subject", ""), "Your accounting update")
-        body = (
-            "I received your message, but could not finish processing your accounting "
-            "request because of a technical problem. Your request remains unresolved; "
-            "this email does not confirm that the requested work is complete. "
-            "You do not need to resend your documents."
-        )
+        from .client_notices import notice
+        body = notice('processing_failed', text=str(message.get('body_text') or message.get('body') or ''))
         raw_path = self.workspaces.write_outbound(
             tenant["id"], outbound_id, sender, tenant["email"], subject, body,
             external_message_id, message["external_message_id"],
@@ -991,6 +987,7 @@ class EisledgerService:
                     "id": job_id,
                     "preparation_context": preparation_context(),
                     "previous_preparations": previous_preparations(self.store, tenant["id"]),
+                    "prior_recoveries": self.store.prior_recoveries(tenant["id"]),
                     "workspace": str(self.workspaces.workspace(tenant["id"])),
                     "tenant": {
                         "id": tenant["id"],
@@ -1162,7 +1159,14 @@ class EisledgerService:
                 self.store.set_tenant_status(tenant["id"], result["status"])
                 self.store.audit("job.succeeded", {"job_id": job_id}, tenant["id"])
             except Exception as exc:
-                self.store.fail_job(job_id, str(exc))
+                recovery = None
+                try:
+                    from .job_recovery import load
+                    recovery = load(self.workspaces.job_directory(job_id),
+                        self.workspaces.workspace(tenant['id']), job_id, tenant['id'])
+                except (OSError, ValueError, KeyError, TypeError):
+                    self.store.audit('job.recovery_evidence_invalid', {'job_id': job_id}, tenant['id'])
+                self.store.fail_job(job_id, str(exc), recovery=recovery)
                 self.store.set_tenant_status(tenant["id"], "agent_error")
                 self.store.audit(
                     "job.failed", {"job_id": job_id, "error": str(exc)}, tenant["id"]

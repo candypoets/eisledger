@@ -24,7 +24,7 @@ REPORT_INPUTS = ('period_start', 'period_end', 'previous_period_start', 'previou
     'agent_rcs', 'agent_vat', 'small_entity_confirmed', 'average_staff',
     'average_staff_confirmed', 'pcn_account_mapping_json', 'xml_source_evidence_json',
     'earnings_evidence_json', 'closing_move_ids', 'current_snapshot_csv', 'previous_snapshot_csv')
-ANNUAL_VAT_INPUTS = ('year', 'filing_regime', 'form_type', 'source_mode', 'annual_mapping_json',
+ANNUAL_VAT_INPUTS = ('year', 'filing_regime', 'form_type', 'source_mode',
     'adjustment_fields_json', 'text_fields_json', 'expense_rows_json', 'source_evidence_json',
     'periodic_version_ids', 'reconciliation_notes_json', 'choice_fields_json')
 
@@ -458,7 +458,7 @@ class AccountingWorkbench(models.AbstractModel):
                    'meaning': 'One posted invoice vote per partner/account/tax combination; candidates, not decisions.'}
         if partner_ids and need_history:
             history = self._candidate_read('account.move.line',
-                ['id', 'move_id', 'partner_id', 'account_id', 'tax_ids', 'date', 'display_type'],
+                ['id', 'move_id', 'partner_id', 'account_id', 'tax_ids', 'date', 'display_type', 'name', 'product_id'],
                 [('company_id', '=', company.id), ('move_id.state', '=', 'posted'),
                  ('move_id.move_type', 'in', move_types), ('partner_id', 'in', partner_ids),
                  ('display_type', '=', 'product')], 1000,
@@ -474,7 +474,8 @@ class AccountingWorkbench(models.AbstractModel):
                 seen.add((invoice, key))
                 entry = votes.setdefault(key, {'partner_id': key[0], 'account_id': key[1], 'tax_ids': list(key[2]),
                     'invoice_votes': 0, 'latest_source_record': invoice,
-                    'latest_source_line': row['id'], 'latest_date': row['date']})
+                    'latest_source_line': row['id'], 'latest_date': row['date'],
+                    'latest_line_description': row.get('name'), 'latest_product': row.get('product_id')})
                 entry['invoice_votes'] += 1
             history['votes'] = sorted(votes.values(), key=lambda row: (-row['invoice_votes'], row['account_id']))[:limit]
             history['votes_has_more'] = len(votes) > limit
@@ -514,7 +515,10 @@ class AccountingWorkbench(models.AbstractModel):
                     account_domain.append(('name', 'ilike', request['account_name']))
                 accounts = self._candidate_read('account.account',
                     ['id', 'code', 'name', 'account_type', 'deprecated', 'reconcile', 'group_id', 'company_id', 'company_ids', 'tax_ids',
-                     'lu_vat_purchase_category', 'lu_annual_vat_fields', 'lu_pcn_code', 'lu_default_pcn_code'],
+                     'lu_vat_purchase_category', 'lu_annual_vat_fields', 'lu_pcn_code', 'lu_default_pcn_code',
+                     'lu_default_annual_vat_fields', 'lu_default_purchase_category',
+                     'lu_annual_vat_override_set', 'lu_purchase_category_override_set',
+                     'lu_reporting_reason', 'lu_reporting_evidence_json', 'lu_reporting_review_required'],
                     account_domain, limit, ('code', 'name', 'account_type'))
                 forbidden = {'income', 'income_other'} if direction == 'purchase' else {'expense', 'expense_direct_cost', 'expense_depreciation'}
                 resolutions = self.env['account.account'].browse([r['id'] for r in accounts['records']])._lu_pcn_resolution(accounting_day.year)
@@ -523,6 +527,15 @@ class AccountingWorkbench(models.AbstractModel):
                     row['effective_annual_fields'] = effective[row['id']]
                     row['direction_compatible'] = row['account_type'] not in forbidden
                     row['pcn_resolution'] = resolutions[row['id']]
+                    row['selection_basis'] = ('explicit_id' if request.get('account_ids') else
+                        'native_name_match' if request.get('account_name') else 'posted_partner_history')
+                    row['posted_history'] = [vote for vote in history['votes'] if vote['account_id'] == row['id']]
+                    row['purpose'] = {'native_name': row['name'], 'native_type': row['account_type'],
+                        'evidenced_reason': row.get('lu_reporting_reason') or None}
+                    row['reporting_basis'] = {'annual': 'explicit_override' if row.get('lu_annual_vat_override_set') else 'native_default',
+                        'purchase_category': 'explicit_override' if row.get('lu_purchase_category_override_set') else 'native_default',
+                        'year': accounting_day.year, 'form': request.get('reporting_form', 'TVA_DECA')}
+                    row['tax_scope'] = 'Account tax_ids are native defaults only. Actual VAT consequences require selected transaction taxes, fiscal position and source treatment.'
                 accounts['reporting_context'] = reporting_context(accounting_day.year, accounts['records'],
                     form=request.get('reporting_form', 'TVA_DECA'), search=request.get('reporting_search'),
                     limit=limit, after=request.get('reporting_after', 0))
@@ -1005,7 +1018,7 @@ class AccountingWorkbench(models.AbstractModel):
                 domain = [('key', 'in', ['l10n_lu_ecdf.allocator_mode', 'l10n_lu_ecdf.allocator_url',
                                         'l10n_lu_ecdf.allocator_token'])]
             configuration[name] = model.search_read(domain, ['write_date'], order='id')
-        return digest({'working_draft_revision': 6,
+        return digest({'working_draft_revision': 7,
             'moves': moves.read(['state', 'date', 'write_date'], load=False),
             'lines': lines.read(['write_date'], load=False), 'inputs': inputs,
             'company': company.read([f for f, definition in company._fields.items()
@@ -1111,6 +1124,7 @@ class AccountingWorkbench(models.AbstractModel):
                 # inputs justify new work, rather than replay every settle.
                 fingerprint = observed_fingerprint
         except (UserError, ValueError, KeyError, TypeError) as exc:
+            outcome['calculation_failed'] = not outcome.get('working_calculation_succeeded', False)
             outcome['blockers'].append({'owner': 'configuration', 'reason': 'native_annual_vat_preparation_failed',
                 'detail': str(exc)[:1500], 'model': name, 'record_id': report.id})
         # A native error after preparing a version still leaves immutable
@@ -1189,6 +1203,10 @@ class AccountingWorkbench(models.AbstractModel):
                 snapshot['native_calculation'] = {key: value for key, value in calculation.items() if key != 'fields'}
                 outcome['working_calculation_succeeded'] = True
         except (UserError, ValueError, KeyError, TypeError) as exc:
+            outcome['calculation_failed'] = True
+            outcome['working_calculation_succeeded'] = False
+            outcome.setdefault('blockers', []).append({'owner': 'capability', 'reason': 'native_working_calculation_failed',
+                'model': outcome['model'], 'record_id': report.id})
             snapshot['blockers'].append({'owner': 'review', 'reason': str(exc)[:1500],
                                          'model': outcome['model'], 'record_id': report.id})
         raw = canonical(snapshot).encode()
@@ -1201,6 +1219,11 @@ class AccountingWorkbench(models.AbstractModel):
                  'tracker_id': tracker.id, 'basis': snapshot['basis'], 'row_count': len(snapshot['rows'])}
         outcome['working_draft'] = draft
         tracker.write({'result_json': canonical(outcome)})
+        self._render_working_pdf(tracker, outcome)
+
+    def _render_working_pdf(self, tracker, outcome):
+        draft = outcome['working_draft']
+        draft.pop('render_blocker', None)
         try:
             with self.env.cr.savepoint():
                 pdf, _ = self.env['ir.actions.report']._render_qweb_pdf(
@@ -1217,6 +1240,29 @@ class AccountingWorkbench(models.AbstractModel):
             draft['render_blocker'] = {'owner': 'capability', 'reason': 'native_working_pdf_unavailable',
                                        'detail': str(exc)[:1500]}
         tracker.write({'result_json': canonical(outcome)})
+
+    @api.model
+    def retry_working_pdf(self, tracker_ids):
+        """One caller-directed rendering retry; retained calculation is unchanged."""
+        company = self._company()
+        if (not isinstance(tracker_ids, list) or not 1 <= len(tracker_ids) <= 100
+                or any(type(value) is not int or value <= 0 for value in tracker_ids)
+                or len(set(tracker_ids)) != len(tracker_ids)):
+            raise UserError('Select 1..100 distinct native working draft IDs')
+        trackers = self.env['eisledger.accounting.draft'].search([
+            ('id', 'in', tracker_ids), ('company_id', '=', company.id)])
+        if set(trackers.ids) != set(tracker_ids):
+            raise UserError('Working draft company/identity mismatch')
+        results = []
+        for tracker in trackers:
+            outcome = json.loads(tracker.result_json)
+            draft = outcome.get('working_draft', {})
+            if draft.get('tracker_id') != tracker.id:
+                raise UserError('Retained working draft identity mismatch')
+            if draft.get('render_blocker') and not draft.get('pdf_attachment_id'):
+                self._render_working_pdf(tracker, outcome)
+            results.append(outcome)
+        return results
 
     @api.model
     def settle(self, include_current=False, prepare_filings=False):
@@ -1336,6 +1382,7 @@ class AccountingWorkbench(models.AbstractModel):
                         outcome.update(version_id=version.id, artifacts=version.read(['xml_sha256', 'snapshot_sha256', 'pdf_sha256'])[0])
                     tracker.write({'fingerprint': fingerprint, 'report_id': report.id, 'result_json': canonical(outcome)})
                 except (UserError, ValueError, KeyError, TypeError) as exc:
+                    outcome['calculation_failed'] = not outcome.get('working_calculation_succeeded', False)
                     outcome.update(state=report.state, readiness='preparing',
                         blockers=[{'owner': 'configuration',
                                    'reason': str(exc)[:1500],

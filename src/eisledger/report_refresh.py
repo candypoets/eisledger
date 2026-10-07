@@ -30,7 +30,8 @@ def draft_preparations(native, workspace, evidence):
                 'generator_version': 'native-working-draft-v5' if artifact in working else 'immutable-v' + str(report['version_id']),
                 'schema_id': 'ecdf-v2' if xml else None,
                 'odoo_records': [{'model': report['model'], 'id': report['record_id'], 'payload_sha256': None}]})
-        problems = [*report.get('blockers', []), *[row for row in native.get('export_errors', [])
+        problems = [*report.get('blockers', []),
+                    *([report['working_draft']['render_blocker']] if report.get('working_draft', {}).get('render_blocker') else []), *[row for row in native.get('export_errors', [])
                     if (row['model'], row['record_id']) == (report['model'], report['record_id'])]]
         blockers = [{'code': row.get('reason', 'native_report_exception')[:100],
                      'message': json.dumps(row, ensure_ascii=False, default=str)[:2000]} for row in problems]
@@ -53,6 +54,22 @@ def draft_preparations(native, workspace, evidence):
 def refresh_reports(client, workspace: Path, job_id: str, result: dict) -> tuple[dict, list[dict]]:
     workspace = Path(workspace).resolve()
     native = client.execute_kw(MODEL, 'settle', [], {'include_current': True})
+    render_retries = []
+    for index, report in enumerate(native.get('reports', [])):
+        draft = report.get('working_draft', {})
+        if draft.get('render_blocker') and not draft.get('pdf_attachment_id'):
+            try:
+                retried = client.execute_kw(MODEL, 'retry_working_pdf', [],
+                    {'tracker_ids': [draft['tracker_id']]})
+                if (len(retried) != 1 or any(retried[0].get(k) != report.get(k)
+                        for k in ('kind', 'model', 'record_id', 'scope', 'checkpoint_id'))
+                        or retried[0].get('working_draft', {}).get('snapshot_sha256') != draft['snapshot_sha256']):
+                    raise ValueError('Working rendering retry identity/snapshot mismatch')
+                native['reports'][index] = retried[0]
+                render_retries.append({'tracker_id': draft['tracker_id'], 'state':
+                    'failed' if retried[0]['working_draft'].get('render_blocker') else 'recovered'})
+            except (OSError, ValueError, RuntimeError):
+                render_retries.append({'tracker_id': draft['tracker_id'], 'state': 'failed'})
     deliver_settlement_partial(client, native, workspace)
     export_errors = native['export_errors']
     # Keep older immutable copies downloadable, but identify which copies were
@@ -99,6 +116,15 @@ def refresh_reports(client, workspace: Path, job_id: str, result: dict) -> tuple
     validated_preparations(prepared)
     result['filing_preparations'] = prepared['filing_preparations']
     state = 'partial' if export_errors else 'blocked' if native.get('blockers') else 'refreshed'
-    return {'state': state, 'settlement': ref,
+    delivery_failures = [{'model': report['model'], 'record_id': report['record_id'],
+        'reason': 'native_report_calculation_failed' if report.get('calculation_failed') else 'native_working_pdf_unavailable'} for report in native.get('reports', [])
+        if report.get('calculation_failed') or report.get('working_draft', {}).get('render_blocker')]
+    delivery_failures.extend({'model': blocker.get('model'), 'reason': blocker['reason']}
+        for blocker in native.get('blockers', [])
+        if blocker.get('reason') in {'native_report_model_missing', 'native_annual_vat_schema_incomplete'})
+    if delivery_failures:
+        state = 'partial'
+    return {'state': state, 'settlement': ref, 'render_retries': render_retries,
+            'delivery_failures': delivery_failures,
             **settlement_brief(native), 'export_errors': export_errors,
             'model_review_requested': False}, []

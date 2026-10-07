@@ -149,7 +149,7 @@ def native():
 
     def annual(values):
         row = AnnualRow(id=len(env[ANNUAL].rows) + 1, _name=ANNUAL, **values,
-            form_type='TVA_DECA', annual_mapping_json='{}', adjustment_fields_json='{}',
+            form_type='TVA_DECA', legacy_annual_mapping_json='{}', adjustment_fields_json='{}',
             text_fields_json='{}', expense_rows_json='[]', source_evidence_json='[]',
             periodic_version_ids=Rows(), reconciliation_notes_json='{}', choice_fields_json='{}',
             periodic_snapshots_json='[]', field_values_json='{}', ledger_snapshot_json=False,
@@ -228,7 +228,10 @@ def test_blocked_native_computation_survives_and_is_cached_until_evidenced_input
     assert result['native_computation']['sha256'] == hashlib.sha256(report.ledger_snapshot_json.encode()).hexdigest()
     again, _ = run(native)
     assert again['reused_blocker'] and report.prepare_calls == 1
-    report.annual_mapping_json = '{"accounts":{"8":{"fields":[],"reason":"source classification"}}}'
+    report.legacy_annual_mapping_json = '{"accounts":{"8":{"fields":[],"reason":"source classification"}}}'
+    run(native)
+    assert report.prepare_calls == 1  # Archived report mapping has no calculation effect.
+    report.source_evidence_json = '[{"reference":"source","sha256":"' + 'a' * 64 + '"}]'
     run(native)
     assert report.prepare_calls == 2
 

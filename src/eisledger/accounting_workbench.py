@@ -258,11 +258,21 @@ def deliver_settlement_partial(client, result, workspace):
     """Keep native outcomes and unaffected exports after a delivery failure."""
     errors = []
     for report in result.get('reports', []):
-        try:
-            deliver_settlement(client, {'reports': [report]}, workspace)
-        except (OSError, ValueError, RuntimeError) as exc:
-            errors.append({'model': report['model'], 'record_id': report['record_id'],
-                           'reason': 'native_report_export_failed', 'detail': str(exc)[:1000]})
+        for attempt in range(2):
+            try:
+                deliver_settlement(client, {'reports': [report]}, workspace)
+                break
+            except (OSError, RuntimeError) as exc:
+                # Export only: repeat reads of the same native artifact IDs.
+                # No settlement/posting replay and no retry on integrity errors.
+                if attempt == 0:
+                    continue
+                errors.append({'model': report['model'], 'record_id': report['record_id'],
+                               'reason': 'native_report_export_failed', 'detail': str(exc)[:1000], 'attempts': 2})
+            except ValueError as exc:
+                errors.append({'model': report['model'], 'record_id': report['record_id'],
+                               'reason': 'native_report_export_failed', 'detail': str(exc)[:1000], 'attempts': 1})
+                break
     result['export_errors'] = errors
     result['delivery_state'] = 'partial' if errors else 'delivered'
     return result

@@ -39,8 +39,8 @@ def test_feedback_preserves_rejected_candidate_and_only_returns_static_errors(tm
     original = path.read_bytes()
     errors = agent_runner._final_validation_feedback(path)
     assert errors == [
-        {'location': ['filing_preparations', index],
-         'message': 'Value error, Prepared package requires exact period and no blockers'}
+        {'code': 'value_error', 'location': ['filing_preparations', index],
+         'message': 'Prepared package requires exact period and no blockers'}
         for index in range(2)
     ]
     assert 'PRIVATE_SOURCE_DATA' not in json.dumps(errors)
@@ -101,9 +101,10 @@ def test_real_feedback_resumes_same_session_without_restarting_accounting(
     assert not (job / 'result.json').exists()  # No intermediate candidate delivered.
 
 
-def test_readiness_feedback_does_not_swallow_unrelated_validation_failure(tmp_path):
+def test_schema_feedback_sanitizes_non_readiness_contract_errors(tmp_path):
     candidate = blocked_candidate()
     candidate['summary']['odoo_records'] = 'INVALID_PRIVATE_DATA'
     path = tmp_path / 'final.json'; path.write_text(json.dumps(candidate))
-    with pytest.raises(ValidationError):
-        agent_runner._final_validation_feedback(path)
+    errors = agent_runner._final_validation_feedback(path)
+    assert any(e['code'] == 'list_type' and e['location'] == ['summary', 'odoo_records'] for e in errors)
+    assert 'INVALID_PRIVATE_DATA' not in json.dumps(errors)

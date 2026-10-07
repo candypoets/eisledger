@@ -175,7 +175,7 @@ Do not rerun unrelated periods or promise an unscheduled future job.
 ## Complete accounting and hand off
 
 For routine accounting, finish through the accounting-workbench skill's
-`decide --prepare --output NEW_DIR` path. Verify changed accounting records against
+`finish --output NEW_DIR` path. Verify changed accounting records against
 source evidence. Keep every unresolved accounting fact and client question explicit.
 Code then calculates VAT and annual-account drafts, runs native controls and exports
 unchanged reports after Sol exits. Do not generate, inspect or verify report PDFs,
