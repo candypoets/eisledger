@@ -147,6 +147,14 @@ def annual_snapshot(*, year, period_start, period_end, accounts, average_staff, 
         if end > today: issues.append({'kind': 'financial_period_open'})
         if small_entity_confirmed is not True: issues.append({'kind': 'presentation_eligibility_unconfirmed'})
         if staff is None: issues.append({'kind': 'average_staff_unconfirmed'})
+        opposite = [item for item in accounts if item.get('source_account_id') and item.get('pcn_code') in ('4015', '44113', '44123')
+                    and (money(item.get('current', 0)) or money(item.get('previous', 0)))]
+        if opposite:
+            # Correctly presented, but often unapplied payments or unposted invoices/bills.
+            issues.append({'kind': 'opposite_partner_balances_presented',
+                           'rows': [{'pcn_code': item['pcn_code'], 'source_code': item['code'],
+                                     'current': item.get('current', '0'), 'previous': item.get('previous', '0')} for item in opposite],
+                           'meaning': 'Customer credit or supplier debit balances are presented separately; confirm unapplied payments and unposted documents.'})
         gaps = pcn_mapping_issues(year, accounts)
         issues.extend({'kind': 'pcn_classification_missing', **gap} for gap in gaps)
         missing = {gap['source_code'] for gap in gaps}

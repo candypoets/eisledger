@@ -348,3 +348,21 @@ def test_process_death_releases_running_lock_but_not_uncertain_mutation(paths):
     row, = summaries(job, workspace)
     assert row['state'] == 'failed_or_uncertain' and row['rpc_started'] == 1
     assert row['rpc_succeeded'] == 0 and feedback(job, workspace)
+
+
+def test_completed_read_only_calls_before_a_local_failure_need_no_review(paths):
+    from eisledger.odoo_receipts import read_only
+    job, workspace = paths
+    receipt = CommandReceipt(job)
+    receipt.event('rpc_started', operation='eisledger.accounting.workbench.completion_validate')
+    receipt.event('rpc_succeeded', operation='eisledger.accounting.workbench.completion_validate')
+    receipt.event('failed'); receipt.output.close()
+    row, = summaries(job, workspace)
+    assert not row['failed_or_uncertain'] and row['state'] == 'read_only_completed_then_failed'
+    assert not feedback(job, workspace)
+    # A write that may have been dispatched still requires review.
+    uncertain = failed(job)
+    assert uncertain in ' '.join(feedback(job, workspace))
+    assert read_only(['eisledger.accounting.workbench.completion_validate', 'account.move.search_read'])
+    assert not read_only(['eisledger.accounting.workbench.completion_validate', 'eisledger.accounting.workbench.apply'])
+    assert not read_only(['account.move.write']) and not read_only([])

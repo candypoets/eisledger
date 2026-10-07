@@ -3,6 +3,7 @@
 These describe accounting classifications, not invoice facts or tax arithmetic.
 Custom accounts/treatments can override them on the native account record.
 """
+import re
 
 PURCHASE_CATEGORIES = [('stocks', 'Stocks'), ('fixed_assets', 'Capital expenditure'),
                        ('operating', 'Operating expenditure')]
@@ -23,6 +24,15 @@ def account_defaults(code, account_type):
     elif code.startswith('706') and account_type == 'income':
         fields = '002'
     return fields, category
+
+
+def default_classification(code, account_type, tag_names):
+    """Native default annual fields and purchase category, without overrides."""
+    fields, category = account_defaults(code or '', account_type)
+    # LU chart account tags also contain three-digit PCN statement IDs.
+    # Only explicitly namespaced VAT tags may override VAT defaults.
+    tagged = [match[1] for match in (re.match(r'^TVA_DECA:(\d{3})$', name or '') for name in tag_names) if match]
+    return ' '.join(tagged) or fields, category
 
 
 def deduction_field(periodic_field, category):

@@ -40,7 +40,6 @@ def test_selectors_preserve_literals_types_order_and_native_semantics():
 
 
 @pytest.mark.parametrize('selector', [
-    ['name', '=', 'private-no-prefix'], ['name', '=', 'json:private'],
     ['active', '=', 'bool:False'], ['partner_id', '=', 'int:17.0'],
     ['partner_id', '=', 'int:true'], ['id', 'in', 'ids:17,17'],
     ['id', 'in', 'ids:0,17'], ['id', 'in', 'ids:'], ['id', '=', 'ids:17'],
@@ -272,3 +271,51 @@ def test_native_form_cli_saves_observations_without_source_claim(environment, mo
     assert result['native_defaults']['company_type']=='person'
     assert result['result_handle'].startswith('internal/partner-form.json@')
     assert 'not source evidence' in result['semantics']
+
+
+@pytest.mark.parametrize('argv,expected', [
+    (('--where', 'code', '=like', '61%'), ['code', '=like', '61%']),
+    (('--where', 'code =like 61%'), ['code', '=like', '61%']),
+    (('--where', 'name ilike deposit'), ['name', 'ilike', 'deposit']),
+    (('--where', 'name', 'not', 'ilike', 'deposit'), ['name', 'not ilike', 'deposit']),
+    (('--where', 'name not ilike office support'), ['name', 'not ilike', 'office support']),
+    (('--where', 'code', 'in', '001,false'), ['code', 'in', ['001', 'false']]),
+    (('--where', 'deprecated', '=', 'false'), ['deprecated', '=', False]),
+])
+def test_untyped_where_takes_native_type_and_keeps_the_operator(environment, monkeypatch, capsys, argv, expected):
+    seen = []
+    def execute(model, method, args, kwargs):
+        if method == 'fields_get':
+            return {'id': {'type': 'integer'}, 'code': {'type': 'char'}, 'name': {'type': 'char'},
+                    'deprecated': {'type': 'boolean'}}
+        seen.append(args[0])
+        return []
+    monkeypatch.setattr(odoo_cli, '_client', lambda: SimpleNamespace(execute_kw=execute))
+    invoke(monkeypatch, 'records', 'account.account', '--fields', 'id', 'code', *argv)
+    json.loads(capsys.readouterr().out)
+    assert seen == [['&', ['id', '>', 0], expected]]
+
+
+def test_oversized_limit_is_clamped_with_complete_paging(environment, monkeypatch, capsys):
+    limits = []
+    def execute(model, method, args, kwargs):
+        if method == 'fields_get':
+            return {'id': {'type': 'integer'}, 'code': {'type': 'char'}}
+        limits.append(kwargs['limit'])
+        return [{'id': i, 'code': str(i)} for i in range(1, kwargs['limit'] + 1)]
+    monkeypatch.setattr(odoo_cli, '_client', lambda: SimpleNamespace(execute_kw=execute))
+    invoke(monkeypatch, 'records', 'account.account', '--fields', 'id', 'code', '--where', 'code =like 6%', '--limit', '200')
+    result = json.loads(capsys.readouterr().out)
+    assert limits and max(limits) <= 101
+    assert result['limit'] == {'requested': 200, 'applied': 100,
+                               'meaning': 'Page size is at most 100; follow next_after while has_more is true.'}
+    assert result['has_more'] is True and result['next_after']
+
+
+@pytest.mark.parametrize('where', [('partner_id.name', 'ilike', 'Acme'), ('code', 'between', '1'), ('code =like',),
+                                   ('id', 'child_of', '17'), ('code', '=', '')])
+def test_unsupported_untyped_where_fails_locally_with_guidance(environment, monkeypatch, capsys, where):
+    monkeypatch.setattr(odoo_cli, '_client', lambda: pytest.fail('No client for invalid local input'))
+    with pytest.raises(SystemExit):
+        invoke(monkeypatch, 'records', 'account.account', '--fields', 'id', '--where', *where)
+    assert json.loads(capsys.readouterr().err)['ledger_dispatch'] == 'not_called'

@@ -103,6 +103,23 @@ class RecordedClient:
         return getattr(self.client, name)
 
 
+# Completed calls to these operations cannot leave a partial accounting write, so a
+# command that failed afterwards (for example on local validation) needs no review.
+READ_ONLY_METHODS = {'search', 'search_read', 'search_count', 'read', 'read_group', 'fields_get',
+                     'name_search', 'name_get', 'default_get', 'check_access_rights'}
+READ_ONLY_OPERATIONS = {
+    'eisledger.accounting.workbench.inspect', 'eisledger.accounting.workbench.status',
+    'eisledger.accounting.workbench.contract', 'eisledger.accounting.workbench.completion_check',
+    'eisledger.accounting.workbench.completion_validate', 'eisledger.accounting.knowledge.describe',
+    'lu.annual.vat.declaration.mapping_context', 'eisledger.authority.document.describe_application',
+}
+
+
+def read_only(operations) -> bool:
+    return bool(operations) and all(operation in READ_ONLY_OPERATIONS
+        or operation.rsplit('.', 1)[-1] in READ_ONLY_METHODS for operation in operations)
+
+
 def summaries(job: Path, workspace: Path) -> list[dict]:
     calls, reviews = job / 'odoo-calls', job / 'odoo-call-reviews'
     paths = sorted(calls.glob('*.jsonl')) if calls.exists() else []
@@ -143,13 +160,16 @@ def summaries(job: Path, workspace: Path) -> list[dict]:
                     review = None  # Changed evidence needs renewed review.
             except (ValueError, OSError):
                 review = None
+        operations = list(dict.fromkeys(e['operation'] for e in events if 'operation' in e))
+        if failed and started == completed and read_only(operations):
+            failed = False; state = 'read_only_completed_then_failed'
         results.append({'id': path.stem, 'failed_or_uncertain': failed,
                         'state': state,
                         'blocked_pre_dispatch':any(e['status']=='preflight_blocked' for e in events),
                         'ledger_rpc_proven_not_called': not_called,
                         'observed_at_ns': events[-1]['at_ns'],
                         'rpc_started': started, 'rpc_succeeded': completed,
-                        'operations': list(dict.fromkeys(e['operation'] for e in events if 'operation' in e)),
+                        'operations': operations,
                         'review': review})
     return results
 

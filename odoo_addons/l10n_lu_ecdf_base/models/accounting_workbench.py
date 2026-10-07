@@ -4,6 +4,7 @@ Sol chooses facts/treatment. Native methods own calculations. No credentials,
 external authority, event scheduler, independent accounting engine or sudo.
 """
 import calendar
+import re
 import base64
 import hashlib
 from datetime import date, timedelta
@@ -383,8 +384,11 @@ class AccountingWorkbench(models.AbstractModel):
     def _candidate_context(self, company, request, limit):
         """Operator-selected context, not a classifier or automatic treatment lane."""
         if not isinstance(request, dict) or set(request) - {
-                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'tax_ids', 'mapping_selection', 'accounting_date', 'sections', 'reporting_search', 'reporting_form', 'reporting_after'}:
+                'direction', 'move_type', 'partner_ids', 'partner_name', 'account_ids', 'account_name', 'account_code', 'tax_ids', 'mapping_selection', 'accounting_date', 'sections', 'reporting_search', 'reporting_form', 'reporting_after'}:
             raise UserError('candidate_context requires the documented native selectors')
+        if 'account_code' in request and (not isinstance(request['account_code'], str)
+                or not re.fullmatch(r'[0-9]{1,12}', request['account_code'])):
+            raise UserError('candidate_context account_code requires a 1..12 digit chart code prefix')
         if any(k in request for k in ('reporting_search', 'reporting_form', 'reporting_after')) and not request.get('accounting_date'):
             raise UserError('Reporting metadata selection requires the actual accounting_date')
         if request.get('reporting_form', 'TVA_DECA') not in {'TVA_DECA', 'TVA_DECAS'}:
@@ -438,7 +442,7 @@ class AccountingWorkbench(models.AbstractModel):
         rid = lambda value: value[0] if isinstance(value, (list, tuple)) and value else value
         # History is a dependency only when requested or needed to find candidates.
         need_history = ('history' in sections
-                        or 'accounts' in sections and not (request.get('account_ids') or request.get('account_name'))
+                        or 'accounts' in sections and not (request.get('account_ids') or request.get('account_name') or request.get('account_code'))
                         or 'taxes' in sections and not request.get('tax_ids'))
         partners = {'state': 'not_requested', 'records': [], 'has_more': None}
         if ('partners' in sections or need_history) and (request.get('partner_ids') or request.get('partner_name')):
@@ -501,10 +505,10 @@ class AccountingWorkbench(models.AbstractModel):
             else:
                 account_domain = None
             account_ids = request.get('account_ids') or [row['account_id'] for row in history['votes']]
-            if not account_ids and not request.get('account_name'):
+            if not account_ids and not request.get('account_name') and not request.get('account_code'):
                 accounts = {'state': 'not_selected', 'reason': 'no_selected_accounts_or_posted_history',
                             'records': [], 'has_more': None,
-                            'next_action': 'Select actual account IDs or an account name; no chart prefix is a treatment candidate.'}
+                            'next_action': 'Select actual account IDs, an account name or a chart code prefix; a listed account is a candidate, not a treatment.'}
             elif account_domain is None:
                 accounts = {'state': 'unknown', 'reason': 'native_account_model_or_company_scope_unavailable',
                             'records': [], 'has_more': None}
@@ -513,6 +517,8 @@ class AccountingWorkbench(models.AbstractModel):
                     account_domain.append(('id', 'in', account_ids))
                 if request.get('account_name'):
                     account_domain.append(('name', 'ilike', request['account_name']))
+                if request.get('account_code'):
+                    account_domain.append(('code', '=like', request['account_code'] + '%'))
                 accounts = self._candidate_read('account.account',
                     ['id', 'code', 'name', 'account_type', 'deprecated', 'reconcile', 'group_id', 'company_id', 'company_ids', 'tax_ids',
                      'lu_vat_purchase_category', 'lu_annual_vat_fields', 'lu_pcn_code', 'lu_default_pcn_code',
@@ -528,7 +534,8 @@ class AccountingWorkbench(models.AbstractModel):
                     row['direction_compatible'] = row['account_type'] not in forbidden
                     row['pcn_resolution'] = resolutions[row['id']]
                     row['selection_basis'] = ('explicit_id' if request.get('account_ids') else
-                        'native_name_match' if request.get('account_name') else 'posted_partner_history')
+                        'native_name_match' if request.get('account_name') else
+                        'native_code_prefix' if request.get('account_code') else 'posted_partner_history')
                     row['posted_history'] = [vote for vote in history['votes'] if vote['account_id'] == row['id']]
                     row['purpose'] = {'native_name': row['name'], 'native_type': row['account_type'],
                         'evidenced_reason': row.get('lu_reporting_reason') or None}

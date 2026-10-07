@@ -261,6 +261,7 @@ def test_final_receipt_veto_replaces_successful_composition_instruction(tmp_path
     monkeypatch.setattr(workbench_decisions, 'compose', lambda *a, **k: {
         'valid': True, 'handoff': {'result_path': 'internal/result.json'},
         'next_action': 'Handoff validated. Finish the response.'})
+    monkeypatch.setattr(workbench_decisions, 'precheck', lambda *a, **k: None)
     monkeypatch.setattr(odoo_receipts, 'feedback', lambda *a, **k: ['Unreviewed failed native call'])
     monkeypatch.setattr(odoo_cli, '_client', lambda *a, **k: pytest.fail('Local receipt veto must not query Odoo'))
     monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'decide', 'internal/bundle.json',

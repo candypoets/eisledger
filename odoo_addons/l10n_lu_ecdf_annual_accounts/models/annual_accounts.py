@@ -172,6 +172,48 @@ class LuAnnualAccounts(models.Model):
         )
         return {item["account_id"][0]: item["balance"] for item in groups if item["account_id"]}
 
+    def _opposite_partner_balances(self, date_to, accounts):
+        """Per-partner balances on the opposite side of each account's normal side.
+
+        Official PCN 2020 presents customers with a credit balance (4015) and
+        suppliers with a debit balance (44113/44123) separately; netting them
+        into debtors/creditors would offset assets and liabilities.
+        """
+        if not accounts:
+            return {}
+        groups = self.env["account.move.line"].read_group(
+            [
+                ("company_id", "=", self.company_id.id),
+                ("parent_state", "=", "posted"),
+                ("date", "<=", date_to),
+                ("move_id", "not in", self._checked_closing_moves().ids),
+                ("account_id", "in", accounts.ids),
+            ],
+            ["balance:sum"],
+            ["account_id", "partner_id"],
+            lazy=False,
+        )
+        receivable = set(accounts.filtered(lambda a: a.account_type == "asset_receivable").ids)
+        result = {}
+        for item in groups:
+            account_id = item["account_id"][0]
+            balance = Decimal(str(item["balance"]))
+            if (balance < 0) if account_id in receivable else (balance > 0):
+                result[account_id] = result.get(account_id, Decimal(0)) + balance
+        return result
+
+    @staticmethod
+    def _opposite_balance_pcn(account):
+        """Official opposite-balance PCN leaf for a trade receivable/payable account."""
+        code = account.lu_pcn_code or account.lu_default_pcn_code or account.code or ""
+        if account.account_type == "asset_receivable" and code.startswith("401") and not code.startswith(("4015", "4019")):
+            return "4015"
+        if account.account_type == "liability_payable" and code.startswith("4411") and not code.startswith("44113"):
+            return "44113"
+        if account.account_type == "liability_payable" and code.startswith("4412") and not code.startswith("44123"):
+            return "44123"
+        return None
+
     @staticmethod
     def _decode_snapshot(payload, label):
         if not payload:
@@ -235,6 +277,9 @@ class LuAnnualAccounts(models.Model):
         ending_previous = self._grouped_balances(previous_end)
         before_previous = self._grouped_balances(previous_start + relativedelta(days=-1))
         accounts = self.env['account.account'].browse(sorted(set(ending_current) | set(ending_previous) | set(before_current) | set(before_previous)))
+        trade = accounts.filtered(self._opposite_balance_pcn)
+        opposite_current = self._opposite_partner_balances(self.period_end, trade)
+        opposite_previous = self._opposite_partner_balances(previous_end, trade)
         result = []
         carried = {'current': Decimal(0), 'previous': Decimal(0)}
         for account in accounts:
@@ -257,6 +302,16 @@ class LuAnnualAccounts(models.Model):
                 'odoo_ending_current':str(ending_current.get(account.id, 0)),
                 'odoo_ending_previous':str(ending_previous.get(account.id, 0)),
                 'odoo_opening_current':str(opening_current), 'odoo_opening_previous':str(opening_previous)})
+            split_current = opposite_current.get(account.id, Decimal(0))
+            split_previous = opposite_previous.get(account.id, Decimal(0))
+            if split_current or split_previous:
+                # Presentation split only; the ledger and its account balance are unchanged.
+                result[-1].update({'current': str(current - split_current), 'previous': str(previous - split_previous),
+                                   'opposite_partner_balances_split': True})
+                result.append({'code': account.code + '-opposite', 'pcn_code': self._opposite_balance_pcn(account),
+                    'name': account.name + ' (partners with an opposite balance)', 'source_account_id': account.id,
+                    'current': str(split_current), 'previous': str(split_previous),
+                    'presentation_only': True, 'ledger_entry_created': False})
         result.append({'code':'odoo_unallocated_result', 'pcn_code':'1411',
             'name':'Odoo prior income/expense and posted earnings allocations',
             'current':str(carried['current']), 'previous':str(carried['previous']),

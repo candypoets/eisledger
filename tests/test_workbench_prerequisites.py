@@ -10,6 +10,9 @@ from eisledger.workbench_decisions import prepare, compose
 from eisledger.workbench_prerequisites import validate_current, validate_observation
 from test_workbench_decisions import fixture, COMMANDS
 
+# Decisions for a bundle whose native observation has no blockers.
+LOCAL_COMMANDS='\n'.join(line for line in COMMANDS.splitlines() if not line.startswith(('native ', 'scope ', 'check ')))
+
 
 def observation(issues=()):
     return {'schema_version':1,'company_id':1,'fingerprint':'a'*64,'state':'issues' if issues else 'checked',
@@ -63,7 +66,7 @@ def test_finish_alias_queries_only_prerequisites_and_returns_executable_compose(
 def test_stale_native_inputs_prevent_final_composition(tmp_path,monkeypatch,capsys):
     job,root,_=fixture(tmp_path)
     result=prepare(job,root,None,[],'internal/new',prerequisites=observation())
-    commands=root/'internal/input.txt';commands.write_text(COMMANDS)
+    commands=root/'internal/input.txt';commands.write_text(LOCAL_COMMANDS)
     monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(root))
     calls=[]
     def execute(model,method,args,kwargs):
@@ -109,3 +112,17 @@ def test_successful_native_freshness_read_does_not_veto_its_own_handoff(tmp_path
     assert finished['valid'] and finished['handoff']
     assert calls==['completion_check','completion_validate']
     assert all(row['state']=='succeeded' for row in summaries(job,root))
+
+
+def test_incomplete_decisions_fail_locally_before_any_native_call(tmp_path,monkeypatch,capsys):
+    job,root,_=fixture(tmp_path)
+    result=prepare(job,root,None,[],'internal/new',prerequisites=observation())
+    commands=root/'internal/input.txt';commands.write_text('\n'.join(line for line in LOCAL_COMMANDS.splitlines() if not line.startswith('review')))
+    monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job));monkeypatch.setenv('EISLEDGER_WORKSPACE',str(root))
+    monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:pytest.fail('No native call before local decisions validate'))
+    monkeypatch.setattr(sys,'argv',['eisledger-odoo','finish',result['bundle']['path'],str(commands),'--output','internal/finish'])
+    with pytest.raises(SystemExit) as exit_info:odoo_cli.main()
+    assert exit_info.value.code==2
+    error=json.loads(capsys.readouterr().err)
+    assert error['error']=='invalid_decision_command' and 'review' in error['reason']
+    assert not (root/'internal/finish').exists()

@@ -94,4 +94,18 @@ def test_changed_receipt_and_changed_recovery_remain_unaccepted(tmp_path):
 def test_notices_use_explicit_reply_locale_and_legacy_french_fallback():
     assert notice('report_delivery', {'language': 'fr'}).startswith('Certains projets')
     assert notice('report_delivery', {'body': 'Bonjour, voici votre bilan.'}).startswith('Certains projets')
-    assert 'Unterlagen' in notice('processing_failed', text='Guten Tag, vielen Dank')
+    assert 'technischen Problems' in notice('processing_failed', text='Guten Tag, vielen Dank')
+
+
+def test_notice_language_scores_markers_and_prefers_established_locale():
+    from eisledger.client_notices import detect, language
+    assert detect('Moien, merci villmools fir d Rechnung') == 'lb'
+    assert detect('Hallo, anbei die Rechnung. Danke') == 'de'
+    assert detect('Hello, merci for the invoices') == 'en'
+    assert detect('Bonjour, voici mes factures.') == 'fr'
+    assert detect('merci') is None and detect('12345 EUR') is None
+    assert language({'language': 'de'}, 'Bonjour', default='fr') == 'de'
+    assert language({}, 'Bonjour, merci', default='lb') == 'lb'
+    assert language({}, 'merci') == 'en'
+    for text in notice('processing_failed', {'language': 'en'}), notice('processing_failed', {'language': 'fr'}):
+        assert 'operation' not in text.lower() and 'recovery' not in text.lower()

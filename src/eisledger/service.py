@@ -947,7 +947,8 @@ class EisledgerService:
         external_message_id = f"<reply-{job['id']}@{domain}>"
         subject = _reply_subject(message.get("subject", ""), "Your accounting update")
         from .client_notices import notice
-        body = notice('processing_failed', text=str(message.get('body_text') or message.get('body') or ''))
+        body = notice('processing_failed', text=str(message.get('body_text') or message.get('body') or ''),
+                      default=tenant.get('reply_language'))
         raw_path = self.workspaces.write_outbound(
             tenant["id"], outbound_id, sender, tenant["email"], subject, body,
             external_message_id, message["external_message_id"],
@@ -958,6 +959,12 @@ class EisledgerService:
             "external_message_id": external_message_id, "recipient": tenant["email"],
             "subject": subject, "body": body, "raw_path": raw_path, "created_at": utcnow(),
         })
+
+    def retry_failed_job(self, job_id: str) -> dict:
+        """Explicit operator retry; the new job receives the failed job's recovery evidence."""
+        job = self.store.retry_failed_job(job_id, new_id("job"))
+        self.store.audit("job.retry_queued", {"job_id": job["id"], "retry_of": job_id}, job["tenant_id"])
+        return job
 
     def process_job(self, job_id: str) -> dict:
         job = self.store.get_job(job_id)
@@ -996,6 +1003,7 @@ class EisledgerService:
                         "odoo_database": tenant["odoo_database"],
                         "odoo_provisioner": self.settings.odoo_provisioner,
                         "simulation_mode": bool(tenant["simulation_mode"]),
+                        "reply_language": tenant.get("reply_language"),
                     },
                     "message": message,
                 }
@@ -1157,6 +1165,11 @@ class EisledgerService:
                         )
                 self.store.finish_job(job_id, result)
                 self.store.set_tenant_status(tenant["id"], result["status"])
+                self.store.set_reply_language(tenant["id"], result.get("reply", {}).get("language"))
+                # An accepted job received this unresolved recovery evidence (or
+                # is an explicit retry), so those failures need no further follow-up.
+                self.store.resolve_recoveries(tenant["id"],
+                    [row["job_id"] for row in payload["prior_recoveries"]] + [job.get("retry_of")], job_id)
                 self.store.audit("job.succeeded", {"job_id": job_id}, tenant["id"])
             except Exception as exc:
                 recovery = None

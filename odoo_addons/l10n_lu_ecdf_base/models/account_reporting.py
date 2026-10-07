@@ -1,7 +1,7 @@
 """Reporting classifications live on the native accounting master records."""
 import re
 from odoo import api, fields, models
-from odoo.addons.l10n_lu_ecdf_base.services.account_reporting import PURCHASE_CATEGORIES, account_defaults
+from odoo.addons.l10n_lu_ecdf_base.services.account_reporting import PURCHASE_CATEGORIES, account_defaults, default_classification
 
 
 class AccountReporting(models.Model):
@@ -67,11 +67,8 @@ class AccountReporting(models.Model):
                  'lu_annual_vat_override', 'lu_annual_vat_override_set')
     def _compute_lu_annual_fields(self):
         for account in self:
-            defaults, _ = account_defaults(account.code or '', account.account_type)
-            # LU chart account tags also contain three-digit PCN statement IDs.
-            # Only explicitly namespaced VAT tags may override VAT defaults.
-            tags = [re.match(r'^TVA_DECA:(\d{3})$', tag.name or '') for tag in account.tag_ids]
-            account.lu_default_annual_vat_fields = ' '.join(match[1] for match in tags if match) or defaults
+            account.lu_default_annual_vat_fields, _ = default_classification(
+                account.code, account.account_type, account.tag_ids.mapped('name'))
             account.lu_annual_vat_fields = (account.lu_annual_vat_override if account.lu_annual_vat_override_set
                                             else account.lu_default_annual_vat_fields)
 

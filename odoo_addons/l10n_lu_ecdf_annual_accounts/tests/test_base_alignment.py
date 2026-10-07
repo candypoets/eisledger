@@ -43,6 +43,44 @@ class TestBaseAlignment(TransactionCase):
             'xml_source_evidence_json':json.dumps([{'reference':'synthetic company facts','sha256':'a'*64}])})
         return env,record,entry,bank,revenue,unaffected,retained,prior,current
 
+    def test_opposite_partner_balances_use_official_credit_and_debit_balance_leaves(self):
+        env,record,entry,bank,revenue,*_=self._case()
+        company=record.company_id
+        def account(code,kind):
+            found=env['account.account'].search([('company_id','=',company.id),('code','=',code)],limit=1)
+            return found or env['account.account'].create({'name':'SYNTHETIC '+code,'code':code,'account_type':kind,
+                'reconcile':True,'company_id':company.id})
+        receivable=account('401100','asset_receivable'); payable=account('441110','liability_payable')
+        self.assertEqual((receivable.account_type, payable.account_type), ('asset_receivable', 'liability_payable'))
+        partners=env['res.partner'].create([{'name':'SYNTHETIC invoiced customer'},{'name':'SYNTHETIC prepaid customer'},
+                                            {'name':'SYNTHETIC prepaid supplier'}])
+        journal=env['account.journal'].search([('company_id','=',company.id),('code','=','SYEA')])
+        def move(day,lines):
+            created=env['account.move'].create({'journal_id':journal.id,'date':day,'line_ids':[(0,0,line) for line in lines]})
+            created.action_post()
+        move('2024-03-01',[{'account_id':receivable.id,'partner_id':partners[0].id,'debit':1000},
+                           {'account_id':revenue.id,'credit':1000}])
+        # Customer payment received before its invoice is posted: a correct credit balance.
+        move('2024-04-01',[{'account_id':bank.id,'debit':500},
+                           {'account_id':receivable.id,'partner_id':partners[1].id,'credit':500}])
+        move('2024-05-01',[{'account_id':payable.id,'partner_id':partners[2].id,'debit':200},
+                           {'account_id':bank.id,'credit':200}])
+        rows={row['code']:row for row in record._ledger_profile_inputs()}
+        self.assertEqual(Decimal(rows['401100']['current']), Decimal('1000'))
+        self.assertEqual(rows['401100']['odoo_ending_current'], '500.0')
+        self.assertEqual((rows['401100-opposite']['pcn_code'], Decimal(rows['401100-opposite']['current'])), ('4015', Decimal('-500')))
+        self.assertEqual((rows['441110-opposite']['pcn_code'], Decimal(rows['441110-opposite']['current'])), ('44113', Decimal('200')))
+        self.assertNotIn('441110', [code for code,row in rows.items() if Decimal(row['current'])])
+        record.action_compute()
+        issues=[issue for issue in record.working_draft_values()['issues'] if issue['kind']=='opposite_partner_balances_presented']
+        self.assertEqual({row['pcn_code'] for row in issues[0]['rows']}, {'4015','44113'})
+        record.action_prepare_xml_package()
+        forms=json.loads(record.filing_version_id.snapshot_json)['forms']
+        self.assertEqual(forms['CA_PLANCOMPTA']['0578'], '500.00')
+        self.assertEqual(forms['CA_BILANABR']['453'], '500.00')
+        self.assertEqual(forms['CA_BILANABR']['201'], forms['CA_BILANABR']['405'])
+        self.assertEqual(env['account.move'].search_count([('journal_id','=',journal.id)]), 6)
+
     def test_native_default_bank_is_included_without_mapping_or_balance_warnings(self):
         env,record,entry,bank,*_=self._case(native_default_bank=True)
         self.assertEqual(bank.lu_default_pcn_code, '5131')

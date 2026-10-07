@@ -278,7 +278,6 @@ def test_every_command_help_has_examples_without_credentials(monkeypatch, capsys
     ['knowledge', '--document', 'doc.md'], ['knowledge', 'payroll', '--section', '1'],
     ['knowledge', 'payroll', '--full', '--document', 'doc.md'],
     ['records', 'model', '--fields', 'name', '--limit', '0'],
-    ['records', 'model', '--fields', 'name', '--limit', '101'],
     ['records', 'model', '--fields', 'name', '--after', '-1'],
 ])
 def test_bad_selections_rejected_before_connect(monkeypatch, argv):

@@ -31,13 +31,14 @@ For bank ownership, uncertain tax dependencies, deadlines and partner forms, rea
 `workbench-help TOPIC --brief` lists actual section pointers without RPC; load the
 needed `--field`. Use knowledge for unfamiliar treatment.
 
-Read `records MODEL --fields FIELD ... --eq FIELD VALUE` or `--in FIELD VALUE ...`;
-filters AND using native field types. `workbench-help query` covers advanced queries.
+Read `records MODEL --fields FIELD ... --where FIELD OP VALUE` (e.g. `code =like '61%'`,
+`name ilike deposit`); filters AND using native field types. Pages hold at most 100.
 Saved responses give `result_handle`; `result HANDLE --model MODEL --fields FIELD ...`
 reads retained evidence without RPC. Optional `--operation KEY` narrows selection;
 omit selectors to discover keys/models.
 
-Use `inspect --candidates purchase|sale` with source names or actual IDs, scoped by
+To choose an account, prefer `inspect --candidates purchase|sale --account-code 61`
+(or names/IDs) over browsing the chart: it adds reporting consequences. Scope by
 `--candidate-section partners|history|accounts|taxes|bank`. `--accounting-date` pins
 reporting context; `--reporting-search LABEL` finds annual labels without a report.
 Rows join native purpose, history pointers, PCN, effective annual mappings and

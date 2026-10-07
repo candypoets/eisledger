@@ -72,6 +72,49 @@ def native_filters(selectors):
     return result
 
 
+TYPED_KINDS = ('text', 'texts', 'int', 'number', 'bool', 'ids')
+
+
+def split_where(rows):
+    """Separate typed --where triples from untyped ones typed later by native metadata.
+
+    Accepts FIELD OP VALUE as separate arguments or one quoted 'FIELD OP VALUE'
+    argument, including multi-word operators such as 'not ilike'. The operator is
+    always kept exactly; only the value's type comes from the field definition.
+    """
+    typed, untyped = [], []
+    for row in rows or []:
+        if len(row) == 1:
+            parts = row[0].strip().split(None, 1)
+            if len(parts) != 2:
+                raise ValueError("Use --where FIELD OP VALUE, e.g. --where code =like '61%'")
+            field, rest = parts
+            operator = next((op for op in sorted(OPERATORS, key=len, reverse=True)
+                             if rest.startswith(op + ' ')), None)
+            if operator is None:
+                raise ValueError('Unknown filter operator; use one of: ' + ', '.join(sorted(OPERATORS)))
+            value = rest[len(operator):].strip()
+        elif len(row) >= 3:
+            field, operator, value = row[0], ' '.join(row[1:-1]), row[-1]
+        else:
+            raise ValueError("Use --where FIELD OP VALUE, e.g. --where code =like '61%'")
+        if operator not in OPERATORS:
+            raise ValueError('Unknown filter operator; use one of: ' + ', '.join(sorted(OPERATORS)))
+        kind = value.partition(':')[0]
+        if ':' in value and kind in TYPED_KINDS:
+            typed.append((field, operator, value))
+            continue
+        if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', field):
+            raise ValueError('Dotted relation filters need a typed value, e.g. --where partner_id.name ilike text:Acme')
+        if operator in {'child_of', 'parent_of'}:
+            raise ValueError('child_of/parent_of need typed IDs, e.g. --where id child_of ids:17')
+        values = [item for item in value.split(',')] if operator in {'in', 'not in'} else [value]
+        if not value or any(item == '' for item in values):
+            raise ValueError('Filter value is empty; use --unset FIELD for absent values')
+        untyped.append((field, operator, values))
+    return typed, untyped
+
+
 # One contract supplies parser flags, validation and public help.
 SIMPLE_FILTERS = {
     'eq': ('=', 2), 'ne': ('!=', 2), 'gt': ('>', 2), 'ge': ('>=', 2),

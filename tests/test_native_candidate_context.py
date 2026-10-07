@@ -31,6 +31,9 @@ def domain_match(row, domain):
             return any(item in wanted for item in value) if isinstance(value, list) and field == 'company_ids' else ident(value) in wanted
         if operator == 'ilike':
             return wanted.lower() in value.lower()
+        if operator == '=like':
+            assert wanted.endswith('%') and '%' not in wanted[:-1]
+            return value.startswith(wanted[:-1])
         if operator == '>':
             return value > wanted
         raise AssertionError(operator)
@@ -99,7 +102,8 @@ def native(services):
     methods += [node for node in context_cls.body if isinstance(node, ast.FunctionDef) and node.name == '_context_date']
     for method in methods:
         method.decorator_list = []
-    namespace = {'reporting_context': reporting_context, 'UserError': UserError, 'canonical': lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'))}
+    import re
+    namespace = {'re': re, 'reporting_context': reporting_context, 'UserError': UserError, 'canonical': lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'))}
     namespace['fields'] = SimpleNamespace(Date=SimpleNamespace(to_date=date.fromisoformat, context_today=lambda record: date(2026, 10, 6)))
     namespace['digest'] = lambda value: hashlib.sha256(namespace['canonical'](value).encode()).hexdigest()
     module = ast.Module(body=[ast.ClassDef(name='Workbench', bases=[], keywords=[], body=methods, decorator_list=[])], type_ignores=[])
@@ -594,6 +598,29 @@ def test_account_section_does_not_fetch_tax_partner_history_or_bank(native):
     assert 'bank_context' not in value and 'taxes' not in value and 'partners' not in value
     assert value['not_requested_sections'] == ['bank', 'history', 'partners', 'taxes']
     assert value['accounts']['records'][0]['pcn_resolution']['year'] == 2026
+
+
+def test_account_code_prefix_lists_chart_candidates_with_reporting_consequences(native):
+    value = native.workbench.inspect({'candidate_context': {'direction': 'purchase', 'account_code': '61',
+        'sections': ['accounts']}, 'limit': 10})['candidate_context']
+    assert value['accounts']['records'] == []
+    native.env['account.account'].rows.append({'id': 30, 'code': '613200', 'name': 'Native IT services',
+        'account_type': 'expense', 'company_ids': [7]})
+    native.env.calls.clear()
+    value = native.workbench.inspect({'candidate_context': {'direction': 'purchase', 'account_code': '61',
+        'sections': ['accounts']}, 'limit': 10})['candidate_context']
+    row, = value['accounts']['records']
+    assert row['id'] == 30 and row['selection_basis'] == 'native_code_prefix'
+    assert 'pcn_resolution' in row and 'effective_annual_fields' in row
+    assert {call['model'] for call in native.env.calls} == {'account.account'}
+
+
+@pytest.mark.parametrize('code', ['6x', '', '6' * 13, 61])
+def test_account_code_prefix_must_be_chart_digits(native, code):
+    with pytest.raises(UserError):
+        native.workbench.inspect({'candidate_context': {'direction': 'purchase', 'account_code': code,
+            'sections': ['accounts']}, 'limit': 10})
+    assert not native.env.calls
 
 
 def test_partner_only_does_not_fetch_history_or_accounting_configuration(native):

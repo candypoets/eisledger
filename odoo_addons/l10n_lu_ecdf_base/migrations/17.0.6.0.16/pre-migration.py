@@ -1,18 +1,17 @@
-"""Preserve pre-upgrade effective values; historical intent cannot be inferred."""
+"""Stage pre-upgrade stored classifications for post-upgrade comparison.
+
+Before 17.0.6.0.16 the effective values were stored computes, so a stored
+value may be either a native default or an explicit choice. The post-migration
+keeps only values that differ from the native default as reviewable overrides.
+"""
 def migrate(cr, version):
     cr.execute("""ALTER TABLE account_account
-        ADD COLUMN IF NOT EXISTS lu_annual_vat_override varchar,
-        ADD COLUMN IF NOT EXISTS lu_annual_vat_override_set boolean,
-        ADD COLUMN IF NOT EXISTS lu_purchase_category_override varchar,
-        ADD COLUMN IF NOT EXISTS lu_purchase_category_override_set boolean,
-        ADD COLUMN IF NOT EXISTS lu_reporting_reason text,
-        ADD COLUMN IF NOT EXISTS lu_reporting_review_required boolean""")
+        ADD COLUMN IF NOT EXISTS lu_premigration_staged boolean,
+        ADD COLUMN IF NOT EXISTS lu_premigration_annual_vat varchar,
+        ADD COLUMN IF NOT EXISTS lu_premigration_category varchar""")
     cr.execute("""UPDATE account_account SET
-        lu_annual_vat_override = lu_annual_vat_fields,
-        lu_annual_vat_override_set = true,
-        lu_purchase_category_override = lu_vat_purchase_category,
-        lu_purchase_category_override_set = true,
-        lu_reporting_review_required = true,
-        lu_reporting_reason = 'Preserved pre-upgrade stored classification; original override/default intent unavailable. Reassess before clearing review.'
-        WHERE lu_annual_vat_override_set IS NULL
+        lu_premigration_staged = true,
+        lu_premigration_annual_vat = lu_annual_vat_fields,
+        lu_premigration_category = lu_vat_purchase_category
+        WHERE lu_premigration_staged IS NULL
           AND (coalesce(lu_annual_vat_fields, '') <> '' OR lu_vat_purchase_category IS NOT NULL)""")

@@ -441,6 +441,7 @@ def _main() -> None:
     inspect.add_argument('--capabilities', nargs='+', help='Bounded installed model/module and account.move field discovery for explicit terms, e.g. deferred asset revenue')
     inspect.add_argument('--partner-name')
     inspect.add_argument('--account-name')
+    inspect.add_argument('--account-code', help='Chart code prefix, e.g. 61; lists candidates with reporting consequences')
     inspect.add_argument('--reporting-search', help='Literal annual form label search for the selected accounting date; no report record needed')
     inspect.add_argument('--reporting-form', choices=['TVA_DECA', 'TVA_DECAS'], help='Metadata form; default standard TVA_DECA, not an eligibility decision')
     inspect.add_argument('--reporting-after', type=int, help='Reporting label continuation offset')
@@ -587,8 +588,9 @@ def _main() -> None:
     domain = records.add_mutually_exclusive_group()
     domain.add_argument('--domain-json', type=_json_array)
     domain.add_argument('--domain-file', type=Path)
-    records.add_argument('--where', nargs=3, action='append', metavar=('FIELD', 'OP', 'TYPE:VALUE'),
-                         help='Explicit typed literal filter; repeat as AND, separate from JSON domains')
+    records.add_argument('--where', nargs='+', action='append', metavar='FIELD OP VALUE',
+                         help="AND filter, e.g. --where code =like '61%%' or --where name ilike deposit; "
+                              'untyped values take the native field type, TYPE:VALUE stays explicit')
     from .odoo_query_inputs import SIMPLE_FILTERS
     for flag, (_, count) in SIMPLE_FILTERS.items():
         records.add_argument('--' + flag, dest='filter_' + flag.replace('-', '_'), nargs=count, action='append',
@@ -684,8 +686,11 @@ def _main() -> None:
             else:
                 with args.commands.open('rb') as stream: payload = stream.read(MAX_INPUT_BYTES + 1)
             from .workbench_prerequisites import validate_current
-            from .workbench_decisions import _load
+            from .workbench_decisions import _load, precheck
             current_bundle, _ = _load(workspace, args.bundle)
+            # Local decision validation first: an incomplete composition fails
+            # before any native call, so it never needs receipt review.
+            precheck(workspace, args.bundle, payload, previous=args.previous, previous_sha256=args.previous_sha256)
             if current_bundle.get('native_prerequisites'):
                 if not validate_current(_recorded_client(), workspace, args.bundle):
                     _print_json({'valid': False, 'state': 'needs_refresh', 'mutation_performed': False,
@@ -917,7 +922,7 @@ def _main() -> None:
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
         if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation,args.saved,args.candidates,args.bank_context,args.capabilities))>1:
             parser.error('Select one native query, source text or retained facts projection')
-        if args.command=='inspect' and any((args.partner_name,args.account_name,args.partner_ids,args.account_ids,args.tax_ids)) and not args.candidates:
+        if args.command=='inspect' and any((args.partner_name,args.account_name,args.account_code,args.partner_ids,args.account_ids,args.tax_ids)) and not args.candidates:
             parser.error('Candidate selector flags require --candidates purchase|sale')
         if args.command=='inspect' and any(v is not None for v in (args.reporting_search, args.reporting_form, args.reporting_after)) and not (args.candidates and args.accounting_date):
             parser.error('Reporting metadata requires --candidates and the actual --accounting-date')
@@ -1006,7 +1011,7 @@ def _main() -> None:
                     if private_path(workspace, args.save).exists():
                         raise FileExistsError('Candidate evidence destination exists; inspect pinned fields or select a new path before another native read')
                     context = {'direction': args.candidates}
-                    for name in ('partner_name', 'account_name', 'partner_ids', 'account_ids', 'tax_ids', 'accounting_date', 'reporting_search', 'reporting_form', 'reporting_after'):
+                    for name in ('partner_name', 'account_name', 'account_code', 'partner_ids', 'account_ids', 'tax_ids', 'accounting_date', 'reporting_search', 'reporting_form', 'reporting_after'):
                         value = getattr(args, name)
                         if name.endswith('_ids') and value is not None:
                             value = list(dict.fromkeys(value))
@@ -1015,7 +1020,7 @@ def _main() -> None:
                     if sections is None:
                         sections = []
                         if args.partner_ids or args.partner_name: sections += ['partners', 'history']
-                        if args.account_ids or args.account_name: sections.append('accounts')
+                        if args.account_ids or args.account_name or args.account_code: sections.append('accounts')
                         if args.tax_ids: sections.append('taxes')
                         if not sections: sections = ['partners', 'history']
                     context['sections'] = list(dict.fromkeys(sections))
@@ -1141,11 +1146,15 @@ def _main() -> None:
     if args.command == 'records':
         def query_error(message, recovery_argv=None):
             parser.error(message, ledger_dispatch='not_called', recovery_argv=recovery_argv)
-        if not 1 <= args.limit <= 100 or args.after < 0:
+        if args.limit < 1 or args.after < 0:
             query_error('Use --limit 1..100 and a nonnegative --after ID')
-        from .odoo_query_inputs import simple_selectors
+        # Larger pages are clamped; has_more/next_after keep the result complete.
+        args.limit_requested, args.limit = args.limit, min(args.limit, 100)
+        from .odoo_query_inputs import simple_selectors, split_where
         try:
             args.simple_filters = simple_selectors(args)
+            args.where, untyped_where = split_where(args.where)
+            args.simple_filters += untyped_where
         except ValueError as error:
             query_error(str(error))
         if args.simple_filters and (args.domain_json is not None or args.domain_file):
@@ -1264,6 +1273,9 @@ def _main() -> None:
     elif args.command == 'records':
         result = records_page(client, args.model, args.fields, args.domain_json, args.limit, args.after,
                               include_inactive=args.include_inactive, selectors=args.simple_filters)
+        if args.limit_requested != args.limit:
+            result['limit'] = {'requested': args.limit_requested, 'applied': args.limit,
+                               'meaning': 'Page size is at most 100; follow next_after while has_more is true.'}
         receipt=CURRENT.get()
         if result.get('query_executed') is False and receipt is not None:
             receipt.event('preflight_blocked',target_model=args.model,target_method='search_read',reason=result['blocker']['reason'])

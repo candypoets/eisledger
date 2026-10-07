@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import threading
 import time
 import pytest
@@ -474,6 +475,7 @@ def test_late_failure_retains_recovery_metadata_and_does_not_replay_on_redeliver
     from eisledger.workbench_completion import register
     service = EisledgerService(settings(tmp_path))
     service.create_client('client@example.com')
+    accepting_runtime = service.runtime
     calls = []
     class FailedRuntime:
         def run(self, job_path, host_job_dir, host_workspace, secret=None):
@@ -499,7 +501,78 @@ def test_late_failure_retains_recovery_metadata_and_does_not_replay_on_redeliver
     assert failed['recovery']['verified_operation_count'] == 1
     assert failed['recovery']['accepted_result'] is False
     assert service.store.prior_recoveries(job['tenant_id'])[0]['job_id'] == job['id']
-    assert 'Le traitement' in service.store.list_outbound(job['tenant_id'])[0]['body']
+    assert 'problème technique' in service.store.list_outbound(job['tenant_id'])[0]['body']
     service.process_job(job['id'])
     assert calls == ['status']
     assert len(service.store.list_outbound(job['tenant_id'])) == 1
+    # A later accepted job receives the evidence once and closes the recovery.
+    service.runtime = accepting_runtime
+    later, _ = service.receive_mail(mail('<after-failure@example>'))
+    received = []
+    original_run = accepting_runtime.run
+    def observing_run(job_path, *args):
+        received.append(json.loads(job_path.read_bytes())['prior_recoveries'])
+        return original_run(job_path, *args)
+    accepting_runtime.run = observing_run
+    assert service.process_job(later['id'])['status'] == 'succeeded'
+    assert [row['job_id'] for row in received[0]] == [job['id']]
+    assert service.store.get_job(job['id'])['recovery_resolved_by'] == later['id']
+    assert service.store.prior_recoveries(job['tenant_id']) == []
+    assert service.store.pending_recoveries() == []
+
+
+def test_failed_job_is_reported_and_retried_only_explicitly(tmp_path):
+    from fastapi.testclient import TestClient
+    from eisledger.application import create_app
+
+    class Failing:
+        def run(self, *args):
+            raise RuntimeError("private internal error")
+
+    service = EisledgerService(settings(tmp_path))
+    accepting_runtime = service.runtime
+    service.runtime = Failing()
+    service.create_client("client@example.com")
+    job, _ = service.receive_mail(mail("<retry-me@example>"))
+    assert service.process_job(job["id"])["status"] == "failed"
+    pending = service.store.pending_recoveries()
+    assert [row["id"] for row in pending] == [job["id"]]
+    assert pending[0]["has_recovery_evidence"] is False
+    client = TestClient(create_app(settings(tmp_path), service))
+    health = client.get("/health").json()
+    assert health["status"] == "degraded" and health["recoveries"] == {"pending": 1}
+    assert client.get("/v1/recoveries").json()[0]["id"] == job["id"]
+    # Redelivery of the same message never replays the failed job.
+    redelivered, created = service.receive_mail(mail("<retry-me@example>"))
+    assert redelivered["id"] == job["id"] and created is False
+    assert service.process_job(job["id"])["status"] == "failed"
+    service.runtime = accepting_runtime
+    retry = service.retry_failed_job(job["id"])
+    assert retry["retry_of"] == job["id"] and retry["status"] == "queued"
+    with pytest.raises(ValueError):
+        service.retry_failed_job(job["id"])
+    assert service.store.pending_recoveries() == []
+    assert service.process_job(retry["id"])["status"] == "succeeded"
+    assert service.store.get_job(job["id"])["recovery_resolved_by"] == retry["id"]
+    assert client.get("/health").json()["recoveries"] == {"pending": 0}
+    replies = service.store.list_outbound(job["tenant_id"])
+    assert len(replies) == 2
+    assert "private internal error" not in replies[0]["body"]
+    assert client.post(f"/v1/jobs/{job['id']}/retry").status_code == 409
+    assert client.post("/v1/jobs/job_missing/retry").status_code == 404
+
+
+def test_failure_notice_uses_established_tenant_language(tmp_path):
+    class Failing:
+        def run(self, *args):
+            raise RuntimeError("private internal error")
+
+    service = EisledgerService(settings(tmp_path), runtime=Failing())
+    tenant, _ = service.create_client("client@example.com")
+    service.store.set_reply_language(tenant["id"], "lb")
+    job, _ = service.receive_mail(mail("<lb-failure@example>"))
+    service.process_job(job["id"])
+    body = service.store.list_outbound(tenant["id"])[0]["body"]
+    assert body.startswith("Ech konnt")
+    for jargon in ("operation", "recovery", "ledger", "retry"):
+        assert jargon not in body.lower()

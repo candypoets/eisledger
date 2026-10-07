@@ -309,6 +309,26 @@ def compile_decisions(text, bundle, template, previous=None, *, complete=True):
     return result
 
 
+def precheck(workspace, bundle_name, payload, *, previous=None, previous_sha256=None):
+    """Local decision validation only: no files, no native calls, no output directory."""
+    root = Path(workspace).resolve()
+    try:
+        if not isinstance(payload, bytes) or len(payload) > MAX_INPUT_BYTES or b'\0' in payload:
+            raise WorkCommandError('Bounded UTF8 decision commands required (maximum 4MiB, no NUL)')
+        bundle, _ = _load(root, bundle_name)
+        template, _ = _load(root, bundle['template']['path'], bundle['template']['sha256'])
+        old = None
+        if previous:
+            if not previous_sha256: raise WorkCommandError('Pinned delta requires --previous-sha256')
+            checkpoint, _ = _load(root, previous, previous_sha256)
+            old = checkpoint['decisions']
+        compile_decisions(payload.decode('utf-8'), bundle, template, old)
+    except WorkCommandError:
+        raise
+    except (ValueError, KeyError, TypeError, UnicodeError) as error:
+        raise WorkCommandError(str(error)[:768]) from None
+
+
 def compose(job, workspace, bundle_name, payload, destination, *, previous=None, previous_sha256=None):
     root = Path(workspace).resolve(); folder = private_path(root, destination)
     folder.mkdir(parents=True, mode=0o700, exist_ok=False)
@@ -396,6 +416,8 @@ def compose(job, workspace, bundle_name, payload, destination, *, previous=None,
         if not checked.get('valid'): raise WorkCommandError('Result validation failed: ' + str(checked.get('issues'))[:512])
         phase = 'source_audit'
         audit = source_audit(audit_plan, job, root, folder / 'audit.json', operator_plan=checkpoint['path'])
+        from .draft_annotations import record as record_draft_annotations
+        record_draft_annotations(job, root, folder, decisions, template)
         return {**checked, 'audit': audit['audit'], 'decisions': checkpoint,
             'provenance': provenance_view(decisions, checkpoint),
             'next_action': 'Handoff validated. Finish the response; compose again only after changed inputs or a precise validation issue.',

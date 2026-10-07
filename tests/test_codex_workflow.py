@@ -310,6 +310,8 @@ def test_feedback_only_allowlisted_diagnostics_without_candidate_data(tmp_path, 
     errors = agent_runner._final_validation_feedback(path)
     assert len(errors) == 1
     assert 'DO_NOT_ECHO' not in json.dumps(errors)
-    reject('Unrecognized failure')
-    with pytest.raises(ValidationError):
-        agent_runner._final_validation_feedback(path)
+    reject('Unrecognized failure DO_NOT_ECHO_CUSTOM')
+    errors = agent_runner._final_validation_feedback(path)
+    assert [row['code'] for row in errors] == ['value_error']
+    assert 'DO_NOT_ECHO' not in json.dumps(errors)
+    assert 'does not satisfy the result contract' in errors[0]['message']

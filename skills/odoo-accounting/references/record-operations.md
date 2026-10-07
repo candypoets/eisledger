@@ -1,6 +1,6 @@
 # Odoo record operations
 
-Use `records MODEL --fields FIELD ... --where FIELD OP TYPE:VALUE` for selected
+Use `records MODEL --fields FIELD ... --where FIELD OP VALUE` for selected
 business identifiers and states. Reuse prepared observations and receipt fields
 while unchanged. Generic `call MODEL search_read` remains available for custom queries.
 

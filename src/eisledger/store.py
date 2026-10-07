@@ -460,9 +460,63 @@ class Store(ContributorStoreMixin):
         return job
 
     def prior_recoveries(self, tenant_id):
+        """Unresolved failed-job evidence only; resolved recoveries are not re-injected."""
         with self.connect() as connection:
-            rows = connection.execute("SELECT id, recovery_json FROM jobs WHERE tenant_id = ? AND recovery_json IS NOT NULL ORDER BY created_at DESC LIMIT 10", (tenant_id,)).fetchall()
+            rows = connection.execute("""SELECT id, recovery_json FROM jobs
+                WHERE tenant_id = ? AND recovery_json IS NOT NULL AND recovery_resolved_by IS NULL
+                ORDER BY created_at DESC LIMIT 10""", (tenant_id,)).fetchall()
         return [{'job_id': row['id'], **json.loads(row['recovery_json'])} for row in rows]
+
+    def resolve_recoveries(self, tenant_id, job_ids, resolved_by):
+        """Close failed jobs whose evidence a later accepted job received or retried."""
+        with self.connect() as connection:
+            # Include the whole explicit retry lineage of each resolved job.
+            pending = [job_id for job_id in job_ids if job_id]; seen = set()
+            while pending:
+                current = pending.pop()
+                if current in seen:
+                    continue
+                seen.add(current)
+                row = connection.execute("SELECT retry_of FROM jobs WHERE id = ?", (current,)).fetchone()
+                if row is not None and row['retry_of']:
+                    pending.append(row['retry_of'])
+            job_ids = sorted(seen)
+            if not job_ids:
+                return
+            connection.execute(f"""UPDATE jobs SET recovery_resolved_by = ?
+                WHERE tenant_id = ? AND status = 'failed' AND recovery_resolved_by IS NULL
+                AND id IN ({','.join('?' * len(job_ids))})""", (resolved_by, tenant_id, *job_ids))
+
+    def pending_recoveries(self):
+        """Failed jobs awaiting operator follow-up: unresolved and not already retried."""
+        with self.connect() as connection:
+            rows = connection.execute("""SELECT failed.id, failed.tenant_id, failed.finished_at,
+                    failed.recovery_json IS NOT NULL AS has_recovery_evidence
+                FROM jobs failed WHERE failed.status = 'failed' AND failed.recovery_resolved_by IS NULL
+                AND NOT EXISTS (SELECT 1 FROM jobs retry WHERE retry.retry_of = failed.id)
+                ORDER BY failed.finished_at""").fetchall()
+        return [{**dict(row), 'has_recovery_evidence': bool(row['has_recovery_evidence'])} for row in rows]
+
+    def retry_failed_job(self, job_id, new_job_id):
+        """Queue an explicit operator retry of a failed job's original message."""
+        with self.connect() as connection:
+            failed = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            if failed is None:
+                raise KeyError(job_id)
+            if failed['status'] != 'failed' or failed['recovery_resolved_by'] is not None:
+                raise ValueError('Only unresolved failed jobs can be retried')
+            if connection.execute("SELECT 1 FROM jobs WHERE retry_of = ?", (job_id,)).fetchone():
+                raise ValueError('This job was already retried; retry the latest failed attempt')
+            connection.execute("""INSERT INTO jobs (id, tenant_id, message_id, status, created_at, retry_of)
+                VALUES (?, ?, ?, 'queued', ?, ?)""", (new_job_id, failed['tenant_id'], failed['message_id'], utcnow(), job_id))
+            row = connection.execute("SELECT * FROM jobs WHERE id = ?", (new_job_id,)).fetchone()
+        return self._decode_job(self._dict(row))
+
+    def set_reply_language(self, tenant_id, language):
+        if language not in {'en', 'fr', 'de', 'lb'}:
+            return
+        with self.connect() as connection:
+            connection.execute("UPDATE tenants SET reply_language = ? WHERE id = ?", (language, tenant_id))
 
     def start_job(self, job_id: str) -> bool:
         with self.connect() as connection:

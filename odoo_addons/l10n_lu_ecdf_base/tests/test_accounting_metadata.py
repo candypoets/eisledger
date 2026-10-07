@@ -106,21 +106,50 @@ class TestAccountingMetadata(TransactionCase):
         account.write({'lu_annual_vat_override_set': False})
         self.assertEqual(account.lu_annual_vat_fields, '155')
 
-    def test_upgrade_preserves_existing_stored_classification_without_claiming_intent(self):
+    def migration(self, phase):
         import importlib.util
         from pathlib import Path
-        migration = Path(__file__).parents[1] / 'migrations/17.0.6.0.16/pre-migration.py'
-        spec = importlib.util.spec_from_file_location('reporting_migration', migration)
+        path = Path(__file__).parents[1] / f'migrations/17.0.6.0.16/{phase}-migration.py'
+        spec = importlib.util.spec_from_file_location(f'reporting_{phase}_migration', path)
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-        account = self.env['account.account'].create({'code': '609992', 'name': 'Synthetic legacy account',
+        return module
+
+    def test_upgrade_keeps_defaults_and_flags_only_differing_classifications(self):
+        Account = self.env['account.account']
+        default = Account.create({'code': '606993', 'name': 'Synthetic legacy default',
+            'account_type': 'expense', 'company_id': self.env.company.id})
+        explicit = Account.create({'code': '609992', 'name': 'Synthetic legacy explicit',
             'account_type': 'expense', 'company_id': self.env.company.id})
         self.env.flush_all()
-        self.cr.execute('UPDATE account_account SET lu_annual_vat_fields=%s, lu_vat_purchase_category=%s, lu_annual_vat_override_set=NULL WHERE id=%s', ('188', 'stocks', account.id))
-        module.migrate(self.cr, '17.0.6.0.15')
+        # Pre-upgrade shape: effective values stored, no override bookkeeping.
+        self.cr.execute("""UPDATE account_account SET lu_annual_vat_override = NULL,
+            lu_annual_vat_override_set = NULL, lu_purchase_category_override = NULL,
+            lu_purchase_category_override_set = NULL, lu_reporting_review_required = NULL,
+            lu_reporting_reason = NULL WHERE id IN %s""", (tuple([default.id, explicit.id]),))
+        self.cr.execute('UPDATE account_account SET lu_annual_vat_fields=%s, lu_vat_purchase_category=%s WHERE id=%s',
+                        ('155', 'stocks', default.id))
+        self.cr.execute('UPDATE account_account SET lu_annual_vat_fields=%s, lu_vat_purchase_category=%s WHERE id=%s',
+                        ('188', 'stocks', explicit.id))
+        self.migration('pre').migrate(self.cr, '17.0.6.0.15')
+        self.migration('post').migrate(self.cr, '17.0.6.0.15')
         self.env.invalidate_all()
-        account.write({'code': '606992'})
+        self.assertFalse(default.lu_annual_vat_override_set)
+        self.assertFalse(default.lu_purchase_category_override_set)
+        self.assertFalse(default.lu_reporting_review_required)
+        self.assertEqual(default.lu_annual_vat_fields, '155')
+        self.assertTrue(explicit.lu_annual_vat_override_set)
+        self.assertFalse(explicit.lu_purchase_category_override_set)
+        self.assertTrue(explicit.lu_reporting_review_required)
+        self.assertIn('original override intent unavailable', explicit.lu_reporting_reason)
+        # Defaults keep following native changes; explicit values survive them.
+        default.write({'code': '606994'})
+        explicit.write({'code': '606995'})
         self.env.flush_all(); self.env.invalidate_all()
-        self.assertEqual(account.lu_annual_vat_fields, '188')
-        self.assertEqual(account.lu_vat_purchase_category, 'stocks')
-        self.assertTrue(account.lu_reporting_review_required)
-        self.assertIn('original override/default intent unavailable', account.lu_reporting_reason)
+        self.assertEqual(default.lu_annual_vat_fields, '155')
+        self.assertEqual(explicit.lu_annual_vat_fields, '188')
+        default.write({'code': '601994'})
+        self.env.flush_all(); self.env.invalidate_all()
+        self.assertEqual(default.lu_annual_vat_fields, '')
+        self.assertFalse(default.lu_reporting_review_required)
+        self.cr.execute("SELECT 1 FROM information_schema.columns WHERE table_name='account_account' AND column_name='lu_premigration_staged'")
+        self.assertIsNone(self.cr.fetchone())

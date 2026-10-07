@@ -830,6 +830,13 @@ def _run_codex_job(
                 'accepted_result': False}) + '\n')
         raise
     if source_client is not None:
+        from .draft_annotations import apply as apply_draft_annotations
+        try:
+            apply_draft_annotations(source_client, job_path.parent, workspace)
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
+            # Notes are review aids; a failure never changes the accepted accounting result.
+            (job_path.parent / 'draft-annotation-results.json').write_text(json.dumps({
+                'schema_version': 1, 'state': 'failed', 'error_type': type(error).__name__}) + '\n')
         from .report_refresh import refresh_reports
         try:
             refreshed, _ = refresh_reports(source_client, workspace, job['id'], result)
@@ -851,7 +858,8 @@ def _run_codex_job(
             # Only actual calculation/export failures require another notice.
             if refreshed['state'] == 'partial' or refreshed.get('delivery_failures'):
                 from .client_notices import notice
-                result['reply']['body'] = notice('report_delivery', result['reply']) + '\n\n' + result['reply']['body']
+                result['reply']['body'] = (notice('report_delivery', result['reply'],
+                    default=job.get('tenant', {}).get('reply_language')) + '\n\n' + result['reply']['body'])
     result["summary"]["odoo_context"] = context
     result["summary"]["agent_runtime"] = "codex-cli"
     return result
@@ -910,7 +918,9 @@ def _final_validation_feedback(final_path: Path) -> list[dict]:
             if error['type'] == 'value_error' and custom in static:
                 message = custom
             if message is None:
-                raise
+                # Unlisted types and custom validator text are never forwarded;
+                # the sanitized location still lets the agent correct the field.
+                message = 'This field does not satisfy the result contract; check its documented type, value and rules.'
             diagnostics.append({'code': error['type'],
                 'location': [part if type(part) is int or part in fields else '<unknown-field>'
                              for part in error['loc']], 'message': message})

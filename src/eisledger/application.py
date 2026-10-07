@@ -87,8 +87,10 @@ def create_app(
                 "last_error": None,
             }
         )
+        pending_recoveries = len(configured_service.store.pending_recoveries())
         return {
-            "status": "degraded" if mail_health["last_error"] else "ok",
+            "status": "degraded" if mail_health["last_error"] or pending_recoveries else "ok",
+            "recoveries": {"pending": pending_recoveries},
             "agent_runtime": configured_settings.agent_runtime,
             "agent_engine": configured_settings.agent_engine,
             "codex_profile": (
@@ -163,6 +165,21 @@ def create_app(
         if job and job["status"] == "queued":
             background.add_task(configured_service.process_job, job["id"])
         return {"created": created, "job": job}
+
+    @application.get("/v1/recoveries")
+    def recoveries() -> list[dict]:
+        return configured_service.store.pending_recoveries()
+
+    @application.post("/v1/jobs/{job_id}/retry", status_code=202)
+    def retry_job(job_id: str, background: BackgroundTasks) -> dict:
+        try:
+            job = configured_service.retry_failed_job(job_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Job not found") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        background.add_task(configured_service.process_job, job["id"])
+        return {"job": job}
 
     @application.get("/v1/jobs/{job_id}")
     def get_job(job_id: str) -> dict:
