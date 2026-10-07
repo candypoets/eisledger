@@ -177,3 +177,93 @@ The candidate also includes the previously unbenchmarked saved batch-result read
 from `7e4dcd5`. The forthcoming three-scenario comparison therefore measures both
 changes together. Original fixture bytes, pinned model/image/accounting clock and
 email scope remain fixed; source master data joins the financial verdict.
+
+### Native forms/source coverage benchmark — 2026-10-07
+
+Frozen candidate `2b5162a`, campaign `runtime/goal-workloads-d890ad361fbf4695`,
+compared with `81dd284` / `goal-workloads-a141b87339aa11fa`. Same pinned
+`gpt-6.1-sol` medium profile, agent image, accounting clock, fixture hashes and
+complete initial native snapshots. Fresh isolated databases; three concurrent
+workers; Cignite four emails, SaaS three, Consulting onboarding plus Q1. All nine
+stages and all three first-email technical assertions passed. Native per-response
+usage and command counts reconcile exactly. No benchmark ledger was repaired.
+
+| Scenario | Uncached input, previous → current | Output tokens, previous → current | Shells | Model tool calls |
+|---|---:|---:|---:|---:|
+| Cignite | 129,559 → 147,613 (+13.93%) | 10,572 → 10,860 (+2.72%) | 27 → 24 | 23 → 21 |
+| SaaS | 233,616 → 200,177 (−14.31%) | 23,293 → 20,365 (−12.57%) | 110 → 74 | 33 → 33 |
+| Consulting | 238,407 → 200,009 (−16.11%) | 15,603 → 13,656 (−12.48%) | 121 → 65 | 35 → 28 |
+
+Aggregate uncached input fell 8.94%, output 9.27%, and input including cache
+16.97%; shell commands fell 258 → 163 (36.82%). Model tool calls fell 91 → 82.
+Shell counts are not model round trips or CLI invocations: Consulting invoked the
+Odoo CLI 79 times versus 108, partly bundling commands. Processing times were
+Cignite 350.957 → 371.471s, SaaS 698.052 → 690.195s, Consulting 580.774 → 480.396s.
+These timings are secondary to tokens and scope; this is one sample per scenario.
+
+**Correctness is mixed; overall equivalent-work success is false.**
+
+- Cignite passed all four semantic/source checks. Unsupported card activity and
+  other-entity invoices remained unposted; no company identifiers were invented.
+- SaaS passed 41 current financial checks and 49 original-source partner checks. All seven printed
+  addresses and four corporate classifications were captured upfront, fixing the
+  prior run's seven address omissions/four person defaults. Seven creations
+  declared 21 source groups: 14 identity/address groups and three consumer tax
+  groups were accounted for; four uncertain tax identities remained explicit.
+  Five source-backed net/fee/customer-credit entries and the bank payout replace
+  the previous gross/fee/transit representation; native reconciliation and source
+  literal comparisons cover the same supported cash. Seven invoices remain
+  justified tax-held drafts. Three attempted printed VAT identifiers failed native
+  validation and rolled back; exact identifiers remained in comments/evidence.
+  Completion retained and owned those three failed operations plus four tax-source
+  gaps. There was no master-data correction after completion feedback.
+  Unlike the previous run, it did not configure advance custom VAT mappings while
+  the filing regime remains unknown. No current VAT artifact was eligible in
+  either run, but the future setup work differs; this also limits equal-work
+  attribution of token savings. Representation-specific transit checks are
+  replaced by direct-bank/full-reconciliation checks, with the invariant mapping
+  retained in the scenario audit.
+- Consulting retained all 67 prior semantic checks: 66 passed, and the annual VAT
+  mapping completeness check failed. Its 65 core financial/source/reconciliation
+  checks and 21 partner/company checks passed: ten exact invoices, fifteen bank
+  movements, eleven reconciliation links, and correct native bank/deposit values.
+  All 18 draft scopes/36 artifacts, including incomplete Q3, were delivered. But
+  four accounts had no annual VAT mapping: service income 703300, office expense
+  612100, software/support 613200, and bank fees 613380. The annual draft has **14
+  warnings versus zero**: thirteen unmapped lines plus the field 022/037 equality
+  control. Metadata was available; Sol did not configure it. This is incomplete
+  accounting setup, not a missing client fact or a report-review task for Sol.
+
+Both accounting agents used the new native form and literal input syntax. The
+saved cross-batch result reader succeeded: SaaS retrieved seven invoice readbacks
+in one call; Consulting's three result calls succeeded. All twelve Consulting
+partner groups were accounted for upfront. No agent invoked routine report
+review/generation commands or issued commands after a valid final handoff.
+
+Remaining friction is broader than completion: six failed SaaS shell commands
+(local quoting, unsupported flag/help shape, source-copy recovery and helper
+signature mismatches); four Consulting failures (unsupported output-size flag,
+help pointer, unknown knowledge topic and the resulting first handoff rejection).
+Consulting used two Python JSON inspections; no Python request builder or
+independent accounting calculation was observed. The invalid knowledge RPC
+required receipt review and recomposition. Both runs still used broad saved
+context/candidate dumps. The source form improved completeness; it did not remove
+these discovery and recovery costs.
+
+The next structural gap is to expose missing reporting classifications on used
+accounts before handoff, with precise native configuration ownership. This should
+use native metadata/completion checks, leaving calculations and generated report
+review with code. A faster run that omits this setup must not count as a clean
+performance win. Candidate validation before launch: 857 focused/broader regression
+tests passed, then the added form CLI test passed in a 54-test module; skill valid.
+
+Evidence: `audit-verdict.json`, `audit-metrics.json`,
+`aggregate-usage-comparison.json`, `usage-reconciliation.json`,
+`initial-comparison-controls.json`, `isolation-proof.json`, `priority-audit.json`,
+and each scenario's `semantic-audit.json` / source/master-data audit under the
+campaign directory. Full observations, failed commands and immutable receipts are
+retained for review.
+
+Cleanup verified all 18 campaign-owned containers stopped (six running native
+services), zero OOM events, zero remaining owned workers/services. Evidence and
+databases retained; unrelated services untouched.
