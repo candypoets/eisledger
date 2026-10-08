@@ -185,4 +185,4 @@ evidence with the reporting fields.
   annual VAT field labels (`--reporting-after N`; `--reporting-form TVA_DECAS` for
   the simplified form) to find a field for an override.
 
-One call uses either `--chart`, `--tax-menu`, or the account/partner selectors.
+One call uses either `--chart`, `--tax-menu`, or the account/partner selectors, each with one value: `--chart`, `--tax-family`, `--account-code`, `--account-name` and `--partner-name` given twice are rejected before any read; run one call per code (each child's `next_argv`).

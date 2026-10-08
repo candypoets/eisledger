@@ -451,6 +451,16 @@ def test_chart_listing_names_the_account_id_and_fresh_save_paths(tmp_path, monke
     assert 'work line --account ID' in chart['post_with']
 
 
+@pytest.mark.parametrize('flags', [['--chart', '6134', '--chart', '6132'], ['--chart', '--chart', '61'],
+                                   ['--account-code', '61', '--account-code', '62']])
+def test_repeated_single_value_selector_is_rejected_before_rpc(tmp_path, monkeypatch, capsys, flags):
+    monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
+    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: pytest.fail('no RPC for a rejected selector'))
+    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--candidates', 'purchase', *flags, '--save', 'internal/c.json'])
+    with pytest.raises(SystemExit): odoo_cli.main()
+    assert 'takes one value per call' in capsys.readouterr().err
+
+
 def test_tax_menu_sends_only_chosen_account_and_evidenced_filters(tmp_path, monkeypatch, capsys):
     job = tmp_path / 'job'; job.mkdir()
     monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job)); monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))

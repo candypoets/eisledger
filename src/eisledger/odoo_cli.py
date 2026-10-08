@@ -358,6 +358,16 @@ def _tax_next_steps(menu, args, workspace):
         menu['post_with'] = 'Post with the chosen tax id (work line --tax ID); taxes come from installed configuration only.'
 
 
+class _Once(argparse.Action):
+    """A single-value selector given twice is an error, not a silent last-one-wins."""
+    def __call__(self, parser, namespace, values, option_string=None):
+        previous = getattr(namespace, self.dest)
+        if previous is not None and previous != self.default:
+            parser.error(f'{option_string} takes one value per call (got {previous!r} and {values!r}); '
+                         'run one call per value, each with its own --save')
+        setattr(namespace, self.dest, values)
+
+
 def _chart_next_steps(chart, args, workspace):
     """Ready-to-run commands for the next chart level and the ID to post with."""
     from .workbench_artifacts import private_path
@@ -482,19 +492,19 @@ def _main() -> None:
     inspect.add_argument('--candidates', choices=('purchase', 'sale'), help='Ranked native candidates; no query JSON or source payload')
     inspect.add_argument('--bank-context', action='store_true', help='Only native journal/liquidity relationships and Odoo balances at --accounting-date')
     inspect.add_argument('--capabilities', nargs='+', help='Bounded installed model/module and account.move field discovery for explicit terms, e.g. deferred asset revenue')
-    inspect.add_argument('--partner-name')
-    inspect.add_argument('--account-name')
-    inspect.add_argument('--account-code', help='Chart code prefix, e.g. 61; lists candidates with reporting consequences')
+    inspect.add_argument('--partner-name', action=_Once)
+    inspect.add_argument('--account-name', action=_Once)
+    inspect.add_argument('--account-code', action=_Once, help='Chart code prefix, e.g. 61; lists candidates with reporting consequences')
     inspect.add_argument('--account-menu', action='store_true',
                          help='Official PCN menu for the direction: kind > group > parent with company account counts; '
                               'call once per job and reuse the saved file')
     inspect.add_argument('--tax-menu', action='store_true',
                          help='Installed taxes for this direction grouped by native VAT-return effect; '
                               'with --account-ids the chosen account\'s default taxes are marked')
-    inspect.add_argument('--tax-family', metavar='KEY', help='List one family returned by --tax-menu')
+    inspect.add_argument('--tax-family', action=_Once, metavar='KEY', help='List one family returned by --tax-menu')
     inspect.add_argument('--tax-rate', type=float, metavar='PERCENT', help='Evidenced printed rate; also lists archived taxes at that rate')
     inspect.add_argument('--include-archived-taxes', action='store_true', help='Also list archived taxes (earlier rates)')
-    inspect.add_argument('--chart', dest='chart_prefix', nargs='?', const='', metavar='PCN_CODE',
+    inspect.add_argument('--chart', dest='chart_prefix', action=_Once, nargs='?', const='', metavar='PCN_CODE',
                          help='Walk the official PCN chart: no code lists the classes; a code lists its child nodes '
                               'with this company\'s accounts placed on them, and lists the accounts once few remain')
     inspect.add_argument('--reporting-search', help='Literal annual form label search for the selected accounting date; no report record needed')
