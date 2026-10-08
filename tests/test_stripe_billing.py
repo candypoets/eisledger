@@ -39,7 +39,8 @@ class FakeStripe:
             sid = self.checkout_id(len(self.sessions) + 1)
             self.sessions[sid] = {"id": sid, "url": "https://checkout.stripe.com/c/pay/" + sid,
                                   "expires_at": int(time.time()) + 86400, "status": "open", "livemode": self.livemode,
-                                  "client_reference_id": params["client_reference_id"]}
+                                  "client_reference_id": params["client_reference_id"], "mode": params["mode"],
+                                  "metadata": params.get("metadata", {}), "currency": "eur"}
             return dict(self.sessions[sid])
         if path == "/v1/billing_portal/sessions":
             return {"url": "https://billing.stripe.com/p/session/test_1", "livemode": self.livemode}

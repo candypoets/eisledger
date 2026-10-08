@@ -106,3 +106,43 @@ Existing free-beta entitlements and stored sandbox customer/checkout records
 are not migrated by selecting live mode. Review and explicitly transition those
 records before live activation; do not treat existing sandbox subscriptions as
 live payments.
+
+## Professional service purchases
+
+Billing offers one-time purchases covering a selected calendar year or payroll
+month at the landing-page prices confirmed on 2026-10-08: year-end accounts and
+agreed annual business tax EUR 200/year, quarterly plus annual TVA EUR 100/year,
+and payroll EUR 15/employee/month. These prices exclude VAT. The year packages
+cover review and submission for the agreed scope; covered filings must not
+incur a second review fee. Authority charges, monthly TVA, catch-up and complex
+work are separate. Purchases do not renew automatically.
+
+Optional `EISLEDGER_STRIPE_PRICE_` / `PRODUCT_` variables for `YEAR_END`,
+`TVA_ANNUAL` and `PAYROLL_EMPLOYEE_MONTH` enable the corresponding cards. Their
+production-only overrides use the same `EISLEDGER_STRIPE_PRODUCTION_` prefix as
+Ledger support. Prices must be active EUR, exclusive-tax, non-recurring prices
+with the exact approved unit amount. Existing Ledger-only configurations work
+without these optional variables. No VAT rate is inferred by the application;
+tax and invoicing settings must be established before live charging.
+
+Owner forms submit only service, coverage period, employee count, the accepted
+terms version and CSRF token. Service prices and scope are server-owned.
+`service_orders` freezes terms and owner consent, reserves a stable Stripe
+idempotency key before the remote call, and permits one purchase per tenant,
+service, period, mode and Stripe account. Retry after an ambiguous creation
+reuses the same intent; creation attempts older than 23h require operator
+reconciliation, as do expired checkouts and changes to an existing payroll
+quantity. These exceptions never trigger a second charge automatically.
+
+Only signed, mode-matching webhooks followed by a fresh read of the recorded
+Checkout and its line items can mark an order paid. Payment must be confirmed
+by Stripe and match order reference, service price, quantity and customer.
+The existing Checkout events suffice because service checkout offers cards
+only. Replays are no-ops. The existing subscription customer is reused, keeping
+service invoices accessible in Customer Portal; service-only customers can also
+open Portal after payment. Service payments never grant Ledger subscription
+access, professional review approval, a mandate, or authority submission.
+
+Payment status is visible in Billing. The professional assignment, mandate,
+review and submission workflow remains separate; paid does not mean reviewed
+or submitted. Preserve this distinction when connecting an operator queue.

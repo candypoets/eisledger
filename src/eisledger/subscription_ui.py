@@ -5,6 +5,7 @@ only ask the control plane for a Stripe-hosted URL (Checkout or Customer Portal)
 redirect there. Nothing here takes card details or grants an entitlement; returning
 from Stripe is display-only until the verified webhook has been recorded.
 """
+import json
 from datetime import datetime
 from html import escape
 
@@ -40,6 +41,7 @@ STYLES = """<style>
 .billing-meter .bar span{position:absolute;inset:0 auto 0 0;background:var(--fg)}
 .billing-meter .bar.near span{background:var(--accent)}
 .billing-meter p{font-size:13px;color:var(--muted);margin:0}
+.service-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:22px;margin:24px 0}.service-plans label{display:block;margin:16px 0}.service-plans input:not([type=checkbox]):not([type=hidden]){display:block;padding:10px;max-width:100%;border:1px solid var(--border);background:var(--surface);font:inherit}.service-consent{font-size:13px;color:var(--muted)}.service-history{width:100%;border-collapse:collapse}.service-history th,.service-history td{text-align:left;padding:12px 6px;border-bottom:1px solid var(--border)}
 @media(max-width:780px){.billing-plan{grid-template-columns:1fr;gap:28px}}
 </style>"""
 
@@ -87,6 +89,49 @@ def billing_state(context, checkout=None):
     return 'near' if not budget or cost * 100 >= budget * 80 else 'offer'
 
 
+def render_services(context):
+    services = context.get('services') or {}
+    csrf = escape(context.get('csrf_token', ''))
+    cards = []
+    for package in services.get('packages', []):
+        payroll = package['service'] == 'payroll_employee_month'
+        period = ('<label>Payroll month <input type="month" name="period" required></label>' if payroll else
+                  '<label>Covered calendar year <input type="number" name="period" min="2000" max="2099" required></label>')
+        quantity = ('<label>Employees for this month <input type="number" name="quantity" min="1" max="1000" value="1" required></label>' if payroll else
+                    '<input type="hidden" name="quantity" value="1">')
+        cards.append(f'''<article class="billing-panel"><h3>{escape(package['title'])}</h3>
+          <p class="billing-price">{escape(package['price'])} <small>per {escape(package['unit'])} · excluding VAT</small></p>
+          <p>{escape(package['scope'])}</p>
+          <form method="post" action="/vault/billing/service">
+            <input type="hidden" name="csrf_token" value="{csrf}">
+            <input type="hidden" name="service" value="{escape(package['service'])}">
+            {period}{quantity}
+            <label class="service-consent"><input type="checkbox" name="terms" value="{escape(services.get('terms_version',''))}" required>
+            I agree to this service and selected period. Covered reviews have no additional fee.
+            Prices exclude VAT; authority charges and out-of-scope work are separate. Submission requires
+            professional assignment and an applicable mandate. This purchase does not renew automatically.</label>
+            <button class="billing-button" type="submit">Continue to Stripe</button>
+          </form></article>''')
+    rows = []
+    for order in services.get('orders', []):
+        label = {'paid':'Paid · professional review not yet confirmed', 'creating':'Checkout confirmation pending',
+                 'open':'Awaiting payment', 'expired':'Checkout expired; contact Eisledger to reopen'}.get(order['state'], 'Status unavailable')
+        snapshot = json.loads(order['terms_json'])
+        rows.append(f"<tr><td>{escape(snapshot['title'])}</td><td>{escape(order['coverage_period'])}</td>"
+                    f"<td>{order['quantity']}</td><td>{escape(label)}</td></tr>")
+    history = ('<h3>Your service purchases</h3><table class="service-history"><thead><tr><th>Service</th><th>Period</th><th>Quantity</th><th>Status</th></tr></thead><tbody>'
+               + ''.join(rows) + '</tbody></table>') if rows else ''
+    if services.get('orders') and context.get('billing', {}).get('portal_available') and not context['subscription']['subscription_active']:
+        history += _form('/vault/billing/portal', 'Manage billing on Stripe', context.get('csrf_token',''), secondary=True)
+    if not cards:
+        return ''
+    return ('''<section class="shell rule-section" id="professional-services"><h2>Professional services</h2>
+        <p>Purchase the service for a selected year or payroll month. Professional review and submission
+        of the agreed scope are included. The €99 Ledger subscription is separate.
+        A payment confirms your purchase; it does not approve or submit a filing.</p>
+        <div class="service-plans">''' + ''.join(cards) + '</div>' + history + '</section>')
+
+
 def render_billing(context, contact_email=None, checkout=None):
     usage, billing = context['subscription'], context['billing']
     csrf, state = context.get('csrf_token', ''), billing_state(context, checkout)
@@ -105,6 +150,9 @@ def render_billing(context, contact_email=None, checkout=None):
     renews = _date(billing.get('current_period_end'))
     notice = (_notice('You returned from Stripe without subscribing.', 'Nothing was charged and nothing changed.', calm=True)
               if checkout == 'canceled' and not usage['subscription_active'] else '')
+    if checkout in {'service_returned', 'service_canceled'}:
+        notice = _notice('Service checkout returned' if checkout == 'service_returned' else 'Service checkout canceled',
+                         'Your service purchase status is shown below. Only Stripe confirmation marks it paid.', calm=True)
     if state == 'offer':
         panel = ('<span class="billing-state">Optional for now</span><p>You can subscribe whenever you like. '
                  '<strong>Until the included AI work is used up, nothing changes if you don’t.</strong></p>' + subscribe)
@@ -148,7 +196,7 @@ def render_billing(context, contact_email=None, checkout=None):
 <section class="shell hero" aria-labelledby="page-title">
   <p class="eyebrow">Settings · Billing</p>
   <h1 id="page-title">Ledger support</h1>
-  <p class="company">One subscription, once a year. It pays for Eisledger’s AI-assisted bookkeeping. <strong>Human reviews are never part of it</strong>; each is a separate one-time purchase.</p>
+  <p class="company">One subscription, once a year. It pays for Eisledger’s AI-assisted bookkeeping. Professional services are purchased separately below; review is included in those services.</p>
 </section>
 <section class="shell rule-section" aria-labelledby="plan-title" data-billing-state="{state}">
   {notice}
@@ -161,7 +209,7 @@ def render_billing(context, contact_email=None, checkout=None):
       <ul class="billing-covers" aria-label="What the subscription covers">
         <li>Eisledger keeps reading the documents you email and preparing your books.</li>
         <li>Prepared TVA, year-end and payroll work stays visible here, with its evidence.</li>
-        <li class="not">A person reviewing a filing: that is a separate one-time purchase.</li>
+        <li class="not">Professional review: included in the separate year-end, TVA or payroll service.</li>
         <li class="not">Filing or representing you before an authority: never included.</li>
       </ul>
       {meter}
@@ -169,6 +217,7 @@ def render_billing(context, contact_email=None, checkout=None):
     <aside class="billing-panel" aria-live="polite"><p class="eyebrow">{heading}</p>{panel}</aside>
   </div>
 </section>"""
+    body += render_services(context)
     return vault_ui._shell(title='Billing', active='billing', body=body, company=None, contact_email=contact_email)
 
 
@@ -190,7 +239,7 @@ def register_subscription_routes(application, control, authorized, contact_email
     def billing_page(checkout: str | None = None,
                      session: str | None = Cookie(default=None, alias=SESSION_COOKIE)):
         page = render_billing(context(session), contact_email,
-                              checkout if checkout in {'returned', 'canceled'} else None)
+                              checkout if checkout in {'returned', 'canceled', 'service_returned', 'service_canceled'} else None)
         # The two forms redirect to Stripe-hosted pages; allow only those form targets.
         csp = ("default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'unsafe-inline'; "
                f"form-action 'self' {STRIPE_FORM_ACTIONS}; base-uri 'none'; frame-ancestors 'none'")
@@ -212,16 +261,26 @@ def register_subscription_routes(application, control, authorized, contact_email
             raise HTTPException(403, detail='invalid_origin')
         body = await request.body()
         try:
-            values = parse_qs(body.decode('utf-8'), strict_parsing=True, max_num_fields=1) if len(body) <= 512 else None
+            values = parse_qs(body.decode('utf-8'), strict_parsing=True, max_num_fields=5 if action == 'service' else 1) if len(body) <= 2048 else None
         except (ValueError, UnicodeError):
             values = None
-        if not values or set(values) != {'csrf_token'} or len(values['csrf_token']) != 1:
+        expected = {'csrf_token','service','period','quantity','terms'} if action == 'service' else {'csrf_token'}
+        if not values or set(values) != expected or any(len(v) != 1 for v in values.values()):
             raise HTTPException(400, detail='invalid_input')
-        result = control.call('billing_' + action, session=session or '', csrf_token=values['csrf_token'][0])
+        extra = {}
+        if action == 'service':
+            raw = values['quantity'][0]
+            if not raw.isascii() or not raw.isdigit() or len(raw) > 4:
+                raise HTTPException(400, detail='invalid_service_input')
+            extra['service_input'] = {key: values[key][0] for key in ('service','period','terms')}
+            extra['service_input']['quantity'] = int(raw)
+        result = control.call('billing_' + action, session=session or '', csrf_token=values['csrf_token'][0], **extra)
         if not result.get('ok'):
-            if result.get('error') == 'already_subscribed':
+            if result.get('error') in {'already_subscribed','service_already_paid'}:
                 return RedirectResponse('/vault/app/billing', status_code=303)
-            code = 403 if result.get('error') in {'invalid_csrf', 'owner_required'} else 503
+            code = (403 if result.get('error') in {'invalid_csrf', 'owner_required'} else
+                    409 if result.get('error') in {'service_quantity_conflict','service_checkout_expired','service_checkout_unknown'} else
+                    400 if result.get('error') == 'invalid_service_input' else 503)
             raise HTTPException(code, detail=result.get('error') or 'billing_failed')
         target = str(result.get('redirect', ''))
         if not target.startswith(('https://checkout.stripe.com/', 'https://billing.stripe.com/')):
@@ -231,6 +290,10 @@ def register_subscription_routes(application, control, authorized, contact_email
     @application.post('/vault/billing/checkout')
     async def billing_checkout(request: Request, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)):
         return await stripe_redirect(request, 'checkout', session)
+
+    @application.post('/vault/billing/service')
+    async def billing_service(request: Request, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)):
+        return await stripe_redirect(request, 'service', session)
 
     @application.post('/vault/billing/portal')
     async def billing_portal(request: Request, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)):

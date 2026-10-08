@@ -76,10 +76,15 @@ def test_configuration_keeps_simulation_sandbox_and_requires_explicit_free_beta(
     assert Settings.from_env().stripe_sandbox is not None
 
 
-def test_only_the_approved_subscription_is_in_the_catalog(configured, monkeypatch):
-    # 5 October 2026: EUR 99/year Ledger support is the only approved price.
-    assert SERVICES == {"ledger_support": ("LEDGER_SUPPORT", 9900, True)}
-    assert list(configured.prices) == ["ledger_support"]
+def test_catalog_matches_landing_page_and_packages_can_be_disabled(configured, monkeypatch):
+    assert SERVICES == {"ledger_support": ("LEDGER_SUPPORT", 9900, True),
+                        "year_end": ("YEAR_END", 20000, False), "tva_annual": ("TVA_ANNUAL", 10000, False),
+                        "payroll_employee_month": ("PAYROLL_EMPLOYEE_MONTH", 1500, False)}
+    assert set(configured.prices) == set(SERVICES)
+    for suffix in ['YEAR_END','TVA_ANNUAL','PAYROLL_EMPLOYEE_MONTH']:
+        monkeypatch.delenv('EISLEDGER_STRIPE_PRICE_' + suffix)
+        monkeypatch.delenv('EISLEDGER_STRIPE_PRODUCT_' + suffix)
+    assert list(Settings.from_env().stripe_sandbox.prices) == ['ledger_support']
     monkeypatch.delenv("EISLEDGER_STRIPE_PRICE_LEDGER_SUPPORT")
     with pytest.raises(ValueError, match="PRICE_LEDGER_SUPPORT"):
         Settings.from_env()
@@ -121,7 +126,7 @@ def test_verified_configuration_reports_checkout_and_webhook_readiness(configure
     client = FakeStripe(configured)
     result = verify_sandbox(configured, client)
     assert result["status"] == "verified"
-    assert len(client.calls) == 3  # account, the single price, portal
+    assert len(client.calls) == 6  # account, four prices, portal
     assert result["checkout_implemented"] is True
     assert result["webhook_secret_configured"] is False
 
@@ -220,3 +225,20 @@ def test_billing_api_rejects_objects_outside_selected_mode(configured, monkeypat
     else:
         with pytest.raises(ValueError, match="configured mode"):
             client.call("GET", "/v1/subscriptions/sub_example")
+
+
+@pytest.mark.parametrize('mode', ['sandbox','live'])
+@pytest.mark.parametrize('price_mode', [False,True])
+def test_checkout_line_items_transport_checks_price_mode(configured, monkeypatch, mode, price_mode):
+    from eisledger.stripe_billing import StripeApi
+    loaded = replace(configured, mode=mode)
+    loaded.secret_key_file.chmod(0o600)
+    loaded.secret_key_file.write_text(('rk_live_' if loaded.livemode else 'rk_test_') + '0' * 48)
+    payload = {'object':'list','data':[{'quantity':1,'price':{'id':'price_review','livemode':price_mode}}], 'has_more':False}
+    monkeypatch.setattr('eisledger.stripe_billing.urlopen', lambda request, timeout: io.StringIO(json.dumps(payload)))
+    api = StripeApi(loaded)
+    if price_mode is loaded.livemode:
+        assert api.call('GET','/v1/checkout/sessions/cs_example/line_items')['data'][0]['quantity'] == 1
+    else:
+        with pytest.raises(ValueError, match='configured mode'):
+            api.call('GET','/v1/checkout/sessions/cs_example/line_items')

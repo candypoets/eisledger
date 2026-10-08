@@ -169,7 +169,7 @@ def test_billing_visible_under_settings_and_owner_scoped(tmp_path):
     owner = owner_client(service, tenant)
     response = owner.get('/vault/app/billing')
     assert response.status_code == 200, response.text
-    assert '€99' in response.text and 'Human reviews are never part of it' in response.text
+    assert '€99' in response.text and 'review is included in those services' in response.text
     assert 'Online subscription is not open yet' in response.text  # Stripe disabled by default
     assert owner.get('/vault/app/subscription', follow_redirects=False).headers['location'] == '/vault/app/billing'
     assert owner.get('/vault/billing').json()['subscription']['subscription_offer']['available']

@@ -24,10 +24,13 @@ class SandboxPrice:
 
 
 # Commercial constants describe service prices, not accounting calculations.
-# Approved model of 5 October 2026: the EUR 99/year Ledger support subscription is
-# the only approved price. One-time human review prices are not yet set.
+# Landing-page prices confirmed by the user on 8 October 2026. Service packages
+# cover the selected year or payroll month; no second fee for covered reviews.
 SERVICES = {
     "ledger_support": ("LEDGER_SUPPORT", 9900, True),
+    "year_end": ("YEAR_END", 20000, False),
+    "tva_annual": ("TVA_ANNUAL", 10000, False),
+    "payroll_employee_month": ("PAYROLL_EMPLOYEE_MONTH", 1500, False),
 }
 
 
@@ -82,6 +85,8 @@ class StripeSandboxSettings:
                 amount, recurring,
             )
             for service, (suffix, amount, recurring) in SERVICES.items()
+            if service == "ledger_support" or os.getenv("EISLEDGER_STRIPE_PRICE_" + suffix)
+            or os.getenv("EISLEDGER_STRIPE_PRODUCT_" + suffix)
         }
         if len({p.price_id for p in prices.values()}) != len(prices):
             raise ValueError("Stripe service Price IDs must be distinct")

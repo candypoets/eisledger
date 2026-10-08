@@ -83,9 +83,9 @@ class VaultControlServer:
 
 def dispatch(vault: VaultService, request: dict[str, Any]) -> dict[str, Any]:
     operation = request.get("operation")
-    if operation in {"billing_status", "billing_checkout", "billing_portal"}:
+    if operation in {"billing_status", "billing_checkout", "billing_portal", "billing_service"}:
         return billing_request(vault, operation.removeprefix("billing_"), str(request.get("session") or ""),
-                               str(request.get("csrf_token") or ""))
+                               str(request.get("csrf_token") or ""), request.get("service_input"))
     if operation == "stripe_webhook":
         return stripe_webhook(vault, str(request.get("payload") or ""), str(request.get("signature") or ""))
     if operation in {"filing_handoff_context", "filing_handoff_start"}:
@@ -129,7 +129,7 @@ def _usage(vault):
                              vault.settings.agent_engine, vault.settings.subscription_enforcement)
 
 
-def billing_request(vault, action: str, session: str, csrf: str) -> dict[str, Any]:
+def billing_request(vault, action: str, session: str, csrf: str, service_input=None) -> dict[str, Any]:
     """Owner-only billing context and Stripe redirects. Never grants an entitlement."""
     import hashlib
     import hmac
@@ -143,17 +143,24 @@ def billing_request(vault, action: str, session: str, csrf: str) -> dict[str, An
     usage = _usage(vault)
     billing = StripeBilling(vault, usage)
     tenant_id = owner["tenant_id"]
+    from .service_billing import ServiceBilling
+    services = ServiceBilling(billing)
     if action == "status":
         public = urlsplit(vault.settings.vault_base_url or "")
         origin = f"{public.scheme}://{public.netloc}" if public.scheme in {"http", "https"} and public.netloc else None
         return {"ok": True, "subscription": usage.status(tenant_id), "billing": billing.status(tenant_id),
-                "csrf_token": billing_csrf(session), "origin": origin}
+                "csrf_token": billing_csrf(session), "origin": origin, "services": services.context(tenant_id)}
     if not hmac.compare_digest(csrf.encode(), billing_csrf(session).encode()):
         return {"ok": False, "error": "invalid_csrf"}
     try:
-        url = billing.start_checkout(tenant_id) if action == "checkout" else billing.portal(tenant_id)
+        if action == 'service':
+            if not isinstance(service_input, dict) or set(service_input) != {'service','period','quantity','terms'}:
+                return {'ok': False, 'error': 'invalid_service_input'}
+            url = services.start(tenant_id, owner['routing_email'], **service_input)
+        else:
+            url = billing.start_checkout(tenant_id) if action == "checkout" else billing.portal(tenant_id)
     except ValueError as exc:
-        reason = str(exc) if str(exc) in {"billing_unavailable", "already_subscribed"} else "billing_failed"
+        reason = str(exc) if str(exc) in {"billing_unavailable", "already_subscribed", "service_unavailable", "invalid_service_input", "service_already_paid", "service_quantity_conflict", "service_checkout_expired", "service_checkout_unknown"} else "billing_failed"
         return {"ok": False, "error": reason}
     return {"ok": True, "redirect": url}
 
@@ -175,7 +182,7 @@ class VaultControlClient:
         self.timeout = timeout
 
     # These wait on the Stripe API inside the control plane.
-    SLOW_OPERATIONS = {"billing_checkout", "billing_portal", "stripe_webhook"}
+    SLOW_OPERATIONS = {"billing_checkout", "billing_portal", "billing_service", "stripe_webhook"}
 
     def call(self, operation: str, **values: str) -> dict[str, Any]:
         request = json.dumps({"operation": operation, **values}, separators=(",", ":"))

@@ -43,7 +43,7 @@ class StripeApi:
 
     def call(self, method: str, path: str, params: dict | None = None, idempotency_key: str | None = None) -> dict:
         if not re.fullmatch(r"/v1/(?:checkout/sessions|billing_portal/sessions|"
-                            r"(?:checkout/sessions|subscriptions)/[A-Za-z0-9_]+)", path):
+                            r"(?:checkout/sessions|subscriptions)/[A-Za-z0-9_]+|checkout/sessions/[A-Za-z0-9_]+/line_items)", path):
             raise ValueError("Unsupported Stripe billing endpoint")
         body = urlencode(_flatten(params or {})).encode() if method == "POST" else None
         headers = {"Authorization": "Bearer " + self._key}
@@ -59,6 +59,12 @@ class StripeApi:
             raise ValueError(f"Stripe request failed (HTTP {exc.code})") from None
         except (URLError, TimeoutError, OSError, ValueError):
             raise ValueError("Stripe request could not complete") from None
+        if path.endswith('/line_items'):
+            if (not isinstance(payload, dict) or payload.get('object') != 'list'
+                    or not payload.get('data') or any(item.get('price', {}).get('livemode') is not self._livemode
+                                                     for item in payload['data'])):
+                raise ValueError("Stripe returned line items outside the configured mode")
+            return payload
         if not isinstance(payload, dict) or payload.get("livemode") is not self._livemode:
             raise ValueError("Stripe returned an object outside the configured mode or an invalid object")
         return payload
@@ -220,6 +226,10 @@ class StripeBilling:
         return {"duplicate": False, "resume": resume}
 
     def _checkout_event(self, kind: str, session_id: str):
+        from .service_billing import ServiceBilling
+        service_tenant = ServiceBilling(self).checkout_event(session_id)
+        if service_tenant is not None:
+            return service_tenant, []
         # Only sessions this service created are trusted; metadata alone is not.
         with self.store.connect() as db:
             local = db.execute("SELECT * FROM billing_checkouts WHERE session_id=?", (session_id,)).fetchone()
