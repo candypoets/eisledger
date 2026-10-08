@@ -26,12 +26,17 @@ def execution_profile():
 
 def command(schema_path, policy_path, session_id=None):
     model, effort = execution_profile()
+    schema = json.loads(Path(schema_path).read_text())
+    # Claude's CLI validator does not register the 2020-12 meta-schema. The
+    # handoff uses common object/string constraints; local Pydantic validation
+    # remains authoritative and unchanged after the provider returns it.
+    schema.pop('$schema', None)
     args = ['claude', '-p', '--model', model, '--effort', effort,
             '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
             '--dangerously-skip-permissions', '--setting-sources', '',
             '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
             '--disable-slash-commands', '--append-system-prompt-file', str(policy_path),
-            '--json-schema', Path(schema_path).read_text()]
+            '--json-schema', json.dumps(schema)]
     if session_id:
         args += ['--resume', str(UUID(session_id))]
     return args

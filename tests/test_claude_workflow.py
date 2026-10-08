@@ -106,3 +106,13 @@ def test_initial_source_images_are_supplied_as_images(tmp_path):
 
 def test_usage_missing_counts_is_explicitly_incomplete():
     assert workflow.usage_summary([{'usage':{'input_tokens':1}}])['usage_complete'] is False
+
+
+def test_real_handoff_constraints_preserved_for_claude(tmp_path):
+    from eisledger.result_handoff import handoff_schema
+    schema = handoff_schema()
+    path = tmp_path/'schema.json'; path.write_text(json.dumps(schema))
+    args = workflow.command(path, tmp_path/'policy')
+    supplied = json.loads(args[args.index('--json-schema')+1])
+    assert '$schema' not in supplied
+    assert supplied == {k:v for k,v in schema.items() if k != '$schema'}
