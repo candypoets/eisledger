@@ -68,7 +68,9 @@ def create_vault_app(
             "default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'unsafe-inline'; form-action 'self'; "
             "base-uri 'none'; frame-ancestors 'none'"
         ))
-        response.headers["Referrer-Policy"] = "no-referrer"
+        # Chromium makes form POST origins opaque under no-referrer. Preserve
+        # same-origin form validation without sending referrers to Stripe.
+        response.headers["Referrer-Policy"] = "same-origin"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"

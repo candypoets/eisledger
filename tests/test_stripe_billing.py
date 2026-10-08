@@ -115,6 +115,7 @@ def test_checkout_to_verified_webhook_activates_and_resumes_paused_work(billing)
     state, response = page_state(client)
     assert state == "paused" and "New work paused" in response.text
     assert "https://checkout.stripe.com" in response.headers["content-security-policy"]
+    assert response.headers["referrer-policy"] == "same-origin"
 
     token = csrf(response)
     first = client.post("/vault/billing/checkout", data={"csrf_token": token}, headers=ORIGIN, follow_redirects=False)
