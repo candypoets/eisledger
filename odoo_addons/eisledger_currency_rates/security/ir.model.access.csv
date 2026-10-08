@@ -1,0 +1,3 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+fx_snapshot_system,FX snapshot administrator,model_eisledger_currency_snapshot,base.group_system,1,1,1,1
+fx_acquisition_system,FX acquisition administrator,model_eisledger_currency_acquisition,base.group_system,1,1,1,1
