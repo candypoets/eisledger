@@ -31,14 +31,15 @@ HANDLED_EVENTS = {
     "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted",
     "invoice.paid", "invoice.payment_failed",
 }
-OBJECT_ID = re.compile(r"(?:cs|sub|cus|evt|in)_(?:test_)?[A-Za-z0-9]+")
+OBJECT_ID = re.compile(r"(?:cs|sub|cus|evt|in)_(?:(?:test|live)_)?[A-Za-z0-9]+")
 
 
 class StripeApi:
-    """Minimal sandbox API client for the few calls billing needs."""
+    """Minimal mode-bound Stripe API client for the few calls billing needs."""
 
     def __init__(self, sandbox):
         self._key = sandbox.read_key()
+        self._livemode = sandbox.livemode
 
     def call(self, method: str, path: str, params: dict | None = None, idempotency_key: str | None = None) -> dict:
         if not re.fullmatch(r"/v1/(?:checkout/sessions|billing_portal/sessions|"
@@ -58,8 +59,8 @@ class StripeApi:
             raise ValueError(f"Stripe request failed (HTTP {exc.code})") from None
         except (URLError, TimeoutError, OSError, ValueError):
             raise ValueError("Stripe request could not complete") from None
-        if not isinstance(payload, dict) or payload.get("livemode") is not False:
-            raise ValueError("Stripe returned a non-sandbox or invalid object")
+        if not isinstance(payload, dict) or payload.get("livemode") is not self._livemode:
+            raise ValueError("Stripe returned an object outside the configured mode or an invalid object")
         return payload
 
 
@@ -200,8 +201,8 @@ class StripeBilling:
             raise ValueError("billing_unavailable")
         verify_signature(payload, signature, self.sandbox.read_webhook_secret())
         event = json.loads(payload)
-        if event.get("livemode") is not False or not OBJECT_ID.fullmatch(str(event.get("id"))):
-            raise ValueError("Only sandbox events are accepted")
+        if event.get("livemode") is not self.sandbox.livemode or not OBJECT_ID.fullmatch(str(event.get("id"))):
+            raise ValueError("Stripe event does not match the configured mode")
         kind, obj = event.get("type"), (event.get("data") or {}).get("object") or {}
         with self.store.connect() as db:
             if db.execute("SELECT 1 FROM stripe_events WHERE event_id=?", (event["id"],)).fetchone():

@@ -71,3 +71,38 @@ The generated test vault links then open through the forwarded local port.
 
 Simulated-date injection and scheduled scenario events are not implemented by
 this deployment. A historical date mentioned in email is not a controlled clock.
+
+
+## Stripe mode selection
+
+`EISLEDGER_STRIPE_MODE` accepts `disabled` (default), `sandbox`, or `live`.
+The API key prefix, returned billing objects, webhook events, catalog prices,
+and Customer Portal configuration must match the selected mode. Live mode is
+rejected when `EISLEDGER_SIMULATION_MODE=1`. Sandbox billing for real tenants
+still requires the explicit `EISLEDGER_STRIPE_SANDBOX_REAL_TENANTS=1` free-beta
+opt-in.
+
+With `compose.stripe-sandbox.yaml:compose.stripe-beta.yaml`, production mode comes
+from `${EISLEDGER_STRIPE_MODE:-sandbox}` and HTTP-test remains explicitly sandbox.
+Jeff currently uses sandbox in both environments. The legacy `stripe_sandbox`
+Python setting, module/CLI names, and secret mount names remain compatible; they
+do not force the selected production mode.
+
+To activate live billing later, configure the production mode as `live`, its
+live values through `EISLEDGER_STRIPE_PRODUCTION_ACCOUNT_ID`,
+`EISLEDGER_STRIPE_PRODUCTION_PRODUCT_LEDGER_SUPPORT`,
+`EISLEDGER_STRIPE_PRODUCTION_PRICE_LEDGER_SUPPORT`,
+`EISLEDGER_STRIPE_PRODUCTION_PORTAL_CONFIGURATION_ID`, and
+`EISLEDGER_STRIPE_PRODUCTION_SECRET_KEY_FILE`. These optional production overrides
+fall back to the existing shared sandbox values for today's free beta. Production
+has its own API-key mount. Configure `EISLEDGER_STRIPE_ENDPOINT_SECRET_FILE` with
+the live public endpoint secret. Keep the existing shared account/catalog/key
+variables and HTTP-test listener secret in sandbox. Run the connection check
+`python -m eisledger.stripe_sandbox` in each orchestrator, then deploy using
+`sh scripts/deploy.sh` and verify payment and webhook delivery in the selected
+mode. API-key changes alone are insufficient.
+
+Existing free-beta entitlements and stored sandbox customer/checkout records
+are not migrated by selecting live mode. Review and explicitly transition those
+records before live activation; do not treat existing sandbox subscriptions as
+live payments.

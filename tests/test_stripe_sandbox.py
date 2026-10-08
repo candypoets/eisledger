@@ -1,5 +1,7 @@
 import copy
 import json
+import io
+from dataclasses import replace
 from pathlib import Path
 from urllib.error import HTTPError
 
@@ -37,12 +39,12 @@ class FakeStripe:
             self.objects["/v1/prices/" + expected.price_id] = {
                 "id": expected.price_id, "product": expected.product_id,
                 "currency": "eur", "unit_amount": expected.unit_amount,
-                "active": True, "livemode": False, "tax_behavior": "exclusive",
+                "active": True, "livemode": settings.livemode, "tax_behavior": "exclusive",
                 "type": "recurring" if expected.recurring else "one_time",
                 "recurring": {"interval": "year", "interval_count": 1} if expected.recurring else None,
             }
         self.objects["/v1/billing_portal/configurations/" + settings.portal_configuration_id] = {
-            "id": settings.portal_configuration_id, "active": True, "livemode": False,
+            "id": settings.portal_configuration_id, "active": True, "livemode": settings.livemode,
             "features": {
                 "invoice_history": {"enabled": True}, "payment_method_update": {"enabled": True},
                 "subscription_cancel": {"enabled": True, "mode": "at_period_end"},
@@ -61,9 +63,9 @@ def test_disabled_is_default_and_does_not_require_a_secret(monkeypatch):
     assert Settings.from_env().stripe_sandbox is None
 
 
-def test_configuration_cannot_enable_live_or_production(configured, monkeypatch):
+def test_configuration_keeps_simulation_sandbox_and_requires_explicit_free_beta(configured, monkeypatch):
     monkeypatch.setenv("EISLEDGER_STRIPE_MODE", "live")
-    with pytest.raises(ValueError, match="disabled or sandbox"):
+    with pytest.raises(ValueError, match="simulation mode"):
         Settings.from_env()
     monkeypatch.setenv("EISLEDGER_STRIPE_MODE", "sandbox")
     monkeypatch.setenv("EISLEDGER_SIMULATION_MODE", "0")
@@ -168,3 +170,53 @@ def test_transport_does_not_leak_error_body_or_allow_arbitrary_endpoints(configu
     assert key not in str(error.value)
     with pytest.raises(ValueError, match="Unsupported"):
         client.retrieve("/v1/charges")
+
+
+@pytest.mark.parametrize("mode", ["sandbox", "live"])
+def test_selected_mode_validates_key_catalog_and_portal(configured, monkeypatch, mode):
+    monkeypatch.setenv("EISLEDGER_STRIPE_MODE", mode)
+    monkeypatch.setenv("EISLEDGER_SIMULATION_MODE", "0" if mode == "live" else "1")
+    loaded = Settings.from_env().stripe_sandbox
+    assert loaded.mode == mode
+    prefix = "live" if mode == "live" else "test"
+    loaded.secret_key_file.chmod(0o600)
+    loaded.secret_key_file.write_text("rk_" + prefix + "_" + "0" * 48)
+    assert loaded.read_key().startswith("rk_" + prefix + "_")
+    assert verify_sandbox(loaded, FakeStripe(loaded))["mode"] == mode
+    for endpoint in ["/v1/prices/" + loaded.prices["ledger_support"].price_id,
+                     "/v1/billing_portal/configurations/" + loaded.portal_configuration_id]:
+        wrong = FakeStripe(loaded)
+        wrong.objects[endpoint]["livemode"] = not loaded.livemode
+        with pytest.raises(ValueError):
+            verify_sandbox(loaded, wrong)
+    loaded.secret_key_file.write_text("sk_" + ("test" if mode == "live" else "live") + "_" + "1" * 48)
+    with pytest.raises(ValueError, match=mode + " secret key"):
+        loaded.read_key()
+
+
+def test_unknown_modes_are_rejected(configured, monkeypatch):
+    monkeypatch.setenv("EISLEDGER_STRIPE_MODE", "production")
+    with pytest.raises(ValueError, match="disabled, sandbox or live"):
+        Settings.from_env()
+    with pytest.raises(ValueError, match="sandbox or live"):
+        replace(configured, mode="production")
+
+
+@pytest.mark.parametrize("mode", ["sandbox", "live"])
+@pytest.mark.parametrize("response_mode", [False, True, None, 0, 1])
+def test_billing_api_rejects_objects_outside_selected_mode(configured, monkeypatch, mode, response_mode):
+    from eisledger.stripe_billing import StripeApi
+    loaded = replace(configured, mode=mode)
+    key = ("rk_live_" if loaded.livemode else "rk_test_") + "0" * 48
+    loaded.secret_key_file.chmod(0o600)
+    loaded.secret_key_file.write_text(key)
+    def respond(request, timeout):
+        assert request.get_header("Authorization") == "Bearer " + key
+        return io.StringIO(json.dumps({"id": "sub_example", "livemode": response_mode}))
+    monkeypatch.setattr("eisledger.stripe_billing.urlopen", respond)
+    client = StripeApi(loaded)
+    if response_mode is loaded.livemode:
+        assert client.call("GET", "/v1/subscriptions/sub_example")["livemode"] is loaded.livemode
+    else:
+        with pytest.raises(ValueError, match="configured mode"):
+            client.call("GET", "/v1/subscriptions/sub_example")

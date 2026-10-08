@@ -1,21 +1,25 @@
-# Free-beta override for the production orchestrator: Stripe SANDBOX on real tenants.
-# Test-card payments grant real (free) subscriptions; no money is taken. Stripe calls
-# the public webhook https://<vault host>/vault/stripe/webhook registered in the
-# Dashboard, signed with that endpoint's own secret. Use with compose.stripe-sandbox.yaml.
+# Production Stripe override; defaults to the approved sandbox free beta.
+# Set EISLEDGER_STRIPE_MODE=live only with live credentials and catalog/Portal IDs.
+# In sandbox, test-card payments grant free-beta subscriptions with no real charge.
+# Stripe calls the public webhook registered in the selected mode, signed with
+# that endpoint's own secret. Use with compose.stripe-sandbox.yaml, which keeps
+# HTTP-test explicitly sandbox even when production selects live mode.
 services:
   orchestrator:
     environment:
-      EISLEDGER_STRIPE_MODE: sandbox
+      EISLEDGER_STRIPE_MODE: ${EISLEDGER_STRIPE_MODE:-sandbox}
       EISLEDGER_STRIPE_SANDBOX_REAL_TENANTS: "1"
-      EISLEDGER_STRIPE_ACCOUNT_ID: ${EISLEDGER_STRIPE_ACCOUNT_ID:?required}
-      EISLEDGER_STRIPE_PORTAL_CONFIGURATION_ID: ${EISLEDGER_STRIPE_PORTAL_CONFIGURATION_ID:?required}
-      EISLEDGER_STRIPE_PRODUCT_LEDGER_SUPPORT: ${EISLEDGER_STRIPE_PRODUCT_LEDGER_SUPPORT:?required}
-      EISLEDGER_STRIPE_PRICE_LEDGER_SUPPORT: ${EISLEDGER_STRIPE_PRICE_LEDGER_SUPPORT:?required}
-      EISLEDGER_STRIPE_SECRET_KEY_FILE: /run/secrets/eisledger_stripe_sandbox_key
+      EISLEDGER_STRIPE_ACCOUNT_ID: ${EISLEDGER_STRIPE_PRODUCTION_ACCOUNT_ID:-${EISLEDGER_STRIPE_ACCOUNT_ID:?required}}
+      EISLEDGER_STRIPE_PORTAL_CONFIGURATION_ID: ${EISLEDGER_STRIPE_PRODUCTION_PORTAL_CONFIGURATION_ID:-${EISLEDGER_STRIPE_PORTAL_CONFIGURATION_ID:?required}}
+      EISLEDGER_STRIPE_PRODUCT_LEDGER_SUPPORT: ${EISLEDGER_STRIPE_PRODUCTION_PRODUCT_LEDGER_SUPPORT:-${EISLEDGER_STRIPE_PRODUCT_LEDGER_SUPPORT:?required}}
+      EISLEDGER_STRIPE_PRICE_LEDGER_SUPPORT: ${EISLEDGER_STRIPE_PRODUCTION_PRICE_LEDGER_SUPPORT:-${EISLEDGER_STRIPE_PRICE_LEDGER_SUPPORT:?required}}
+      EISLEDGER_STRIPE_SECRET_KEY_FILE: /run/secrets/eisledger_stripe_production_key
       EISLEDGER_STRIPE_WEBHOOK_SECRET_FILE: /run/secrets/eisledger_stripe_endpoint_secret
     secrets:
-      - eisledger_stripe_sandbox_key
+      - eisledger_stripe_production_key
       - eisledger_stripe_endpoint_secret
 secrets:
+  eisledger_stripe_production_key:
+    file: ${EISLEDGER_STRIPE_PRODUCTION_SECRET_KEY_FILE:-${EISLEDGER_STRIPE_SECRET_KEY_FILE:?required}}
   eisledger_stripe_endpoint_secret:
     file: ${EISLEDGER_STRIPE_ENDPOINT_SECRET_FILE:?required}
