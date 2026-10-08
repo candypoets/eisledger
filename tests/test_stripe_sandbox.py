@@ -69,6 +69,9 @@ def test_configuration_cannot_enable_live_or_production(configured, monkeypatch)
     monkeypatch.setenv("EISLEDGER_SIMULATION_MODE", "0")
     with pytest.raises(ValueError, match="SIMULATION_MODE"):
         Settings.from_env()
+    # A free beta may take sandbox payments for real tenants, but only explicitly.
+    monkeypatch.setenv("EISLEDGER_STRIPE_SANDBOX_REAL_TENANTS", "1")
+    assert Settings.from_env().stripe_sandbox is not None
 
 
 def test_only_the_approved_subscription_is_in_the_catalog(configured, monkeypatch):

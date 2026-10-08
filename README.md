@@ -438,6 +438,14 @@ read access to Checkout Sessions and Subscriptions. The test vault is bound to
 `whsec_...` secret (mode 0400) as the webhook secret file. Usage enforcement stays off
 until `EISLEDGER_SUBSCRIPTION_ENFORCEMENT=1`.
 
+Free beta: `compose.stripe-beta.yaml` also enables the sandbox on the production
+orchestrator with `EISLEDGER_STRIPE_SANDBOX_REAL_TENANTS=1`. Test-card payments then
+grant real tenants a free subscription; no money is taken. Register a sandbox webhook
+endpoint in the Dashboard at `https://<vault host>/vault/stripe/webhook` for the seven
+events above and store its signing secret (mode 0400) as
+`EISLEDGER_STRIPE_ENDPOINT_SECRET_FILE`. Production and test may share one sandbox:
+each orchestrator acts only on Checkout sessions it created.
+
 On befree, the operator configuration is `/srv/eisledger-test/control/stripe/sandbox.env`
 (mode 0600). The sandbox credential is `/srv/eisledger-test/secrets/stripe/api-key`
 (mode 0400, private parent directory). The configuration contains IDs and the secret

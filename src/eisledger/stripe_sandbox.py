@@ -46,8 +46,12 @@ class StripeSandboxSettings:
             return None
         if mode != "sandbox":
             raise ValueError("EISLEDGER_STRIPE_MODE supports only disabled or sandbox")
-        if not simulation_mode:
-            raise ValueError("Stripe sandbox requires EISLEDGER_SIMULATION_MODE=1")
+        # Sandbox payments grant real entitlements in a non-simulation process: a
+        # test card then gives that tenant a free subscription. Allowed only as an
+        # explicit beta decision, never implied by sandbox mode alone.
+        if not simulation_mode and os.getenv("EISLEDGER_STRIPE_SANDBOX_REAL_TENANTS", "0") != "1":
+            raise ValueError("Stripe sandbox requires EISLEDGER_SIMULATION_MODE=1, or "
+                             "EISLEDGER_STRIPE_SANDBOX_REAL_TENANTS=1 for a free beta")
 
         def required(suffix: str, prefix: str | None = None) -> str:
             name = "EISLEDGER_STRIPE_" + suffix
