@@ -85,9 +85,17 @@ class EisledgerService:
             settings.host_codex_home,
         )
         self.vault = VaultService(settings, self.store, self.workspaces)
+        # Verified billing changes resume queued work through the normal job path.
+        self.vault.subscription_usage = self.subscription_usage
+        self.vault.job_scheduler = self._resume_jobs
         self._locks_guard = threading.Lock()
         self._tenant_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
         self._ingest_lock = threading.RLock()
+
+    def _resume_jobs(self, job_ids) -> None:
+        for job_id in job_ids:
+            threading.Thread(target=self.process_job, args=(job_id,),
+                             name=f"resumed-job-{job_id}", daemon=True).start()
 
     def _payroll_odoo_client(self, tenant: dict) -> OdooClient:
         if self.settings.odoo_provisioner != "live":

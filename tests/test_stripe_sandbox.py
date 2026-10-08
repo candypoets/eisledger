@@ -71,12 +71,29 @@ def test_configuration_cannot_enable_live_or_production(configured, monkeypatch)
         Settings.from_env()
 
 
-def test_missing_service_and_duplicate_prices_fail_closed(configured, monkeypatch):
-    monkeypatch.delenv("EISLEDGER_STRIPE_PRICE_TVA_ANNUAL")
-    with pytest.raises(ValueError, match="PRICE_TVA_ANNUAL"):
+def test_only_the_approved_subscription_is_in_the_catalog(configured, monkeypatch):
+    # 5 October 2026: EUR 99/year Ledger support is the only approved price.
+    assert SERVICES == {"ledger_support": ("LEDGER_SUPPORT", 9900, True)}
+    assert list(configured.prices) == ["ledger_support"]
+    monkeypatch.delenv("EISLEDGER_STRIPE_PRICE_LEDGER_SUPPORT")
+    with pytest.raises(ValueError, match="PRICE_LEDGER_SUPPORT"):
         Settings.from_env()
-    monkeypatch.setenv("EISLEDGER_STRIPE_PRICE_TVA_ANNUAL", configured.prices["year_end"].price_id)
-    with pytest.raises(ValueError, match="distinct"):
+
+
+def test_webhook_secret_is_optional_private_and_well_formed(configured, tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="not configured"):
+        configured.read_webhook_secret()
+    secret = tmp_path / "webhook"
+    secret.write_text("whsec_" + "a" * 32)
+    secret.chmod(0o644)
+    monkeypatch.setenv("EISLEDGER_STRIPE_WEBHOOK_SECRET_FILE", str(secret))
+    loaded = Settings.from_env().stripe_sandbox
+    with pytest.raises(ValueError, match="private"):
+        loaded.read_webhook_secret()
+    secret.chmod(0o400)
+    assert loaded.read_webhook_secret() == "whsec_" + "a" * 32
+    monkeypatch.setenv("EISLEDGER_STRIPE_WEBHOOK_SECRET_FILE", "relative/path")
+    with pytest.raises(ValueError, match="absolute"):
         Settings.from_env()
 
 
@@ -95,13 +112,13 @@ def test_key_is_private_and_test_only(configured):
     assert configured.read_key() not in repr(configured)
 
 
-def test_verified_configuration_does_not_claim_payments_are_implemented(configured):
+def test_verified_configuration_reports_checkout_and_webhook_readiness(configured):
     client = FakeStripe(configured)
     result = verify_sandbox(configured, client)
     assert result["status"] == "verified"
-    assert len(client.calls) == 6
-    assert result["checkout_implemented"] is False
-    assert result["webhook_implemented"] is False
+    assert len(client.calls) == 3  # account, the single price, portal
+    assert result["checkout_implemented"] is True
+    assert result["webhook_secret_configured"] is False
 
 
 def test_wrong_account_stops_before_accessing_prices(configured):
@@ -115,12 +132,12 @@ def test_wrong_account_stops_before_accessing_prices(configured):
 @pytest.mark.parametrize("field,value", [
     ("livemode", True), ("unit_amount", 2500), ("currency", "usd"),
     ("product", "prod_unrelated"), ("active", False), ("tax_behavior", "inclusive"),
-    ("type", "recurring"), ("unit_amount", "1500"),
+    ("type", "one_time"), ("unit_amount", "9900"),
 ])
-def test_unapproved_payroll_price_is_rejected(configured, field, value):
+def test_unapproved_subscription_price_is_rejected(configured, field, value):
     client = FakeStripe(configured)
-    client.objects["/v1/prices/" + configured.prices["payroll_employee_month"].price_id][field] = value
-    with pytest.raises(ValueError, match="payroll_employee_month"):
+    client.objects["/v1/prices/" + configured.prices["ledger_support"].price_id][field] = value
+    with pytest.raises(ValueError, match="ledger_support"):
         verify_sandbox(configured, client)
 
 

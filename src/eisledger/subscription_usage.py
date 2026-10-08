@@ -207,9 +207,11 @@ def _notify_admission_block(service, job, reason):
     message = service.store.get_message(job['message_id'])
     if reason == 'subscription_required':
         body = ('Your free AI support allowance has been used. Subscribe to AI-augmented '
-                'Ledger support for €99/year excluding VAT to continue. Human reviews '
+                'Ledger support for €99/year excluding VAT to continue: open Ledger, then '
+                'Settings › Billing. Payment happens on Stripe’s own page. Human reviews '
                 'are separate one-time purchases. Your request and documents are saved; '
-                'you do not need to resend them. Existing records remain available.')
+                'you do not need to resend them, and work resumes once Stripe confirms. '
+                'Existing records remain available.')
     else:
         body = ('Your request and documents are saved. We need to check usage records '
                 'before starting further AI work. This does not mean your free allowance '

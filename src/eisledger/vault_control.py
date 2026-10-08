@@ -11,7 +11,8 @@ from typing import Any
 
 from .vault import VaultService
 
-MAX_REQUEST_BYTES = 16 * 1024
+# Stripe webhook bodies are forwarded raw for signature verification.
+MAX_REQUEST_BYTES = 640 * 1024
 MAX_RESPONSE_BYTES = 64 * 1024
 
 
@@ -82,20 +83,11 @@ class VaultControlServer:
 
 def dispatch(vault: VaultService, request: dict[str, Any]) -> dict[str, Any]:
     operation = request.get("operation")
-    if operation == "subscription_status":
-        import hashlib
-        from .contributors import owner_session
-        from .subscription_usage import SubscriptionUsage
-        session = str(request.get('session') or '')
-        with vault.store.connect() as db:
-            owner = owner_session(db, hashlib.sha256(session.encode()).hexdigest())
-        if not owner:
-            return {'ok': False, 'error': 'owner_required'}
-        meter = SubscriptionUsage(vault.store, vault.workspaces,
-                                  vault.settings.free_usage_budget_usd,
-                                  vault.settings.agent_engine,
-                                  vault.settings.subscription_enforcement)
-        return {'ok': True, 'subscription': meter.status(owner['tenant_id'])}
+    if operation in {"billing_status", "billing_checkout", "billing_portal"}:
+        return billing_request(vault, operation.removeprefix("billing_"), str(request.get("session") or ""),
+                               str(request.get("csrf_token") or ""))
+    if operation == "stripe_webhook":
+        return stripe_webhook(vault, str(request.get("payload") or ""), str(request.get("signature") or ""))
     if operation in {"filing_handoff_context", "filing_handoff_start"}:
         from .filing_handoff import request_handoff
         return request_handoff(vault, str(request.get('session') or ''),
@@ -123,15 +115,72 @@ def dispatch(vault: VaultService, request: dict[str, Any]) -> dict[str, Any]:
     return {"ok": False, "error": "unknown_operation"}
 
 
+def billing_csrf(session: str) -> str:
+    import hashlib
+    import hmac
+    return hmac.new(session.encode(), b"vault-billing-v1", hashlib.sha256).hexdigest()
+
+
+def _usage(vault):
+    if vault.subscription_usage is not None:
+        return vault.subscription_usage
+    from .subscription_usage import SubscriptionUsage
+    return SubscriptionUsage(vault.store, vault.workspaces, vault.settings.free_usage_budget_usd,
+                             vault.settings.agent_engine, vault.settings.subscription_enforcement)
+
+
+def billing_request(vault, action: str, session: str, csrf: str) -> dict[str, Any]:
+    """Owner-only billing context and Stripe redirects. Never grants an entitlement."""
+    import hashlib
+    import hmac
+    from urllib.parse import urlsplit
+    from .contributors import owner_session
+    from .stripe_billing import StripeBilling
+    with vault.store.connect() as db:
+        owner = owner_session(db, hashlib.sha256(session.encode()).hexdigest())
+    if not owner:
+        return {"ok": False, "error": "owner_required"}
+    usage = _usage(vault)
+    billing = StripeBilling(vault, usage)
+    tenant_id = owner["tenant_id"]
+    if action == "status":
+        public = urlsplit(vault.settings.vault_base_url or "")
+        origin = f"{public.scheme}://{public.netloc}" if public.scheme in {"http", "https"} and public.netloc else None
+        return {"ok": True, "subscription": usage.status(tenant_id), "billing": billing.status(tenant_id),
+                "csrf_token": billing_csrf(session), "origin": origin}
+    if not hmac.compare_digest(csrf.encode(), billing_csrf(session).encode()):
+        return {"ok": False, "error": "invalid_csrf"}
+    try:
+        url = billing.start_checkout(tenant_id) if action == "checkout" else billing.portal(tenant_id)
+    except ValueError as exc:
+        reason = str(exc) if str(exc) in {"billing_unavailable", "already_subscribed"} else "billing_failed"
+        return {"ok": False, "error": reason}
+    return {"ok": True, "redirect": url}
+
+
+def stripe_webhook(vault, payload: str, signature: str) -> dict[str, Any]:
+    from .stripe_billing import StripeBilling
+    try:
+        result = StripeBilling(vault, _usage(vault)).handle_webhook(payload.encode(), signature)
+    except (ValueError, KeyError, TypeError):
+        return {"ok": False, "error": "webhook_rejected"}
+    if result["resume"] and vault.job_scheduler is not None:
+        vault.job_scheduler(result["resume"])
+    return {"ok": True, "duplicate": result["duplicate"]}
+
+
 class VaultControlClient:
     def __init__(self, path: Path, timeout: float = 3):
         self.path = path
         self.timeout = timeout
 
+    # These wait on the Stripe API inside the control plane.
+    SLOW_OPERATIONS = {"billing_checkout", "billing_portal", "stripe_webhook"}
+
     def call(self, operation: str, **values: str) -> dict[str, Any]:
         request = json.dumps({"operation": operation, **values}, separators=(",", ":"))
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-            client.settimeout(self.timeout)
+            client.settimeout(max(self.timeout, 45) if operation in self.SLOW_OPERATIONS else self.timeout)
             client.connect(str(self.path))
             client.sendall(request.encode() + b"\n")
             raw = b""

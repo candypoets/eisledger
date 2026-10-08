@@ -162,21 +162,24 @@ def test_budget_validation(value):
         budget_nano_usd(value)
 
 
-def test_subscription_visible_and_owner_scoped(tmp_path):
+def test_billing_visible_under_settings_and_owner_scoped(tmp_path):
     config = replace(settings(tmp_path), vault_base_url='https://vault.example.com')
     service = EisledgerService(config)
     tenant = verified_tenant(service, 'owner@example.com')
     owner = owner_client(service, tenant)
-    response = owner.get('/vault/app/subscription')
+    response = owner.get('/vault/app/billing')
     assert response.status_code == 200, response.text
-    assert '€99/year' in response.text and 'Human reviews are separate' in response.text
-    assert owner.get('/vault/subscription').json()['subscription_offer']['available']
-    assert browser_client(service).get('/vault/subscription').status_code == 401
+    assert '€99' in response.text and 'Human reviews are never part of it' in response.text
+    assert 'Online subscription is not open yet' in response.text  # Stripe disabled by default
+    assert owner.get('/vault/app/subscription', follow_redirects=False).headers['location'] == '/vault/app/billing'
+    assert owner.get('/vault/billing').json()['subscription']['subscription_offer']['available']
+    assert browser_client(service).get('/vault/billing').status_code == 401
     other = verified_tenant(service, 'other@example.com')
     service.subscription_usage.record_subscription(other['id'], provider='mock', reference='event',
         valid_until=(datetime.now(timezone.utc) + timedelta(days=365)).isoformat())
-    assert not owner.get('/vault/subscription').json()['subscription_active']
-    assert 'Subscription · €99/year' in owner.get('/vault/app').text
+    assert not owner.get('/vault/billing').json()['subscription']['subscription_active']
+    settings_page = owner.get('/vault/app/company').text
+    assert 'href="/vault/app/billing"' in settings_page and 'Subscription · €99/year' not in owner.get('/vault/app').text
 
 
 def test_thread_rates_are_frozen_and_missing_identity_can_recover(service, monkeypatch):

@@ -1,6 +1,7 @@
 """Server-side sandbox configuration and a read-only Stripe connection check.
 
-This module does not create Checkout sessions, process payments, or grant access.
+The check verifies the account, the single approved catalog price and the Customer
+Portal configuration. Checkout and webhooks live in `stripe_billing.py`.
 """
 from __future__ import annotations
 
@@ -23,11 +24,10 @@ class SandboxPrice:
 
 
 # Commercial constants describe service prices, not accounting calculations.
+# Approved model of 5 October 2026: the EUR 99/year Ledger support subscription is
+# the only approved price. One-time human review prices are not yet set.
 SERVICES = {
     "ledger_support": ("LEDGER_SUPPORT", 9900, True),
-    "tva_annual": ("TVA_ANNUAL", 10000, False),
-    "year_end": ("YEAR_END", 20000, False),
-    "payroll_employee_month": ("PAYROLL_EMPLOYEE_MONTH", 1500, False),
 }
 
 
@@ -37,6 +37,7 @@ class StripeSandboxSettings:
     portal_configuration_id: str
     prices: dict[str, SandboxPrice]
     secret_key_file: Path = field(repr=False)
+    webhook_secret_file: Path | None = field(default=None, repr=False)
 
     @classmethod
     def from_env(cls, *, simulation_mode: bool) -> StripeSandboxSettings | None:
@@ -70,21 +71,37 @@ class StripeSandboxSettings:
         key_file = Path(required("SECRET_KEY_FILE"))
         if not key_file.is_absolute():
             raise ValueError("Stripe secret file must use an absolute server-side path")
+        webhook = os.getenv("EISLEDGER_STRIPE_WEBHOOK_SECRET_FILE", "")
+        webhook_file = Path(webhook) if webhook else None
+        if webhook_file is not None and not webhook_file.is_absolute():
+            raise ValueError("Stripe webhook secret file must use an absolute server-side path")
         return cls(required("ACCOUNT_ID", "acct"),
-                   required("PORTAL_CONFIGURATION_ID", "bpc"), prices, key_file)
+                   required("PORTAL_CONFIGURATION_ID", "bpc"), prices, key_file, webhook_file)
 
     def read_key(self) -> str:
-        try:
-            with self.secret_key_file.open("r") as stream:
-                info = os.fstat(stream.fileno())
-                if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
-                    raise ValueError("Stripe secret file must be a private regular file")
-                key = stream.read(4097).strip()
-        except OSError:
-            raise ValueError("Stripe sandbox secret file is unavailable") from None
+        key = _private_secret(self.secret_key_file, "Stripe sandbox secret file")
         if not re.fullmatch(r"(?:sk|rk)_test_[A-Za-z0-9]{40,}", key):
             raise ValueError("Only a complete Stripe sandbox secret key is accepted")
         return key
+
+    def read_webhook_secret(self) -> str:
+        if self.webhook_secret_file is None:
+            raise ValueError("Stripe webhook secret is not configured")
+        secret = _private_secret(self.webhook_secret_file, "Stripe webhook secret file")
+        if not re.fullmatch(r"whsec_[A-Za-z0-9+/=]{20,}", secret):
+            raise ValueError("Stripe webhook signing secret is malformed")
+        return secret
+
+
+def _private_secret(path: Path, label: str) -> str:
+    try:
+        with path.open("r") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+                raise ValueError(label.replace(" file", "") + " file must be a private regular file")
+            return stream.read(4097).strip()
+    except OSError:
+        raise ValueError(label + " is unavailable") from None
 
 
 class StripeReadOnlyClient:
@@ -146,7 +163,8 @@ def verify_sandbox(settings: StripeSandboxSettings, client=None) -> dict:
         raise ValueError("Stripe sandbox portal does not match the approved configuration")
     return {"status": "verified", "mode": "sandbox", "account_id": settings.account_id,
             "services": list(settings.prices), "portal_configuration_id": settings.portal_configuration_id,
-            "checkout_implemented": False, "webhook_implemented": False}
+            "checkout_implemented": True,
+            "webhook_secret_configured": settings.webhook_secret_file is not None}
 
 
 def main() -> int:

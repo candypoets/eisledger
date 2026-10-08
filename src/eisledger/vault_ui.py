@@ -596,7 +596,6 @@ NAV_ITEMS = (
     ("/vault/app/accounting", "Accounting", "accounting"),
     ("/vault/app/needs-review", "Review", "needs_review"),
     ("/vault/app/company", "Settings", "company"),
-    ("/vault/app/subscription", "Subscription · €99/year", "subscription"),
 )
 
 CATEGORY_ORDER = (
@@ -1009,7 +1008,8 @@ def _year_notice(context: dict[str, Any] | None) -> str:
 
 def _nav(active: str, year_context: dict[str, Any] | None = None) -> str:
     accounting = active in {"accounting", "ledger", "tva", "payroll", "year_end"}
-    parent = "accounting" if accounting else "documents" if active == "correspondence" else active
+    parent = ("accounting" if accounting else "documents" if active == "correspondence"
+              else "company" if active == "billing" else active)
     links = []
     for href, label, key in NAV_ITEMS:
         current = ' aria-current="page"' if key == parent else ""
@@ -1023,8 +1023,10 @@ def _nav(active: str, year_context: dict[str, Any] | None = None) -> str:
         children = [("/vault/app/grand-livre", "Books", "ledger"), ("/vault/app/tva", "TVA", "tva"), ("/vault/app/payroll", "Payroll", "payroll"), ("/vault/app/year-end", "Year-end", "year_end")]
     elif parent == "documents":
         children = [("/vault/app/documents", "All documents", "documents"), ("/vault/app/correspondence", "Correspondence", "correspondence")]
+    elif parent == "company":
+        children = [("/vault/app/company", "Company", "company"), ("/vault/app/billing", "Billing", "billing")]
     secondary = ''.join(f'<a href="{href}"' + (' aria-current="page"' if key == active else '') + f'>{label}</a>' for href, label, key in children)
-    return '<div class="shell navigation"><nav class="primary-nav" aria-label="Ledger sections">' + ''.join(links) + '</nav>' + selector + '</div>' + (f'<nav class="shell secondary-nav" aria-label="{ "Accounting" if accounting else "Document" } sections">{secondary}</nav>' if secondary else '')
+    return '<div class="shell navigation"><nav class="primary-nav" aria-label="Ledger sections">' + ''.join(links) + '</nav>' + selector + '</div>' + (f'<nav class="shell secondary-nav" aria-label="{ "Accounting" if accounting else "Settings" if parent == "company" else "Document" } sections">{secondary}</nav>' if secondary else '')
 
 
 def _shell(
@@ -1051,7 +1053,8 @@ def _shell(
         "Your accounting records are read-only. Here you can manage who may send documents by email. "
         "Contributors cannot open Ledger or receive accounting replies. Your secure session ends, your records do not."
         if contributor_management else
-        "This is your read-only window. Nothing here can be changed, paid, signed, or submitted. "
+        "This is your read-only window. Nothing here can be changed, signed, or submitted, and nothing "
+        "charges you: payments happen only on Stripe’s own pages, when you choose to go there. "
         "Your documents are stored safely; this secure session ends, your records do not."
     )
     page = f"""<!doctype html>

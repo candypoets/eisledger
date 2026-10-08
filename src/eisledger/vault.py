@@ -805,6 +805,8 @@ class VaultService:
         self.workspaces = workspaces
         self.projections = projection_builder or VaultProjectionBuilder(settings, store)
         self.delivery_notifier: Any = None
+        self.subscription_usage: Any = None
+        self.job_scheduler: Any = None
         self.contributors = ContributorManager(self)
         self._lock = threading.RLock()
 

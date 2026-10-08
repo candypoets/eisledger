@@ -409,17 +409,40 @@ The orchestrator mounts the Docker socket and is therefore a privileged componen
 Stripe is disabled by default. `Settings.from_env()` accepts `EISLEDGER_STRIPE_MODE=sandbox`
 only when `EISLEDGER_SIMULATION_MODE=1`. `src/eisledger/stripe_sandbox.py` defines the
 actual server-side configuration variables and the `eisledger-stripe-sandbox-check`
-command. The check makes six read-only requests: account identity, four fixed service
-prices, and Customer Portal configuration. It rejects live keys/resources, wrong
-account IDs, changed prices/tax behaviour, non-annual Ledger billing, and changed
-Portal cancellation settings. It does not implement Checkout, webhooks, payments,
-entitlements, or durable paid-service tasks.
+command. The check makes three read-only requests: account identity, the single
+approved price (Ledger support, EUR 99/year excl. VAT, annual, tax-exclusive) and the
+Customer Portal configuration. It rejects live keys/resources, wrong account IDs,
+changed prices/tax behaviour, non-annual billing and changed Portal cancellation
+settings. One-time human review prices are not yet approved and are not in the catalog.
+
+### Subscription checkout and webhook
+
+`src/eisledger/stripe_billing.py` (control plane only) implements Settings › Billing
+(`/vault/app/billing`). The owner's "Continue to Stripe to subscribe" creates one
+Stripe Checkout session (`mode=subscription`); a second click reuses the open session.
+"Manage billing on Stripe" opens the Customer Portal. Ledger takes no card details.
+
+Stripe calls `POST /vault/stripe/webhook` on the vault gateway, which holds no secrets
+and forwards the raw body and `Stripe-Signature` over the control socket. The control
+plane verifies the signature (`EISLEDGER_STRIPE_WEBHOOK_SECRET_FILE`), accepts only
+sandbox events for sessions it created, re-reads the subscription from the Stripe API
+and records it with `record_subscription`; queued jobs then resume. Return URLs are
+display-only. Handled events: `checkout.session.completed`, `checkout.session.expired`,
+`customer.subscription.created|updated|deleted`, `invoice.paid`, `invoice.payment_failed`.
+`past_due` neither extends nor revokes the paid period; `canceled`/`unpaid` end it.
+
+The API key needs write access to Checkout Sessions and Customer Portal sessions and
+read access to Checkout Sessions and Subscriptions. The test vault is bound to
+`127.0.0.1:18084`, so for sandbox testing forward events with the Stripe CLI:
+`stripe listen --forward-to http://127.0.0.1:18084/vault/stripe/webhook` and store its
+`whsec_...` secret (mode 0400) as the webhook secret file. Usage enforcement stays off
+until `EISLEDGER_SUBSCRIPTION_ENFORCEMENT=1`.
 
 On befree, the operator configuration is `/srv/eisledger-test/control/stripe/sandbox.env`
 (mode 0600). The sandbox credential is `/srv/eisledger-test/secrets/stripe/api-key`
 (mode 0400, private parent directory). The configuration contains IDs and the secret
-file path, never the key value. The current key has read-only permissions. Checkout
-implementation will require deliberately granting the implemented sandbox operations.
+file path, never the key value. The key must be granted the Checkout and Portal
+permissions listed above before subscribing works.
 Never mount this secret in a tenant workspace, vault frontend, or agent container.
 
 A connection check without deploying or starting services:
@@ -441,5 +464,4 @@ follow the paired deployment rule in AGENTS.md; do not rebuild or deploy only te
 Once the paired deployment is authorized and other working-tree changes reviewed,
 use `COMPOSE_FILE=compose.yaml:compose.stripe-sandbox.yaml sh scripts/deploy.sh` with
 the operator configuration loaded. Then run `eisledger-stripe-sandbox-check` inside
-`orchestrator-test`. Do not enable live payments or register a webhook until a real
-handler and the required payment-state integration exist and are tested.
+`orchestrator-test`. Live payments stay disabled: only `sandbox` mode exists.
