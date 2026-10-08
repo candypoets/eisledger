@@ -55,11 +55,24 @@ def stage_summary(folder,stage):
         for name in ('shell_calls','file_change_calls','tool_calls'):
             if name in cli:usage[name]=max(cli[name],usage.get(name,0))
         usage['native_tool_counters_complete']=False
+    result_path = job/'codex-final.json'
+    if (job/'claude-events.jsonl').exists():
+        from eisledger.claude_workflow import usage_summary, command_records
+        rows=[json.loads(line) for line in (job/'claude-events.jsonl').read_text().splitlines()]
+        usage=usage_summary([r for r in rows if r.get('type')=='result'])
+        commands=command_records(job/'claude-events.jsonl')
+        tool_ids={b['id']:b for r in rows for b in r.get('message',{}).get('content',[])
+                  if isinstance(b,dict) and b.get('type')=='tool_use'}
+        usage.update(shell_calls=len(commands), tool_calls=len(tool_ids), model_tool_calls=len(tool_ids),
+                     file_change_calls=sum(b.get('name') in {'Write','Edit','NotebookEdit'} for b in tool_ids.values()))
+        counters_complete=usage['usage_complete']
+        counter={'usage_observed':True}
+        result_path=job/'claude-final.json'
     after=json.loads((job/'after.json').read_text()) if (job/'after.json').exists() else {}
     audit=json.loads((job/'evidence-audit.json').read_text()) if (job/'evidence-audit.json').exists() else {}
     frozen=json.loads((job/'frozen-evidence/index.json').read_text()) if (job/'frozen-evidence/index.json').exists() else None
     calls=json.loads((job/'call-summary.json').read_text()) if (job/'call-summary.json').exists() else []
-    result=json.loads((job/'codex-final.json').read_text()) if (job/'codex-final.json').exists() else {}
+    result=json.loads(result_path.read_text()) if result_path.exists() else {}
     from goal_workload_verify import ledger_projection,reconciliation_projection
     ledger=ledger_projection(after);reconciliations=reconciliation_projection(after,after.get('partials'))
     return {'stage':stage['index'],'job_id':stage['job_id'],'status':stage['status'],
@@ -85,7 +98,7 @@ def stage_summary(folder,stage):
         'frozen_evidence':{'available':frozen is not None,'copied_count':len(frozen['copied']) if frozen else None,
             'missing_or_changed':frozen.get('missing_or_changed') if frozen else None},
         'evidence_directory':str(job.relative_to(ROOT)),
-        'result_sha256':hashlib.sha256((job/'codex-final.json').read_bytes()).hexdigest() if result else None}
+        'result_sha256':hashlib.sha256(result_path.read_bytes()).hexdigest() if result else None}
 
 
 def route_summary(folder):

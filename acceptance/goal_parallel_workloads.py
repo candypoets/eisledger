@@ -129,7 +129,9 @@ def metadata_snapshot(client):
     return native
 
 
-def initialize_route(campaign, fixture, route, source_root, addon_root, image, effort='medium'):
+def initialize_route(campaign, fixture, route, source_root, addon_root, image, effort='medium', engine='codex'):
+    if engine not in {'codex', 'claude'}:
+        raise ValueError('Unsupported benchmark engine')
     if effort not in {'medium', 'low'}:
         raise ValueError('Explicit supported Sol benchmark effort required')
     folder = campaign/fixture['scenario']/route
@@ -169,15 +171,19 @@ def initialize_route(campaign, fixture, route, source_root, addon_root, image, e
         'primary_email':'workload-'+seed['tenant_id']+'@example.invalid',
         'legal_name':fixture['legal_name'],'simulation':{'enabled':fixture['simulation_mode'],
         'source':'retained test campaign trusted execution configuration'}})
-    auth = folder/'codex';auth.mkdir(mode=0o700)
-    shutil.copyfile('/srv/eisledger-test/codex/auth.json',auth/'auth.json')
+    auth = folder/engine;auth.mkdir(mode=0o700)
+    if engine == 'codex':
+        shutil.copyfile('/srv/eisledger-test/codex/auth.json',auth/'auth.json')
+    else:
+        shutil.copyfile(os.environ['EISLEDGER_CLAUDE_AUTH_FILE'], auth/'.credentials.json')
     credential = OdooCredentials(seed['tenant_id'],'http://'+meta['odoo']+':8069',
                                  seed['database'],seed['username'],seed['password'])
     from dataclasses import asdict
     save(folder/'odoo.json',asdict(credential))
     manifest = {'scenario':fixture['scenario'],'route':route,'state':str(state),
         'tenant_id':seed['tenant_id'],'database':seed['database'],'company_name':name,
-        'model':'gpt-6.1-sol','reasoning_effort':effort,'agent_image':image,
+        'engine':engine,'model':'claude-haiku-5-5' if engine == 'claude' else 'gpt-6.1-sol',
+        'reasoning_effort':effort,'agent_image':image,
         'source_root':str(source_root),'addon_root':str(addon_root),
         'fixture_sha256':fixture['fixture_sha256'],'status':'prepared','stages':[]}
     save(folder/'manifest.json',manifest)
@@ -283,6 +289,13 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
         'EISLEDGER_COMPANY_RESEARCH_STATUS':'unavailable',
         'EISLEDGER_ODOO_SECRET':'/run/secrets/odoo.json','EISLEDGER_TENANT_ID':manifest['tenant_id'],
         'EISLEDGER_ODOO_DATABASE':manifest['database'],'EISLEDGER_SIMULATION_MODE':'1','EISLEDGER_MAIL_MODE':'mock'}
+    if manifest.get('engine') == 'claude':
+        volumes.pop(str(folder/'codex'))
+        volumes[str(folder/'claude/.credentials.json')] = {'bind':'/run/claude/.credentials.json','mode':'ro'}
+        for key in ['CODEX_HOME','EISLEDGER_ACCEPTANCE_CODEX_MODEL','EISLEDGER_ACCEPTANCE_CODEX_REASONING_EFFORT']:
+            env.pop(key)
+        env.update(EISLEDGER_AGENT_ENGINE='claude', EISLEDGER_CLAUDE_MODEL=manifest['model'],
+                   EISLEDGER_CLAUDE_EFFORT=manifest['reasoning_effort'])
     docker_client=docker.from_env()
     container=docker_client.containers.create(manifest['agent_image'],['/run/job/job.json'],
         name=meta['prefix']+'-'+job.name+'-agent',network=meta['network'],volumes=volumes,environment=env,
@@ -306,6 +319,8 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
     stage.update(status='execution_completed' if code==0 else 'failed_incomplete',
                  elapsed_seconds=round(time.monotonic()-started,3),exit_code=code,finished_at=time.time())
     manifest['status']=stage['status'];save(folder/'manifest.json',manifest)
+    if manifest.get('engine') == 'claude' and (job/'claude-usage.json').exists():
+        save(job/'usage.json', json.loads((job/'claude-usage.json').read_text()))
     events=job/'codex-events.jsonl'
     if events.exists():
         counters=job/'codex-rollout-usage.json'
@@ -329,7 +344,7 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
         v.get('source_message_id')==message_id and 'documents' in v and
         all(isinstance(d,dict) and 'source_path' in d for d in v.get('documents',[]))]
     audit_candidates.sort(key=lambda item:(workspace/item[0]).stat().st_mtime_ns)
-    result_path=job/'codex-final.json'
+    result_path=job/(manifest.get('engine','codex')+'-final.json')
     result=json.loads(result_path.read_text()) if result_path.exists() else None
     from goal_workload_verify import audit_stage
     audit=audit_stage(native,result=result,sources=[a|{'source_path':a['stored_path']}
@@ -360,6 +375,14 @@ def route_usage(folder, stages):
     contains those counters. Repeated copies are deduplicated by thread/item.
     """
     folder = Path(folder)
+    if (folder/'manifest.json').exists() and json.loads((folder/'manifest.json').read_text()).get('engine') == 'claude':
+        from eisledger.claude_workflow import usage_summary
+        results=[]
+        for stage in stages:
+            path=folder/stage['job_directory']/'claude-events.jsonl'
+            if path.exists():
+                results += [row for line in path.read_text().splitlines() if (row:=json.loads(line)).get('type')=='result']
+        return usage_summary(results)
     events = [folder / s['job_directory'] / 'codex-events.jsonl' for s in stages]
     events = [p for p in events if p.exists()]
     if not events:
@@ -370,8 +393,9 @@ def route_usage(folder, stages):
     return summarize(events, rollout_counters=rollout_summary(traces) if traces else None)
 
 
-def route_run(campaign,fixture,route,source_root,addon_root,image,clock,timeout,starting_states,effort='medium'):
-    folder,meta,manifest=initialize_route(campaign,fixture,route,source_root,addon_root,image,effort)
+def route_run(campaign,fixture,route,source_root,addon_root,image,clock,timeout,starting_states,effort='medium',engine='codex'):
+    kwargs = {'engine': engine} if engine != 'codex' else {}
+    folder,meta,manifest=initialize_route(campaign,fixture,route,source_root,addon_root,image,effort,**kwargs)
     before=json.loads((folder/'before.json').read_text())
     other=starting_states.setdefault(fixture['scenario'],before)
     if before!=other:

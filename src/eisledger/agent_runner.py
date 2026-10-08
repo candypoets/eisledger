@@ -736,8 +736,13 @@ def _codex_command(
     return command
 
 
-def _run_codex_job(
-    job: dict[str, Any], job_path: Path, workspace: Path, context: dict[str, Any] | None
+def _run_codex_job(job, job_path, workspace, context):
+    return _run_accounting_job(job, job_path, workspace, context, engine='codex')
+
+
+def _run_accounting_job(
+    job: dict[str, Any], job_path: Path, workspace: Path, context: dict[str, Any] | None,
+    *, engine: str,
 ) -> dict[str, Any]:
     if not AGENT_INSTRUCTIONS.is_file() or not RESULT_SCHEMA.is_file():
         raise RuntimeError("Codex agent context is missing from the image")
@@ -772,8 +777,12 @@ def _run_codex_job(
             (job_path.parent / "source-identifier-check.json").write_text(json.dumps(report, indent=2) + "\n")
             issues += report["issues"]
         return issues
-    model, reasoning = codex_execution_profile()
-    (job_path.parent / "codex-model.json").write_text(
+    if engine == 'claude':
+        from .claude_workflow import execution_profile
+        model, reasoning = execution_profile()
+    else:
+        model, reasoning = codex_execution_profile()
+    (job_path.parent / f"{engine}-model.json").write_text(
         json.dumps(
             {
                 "requested_model": model,
@@ -805,18 +814,31 @@ def _run_codex_job(
         prepared_work = prepare_operator_inputs(source_client,job_path.parent,workspace,job['id'],
                                                 tenant_id=job['tenant']['id'])
     try:
-        final_path = run_workflow(
-            job_path.parent, workspace, _codex_prompt(job, context, documents.manifest_path,
-                file_handoff=strategy=='solo',prepared_work=prepared_work,guidance=guidance),
-            lambda final, session: _codex_command(
-                final, workspace, documents.image_paths if session is None else (), session,
-                output_schema=HANDOFF_SCHEMA if strategy=='solo' else None),
-            # Only the orchestrator-owned tenant flag enables synthetic evidence;
-            # never infer permission from email text, attachments, or company profiles.
-            simulation_mode=job.get("tenant", {}).get("simulation_mode") is True,
-            validation_feedback=final_feedback,
-            strategy=strategy,
-        )
+        prompt = _codex_prompt(job, context, documents.manifest_path,
+            file_handoff=strategy=='solo', prepared_work=prepared_work, guidance=guidance)
+        if engine == 'claude':
+            from .claude_workflow import run_workflow as run_claude_workflow
+            if strategy != 'solo':
+                raise ValueError('Claude accounting supports the solo strategy')
+            prompt = prompt.replace('already supplied as Codex project instructions',
+                                    'already supplied in the trusted system instructions')
+            final_path = run_claude_workflow(
+                job_path.parent, workspace, prompt, policy_path=AGENT_INSTRUCTIONS,
+                schema_path=HANDOFF_SCHEMA, image_paths=documents.image_paths,
+                simulation_mode=job.get('tenant', {}).get('simulation_mode') is True,
+                validation_feedback=final_feedback)
+        else:
+            final_path = run_workflow(
+                job_path.parent, workspace, prompt,
+                lambda final, session: _codex_command(
+                    final, workspace, documents.image_paths if session is None else (), session,
+                    output_schema=HANDOFF_SCHEMA if strategy=='solo' else None),
+                # Only the orchestrator-owned tenant flag enables synthetic evidence;
+                # never infer permission from email text, attachments, or company profiles.
+                simulation_mode=job.get("tenant", {}).get("simulation_mode") is True,
+                validation_feedback=final_feedback,
+                strategy=strategy,
+            )
         result = _validate_final_with_repair(final_path)
     except Exception as error:
         from .job_recovery import preserve
@@ -861,7 +883,7 @@ def _run_codex_job(
                 result['reply']['body'] = (notice('report_delivery', result['reply'],
                     default=job.get('tenant', {}).get('reply_language')) + '\n\n' + result['reply']['body'])
     result["summary"]["odoo_context"] = context
-    result["summary"]["agent_runtime"] = "codex-cli"
+    result["summary"]["agent_runtime"] = engine + "-cli"
     return result
 
 
@@ -1001,6 +1023,8 @@ def run_job(job_path: Path) -> dict[str, Any]:
     engine = os.getenv("EISLEDGER_AGENT_ENGINE", "deterministic")
     if engine == "codex":
         result = _run_codex_job(job, job_path, workspace, context)
+    elif engine == "claude":
+        result = _run_accounting_job(job, job_path, workspace, context, engine='claude')
     elif engine == "deterministic":
         result = _run_deterministic_job(job, profile, context)
     else:

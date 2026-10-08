@@ -88,6 +88,16 @@ class DockerAgentRuntime:
                 "mode": "rw",
             }
             environment["CODEX_HOME"] = "/run/codex"
+        elif self.engine == 'claude':
+            from .claude_workflow import execution_profile
+            model, effort = execution_profile()
+            auth = Path(os.getenv('EISLEDGER_CLAUDE_AUTH_FILE', '/run/claude/.credentials.json'))
+            if not auth.is_file():
+                raise RuntimeError('Claude authentication file is unavailable')
+            host_auth = os.getenv('EISLEDGER_HOST_CLAUDE_AUTH_FILE', str(auth))
+            volumes[host_auth] = {'bind': '/run/claude/.credentials.json', 'mode': 'ro'}
+            environment.update(EISLEDGER_CLAUDE_AUTH_FILE='/run/claude/.credentials.json',
+                               EISLEDGER_CLAUDE_MODEL=model, EISLEDGER_CLAUDE_EFFORT=effort)
         if host_odoo_secret is not None:
             volumes[str(host_odoo_secret)] = {
                 "bind": "/run/secrets/odoo.json",

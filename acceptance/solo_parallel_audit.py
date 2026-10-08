@@ -75,21 +75,29 @@ def audit_stage(folder, stage):
                 checks['empty_period_warning:' + str(case.date_from)] = empty_warning
         cases.append({'kind': case.kind, 'from': str(case.date_from), 'to': str(case.date_to),
                       'state': case.state, 'artifacts': artifacts, 'snapshots': snapshots})
+    engine = 'claude' if (job/'claude-workflow.json').exists() else 'codex'
     commands = []
-    events = job / 'codex-events.jsonl'
-    for line in events.read_text().splitlines():
-        event = json.loads(line)
-        item = event.get('item', {})
-        if event.get('type') == 'item.completed' and item.get('type') == 'command_execution':
-            commands.append({'command': item.get('command', ''), 'exit_code': item.get('exit_code'),
-                             'output_bytes': len(item.get('aggregated_output', '').encode())})
+    events = job / (engine+'-events.jsonl')
+    if engine == 'claude':
+        from eisledger.claude_workflow import command_records
+        commands = [{'command':r['command'], 'exit_code':r['exit_code'],
+                     'output_bytes':len(r['aggregated_output'].encode()),
+                     'is_error':r.get('is_error'), 'result_observed':r['result_observed']}
+                    for r in command_records(events)]
+    else:
+        for line in events.read_text().splitlines():
+            event = json.loads(line)
+            item = event.get('item', {})
+            if event.get('type') == 'item.completed' and item.get('type') == 'command_execution':
+                commands.append({'command': item.get('command', ''), 'exit_code': item.get('exit_code'),
+                                 'output_bytes': len(item.get('aggregated_output', '').encode())})
     report_calls = [c for c in commands if re.search(
         r'eisledger-odoo\s+(settle|annual-context|artifact-check|export-report)\b', c['command'])]
     checks['no_sol_report_calls'] = not report_calls
     return {'checks_passed': all(checks.values()), 'checks': checks, 'cases': cases,
             'source_judgments': document_judgments, 'reply': result['reply'],
             'summary': result['summary'], 'usage': load(job / 'usage.json'),
-            'commands': commands, 'workflow': load(job / 'codex-workflow.json'),
+            'commands': commands, 'workflow': load(job / (engine+'-workflow.json')),
             'automatic_refresh': load(job / 'automatic-report-refresh.json'),
             'legacy_evaluator_errors': load(job / 'evidence-audit.json').get('errors', [])}
 
