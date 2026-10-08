@@ -486,3 +486,18 @@ def test_tenant_jobs_claim_in_received_order(tmp_path):
     assert not service.store.start_job(second["id"])
     service.store.finish_job(first["id"], {})
     assert service.store.start_job(second["id"])
+
+
+def test_recovered_worker_keeps_original_job_and_workspace_inputs(tmp_path, monkeypatch):
+    service = EisledgerService(settings(tmp_path))
+    service.create_client("client@example.com")
+    job, _ = service.receive_mail(mail("<preserved-worker@example>"))
+    assert service.process_job(job["id"])["status"] == "succeeded"
+    job_path = service.workspaces.job_directory(job["id"]) / 'job.json'
+    original = job_path.read_bytes()
+    with service.store.connect() as connection:
+        connection.execute("UPDATE jobs SET status = 'queued' WHERE id = ?", (job['id'],))
+    monkeypatch.setattr(service.runtime, 'has_existing_worker', lambda *args: True, raising=False)
+    monkeypatch.setattr(service.workspaces, 'prepare_for_agent', lambda *args: (_ for _ in ()).throw(AssertionError('must preserve inputs')))
+    service.process_job(job['id'])
+    assert job_path.read_bytes() == original

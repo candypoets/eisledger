@@ -79,6 +79,7 @@ services:
     extends:
       service: orchestrator
     environment:
+      EISLEDGER_AGENT_ENGINE: ${EISLEDGER_TEST_AGENT_ENGINE:-${EISLEDGER_AGENT_ENGINE:-jev}}
       EISLEDGER_HOST_DATA_ROOT: ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}
       EISLEDGER_HOST_CODEX_HOME: ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}/codex
       EISLEDGER_MAIL_MODE: mock

@@ -36,7 +36,7 @@ export function invoiceAssessmentSchema(input){
  return {type:'object',additionalProperties:false,properties:{company_relationship:relationship,tenant_identity:{anyOf:[identity,{type:'null'}]},partner:{type:'object',additionalProperties:false,properties:{choice:{anyOf:[{type:'integer',enum:input.partners.map(p=>p.id)},{type:'string',enum:['NEW']},{type:'null'}]},rationale:{type:'string'},evidence:{type:'array',items:evidenceItem(input,passages)}},required:['choice','rationale','evidence']},lines:{type:'array',minItems:input.lines.length,maxItems:input.lines.length,items:{type:'object',additionalProperties:false,properties:{line_index:{type:'integer',minimum:0,maximum:input.lines.length-1},decision:{type:'string',enum:['selected','unresolved']},account_id:{anyOf:[{type:'integer',enum:accountIds},{type:'null'}]},tax_id:{anyOf:[{type:'integer',enum:taxIds},{type:'null'}]},tax_disposition:{type:'string',enum:['native','gross_no_deduction','no_vat','unresolved']},discount_scope:{anyOf:[{type:'string',enum:['linked_charge','invoice_level']},{type:'null'}]},adjusts_line_index:{type:['integer','null']},link_quote:{type:['string','null']},rationale:{type:'string'},evidence:{type:'array',items:evidenceItem(input,passages)},blocker},required:['line_index','decision','account_id','tax_id','tax_disposition','discount_scope','adjusts_line_index','link_quote','rationale','evidence','blocker']}}},required:['company_relationship','tenant_identity','partner','lines']};
 }
 export function validateInvoiceAssessment(response,input){
- if(!response||!Array.isArray(response.lines)||response.lines.length!==input.lines.length)throw Error('Invoice assessment omitted a line');
+ if(!response||!Array.isArray(response.lines))throw Error('Invoice assessment omitted a line');
  const passages=interpretationPassages(input),sourceEvidence=items=>{
   if(!Array.isArray(items))throw Error('Invoice assessment evidence absent');
   return items.map(item=>{const passage=passages.find(p=>p.id===item.passage_id&&p.document_id===item.document_id);if(!passage)throw Error('Invoice assessment cites unknown passage');return {document_id:passage.document_id,quote:passage.quote,startByte:passage.startByte,endByte:passage.endByte};});
@@ -52,6 +52,12 @@ export function validateInvoiceAssessment(response,input){
   companyRelationship={status:'unresolved',rationale:'The company relationship lacks source and client-request citations.',request:null,evidence:relationshipEvidence};
  if(companyRelationship.status==='supported')companyRelationship={...companyRelationship,request:null};
  if(companyRelationship.status==='unresolved'&&companyRelationship.request!==null&&typeof companyRelationship.request!=='string')throw Error('Invalid company relationship question');
+ if(companyRelationship.status!=='supported'){
+  if(!primaryRelationshipEvidence)throw Error('Company relationship blocker lacks primary source evidence');
+  if(companyRelationship.request!==null&&(typeof companyRelationship.request!=='string'||!companyRelationship.request.trim()))throw Error('Invalid company relationship question');
+  return {companyRelationship,tenantIdentity:null,identityWarning:null,partner:null,lines:[]};
+ }
+ if(response.lines.length!==input.lines.length)throw Error('Invoice assessment omitted a line');
  const partner=response.partner,partnerEvidence=sourceEvidence(partner?.evidence);
  if(typeof partner?.rationale!=='string'||!partner.rationale.trim()||!partnerEvidence.some(e=>e.document_id===input.primaryInvoice.id))throw Error('Partner choice lacks source evidence');
  if(partner.choice==='NEW'){

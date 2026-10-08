@@ -19,6 +19,7 @@ export async function mailInterpretRequested(ctx){
  // Hints exist before any first-pass classifier can be dispatched. They need
  // not have finished: classifiers can park and wake on hint.company finalization.
  for(const document of getEvent(ctx.registry,ctx.event.parentId)?.content.documents??[])
+  if(!ctx.services.operatorPlan?.document_hashes||ctx.services.operatorPlan.document_hashes.includes(document.sourceHash))
   if(!getEvent(ctx.registry,`${document.caseId}:${document.extractionId}`))ctx.enqueue('document.received',{documentId:document.documentId,extractionId:document.extractionId},
    {id:`${document.caseId}:${document.extractionId}`,caseId:document.caseId,parentId:ctx.event.parentId,dependencies:documentClassificationDependencies});
  ctx.finalize();
@@ -45,7 +46,9 @@ export async function companyHint(ctx){
   ctx.fail('hint_source_unavailable',{owner:'internal_workflow'});
  if(typeof ctx.services.resolveCompanyHint!=='function'||!ctx.services.companyResearch)
   ctx.fail('company_research_adapter_unavailable',{owner:'internal_workflow'});
- const identity=await ctx.services.resolveCompanyHint(hint);
+ const recovered=ctx.registry.all("SELECT content FROM domain_events WHERE kind='accounting.recovery_decided' AND bucket='finalized' ORDER BY rowid DESC")
+  .map(row=>JSON.parse(row.content)).find(row=>row.eventId===ctx.event.id&&row.companyIdentity);
+ const identity=recovered?recovered.companyIdentity:await ctx.services.resolveCompanyHint(hint);
  let odoo=null;
  if(ctx.services.rpc){
   const rows=await ctx.read({model:'res.company',method:'read',fields:['name','company_registry']},()=>

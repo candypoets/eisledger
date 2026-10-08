@@ -22,6 +22,20 @@ function judge(values) {
   return async packet => ({answers: Object.fromEntries(Object.keys(packet.questions).map(key => [key, {probability: values[key] ? 1 : 0}]))});
 }
 
+test('hybrid delegation settles without a recovery or correspondence model',async t=>{
+ const f=fixture(t);
+ const goal={text:'Answer the accounting question',quote:'What is still needed?'};
+ const result=await runTenantJob({...f,operatorPlan:{goal,hints:[],document_hashes:[]},
+  finalizeCorrespondence:false,ask:judge({accountingQuestion:true}),
+  interpretMail:async()=>({goal,hints:[]}),
+  draftReply:()=>{throw Error('A batch must not launch a drafting model');}});
+ assert.equal(result.execution.complete,true);
+ assert.equal(result.execution.correspondence,null);
+ assert.deepEqual(result.snapshot.mailInterpretation.goal,goal);
+ assert.equal(listEvents(f.registry,{kind:'accounting.recovery_requested'}).length,0);
+ assert.equal(listEvents(f.registry,{kind:'correspondence.drafted'}).length,0);
+});
+
 test('mail routing persists and unchanged replay avoids another decision', async t => {
   const f = fixture(t);
   const first = await runTenantJob({...f, ask: judge({accountingQuestion: true})});

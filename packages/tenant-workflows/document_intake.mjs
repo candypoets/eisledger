@@ -182,7 +182,7 @@ export async function classifyDocument(ctx, fragment = null) {
 }
 
 export function registerDocument(registry, {messageId, receivedAt, sourcePath, sourceHash, text, evidenceContext=[],
-  company, status = 'processed', warnings = [], textKind = 'embedded', engine = 'supplied-extraction-v1', extractionContext = null}) {
+  company, allowCompanyRefresh = false, status = 'processed', warnings = [], textKind = 'embedded', engine = 'supplied-extraction-v1', extractionContext = null}) {
   if (!messageId || !company || typeof sourcePath !== 'string') throw Error('Document intake context required');
   // Document occurrence identity, deliberately NOT an economic transaction ID.
   const documentId = digest(JSON.stringify([messageId, sourcePath]));
@@ -191,8 +191,12 @@ export function registerDocument(registry, {messageId, receivedAt, sourcePath, s
   const existing = registry.get('SELECT id FROM cases WHERE id=?', caseId);
   if (!existing) registry.createCase({caseId, workflow: DOCUMENT_INTAKE_WORKFLOW.name, version: DOCUMENT_INTAKE_WORKFLOW.version, data: {company,evidenceContext}});
   else if (registry.case(caseId).version!==DOCUMENT_INTAKE_WORKFLOW.version) throw Error('Document classification version changed; explicit workflow migration required');
-  else if (json(registry.case(caseId).data.company) !== json(company))
-    throw Error('Company context changed; explicit context migration required');
+  else if (json(registry.case(caseId).data.company) !== json(company)) {
+    if(!allowCompanyRefresh)throw Error('Company context changed; explicit context migration required');
+    const current=registry.case(caseId);
+    registry.reviseCase(caseId,{data:{...current.data,company},expectedRevision:current.revision,
+      reason:'Verified tenant Odoo context refreshed by hybrid operator batch'});
+  }
   const previous = registry.evidence(caseId).find(e => e.role === 'document');
   if (previous?.source_hash === sourceHash && previous.text === text &&
       json(previous.provenance) === json(provenance)) return caseId;

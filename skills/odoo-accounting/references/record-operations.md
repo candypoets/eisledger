@@ -91,6 +91,23 @@ Do not infer an invoice from payment proof. When a document is genuinely an invo
 material fact needed for posting is unresolved, create a draft only if that preserves useful
 work and clearly record what blocks posting.
 
+An absent dedicated model does not establish that Odoo cannot represent a treatment.
+Check ordinary invoice lines and configured native taxes before declaring a gap.
+Where sources explicitly separate taxable and untaxed pricing components, preserve
+those components as distinct inputs and let Odoo calculate the applicable tax,
+including a price-inclusive tax where supported. Never derive a missing component
+by subtraction. Verify source totals, native tax lines and reporting tags; retain
+any source discrepancy rather than altering inputs to force agreement.
+
+For a margin-VAT sale with explicitly printed acquisition-price and gross-margin
+components, ordinary `account.move` invoice lines can preserve the untaxed price
+component and the VAT-inclusive margin component separately. Use the installed
+sales tax and its native price-inclusive variant for that margin, with supported
+accounts and reporting mappings. Read Odoo's resulting tax base and tax lines;
+verify the total, VAT reporting treatment and source discrepancies. No dedicated
+model named "margin" is required for this representation. If either component or
+its applicable tax is unsupported, retain that precise gap without fabricating it.
+
 ## Complete drafts before immutable transitions
 
 Resolve the related company/employee records before recording their evidence.

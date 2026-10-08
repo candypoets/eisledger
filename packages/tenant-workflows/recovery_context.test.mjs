@@ -1,12 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recoveryPage,expandRecoveryAssessment,recoveryContext} from './recovery_context.mjs';
+import {recoveryPage,expandRecoveryAssessment,recoveryContext,genericRecoveryContext,recoveryBriefing} from './recovery_context.mjs';
 import {validateInvoiceAssessment} from './invoice_assessment_interpreter.mjs';
 const input={company:{name:'Example'},transaction:{direction:'purchase'},facts:{},taxContext:{},
  primaryInvoice:{id:'invoice',text:'Company consulting work\nConsulting A\nConsulting B'},supportingEvidence:[],
  partners:[{id:3,name:'Supplier'}],accounts:[{id:7,code:'613200',name:'IT services',account_type:'expense'}],
  taxes:[{id:9,name:'17%',amount:17,type_tax_use:'purchase'}],repartitions:[],tags:[],
  lines:[0,1].map(i=>({line_index:i,description:{value:`Consulting ${i?'B':'A'}`,source:{quote:`Consulting ${i?'B':'A'}`}}}))};
+test('review briefing bundles case facts, deduplicates shared evidence and links large fields',()=>{
+ const sources=[{document_id:'same',source_hash:'hash',text:'Printed invoice date and client identity'}];
+ const events=[{id:'first',kind:'document.period_required',content:{date:'2026-05-01'},detail:{owner:'internal_workflow'}},
+  {id:'second',kind:'invoice.extracted',content:{large:'x'.repeat(5000)},detail:{owner:'client',request:'Currency?'}}];
+ const rows=recoveryBriefing(events.map((event,i)=>({event,key:String(i),context:genericRecoveryContext({event,sources})})));
+ assert.equal(rows.filter(r=>r.type==='source').length,1);
+ assert.deepEqual(rows[0].content,[{date:'2026-05-01'}]);
+ assert.deepEqual(rows[1].content.reader,{key:'1',section:'content',offset:0});
+ assert.equal(rows[1].diagnostics[0].request,'Currency?');
+});
 function assessment(){return {company_relationship:{status:'supported',rationale:'Client company obligation',request:null,evidence:[{document_id:'invoice',passage_id:'d0_p0'}]},tenant_identity:null,
  partner:{choice:3,rationale:'Invoice supplier',evidence:[{document_id:'invoice',passage_id:'d0_p0'}]},
  lines:[{line_indices:[1],decision:'selected',account_id:7,tax_id:9,tax_disposition:'native',discount_scope:null,adjusts_line_index:null,link_quote:null,rationale:'Consulting',evidence:[{document_id:'invoice',passage_id:'d0_p0'}],blocker:null}]};}
@@ -37,4 +47,14 @@ test('reader bounds bytes and losslessly pages all native choices, including mul
  assert.deepEqual(seen,records);
  assert.throws(()=>recoveryPage([{text:'x'.repeat(20000)}]),/record exceeds/);
  assert.throws(()=>recoveryPage(records,{offset:-1}),/offset/);
+});
+test('ownership clarification survives without fabricated line decisions',()=>{
+ const context=recoveryContext({event:{id:'event'},input});
+ const result=assessment();result.company_relationship={status:'conflicting',rationale:'Invoice buyer differs from the tenant',request:'Why does this invoice belong to Example?',evidence:[{document_id:'invoice',passage_id:'d0_p0'}]};result.lines=[];
+ const expanded=expandRecoveryAssessment(result,context);
+ const validated=validateInvoiceAssessment(expanded,input);
+ assert.equal(validated.companyRelationship.request,result.company_relationship.request);
+ assert.deepEqual(validated.lines,[]);
+ result.company_relationship.evidence=[];
+ assert.throws(()=>validateInvoiceAssessment(result,input),/primary source evidence/);
 });

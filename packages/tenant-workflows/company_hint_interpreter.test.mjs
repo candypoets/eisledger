@@ -3,18 +3,17 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {createCompanyHintInterpreter,validateCompanyHint} from './company_hint_interpreter.mjs';
+import {createCompanyHintInterpreter} from './company_hint_interpreter.mjs';
 import {createCompanyResearch} from './company_research_client.mjs';
 
-test('company identity extraction stays inside the quoted source',async t=>{
+test('company search interpretation accepts normalized names without an exact-substring gate',async t=>{
  const out=mkdtempSync(join(tmpdir(),'company-hint-test-'));
  t.after(()=>rmSync(out,{recursive:true,force:true}));
  const hint={kind:'company',quote:'EXAMPLECO S.à r.l.-S (B999532) is our company.'};
  const interpret=createCompanyHintInterpreter({out,execute:async()=>({name:'EXAMPLECO S.à r.l.-S',rcs:'B999532',rationale:'Both stated'})});
  assert.equal((await interpret(hint)).rcs,'B999532');
- assert.equal(validateCompanyHint({name:'Exampleco S.AR.L.-S',rcs:null,rationale:'Source name'},
-  'EXAMPLECO S.AR.L.-S').name,'EXAMPLECO S.AR.L.-S');
- assert.throws(()=>validateCompanyHint({name:'Another company',rcs:null,rationale:'Guess'},hint.quote),/source-bound/);
+ const normalized=createCompanyHintInterpreter({out,execute:async()=>({name:'GrandRoute Motors S.à r.l.',rcs:null,rationale:'Normalized company search name'})});
+ assert.equal((await normalized({kind:'company',quote:'for GrandRoute Motors',text:'GrandRoute Motors S.à r.l.'})).name,'GrandRoute Motors S.à r.l.');
 });
 
 test('company research client URL encodes the source name against a fixed service',async()=>{

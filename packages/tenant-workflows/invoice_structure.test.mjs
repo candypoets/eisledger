@@ -266,6 +266,13 @@ test('quoted party addresses and interpreted countries survive Gemini materializ
  assert.equal(r.taxContext.issuer_address.value,'29 Boulevard Prince Henri, L-1724 Luxembourg');
 });
 
+test('special taxable basis and its printed wording survive visual materialization',()=>{
+ const d=doc();d.tax_context={tax_base_kind:'special_basis',tax_wording:q('VAT on profit margin'),supply_kind:'goods',legal_supplier_role:'issuer'};
+ const [r]=materialize([d]);
+ assert.equal(r.taxContext.taxBaseKind,'special_basis');
+ assert.equal(r.taxContext.tax_wording.source.quote,'VAT on profit margin');
+});
+
 for(const failure of ['network','timeout','http'])test(`transient Gemini ${failure} failure recovers with the identical request`,async t=>{
  const out=mkdtempSync(join(tmpdir(),'gemini-transport-'));t.after(()=>rmSync(out,{recursive:true,force:true}));const requests=[];
  const interpret=createInvoiceStructureInterpreter({out,apiKey:'synthetic-test-key',fetchImpl:async(_url,options)=>{

@@ -13,7 +13,7 @@ from .tenant_workflow import run_correspondence
 def main() -> None:
     config = json.loads(Path(sys.argv[1]).read_text())
     reply = run_correspondence(config["job"], Path(config["jobPath"]),
-                               Path(config["workspace"]), config["snapshot"])
+                               Path(config["workspace"]), config["snapshot"], session=config.get("session"))
     Path(config["outputPath"]).write_text(json.dumps(reply) + "\n")
     Path(config["outputPath"]).chmod(0o600)
 

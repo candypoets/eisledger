@@ -99,3 +99,29 @@ test('company update committed during an invoice decision is not lost when that 
  assert.deepEqual(after.dependencies,original.dependencies);assert.deepEqual(after.content,original.content);assert.deepEqual(after.tags,original.tags);
  const outcome=listEvents(registry,{kind:'invoice.counterparty_resolved'})[0];assert.equal(outcome.tags.run_id,'reply');assert.equal(outcome.content.companyVat,'LU12345678');
 });
+
+test('final recovery repairs a failed company interpretation and wakes waiting work',async t=>{
+ const {applyAccountingRecovery}=await import('./accounting_recovery.mjs');
+ const workspace=mkdtempSync(join(tmpdir(),'company-final-recovery-'));
+ const registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'test',ledgerId:'test',companyId:1});
+ t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ registry.createCase({caseId:'mail',workflow:'mail',version:'1'});
+ registry.createCase({caseId:'invoice',workflow:'invoice',version:'1'});
+ const catalog=defineEventCatalog({...mailHintCatalog,'email.received':{terminal:true},
+  'accounting.recovery_decided':{handler:applyAccountingRecovery},
+  'invoice.structure_requested':{handler:ctx=>{if(getEvent(registry,'hint').bucket!=='finalized')ctx.park('awaiting_company_hint');ctx.finalize();}}});
+ upsertEvent(registry,{id:'source',caseId:'mail',kind:'email.received',content:{message:{body:'for ACME',subject:''}}},{catalog});
+ upsertEvent(registry,{id:'hint',caseId:'mail',kind:'hint.company',tags:{run_id:'original'},content:{source:{mailEventId:'source'},hint:{kind:'company',quote:'for ACME',text:'ACME SARL'},index:0}},{catalog});
+ upsertEvent(registry,{id:'invoice',caseId:'invoice',kind:'invoice.structure_requested',dependencies:['hint.company']},{catalog});
+ let interpretations=0,writes=0;
+ const services={workspace,runId:'original',resolveCompanyHint:async()=>{interpretations++;throw Error('Company interpreter response unavailable');},
+  companyResearch:{searchName:async()=>({results:[]})},rpc:async(model,method)=>{if(method==='write'){writes++;return true;}return [{id:1,name:'ACME SARL',company_registry:false}];}};
+ await runEventLoop(registry,catalog,{actor:'job:original',services});
+ assert.equal(getEvent(registry,'hint').bucket,'failed');assert.equal(getEvent(registry,'invoice').bucket,'replayable');
+ const original=getEvent(registry,'hint');
+ upsertEvent(registry,{id:'recovery',caseId:'mail',kind:'accounting.recovery_decided',tags:{run_id:'current'},content:{eventId:'hint',action:'company_identity',companyIdentity:{name:'ACME',rcs:null,rationale:'Exact source-stated name'}}},{catalog});
+ await runEventLoop(registry,catalog,{actor:'job:current',services:{...services,runId:'current'}});
+ assert.equal(getEvent(registry,'hint').bucket,'finalized');assert.equal(getEvent(registry,'invoice').bucket,'finalized');
+ assert.equal(interpretations,1);assert.equal(writes,0);
+ for(const key of ['id','content','tags','dependencies'])assert.deepEqual(getEvent(registry,'hint')[key],original[key]);
+});

@@ -9,7 +9,8 @@ export function correspondenceSnapshot(registry,{job,mailCaseId,currentCaseIds=[
  const current=events.filter(e=>e.tags?.run_id===job.id||touched.has(e.id));
  const latest=new Map();
  for(const e of events)if(['document.received','document.classified','email.evidence_import','bank.unmatched_finding'].includes(e.kind))latest.set(`${e.kind}:${e.kind==='bank.unmatched_finding'?'account':e.caseId}`,e.id);
- const active=e=>(e.kind!=='document.review_required'||latest.get(`document.classified:${e.caseId}`)===e.parentId)&&(!latest.has(`${e.kind}:${e.kind==='bank.unmatched_finding'?'account':e.caseId}`)||latest.get(`${e.kind}:${e.kind==='bank.unmatched_finding'?'account':e.caseId}`)===e.id);
+ const resolvedByOperator=new Set(events.filter(e=>e.kind==='accounting.operator_recorded'&&e.bucket==='finalized').flatMap(e=>e.content.resolvedEventIds??[]));
+ const active=e=>(e.kind==='document.period_required'||!resolvedByOperator.has(e.id))&&(e.kind!=='document.review_required'||latest.get(`document.classified:${e.caseId}`)===e.parentId)&&(!latest.has(`${e.kind}:${e.kind==='bank.unmatched_finding'?'account':e.caseId}`)||latest.get(`${e.kind}:${e.kind==='bank.unmatched_finding'?'account':e.caseId}`)===e.id);
  const pending=events.filter(e=>e.bucket==='replayable'&&active(e));
  const failed=events.filter(e=>e.bucket==='failed'&&active(e)&&e.kind!=='correspondence.requested');
  const clientRequests=pending.filter(e=>e.detail?.owner==='client'&&typeof e.detail.request==='string').map(e=>({caseId:e.caseId??e.id,nodeId:e.id,request:e.detail.request,eventId:e.id}));
@@ -35,7 +36,7 @@ export function correspondenceSnapshot(registry,{job,mailCaseId,currentCaseIds=[
  const byScope=new Map();for(const e of published)byScope.set(e.content.preparedEventId??hash(e.content.request??{event:e.id}),e);
  const artifacts=[...new Map([...byScope.values()].flatMap(e=>e.content.artifacts??[]).map(a=>[a.path,a])).values()];
  const routing=events.find(e=>e.kind==='email.routed'&&e.content.messageId===mailCaseId)?.content??getEvent(registry,mailCaseId)?.result??null;
- const mailInterpretation=events.find(e=>e.kind==='email.interpreted'&&e.content.source?.mailEventId===mailCaseId&&e.bucket==='finalized')?.content??null;
+ const mailInterpretation=events.findLast(e=>e.kind==='email.interpreted'&&e.content.source?.mailEventId===mailCaseId&&e.bucket==='finalized')?.content??null;
  const hints=events.filter(e=>['hint.recorded','hint.company_researched','hint.company_existing'].includes(e.kind)&&e.bucket==='finalized').map(e=>e.content);
  const sourceInventory=events.filter(e=>e.kind==='email.received'&&e.bucket==='finalized').flatMap(e=>
   (e.content.message?.attachments??[]).map(a=>({mailEventId:e.id,filename:a.filename,sha256:a.sha256,

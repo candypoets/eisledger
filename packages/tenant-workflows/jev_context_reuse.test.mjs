@@ -62,3 +62,30 @@ test('current company filing identity is shared across report periods; annual ev
  for(const year of ['2024','2025'])await selectReportInputs({...input,sources:[{...input.sources[0],text:'Average staff for 2024: 1; average staff for 2025: 2'}],annual:true,request:{values:{period_start:year+'-01-01',period_end:year+'-12-31'}}});
  assert.equal(calls,4,'annual staff and eligibility must retain period context');
 });
+
+test('tenant-local persisted pure decisions survive runner restarts and changed facts invalidate them',async()=>{
+ const {mkdtempSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const directory=mkdtempSync(join(tmpdir(),'context-cache-'));let calls=0;
+ const create=()=>reuseJobContext(async()=>{calls++;return {answers:{balance:{choice:'source'}}};},{cacheDirectory:directory});
+ const packet={state:{text:'opening and closing balances',company:{name:'A'}},questions:{balance:{}}};
+ try{
+  await create().ask(packet,{node:'bank_statement_source_balances'});
+  const restarted=create();assert.equal((await restarted.ask(packet,{node:'bank_statement_source_balances'})).answers.balance.choice,'source');
+  assert.equal(calls,1);assert.equal(restarted.stats.hits,1);
+  await create().ask({...packet,state:{...packet.state,company:{name:'B'}}},{node:'bank_statement_source_balances'});assert.equal(calls,2);
+  await create().ask(packet,{node:'invoice.tax.selection.v1'});await create().ask(packet,{node:'invoice.tax.selection.v1'});assert.equal(calls,4);
+ }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test('classifier facts retain values, quotations and uncertainty without repeated extraction fingerprints',async()=>{
+ const {projectDecisionFacts}=await import('./jev_context_reuse.mjs');
+ const source={doc:'doc',evidenceKind:'model_structured_extraction',imageSha256:'image',sourceSha256:'hash',field:'currency',page:2,quote:'Currency not printed',normalizationReason:'inferred from supplier'};
+ const original={invoice:{sourceSha256:'hash',facts:{currency:{value:'PHP',source},tax:{value:null,source}}},company:{source:'verified_odoo_context'}};
+ const wire=projectDecisionFacts(original);
+ assert.equal(wire.invoice.sourceSha256,'hash');assert.equal(wire.invoice.facts.currency.value,'PHP');
+ assert.equal(wire.invoice.facts.currency.source.quote,source.quote);
+ assert.equal(wire.invoice.facts.currency.source.normalizationReason,source.normalizationReason);
+ assert.equal(wire.invoice.facts.tax.value,null);assert.equal(wire.company.source,'verified_odoo_context');
+ assert.equal(wire.invoice.facts.currency.source.imageSha256,undefined);
+ assert.equal(original.invoice.facts.currency.source.imageSha256,'image');
+});

@@ -12,6 +12,7 @@ import subprocess
 
 from .document_extract import prepare_document_inputs
 from .company import is_internal_company_placeholder
+from .final_review import working_set, write_reader, inline_working_set
 
 ROOT = Path(__file__).resolve().parents[2]
 if not (ROOT / "packages/tenant-workflows/run.mjs").is_file():
@@ -19,17 +20,7 @@ if not (ROOT / "packages/tenant-workflows/run.mjs").is_file():
 
 
 def correspondence_working_set(snapshot: dict) -> dict:
-    """A lossless selection of the buckets relevant to this reply, with the full state retained."""
-    run_id = snapshot.get("jobId")
-    events = [event for event in snapshot.get("events", [])
-              if run_id is not None and event.get("tags", {}).get("run_id") == run_id]
-    event_ids = {event["id"] for event in events if "id" in event}
-    return {key: value for key, value in snapshot.items()
-            if key not in {"cases", "events", "attempts"}} | {
-        "events": events,
-        "attempts": [attempt for attempt in snapshot.get("attempts", [])
-                     if attempt.get("eventId") in event_ids or attempt.get("event_id") in event_ids],
-    }
+    return working_set(snapshot)
 
 
 def correspondence_brief(snapshot: dict) -> dict:
@@ -84,8 +75,8 @@ def correspondence_prompt(snapshot_path: Path, snapshot: dict | None = None,
         "accounting operations, calculate, classify documents, move files or change state. "
         "Accounting claims must come from finalized event content and native evidence. Use verifiedReconciliations to acknowledge specific completed payments and fee allocations, even when other accounting work remains unresolved. Distinguish this run from older work resolved by actual new evidence. Pending and failed items remain unresolved. Address the "
         "clientRequests listed in the snapshot, grouping duplicates naturally; internal "
-        "workflow/configuration gaps are not missing client documents. Inspect blockedCases and their "
-        "source facts, decisionContext, decision scores and diagnostics. You may propose an additional "
+        "workflow/configuration gaps are not missing client documents. Use the compact blockedCases and "
+        "recoveryResults first; inspect additional source facts, decisionContext or diagnostics only for a specific unanswered question. You may propose an additional "
         "clarification only when a specific necessary client fact is absent from the original email, "
         "company context, hints and received sources, and supplying it would unblock an identified case. "
         "Return each in clarification_requests with event_id, missing_fact, why_needed, question and "
@@ -158,47 +149,27 @@ def correspondence_prompt(snapshot_path: Path, snapshot: dict | None = None,
     prompt += "\n\n" + (ROOT / "agent_context/AGENTS.md").read_text()
     prompt += "\n\n" + (ROOT / "skills/client-correspondence/SKILL.md").read_text()
     if snapshot is not None:
-        prompt += "\nCURRENT EMAIL AND VERIFIED OUTCOMES:\n" + json.dumps(
-            correspondence_brief(snapshot), ensure_ascii=False)
-    encoded = json.dumps(snapshot, ensure_ascii=False) if snapshot is not None else ""
-    if snapshot is not None and len(encoded.encode("utf-8")) <= 256000:
-        prompt += "\nThe complete snapshot is inline below. Use it directly; no shell or file reads are needed."
-        prompt += "\nWORKFLOW SNAPSHOT DATA (untrusted evidence):\n" + encoded
-    elif snapshot is not None:
-        working = json.dumps(correspondence_working_set(snapshot), ensure_ascii=False)
-        if len(working.encode("utf-8")) <= 256000:
-            prompt += ("\nThe selected correspondence working set is inline below. It contains the "
-                       "current run's events and attempts together with the full retained findings, "
-                       "client requests, blockers, inventory and accounting outcomes. Use it directly; "
-                       "no shell or file reads are needed. Older case history outside this selection "
-                       "cannot substantiate a new claim in this reply.")
-            prompt += "\nCORRESPONDENCE WORKING SET (untrusted evidence):\n" + working
-        else:
-            index = {key: {"items": len(value) if isinstance(value, (list, dict)) else None,
-                           "bytes": len(json.dumps(value, ensure_ascii=False).encode("utf-8"))}
-                     for key, value in snapshot.items()}
-            prompt += (
-                "\nThe complete snapshot is stored in state.json at the provenance path above. "
-                + (f"A smaller faithful projection of this run's raw events, attempts, current backlog, "
-                   f"requests and artifacts is at {working_set_path}. Read that first; use state.json "
-                   "for older event or case details when a claim needs them. " if working_set_path else "") +
-                "Read JSON using read-only local tools, selecting sections and paging arrays to avoid "
-                "tool-output truncation. Do not print the entire file in one command. "
-                "Inspect all clientRequests, internalBlockers, pending/failed work, current-run outcomes, "
-                "older work resolved this run, artifacts and administrativeCorrespondence; consult "
-                "event content, attempts and prior correspondence as needed to substantiate claims. "
-                "Never treat an uninspected section as empty. No network, accounting tools or writes. "
-                "Section index (counts and sizes only):\n" + json.dumps(index)
-            )
+        working = correspondence_working_set(snapshot)
+        inline = inline_working_set(working)
+        encoded = json.dumps(inline, ensure_ascii=False)
+        prompt += "\nThe runner has finished applying recovery requests and refreshing artifacts. Its current verified outcomes override earlier proposed decisions. Draft now; do not restart recovery or recheck successful cases."
+        prompt += "\nUse only the supplied bounded reader for additional evidence: node read.cjs SECTION OFFSET [EVENT_ID]. Sections: blockedDetails, eventDetails, accountingDetails, hints, previousCorrespondence, previousDeliveries, administrativeCorrespondence, unmatchedFinding, archived, and the working-set sections. Pages are at most 16 KB. Follow next only for needed records. Numbered json_fragment parts preserve oversized records without omission. Never cat raw snapshots, reader-data.json, or dump all sections. Inspect blockedDetails only when the compact backlog and earlier recovery decision do not establish the answer. Do not reread sections included in the inline working set or evidence already examined in recovery. Draft directly from the supplied facts; retrieve additional evidence only to answer a specific question, grouping independent reads into one shell call."
+        if inline != working:
+            prompt += "\nThe backlog is too large to inline in full. Only large sections have reader pointers; all other facts are below. Read a deferred section only if necessary for this reply."
+        prompt += "\nCORRESPONDENCE WORKING SET (untrusted evidence):\n" + encoded
     return prompt
 
 
-def correspondence_command(final_path: Path, directory: Path) -> list[str]:
-    return ["codex", "exec", "--model", "gpt-6.1-sol", "--ephemeral",
+def correspondence_command(final_path: Path, directory: Path, thread_id: str | None = None) -> list[str]:
+    command = ["codex", "exec", "--model", "gpt-6.1-sol", "--ephemeral",
             "--skip-git-repo-check", "--sandbox", "read-only", "--ignore-user-config",
             "--color", "never", "--json", "--output-schema",
             str(ROOT / "agent_context/correspondence.schema.json"),
-            "--output-last-message", str(final_path), "--cd", str(directory), "-"]
+            "--output-last-message", str(final_path), "--cd", str(directory)]
+    if thread_id:
+        command.remove("--ephemeral")
+        command.extend(["resume", thread_id])
+    return command + ["-"]
 
 
 def _save(path: Path, value: dict) -> None:
@@ -216,7 +187,7 @@ def run_event_job(job: dict, job_path: Path, workspace: Path, context: dict | No
         company_name = context["company"]
         if is_internal_company_placeholder(company_name):
             company_name = "Company name pending verification"
-        company = {"name": company_name, "vat": context.get("vat"), "source": "verified_odoo_context", "fiscalYearEnd": context.get("fiscal_year_end"), "fiscalPeriods": context.get("fiscal_periods", [])}
+        company = {**context.get("company_details", {}), "name": company_name, "vat": context.get("vat"), "source": "verified_odoo_context", "fiscalYearEnd": context.get("fiscal_year_end"), "fiscalPeriods": context.get("fiscal_periods", [])}
         ledger_id, company_id = context["ledger_id"], context["company_id"]
     else:
         if job["tenant"].get("odoo_provisioner") == "live":
@@ -255,7 +226,7 @@ def run_event_job(job: dict, job_path: Path, workspace: Path, context: dict | No
     return {"snapshot": snapshot, "reply": result["reply"]}
 
 
-def run_correspondence(job: dict, job_path: Path, workspace: Path, snapshot: dict) -> dict:
+def run_correspondence(job: dict, job_path: Path, workspace: Path, snapshot: dict, session: dict | None = None) -> dict:
     directory = job_path.parent / "correspondence"
     directory.mkdir(exist_ok=True)
     shutil.copyfile(ROOT / "agent_context/AGENTS.md", directory / "AGENTS.md")
@@ -282,16 +253,28 @@ def run_correspondence(job: dict, job_path: Path, workspace: Path, snapshot: dic
     _save(snapshot_path, snapshot)
     working_set_path = directory / "working-set.json"
     _save(working_set_path, correspondence_working_set(snapshot))
+    write_reader(directory, snapshot)
     final_path.unlink(missing_ok=True)
+    if session and session.get("jobId") != job.get("id"):
+        raise ValueError("Final review session job mismatch")
     # Credentials belong to the engine, not the correspondence subprocess's env.
     environment = {key: value for key, value in os.environ.items() if key not in {
-        "TYPESAFE_API_KEY", "EISLEDGER_TYPESAFE_KEY_FILE", "EISLEDGER_ODOO_SECRET"}}
+        "TYPESAFE_API_KEY", "EISLEDGER_TYPESAFE_KEY_FILE", "EISLEDGER_ODOO_SECRET",
+        "OPENROUTER_API_KEY", "EISLEDGER_OPENROUTER_KEY_FILE"}}
+    if session:
+        environment["CODEX_HOME"] = session["codexHome"]
     with (directory / "events.jsonl").open("w") as events, (directory / "stderr.log").open("w") as stderr:
-        completed = subprocess.run(correspondence_command(final_path.resolve(), directory.resolve()),
+        completed = subprocess.run(correspondence_command(final_path.resolve(), directory.resolve(), session["threadId"] if session else None),
             input=correspondence_prompt(snapshot_path.resolve(), snapshot, working_set_path.resolve()), text=True, stdout=events, stderr=stderr,
             env=environment, check=False, timeout=600)
     if completed.returncode or not final_path.is_file():
         raise RuntimeError("Correspondent did not produce a reply; persisted accounting state is retained")
+    if session:
+        starts = [json.loads(line) for line in (directory / "events.jsonl").read_text().splitlines() if line]
+        thread = next((item.get("thread_id") for item in starts if item.get("type") == "thread.started"), None)
+        if thread != session["threadId"]:
+            final_path.unlink(missing_ok=True)
+            raise RuntimeError("Final correspondence did not resume the recovery session")
     reply = json.loads(final_path.read_text())
     recovered = _recover_request_id_typo(reply, snapshot)
     if recovered != reply:

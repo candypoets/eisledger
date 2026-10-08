@@ -29,6 +29,7 @@ dev = [
 [project.scripts]
 eisledger-agent = "eisledger.agent_runner:main"
 eisledger-odoo = "eisledger.odoo_cli:main"
+eisledger-workflow = "eisledger.workflow_cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/eisledger"]

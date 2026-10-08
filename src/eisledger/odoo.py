@@ -134,8 +134,10 @@ class OdooClient:
             "read",
             [[uid], ["name", "login", "company_id", "company_ids"]],
         )
-        company_fields = self.execute_kw("res.company", "fields_get", [["fiscalyear_last_day", "fiscalyear_last_month"]], {"attributes": ["type"]})
-        fiscal_fields = [key for key in ("fiscalyear_last_day", "fiscalyear_last_month") if key in company_fields]
+        contextual_fields = ("fiscalyear_last_day", "fiscalyear_last_month", "company_registry",
+                             "street", "street2", "zip", "city", "partner_id", "l10n_lu_vat_filing_regime")
+        company_fields = self.execute_kw("res.company", "fields_get", [list(contextual_fields)], {"attributes": ["type"]})
+        fiscal_fields = [key for key in contextual_fields if key in company_fields]
         companies = self.execute_kw(
             "res.company",
             "search_read",
@@ -160,6 +162,8 @@ class OdooClient:
             "country": (companies[0].get("country_id") or [None, None])[1],
             "currency": (companies[0].get("currency_id") or [None, None])[1],
             "vat": companies[0].get("vat") or None,
+            "company_details": {key: companies[0].get(key) for key in contextual_fields
+                                if key in company_fields and not key.startswith("fiscalyear_")},
             "visible_company_count": len(companies),
             "fiscal_year_end": {"day": companies[0].get("fiscalyear_last_day"), "month": int(companies[0]["fiscalyear_last_month"]) if companies[0].get("fiscalyear_last_month") else None},
         }

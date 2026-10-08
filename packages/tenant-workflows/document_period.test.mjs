@@ -7,7 +7,7 @@ import {fixture} from './email_fixture.mjs';
 import {runTenantJob} from './engine.mjs';
 import {Registry,defineEventCatalog,upsertEvent,runEventLoop,listEvents,getEvent} from '../workflow-runtime/index.mjs';
 import {documentPeriod} from './document_events.mjs';
-import {dateFacets,PERIOD_DEPENDENCIES} from './document_period.mjs';
+import {dateFacets,PERIOD_DEPENDENCIES,downstreamDocumentDates} from './document_period.mjs';
 import {digest} from './document_intake.mjs';
 
 test('actual email invoice and bank handlers resolve archive periods before vault without another model call',async t=>{
@@ -49,4 +49,54 @@ test('document fiscal facets use supplied native boundaries and retain multiple 
  assert.deepEqual(dateFacets(evidence,{fiscalYearEnd:{month:12,day:31}}),{fiscalYear:'2025',period:null,fiscalYears:['2025'],periods:['2025-01','2025-02']});
  assert.equal(dateFacets(evidence,{fiscalYearEnd:{month:6,day:30}}),null);
  assert.equal(dateFacets(evidence,{fiscalPeriods:[{label:'2024',dateFrom:'2024-07-01',dateTo:'2025-06-30'}]}).fiscalYear,'2024');
+});
+
+
+test('reuse accepted image-backed invoice dates without requiring OCR spans',t=>{
+ const workspace=mkdtempSync(join(tmpdir(),'visual-period-'));
+ const registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'t',ledgerId:'l',companyId:1});
+ t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ const source=registry.addExtraction({documentId:'doc',sourceHash:'a'.repeat(64),text:'OCR missed the date',provenance:{sourcePath:'inbox/doc.pdf'}});
+ registry.createCase({caseId:'doc',workflow:'document',version:'1',data:{}});
+ const catalog=defineEventCatalog({'invoice.extracted':{terminal:true}});
+ const date={value:'2026-04-10',source:{doc:'doc',sourceSha256:'a'.repeat(64),imageSha256:'b'.repeat(64),
+  page:1,quote:'10 avril 2026',printedValue:'10 avril 2026',normalizationReason:'Canonical ISO date',evidenceKind:'model_structured_extraction'}};
+ upsertEvent(registry,{id:'visual',caseId:'doc',kind:'invoice.extracted',content:{documentId:'doc',sourceHash:'a'.repeat(64),facts:{date}}},{catalog});
+ const result=downstreamDocumentDates(registry,registry.extraction(source.extractionId));
+ assert.equal(result.dates[0].value,'2026-04-10');
+ assert.deepEqual(result.dates[0].source,date.source);
+ assert.equal(dateFacets(result,{fiscalYearEnd:{month:12,day:31}}).fiscalYear,'2026');
+});
+
+test('image-backed dating does not cross document identity or accept an invalid calendar date',t=>{
+ const workspace=mkdtempSync(join(tmpdir(),'visual-period-'));
+ const registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'t',ledgerId:'l',companyId:1});
+ t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ const source=registry.addExtraction({documentId:'doc',sourceHash:'a'.repeat(64),text:'OCR',provenance:{sourcePath:'inbox/doc.pdf'}});
+ registry.createCase({caseId:'doc',workflow:'document',version:'1',data:{}});
+ const catalog=defineEventCatalog({'invoice.extracted':{terminal:true}});
+ for(const [id,value,doc] of [['wrong','2026-04-10','another'],['invalid','2026-02-30','doc']]){
+  upsertEvent(registry,{id,caseId:'doc',kind:'invoice.extracted',content:{documentId:'doc',sourceHash:'a'.repeat(64),
+   facts:{date:{value,source:{doc,sourceSha256:'a'.repeat(64),imageSha256:'b'.repeat(64),page:1,quote:value,evidenceKind:'model_structured_extraction'}}}}},{catalog});
+ }
+ assert.equal(downstreamDocumentDates(registry,registry.extraction(source.extractionId)),null);
+});
+
+
+test('bank dates reuse native-verified imported row provenance without statement balances',t=>{
+ const workspace=mkdtempSync(join(tmpdir(),'bank-period-'));
+ const registry=new Registry({path:join(workspace,'registry.sqlite'),tenantId:'t',ledgerId:'l',companyId:1});
+ t.after(()=>{registry.close();rmSync(workspace,{recursive:true,force:true});});
+ registry.createCase({caseId:'doc',workflow:'document',version:'1',data:{}});
+ const quote='03/04/2026 Supplier payment 10,00';
+ const added=registry.addExtraction({documentId:'doc',sourceHash:'a'.repeat(64),text:quote,provenance:{sourcePath:'inbox/doc.pdf'}});
+ const source=registry.extraction(added.extractionId);
+ const catalog=defineEventCatalog({'bank_statement.imported':{terminal:true}});
+ const date={raw:'03/04/2026',value:'2026-04-03',quote,startByte:0,endByte:Buffer.byteLength(quote),sourceSha256:source.source_hash,textSha256:source.text_hash,dateConvention:'DMY'};
+ upsertEvent(registry,{id:'bank',caseId:'doc',kind:'bank_statement.imported',content:{documentId:'doc',sourceHash:source.source_hash,
+  statement:{status:'needs_client_input'},rows:[{readback:{date:'2026-04-03'},source:{date}}]}},{catalog});
+ const result=downstreamDocumentDates(registry,source);
+ assert.equal(result.dates[0].value,'2026-04-03');
+ assert.equal(result.basis,'movement_dates');
+ assert.deepEqual(result.dates[0].source,date);
 });

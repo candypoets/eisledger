@@ -1,6 +1,47 @@
 import {interpretationPassages} from './account_interpreter.mjs';
 import {invoiceAssessmentSchema} from './invoice_assessment_interpreter.mjs';
 import {describeTaxCode} from './accounting/workflows/tax_code_context.mjs';
+import {companyHintSchema} from './company_hint_interpreter.mjs';
+
+// Large evidence remains available through explicit fragments, never rejected
+// or silently clipped. Every reader page has a hard byte bound.
+export function recoveryRecords(records){
+ return records.flatMap((record,index)=>{
+  const json=JSON.stringify(record);
+  if(Buffer.byteLength(json)<12000)return [record];
+  const characters=Array.from(json),parts=[];
+  for(let start=0;start<characters.length;start+=1200)parts.push(characters.slice(start,start+1200).join(''));
+  return parts.map((json,part)=>({record:index,part,parts:parts.length,json_fragment:json}));
+ });
+}
+
+export function genericRecoveryContext({event,sources=[]}){
+ return {summary:[{eventId:event.id,kind:event.kind,reason:event.reason,owner:event.detail?.owner??'internal_workflow',
+  available_actions:event.kind==='hint.company'?['company_identity','retry','defer']:['retry','defer'],
+  sourceRefs:sources.map(s=>({documentId:s.document_id,sourceHash:s.source_hash}))}],
+  content:[event.content],diagnostics:[event.detail??{}],
+  passages:sources.map(s=>({document_id:s.document_id,sourceHash:s.source_hash,text:s.text})),
+  retained:[],lines:[],schema:event.kind==='hint.company'?[companyHintSchema]:[]};
+}
+
+// The first review read is a bundle, not four shell round trips per event.
+// Shared source documents occur once. Large fields remain addressable through
+// the original case reader, so this projection never loses audit evidence.
+export function recoveryBriefing(cases){
+ const documents=new Map(),rows=[];
+ for(const {event,context,key} of cases){
+  const small=(value,section)=>Buffer.byteLength(JSON.stringify(value))<=4000?value:{reader:{key,section,offset:0}};
+  rows.push({type:'case',key,eventId:event.id,kind:event.kind,reason:event.reason,
+   summary:small(context.summary,'summary'),
+   ...(context.content?{content:small(context.content,'content'),diagnostics:small(context.diagnostics,'diagnostics')}:{})});
+  if(context.content)for(const source of context.passages??[]){
+   const id=source.document_id??source.documentId;
+   const sourceKey=JSON.stringify([id,source.sourceHash,source.text]);
+   if(!documents.has(sourceKey))documents.set(sourceKey,{type:'source',...source});
+  }
+ }
+ return recoveryRecords([...rows,...documents.values()]);
+}
 
 // Keep the original packet for validation/audit. The recovery reader exposes
 // facts once, without image hashes, repeated decision prompts or chart dumps.
@@ -58,6 +99,9 @@ export function recoveryContext({event,input}){
 // it performs no accounting calculations and still requires complete coverage.
 export function expandRecoveryAssessment(response,context){
  if(!response||!Array.isArray(response.lines))throw Error('Recovery omitted line decisions');
+ // An ownership question precedes accounting decisions. Preserve it without
+ // requiring the model to manufacture treatments for an unrelated company.
+ if(['unresolved','conflicting'].includes(response.company_relationship?.status))return {...response,lines:[]};
  const retained=new Map(context.retained.map(r=>[r.line_index,r]));
  const seen=new Set(),lines=[];
  for(const row of response.lines){

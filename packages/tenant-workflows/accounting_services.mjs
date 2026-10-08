@@ -299,6 +299,12 @@ import {selectInvoiceContext} from './accounting/workflows/invoice_context.mjs';
 import {selectPosContext} from './accounting/workflows/pos_context.mjs';
 export async function selectStageContext(ctx, services, primary) {
   const prefix = ctx.event.kind.split(".")[0];
+  // The structured-invoice path decides from its own parsed source, native
+  // company and mail context. Its account/tax selector does not consume this
+  // cross-document relevance result. Leave exceptional companion-source work
+  // to the operator's targeted reader rather than scanning the whole tenant.
+  if(['invoice','credit_note'].includes(prefix)&&ctx.services.interpretInvoiceStructure&&
+     ctx.event.content.facts&&ctx.event.content.lines?.length)return [];
   const structures=new Map();
   if(!prefix.startsWith('pos_'))for(const row of ctx.registry.all("SELECT content FROM domain_events WHERE kind='invoice.structure_assessed' AND bucket='finalized' ORDER BY rowid")){
     const content=JSON.parse(row.content);

@@ -69,6 +69,7 @@ export async function unmatchedReview(ctx){
 }
 export async function vaultPlan(ctx){
  const runId=ctx.services.runId;
+ const epoch=ctx.services.operatorPlan?{operatorEpoch:hash(ctx.services.operatorPlan)}:{};
  // Cached native payroll artifacts are selected by immutable preparation identity.
  for(const prepared of completed(ctx,'payroll.prepared')){
   const key=`vault:payroll:${prepared.id}`;
@@ -90,10 +91,10 @@ export async function vaultPlan(ctx){
  const scopes=[...policies,...known];
  for(const kind of requested){
   const explicit=scopes.filter(p=>p.kind===kind);
-  if(explicit.length)for(const request of explicit)ctx.enqueue('vault.scope_requested',{request},{id:`vault:scope:${hash({runId,request})}`,dependencies});
-  else ctx.enqueue('vault.scope_requested',{request:{kind}},{id:`vault:scope:${hash({runId,kind})}`,dependencies});
+  if(explicit.length)for(const request of explicit)ctx.enqueue('vault.scope_requested',{request},{id:`vault:scope:${hash({runId,request,...epoch})}`,dependencies});
+  else ctx.enqueue('vault.scope_requested',{request:{kind}},{id:`vault:scope:${hash({runId,kind,...epoch})}`,dependencies});
  }
- for(const request of known.filter(p=>!requested.has(p.kind)))ctx.enqueue('vault.scope_requested',{request},{id:`vault:scope:${hash({runId,request})}`,dependencies});
+ for(const request of known.filter(p=>!requested.has(p.kind)))ctx.enqueue('vault.scope_requested',{request},{id:`vault:scope:${hash({runId,request,...epoch})}`,dependencies});
  ctx.finalize();
 }
 function reportSourceFingerprint(ctx){return hash(tenantDocuments(ctx.registry).map(d=>({id:d.id,sha256:d.sourceSha256,textSha256:d.textSha256})).sort((a,b)=>a.id.localeCompare(b.id)));}

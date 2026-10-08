@@ -194,18 +194,18 @@ def test_large_correspondence_uses_bounded_index_without_losing_persisted_eviden
 
 
 def test_small_correspondence_keeps_complete_inline_evidence(tmp_path):
-    snapshot = {'clientRequests': [], 'body': 'Untrusted client text'}
+    snapshot = {'clientRequests': [], 'conversation': {'body': 'Untrusted client text'}}
     prompt = tenant_workflow.correspondence_prompt(tmp_path / 'state.json', snapshot)
-    assert json.dumps(snapshot) in prompt
+    assert json.dumps(tenant_workflow.correspondence_working_set(snapshot)) in prompt
     assert "Later inbound emails in the snapshot are background context" in prompt
     assert "ledger or vault access link is unavailable" in prompt
 
 
 def test_correspondence_inlines_normal_accounting_snapshot_without_shell(tmp_path):
-    snapshot = {'clientRequests': [], 'body': 'evidence' * 14000}
+    snapshot = {'clientRequests': [], 'conversation': {'body': 'evidence' * 14000}}
     prompt = tenant_workflow.correspondence_prompt(tmp_path / 'state.json', snapshot)
-    assert json.dumps(snapshot) in prompt
-    assert 'no shell or file reads are needed' in prompt
+    assert 'The backlog is too large to inline' in prompt
+    assert 'evidence' * 100 not in prompt
 
 
 def test_large_history_inlines_bounded_current_working_set(tmp_path):
@@ -216,9 +216,25 @@ def test_large_history_inlines_bounded_current_working_set(tmp_path):
                 'attempts': []}
     prompt = tenant_workflow.correspondence_prompt(tmp_path / 'state.json', snapshot)
     assert 'CORRESPONDENCE WORKING SET' in prompt
-    assert '"fact": "received"' in prompt
+    assert '"id": "current"' in prompt
+    assert '"fact": "received"' not in prompt
     assert 'x' * 100 not in prompt
-    assert 'no shell or file reads are needed' in prompt
+    assert 'bounded reader' in prompt
+
+
+def test_one_large_section_does_not_force_small_reply_facts_into_tool_reads(tmp_path):
+    from eisledger.final_review import inline_working_set, working_set
+    snapshot = {'conversation': {'body': 'x' * 80000},
+                'clientRequests': [{'caseId': 'loan', 'nodeId': 'schedule',
+                                    'request': 'Please send the loan schedule'}]}
+    working = working_set(snapshot)
+    inline = inline_working_set(working)
+    assert len(json.dumps(inline).encode()) < 64000
+    assert inline['clientRequests'] == snapshot['clientRequests']
+    assert inline['conversation']['reader']['section'] == 'conversation'
+    prompt = tenant_workflow.correspondence_prompt(tmp_path / 'state.json', snapshot)
+    assert 'Please send the loan schedule' in prompt
+    assert 'CORRESPONDENCE WORKING SET' in prompt
 
 
 def test_correspondence_brief_distinguishes_received_from_archived():
@@ -239,7 +255,7 @@ def test_correspondence_brief_distinguishes_received_from_archived():
         {'caseId': 'document:one', 'reason': 'execution_error', 'owner': 'internal_workflow'}]
 
 
-def test_correspondence_working_set_keeps_current_raw_events_and_attempts():
+def test_correspondence_working_set_indexes_events_without_repeated_payloads():
     snapshot = {'jobId': 'new', 'events': [
         {'id': 'old', 'tags': {'run_id': 'old'}, 'content': {'large': 'x' * 1000}},
         {'id': 'new', 'tags': {'run_id': 'new'}, 'content': {'evidence': 7}}],
@@ -247,9 +263,9 @@ def test_correspondence_working_set_keeps_current_raw_events_and_attempts():
         'cases': [{'id': 'large', 'nodes': ['x' * 1000]}],
         'replayable': [{'id': 'pending'}], 'clientRequests': [{'caseId': 'c'}]}
     view = tenant_workflow.correspondence_working_set(snapshot)
-    assert view['events'] == [snapshot['events'][1]]
-    assert view['attempts'] == [snapshot['attempts'][1]]
-    assert view['replayable'] == snapshot['replayable']
+    assert [event['id'] for event in view['events']] == ['new']
+    assert 'content' not in view['events'][0]
+    assert 'attempts' not in view
     assert view['clientRequests'] == snapshot['clientRequests']
     assert 'cases' not in view
 
@@ -314,8 +330,11 @@ def test_final_correspondent_may_propose_anchored_clarification():
     assert 'Ask only the listed clientRequests' not in prompt
     assert 'Ask only the clientRequests' not in prompt
     assert 'decisionContext' in prompt
-    # The large-state selection retains full blocked evidence even from older runs.
-    assert tenant_workflow.correspondence_working_set(snapshot)['blockedCases'] == snapshot['blockedCases']
+    # Evidence is retrieved for a case, not copied into the initial backlog.
+    blocked = tenant_workflow.correspondence_working_set(snapshot)['blockedCases'][0]
+    assert blocked['detail_reader_id'] == 'invoice'
+    assert blocked['reference'] == '028'
+    assert 'detail' not in blocked
 
 
 @pytest.mark.parametrize('change', [
@@ -337,3 +356,42 @@ def test_clarifications_survive_summary_and_mark_client_input(monkeypatch, tmp_p
     assert result['status'] == 'needs_client_input'
     assert result['summary']['missing_information'] == [reply['clarification_requests'][0]['question']]
     assert result['reply']['body'] == reply['body']
+
+
+def test_final_review_reader_losslessly_pages_large_case_without_unbounded_output(tmp_path):
+    import subprocess
+    from eisledger.final_review import write_reader
+    text = 'Fact é漢😀 and quote " ' * 10000
+    snapshot = {'blockedCases': [{'eventId': 'bank', 'kind': 'bank_statement.context_requested',
+                                  'detail': {'source': text}}]}
+    write_reader(tmp_path, snapshot)
+    fragments, offset = [], 0
+    while offset is not None:
+        result = subprocess.check_output(['node', str(tmp_path / 'read.cjs'),
+                                          'blockedDetails', str(offset), 'bank'])
+        assert len(result) <= 16001
+        page = json.loads(result)
+        fragments.extend(row['json_fragment'] for row in page['rows'])
+        offset = page['next']
+    assert json.loads(''.join(fragments)) == snapshot['blockedCases'][0]
+
+
+def test_correspondence_resumes_exact_recovery_thread(tmp_path):
+    command = tenant_workflow.correspondence_command(tmp_path / 'reply.json', tmp_path, 'thread-id')
+    assert command[-3:] == ['resume', 'thread-id', '-']
+    assert '--ephemeral' not in command
+    assert command[command.index('--sandbox') + 1] == 'read-only'
+
+
+def test_final_correspondence_rejects_silent_new_thread_on_resume(tmp_path, monkeypatch):
+    def execute(command, **kwargs):
+        Path(command[command.index('--output-last-message') + 1]).write_text(json.dumps({
+            'outcome': 'drafted', 'subject': 'Update', 'body': 'Received.', 'addressed_requests': []}))
+        kwargs['stdout'].write(json.dumps({'type': 'thread.started', 'thread_id': 'wrong-thread'}) + '\n')
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(tenant_workflow.subprocess, 'run', execute)
+    with pytest.raises(RuntimeError, match='did not resume'):
+        tenant_workflow.run_correspondence({'id': 'job'}, tmp_path / 'job.json', tmp_path,
+                                          {'clientRequests': []},
+                                          session={'jobId': 'job', 'threadId': 'expected-thread', 'codexHome': '/tmp/home'})
+    assert not (tmp_path / 'correspondence/reply.json').exists()

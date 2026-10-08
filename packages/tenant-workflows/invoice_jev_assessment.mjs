@@ -42,6 +42,12 @@ export async function selectInvoicePartner(input,jev){
 // for each charge. If any decision remains unresolved, the caller retains an
 // explicit review result instead of posting a partial decision.
 export async function tryJevInvoiceAssessment(input,jev,{onDecision=()=>{}}={}){
+ if(input.taxContext?.taxBaseKind==='special_basis'){
+  onDecision({status:'fallback',stage:'tax',reason:'tax_base_requires_native_representation',
+   taxWording:input.taxContext.tax_wording??null,
+   detail:'The source specifies a taxable basis distinct from the line price. Resolve its native representation; applying an ordinary rate to this whole line would not implement that treatment.'});
+  return null;
+ }
  if(!jev||input.transaction?.relationshipUnresolved||!['purchase','sale'].includes(input.transaction?.direction)||
   !input.sourcePart?.pages?.length||!input.primaryInvoice?.text||!input.lines?.length){onDecision({status:'fallback',stage:'preflight',reason:'required_invoice_context_missing'});return null;}
  const passages=interpretationPassages(input);

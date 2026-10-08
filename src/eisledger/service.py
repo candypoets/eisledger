@@ -989,34 +989,44 @@ class EisledgerService:
                 if (inbound_identity.message_id != message["external_message_id"]
                         or inbound_identity.from_email != message["sender"]):
                     raise ValueError("Preserved inbound identity does not match the job")
-                self.workspaces.prepare_for_agent(tenant["id"])
                 job_dir = self.workspaces.job_directory(job_id)
                 job_path = job_dir / "job.json"
-                payload = {
-                    "id": job_id,
-                    "vault_requests": [
-                        {"kind": kind, "policy": "ledger_activity"}
-                        for kind in ("year_end", "vat")
-                    ] if self.settings.auto_prepare_reports else [],
-                    "preparation_context": preparation_context(),
-                    "previous_preparations": previous_preparations(self.store, tenant["id"]),
-                    "previous_correspondence": [
-                        {key: item.get(key) for key in ("job_id", "external_message_id", "subject", "body", "delivery_status")}
-                        for item in self.store.list_outbound(tenant["id"])[-20:]
-                        if item["delivery_status"] != "superseded"
-                    ],
-                    "workspace": str(self.workspaces.workspace(tenant["id"])),
-                    "tenant": {
-                        "id": tenant["id"],
-                        "email": tenant["email"],
-                        "legal_name": tenant["legal_name"],
-                        "odoo_database": tenant["odoo_database"],
-                        "odoo_provisioner": self.settings.odoo_provisioner,
-                    },
-                    "message": {**message, "sender_display_name": inbound_identity.from_name},
-                }
-                job_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-                self.workspaces._ownership(job_path)
+                existing_worker = getattr(self.runtime, "has_existing_worker", lambda *args: False)(
+                    job_path, self.workspaces.host_job_directory(job_id),
+                    self.workspaces.host_workspace(tenant["id"]))
+                if existing_worker:
+                    payload = json.loads(job_path.read_text(encoding="utf-8"))
+                    if (payload.get("id") != job_id
+                            or payload.get("tenant", {}).get("id") != tenant["id"]
+                            or payload.get("message", {}).get("external_message_id") != message["external_message_id"]):
+                        raise ValueError("Recovered worker inputs do not match the verified job")
+                else:
+                    self.workspaces.prepare_for_agent(tenant["id"])
+                    payload = {
+                        "id": job_id,
+                        "vault_requests": [
+                            {"kind": kind, "policy": "ledger_activity"}
+                            for kind in ("year_end", "vat")
+                        ] if self.settings.auto_prepare_reports else [],
+                        "preparation_context": preparation_context(),
+                        "previous_preparations": previous_preparations(self.store, tenant["id"]),
+                        "previous_correspondence": [
+                            {key: item.get(key) for key in ("job_id", "external_message_id", "subject", "body", "delivery_status")}
+                            for item in self.store.list_outbound(tenant["id"])[-20:]
+                            if item["delivery_status"] != "superseded"
+                        ],
+                        "workspace": str(self.workspaces.workspace(tenant["id"])),
+                        "tenant": {
+                            "id": tenant["id"],
+                            "email": tenant["email"],
+                            "legal_name": tenant["legal_name"],
+                            "odoo_database": tenant["odoo_database"],
+                            "odoo_provisioner": self.settings.odoo_provisioner,
+                        },
+                        "message": {**message, "sender_display_name": inbound_identity.from_name},
+                    }
+                    job_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+                    self.workspaces._ownership(job_path)
                 result = self.runtime.run(
                     job_path,
                     self.workspaces.host_job_directory(job_id),

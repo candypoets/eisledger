@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {selectInvoiceContext} from './accounting/workflows/invoice_context.mjs';
+import {selectStageContext} from './accounting_services.mjs';
+
+test('structured invoice decisions do not scan unrelated tenant evidence or call relevance models',async()=>{
+ const ctx={event:{kind:'invoice.extracted',content:{facts:{partner:{value:'Seller'}},lines:[{description:{value:'Services'}}]}},
+  services:{interpretInvoiceStructure:()=>{}},registry:{all:()=>{throw Error('Unexpected whole-tenant evidence scan');}}};
+ const result=await selectStageContext(ctx,{rpc:()=>{throw Error('Unexpected context RPC');},jev:{ask:()=>{throw Error('Unexpected relevance model');}}},{id:'invoice'});
+ assert.deepEqual(result,[]);
+});
 
 test('production invoice context preserves provenance and kind without promoting supporting evidence to primary',async()=>{
  const candidates=Array.from({length:53},(_,i)=>({id:'d'+i,text:'source '+i,kind:'supporting_document',sourceSha256:'hash-'+i,primary:true}));

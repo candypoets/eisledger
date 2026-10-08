@@ -98,3 +98,19 @@ def test_rpc_preserves_remote_validation_type(monkeypatch):
         client._call("object", "execute_kw", [])
     assert caught.value.remote_exception == "odoo.exceptions.ValidationError"
     assert str(caught.value) == "VAT number is invalid"
+
+
+def test_company_context_carries_installed_identity_fields_without_extra_discovery():
+    from eisledger.odoo import OdooClient
+    from types import SimpleNamespace
+    client = OdooClient(SimpleNamespace(database='synthetic'));client._uid = 7
+    def execute(model, method, args, kwargs=None):
+        if model == 'res.users':return [{'name': 'Agent'}]
+        if method == 'fields_get':return {key: {} for key in ['company_registry', 'street', 'city', 'l10n_lu_vat_filing_regime']}
+        if model == 'ir.config_parameter':return 'ledger'
+        assert kwargs['fields'] == ['name','country_id','currency_id','vat','company_registry','street','city','l10n_lu_vat_filing_regime']
+        return [{'id': 1,'name': 'Synthetic','company_registry': 'B123','street': '2 Main St','city': 'Luxembourg','l10n_lu_vat_filing_regime': 'quarterly'}]
+    client.execute_kw = execute
+    context = client.company_context()
+    assert context['company_details'] == {'company_registry': 'B123','street':'2 Main St','city':'Luxembourg','l10n_lu_vat_filing_regime':'quarterly'}
+    assert 'partner_id' not in context['company_details']

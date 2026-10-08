@@ -23,7 +23,7 @@ REQUIRED_ONBOARDING_FIELDS = {
 
 AGENT_INSTRUCTIONS = Path("/opt/eisledger/agent_context/AGENTS.md")
 RESULT_SCHEMA = Path("/opt/eisledger/agent_context/result.schema.json")
-CODEX_MODEL = "gpt-6-sol"
+CODEX_MODEL = "gpt-6.1-sol"
 
 PAYROLL_CASE_MODEL = "eisledger.lu.payroll.case"
 PAYROLL_PACKAGE_MODEL = "eisledger.lu.payroll.review.package"
@@ -645,6 +645,12 @@ def run_job(job_path: Path, *, engine: str | None = None) -> dict[str, Any]:
     engine = engine or os.getenv("EISLEDGER_AGENT_ENGINE", "deterministic")
     if engine in {"codex", "jev"}:
         result = _run_codex_job(job, job_path, workspace, context)
+    elif engine == 'hybrid':
+        from .hybrid_workflow import run_hybrid_job
+        result = run_hybrid_job(job, job_path, workspace, context)
+    elif engine == 'sol-baseline':
+        from .sol_baseline import run_sol_baseline_job
+        result = run_sol_baseline_job(job, job_path, workspace, context, profile)
     elif engine == "deterministic":
         result = _run_deterministic_job(job, profile, context)
     else:

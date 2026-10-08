@@ -1,4 +1,5 @@
 import {recoveryCatalog} from './accounting_recovery.mjs';
+import {operatorUpdateRequested,respectOperatorResolution} from './operator_tool.mjs';
 import {invoiceStructureCatalog} from './invoice_structure_events.mjs';
 import {invoicePaymentDifference} from './invoice_payment_difference.mjs';
 import {openingCatalog} from './opening_events.mjs';
@@ -28,12 +29,14 @@ const stageChain=prefix=>({
  [`${prefix}.posted`]:{terminal:true},[`${prefix}.source_verified`]:{terminal:true},
  ...(prefix==='pos_receipt'?{}:{[`${prefix}.reconciliation`]:{handler:handlers.invoiceReconciliation,version:'7'},[`${prefix}.payment_difference`]:{handler:invoicePaymentDifference,version:'4'},[`${prefix}.reconciled`]:{terminal:true}}),
 });
-export const eventCatalog=defineEventCatalog({
+const specifications={
  'email.received':{handler:emailReceived,version:'5'},'email.routed':{terminal:true},'email.spam':{terminal:true},
  'email.accounting_requested':{handler:accountingRequested,version:'5'},'email.evidence_import':{handler:evidenceImport,version:'2'},
  ...recoveryCatalog,...mailHintCatalog,...invoiceStructureCatalog,
  'invoice.company_identity_rejected':{terminal:true},
  'invoice.company_updated':{terminal:true},
+ 'accounting.operator_recorded':{terminal:true},
+ 'accounting.operator_update_requested':{handler:operatorUpdateRequested,version:'1'},
  'document.received':{handler:documentReceived,version:'19'},'document.classified':{handler:documentClassified,version:'6'},
  'document.relationship_required':{handler:documentRelationship,version:'1',description:'Establish supporting-source ownership from identifiable companion evidence across account runs; no ledger import.'},
  'document.archived':{terminal:true},'document.review_required':{handler:documentReview,version:'1'},
@@ -41,4 +44,6 @@ export const eventCatalog=defineEventCatalog({
  'tenant.context_verified':{terminal:true},
  ...stageChain('invoice'),...stageChain('credit_note'),...stageChain('pos_receipt'),
  ...openingCatalog,...comparativeCatalog,...workforceCatalog,...currencyRatesCatalog,...administrativeCorrespondenceCatalog,...posCatalog,...posAccountCorrectionCatalog,...bankCatalog,...payrollCatalog,...correctionCatalog,...vaultCatalog,...correspondenceCatalog,
-});
+};
+export const eventCatalog=defineEventCatalog(Object.fromEntries(Object.entries(specifications).map(([kind,spec])=>
+ [kind,spec.handler&&!kind.startsWith('accounting.operator_')?{...spec,handler:respectOperatorResolution(spec.handler)}:spec])));

@@ -72,3 +72,13 @@ test('a uniquely evidenced native VAT identity requires no partner model call',a
  const result=await selectInvoicePartner({transaction:{direction:'purchase'},facts:{partner:{value:'Commercial name'}},taxContext:{seller_vat:{value:'FR123456789',source:{quote:'VAT FR123456789'}}},partners:[{id:9,name:'Legal name',vat:'FR123456789'}]},null);
  assert.equal(result.choice,9);assert.equal(result.method,'source_native_vat');
 });
+test('source-extracted special taxable basis goes to native recovery before any routine decisions',async()=>{
+ const wording={value:'VAT on profit margin',source:{page:1,quote:'VAT on profit margin'}};
+ const trace=[];
+ const result=await tryJevInvoiceAssessment({taxContext:{taxBaseKind:'special_basis',tax_wording:wording}},
+  {ask:()=>{throw Error('Ordinary rate selection cannot implement this tax basis');}},
+  {onDecision:decision=>trace.push(decision)});
+ assert.equal(result,null);
+ assert.equal(trace[0].reason,'tax_base_requires_native_representation');
+ assert.deepEqual(trace[0].taxWording,wording);
+});

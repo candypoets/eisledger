@@ -74,6 +74,9 @@ export async function emailReceived(ctx) {
 // email's document processing settles, then verifies the request maps to a
 // supported accounting path. Individual case blockers remain authoritative.
 export async function accountingRequested(ctx) {
+  // The hybrid operator owns the engagement goal and chooses delegated scope.
+  // This gate acknowledges routing; it makes no completion claim.
+  if(ctx.services.operatorPlan){ctx.finalize();return;}
   const parent = getEvent(ctx.registry, ctx.event.parentId);
   const routing = ctx.event.content;
   let decisions = routing.decisions ?? {};

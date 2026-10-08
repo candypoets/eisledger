@@ -57,6 +57,14 @@ Eisledger is a multi-tenant Luxembourg accounting orchestration service. Odoo is
 
 ## Development
 
+- JEV decision-tree work maintains `product/JEV_LIMITATIONS_NEWSLETTER.md`.
+  Read it before continuing this work and record every newly discovered limitation
+  with evidence, a stable issue ID, recurrence, proposed fix and verification state.
+  Update the newsletter after campaigns and attempted fixes so another agent can
+  resume from the current goal/checkpoint and recognize recurring problems.
+  Compare equivalent completed work when reporting speed or model-usage gains;
+  smaller packets, fixed points and record counts alone do not prove improvement.
+
 - Production and HTTP-test orchestrators must run the same application image and
   agent image; only configuration and durable state differ. Deploy updates with
   `sh scripts/deploy.sh` from the repository root, which updates both environments

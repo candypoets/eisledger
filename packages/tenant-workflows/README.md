@@ -781,38 +781,55 @@ Explicit email-selected reporting periods no longer have a numerical confidence
 gate. `NONE` and `AMBIGUOUS` remain unresolved. VAT-frequency and sales-regime
 failures have distinct reasons rather than masquerading as period ambiguity.
 
-### Sol recovery before settlement
+### Final Sol review and correspondence (2026-10-01)
 
-The runner performs at most one `accounting.recovery_requested` batch per email
-run after ordinary accounting dispatch has drained and before emitting
-`accounting.settled`. It selects unresolved Jev invoice/credit-note assessments
-actually attempted in that run; successful postings and unrelated historical
-cases are excluded. This initial recovery path does not repair bank parsers,
-Gemini structure failures, reporting adapters, or arbitrary native Odoo errors.
+The runner reviews each unresolved stage at most once per email after ordinary
+dispatch has drained. Upstream repairs may expose new failed stages; these are
+reviewed in another turn of the same session, without repeating unchanged cases. Recovery sees every active failed/parked accounting kind, including
+older work, rather than only Jev invoice abstentions. Superseded document gates,
+successful events, recovery bookkeeping and correspondence are excluded. Spam
+cannot activate accounting recovery.
 
-`gpt-6.1-sol` reads the retained invoice decision packets on demand. Each packet
-includes Gemini facts, invoice boundaries, source passages, company context,
-client request, and installed native account/tax choices. It returns source-cited
-structured assessments, not ledger mutations. The assessment validator checks
-citations, account direction, native IDs, line coverage and discount semantics.
-The shared recovery prompt asks Sol to inspect the blocker, preserve completed
-work, retrieve only relevant evidence, and return a persistable decision or the
-precise remaining exception. Invoice reader/schema instructions belong to the
-adapter rather than the shared prompt. Compact reader pages are bounded to
-16 KB; retained Jev decisions are merged with grouped recovery decisions before
-validation. Sol does not rebuild validators or rehearse JSON in shell commands.
-An `accounting.recovery_decided` outcome retains the decision and any validation
-error. Its handler replays only the selected blocked assessment stage, using a
-durable replay audit reason as its restart marker. Original event envelopes,
-dependencies and creation tags are preserved. Fresh Odoo candidates are checked
-again before the recovered choice enters ordinary counterparty, recording,
-source verification, posting and reconciliation handlers.
+The final `gpt-6.1-sol` reviewer first receives a compact backlog and a bundled
+briefing: small case facts and diagnostics together, with shared source documents
+included once. Briefings up to 128 KB are inlined, avoiding shell output truncation;
+larger ones use 16 KB pages. It does not make separate summary,
+content, diagnostics and evidence reads for every event. Additional case sections
+remain available through a 16 KB reader. Large records remain available as lossless
+numbered fragments. Invoice cases offer source-cited assessments; all other cases
+offer a supported retry or a precise retained blocker; failed company hints also offer a company-identity interpretation that the normal company handler can consume. This expands
+failure visibility, not the set of native accounting operations: margin-sale
+recording, unsupported bank layouts and arbitrary input corrections still require
+their respective adapters. A retry is appropriate for transient errors or changed
+evidence, not an unsupported operation. The runner persists decisions and replays
+only selected unresolved stages. Successful mutations and immutable envelopes
+are preserved. Source-cited company ownership questions are accepted without
+requiring premature account/tax decisions for every line. Company search hints
+no longer require character-for-character name/RCS matches against an email
+quote. The model supplies the search interpretation; public registry evidence
+and the existing Odoo identity still govern enrichment.
 
-The final correspondence call also uses `gpt-6.1-sol`, after accounting and vault
-settlement, and remains read-only. Both recovery and correspondence retain Codex
-JSONL usage receipts. Benchmark token comparisons must include Gemini and Jev
-usage as well as both Codex calls, and distinguish cached from uncached input.
-Missing provider usage is reported explicitly rather than estimated as zero.
+Recovery persists an explicit Codex thread ID under the current job. Its Codex
+home is job-local and links only the authenticated profile's auth.json, so it
+cannot resume another tenant's shared session history. After accounting replay
+and vault settlement, correspondence resumes that exact thread and supplies a
+compact projection of current verified outcomes. There are two turns in one
+session, not two independent investigations. A silently substituted thread is
+rejected. Drafting retries retain finalized accounting work.
+
+The correspondence projection contains source references, backlog summaries and
+verified records rather than repeated raw events, attempts and diagnostics.
+At most 64 KB of the projection is inlined. When it is larger, only the largest
+sections receive reader pointers; smaller reply facts remain inline. Recovery
+bookkeeping is not repeated as confirmed earlier accounting resolutions, and
+drafting must not reread evidence already supplied. The full durable snapshot
+remains available for audit.
+JSONL receipts retain actual usage. `turn.completed` usage is cumulative within
+a Codex thread: summing recovery and resumed drafting receipts counts recovery
+twice. Use `scripts/summarize_codex_usage.py` to group by thread, retain its final
+total, and derive incremental phase usage. Benchmark comparisons must include all
+providers and distinguish cached input. Reduced projection bytes do not establish
+model latency, posting parity or token savings without a live replay.
 
 Codex 0.159.2 requires bubblewrap for filesystem-restricted shell execution.
 Tenant workers retain the Docker default seccomp policy with explicit namespace

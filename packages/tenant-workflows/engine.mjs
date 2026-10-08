@@ -13,7 +13,7 @@ import { projectLegacyExecution } from "./legacy_projection.mjs";
 import { correspondenceSnapshot } from "./correspondence.mjs";
 import {readFileSync as readReply,existsSync} from "node:fs";
 
-export async function runTenantJob({ registry, jobPath, workspace, company, ask, rpc, simulationMode = false, concurrency = 8, draftReply = null, recoverAccounting = null, interpretAccount = null, interpretTax = null, interpretInvoiceTaxes = null, interpretMail = null, interpretInvoice = null, interpretInvoiceStructure = null, resolveCompanyHint = null, resolveBankRelationship = null, interpretInvoiceSettlement = null, interpretPayment = null, interpretDocument = null, companyResearch = null, maxDispatches = 1024, maxHandoffs = 8 }) {
+export async function runTenantJob({ registry, jobPath, workspace, company, ask, rpc, simulationMode = false, concurrency = 8, draftReply = null, recoverAccounting = null, interpretAccount = null, interpretTax = null, interpretInvoiceTaxes = null, interpretMail = null, interpretInvoice = null, interpretInvoiceStructure = null, resolveCompanyHint = null, resolveBankRelationship = null, interpretInvoiceSettlement = null, interpretPayment = null, interpretDocument = null, companyResearch = null, maxDispatches = 1024, maxHandoffs = 8, operatorPlan = null, finalizeCorrespondence = true }) {
   const job = JSON.parse(readFileSync(jobPath, "utf8"));
   if (job.tenant?.id !== registry.identity.tenantId) throw Error("Tenant workflow identity mismatch");
   const archive = documentArchive(workspace);
@@ -39,10 +39,12 @@ export async function runTenantJob({ registry, jobPath, workspace, company, ask,
           .map((d) => ({ sourceHash: d.sourceHash, text: d.text }));
         // The bound is explicit: never silently truncate a related source.
         const context = Buffer.byteLength(JSON.stringify(evidenceContext)) <= 6000 ? evidenceContext : [];
-        const caseId = registerDocument(registry, { ...document, evidenceContext: context, receivedAt: job.message.received_at, company });
+        const caseId = registerDocument(registry, { ...document, evidenceContext: context, receivedAt: job.message.received_at, company,
+          allowCompanyRefresh:operatorPlan!==null });
         const extraction = registry.evidence(caseId).find((e) => e.role === "document");
-        registered.push({ documentId: caseId.slice("document:".length), caseId, sourcePath: document.sourcePath,
-          sourceHash: document.sourceHash, extractionId: extraction?.id ?? null });
+        if(!operatorPlan?.document_hashes||operatorPlan.document_hashes.includes(document.sourceHash))
+          registered.push({ documentId: caseId.slice("document:".length), caseId, sourcePath: document.sourcePath,
+            sourceHash: document.sourceHash, extractionId: extraction?.id ?? null });
         registry.linkCases(mailCaseId, caseId, "supplied_evidence");
         currentCaseIds.push(caseId);
       }
@@ -62,6 +64,11 @@ export async function runTenantJob({ registry, jobPath, workspace, company, ask,
       // Message identity is checked above. Extraction repairs are new evidence,
       // never corrections to the original email envelope.
       content: existingMail?.content ?? { ...data, documents: registered } }, { actor, catalog: eventCatalog });
+    if(operatorPlan&&existingMail){
+      const interpretationId=`${mailCaseId}:operator-interpret:${hash({goal:operatorPlan.goal,hints:operatorPlan.hints})}`;
+      upsertEvent(registry,{id:interpretationId,kind:'email.interpret_requested',caseId:mailCaseId,parentId:mailCaseId,
+        content:{},tags:{run_id:job.id}},{actor,catalog:eventCatalog});
+    }
     if (currentCaseIds.includes(failureId))
       // Each distinct import state is its own immutable event; the latest one
       // supersedes earlier import blockers in the snapshot read model.
@@ -101,7 +108,7 @@ export async function runTenantJob({ registry, jobPath, workspace, company, ask,
     upsertEvent(registry,{id:contextId,kind:'tenant.context_verified',caseId:mailCaseId,parentId:mailCaseId,
       content:contextContent,tags:getEvent(registry,contextId)?.tags??{run_id:job.id}},{actor,catalog:eventCatalog});
     const services={ask,rpc,archive,workspace,company,simulationMode:simulationMode===true,withLock:mutexes(),rowAdmission:semaphore(concurrency),concurrency,
-      receivedHistory:job.previous_correspondence??[],runId:job.id,job,draftReply,recoverAccounting,interpretAccount,interpretTax,interpretInvoiceTaxes,interpretMail,interpretInvoiceStructure,resolveCompanyHint,resolveBankRelationship,interpretInvoiceSettlement,interpretPayment,interpretDocument,companyResearch};
+      receivedHistory:job.previous_correspondence??[],runId:job.id,job,draftReply,recoverAccounting,interpretAccount,interpretTax,interpretInvoiceTaxes,interpretMail,interpretInvoiceStructure,resolveCompanyHint,resolveBankRelationship,interpretInvoiceSettlement,interpretPayment,interpretDocument,companyResearch,operatorPlan};
     const execution={accounting:[],vault:[],correspondence:null,complete:false,stopped:null};
     let remaining=maxDispatches,handoffs=0,plannedHandoff=0;
     const dispatch=async(phase,extra={})=>{
@@ -111,12 +118,17 @@ export async function runTenantJob({ registry, jobPath, workspace, company, ask,
       remaining-=result.dispatched;return result;
     };
     const accountingReady=()=>registry.all("SELECT kind FROM domain_events WHERE bucket='ready' OR claim IS NOT NULL").some(e=>(eventCatalog.spec(e.kind)?.phase??'accounting')==='accounting');
-    const settledId=`run:${hash(job.id)}:accounting-settled`;
+    const settledId=`run:${hash(job.id)}:accounting-settled${operatorPlan?':'+hash(operatorPlan):''}`;
     for(;;){
       const accounting=await dispatch('accounting');execution.accounting.push(accounting);
       if(!accounting.complete){execution.stopped=accounting.stopped;break;}
-      const recoveryId=`run:${hash(job.id)}:accounting-recovery`;
-      const candidates=recoverAccounting?recoveryCandidates(registry,job.id):[];
+      const routing=registry.get("SELECT content FROM domain_events WHERE kind='email.routed' AND root_id=? ORDER BY rowid DESC",mailCaseId);
+      // An upstream repair can expose a new downstream failure. Review those
+      // new stages in the same session without repeating unchanged cases.
+      const reviewed=new Set(registry.all("SELECT content,tags FROM domain_events WHERE kind='accounting.recovery_requested'")
+        .filter(row=>JSON.parse(row.tags).run_id===job.id).flatMap(row=>JSON.parse(row.content).eventIds??[]));
+      const candidates=recoverAccounting&&(!routing||JSON.parse(routing.content).route!=='spam')?recoveryCandidates(registry,job.id).filter(event=>!reviewed.has(event.id)):[];
+      const recoveryId=`run:${hash(job.id)}:accounting-recovery:${hash(candidates.map(event=>event.id))}`;
       if(candidates.length&&!getEvent(registry,recoveryId)){
         upsertEvent(registry,{id:recoveryId,kind:'accounting.recovery_requested',caseId:mailCaseId,parentId:mailCaseId,content:{eventIds:candidates.map(e=>e.id)},tags:{run_id:job.id}},{actor,catalog:eventCatalog});
         continue;
@@ -136,7 +148,7 @@ export async function runTenantJob({ registry, jobPath, workspace, company, ask,
       }
       if(!vault.complete){execution.stopped=vault.stopped;break;}
       if(accountingReady())continue;
-      const vaultSettled=enqueueAtFixedPoint(registry,eventCatalog,{id:`run:${hash(job.id)}:vault-settled`,kind:'vault.settled',
+      const vaultSettled=enqueueAtFixedPoint(registry,eventCatalog,{id:`run:${hash(job.id)}:vault-settled${operatorPlan?':'+hash(operatorPlan):''}`,kind:'vault.settled',
         caseId:mailCaseId,parentId:settledId,content:{runId:job.id},tags:{run_id:job.id}},{actor,phases:['accounting','vault']});
       if(!vaultSettled.complete)continue;
       execution.complete=true;break;
@@ -150,7 +162,7 @@ export async function runTenantJob({ registry, jobPath, workspace, company, ask,
       ))`, mailCaseId, actor).map((r) => r.case_id))
       if (!currentCaseIds.includes(id)) currentCaseIds.push(id);
     const correspondenceId=`run:${hash(job.id)}:correspondence`;
-    if(execution.complete){
+    if(execution.complete&&finalizeCorrespondence){
       const existing=getEvent(registry,correspondenceId);
       upsertEvent(registry,{id:correspondenceId,kind:'correspondence.requested',caseId:mailCaseId,parentId:mailCaseId,
         content:existing?.content??{job,mailCaseId,currentCaseIds},dependencies:[],tags:{run_id:job.id}},{actor,catalog:eventCatalog});
