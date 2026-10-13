@@ -546,6 +546,15 @@ def _main() -> None:
     summary.add_argument('--year', type=int, help='Select periods by start year (not calendar relabelling)')
     summary.add_argument('--field', action='append', help='Select exact JSON Pointers from the native output')
     summary.add_argument('--save', type=Path, help='Retain the complete native overview privately')
+    fx = subcommands.add_parser('fx', help='Native ECB coverage, durable acquisition/status, and explicit draft invoice revaluation')
+    fx.add_argument('action', choices=['coverage', 'acquire', 'status', 'revalue'])
+    fx.add_argument('--company-id', type=int, required=True)
+    fx.add_argument('--currency')
+    fx.add_argument('--date', dest='fx_date')
+    fx.add_argument('--date-to')
+    fx.add_argument('--request-key')
+    fx.add_argument('--move-ids', type=int, nargs='+')
+    fx.add_argument('--save', type=Path)
     annual_context = subcommands.add_parser('annual-context', help='Read installed year/form field labels and annual mapping inputs; no calculations or mapping decisions')
     annual_context.add_argument('record_id', type=int)
     annual_context.add_argument('--search', help='Literal search in the pinned official field labels')
@@ -964,6 +973,15 @@ def _main() -> None:
             from .workbench_views import pending_view
             reference = save_private(workspace, args.save, {'receipts': result})
             result = pending_view(result, reference, args.limit, args.after)
+        _print_json(result, args.pretty)
+        return
+    if args.command == 'fx':
+        from .workbench_fx import run_fx
+        workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
+        try:
+            result = run_fx(args, workspace, lambda: _recorded_client(timeout=120))
+        except (ValueError, FileExistsError) as exc:
+            parser.error(str(exc))
         _print_json(result, args.pretty)
         return
     if args.command == 'annual-context':

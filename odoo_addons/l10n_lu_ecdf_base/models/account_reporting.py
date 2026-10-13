@@ -85,7 +85,8 @@ class AccountReporting(models.Model):
 
     def _lu_annual_reporting_fields(self, year, form='TVA_DECA'):
         """Effective native configuration; explicit overrides always take precedence."""
-        from ..services.reporting_defaults import standard_fields, STANDARD_NAMES
+        from ..services.reporting_defaults import STANDARD_NAMES
+        from ..services.account_reporting import account_defaults
         identities = self.get_external_id()
         result = {}
         for account in self:
@@ -97,6 +98,7 @@ class AccountReporting(models.Model):
             known_name = next((label for key, label in STANDARD_NAMES.items() if xmlid.endswith('_' + key)), None)
             if not known_name or account.with_context(lang='en_US').name != known_name:
                 continue  # Renamed/repurposed accounts require explicit classification.
-            result[account.id] = standard_fields(xmlid, account.code,
-                                                account.account_type, year, form)
+            default, _ = account_defaults(account.code, account.account_type,
+                year=year, xmlid=xmlid, form=form)
+            result[account.id] = default.split()
         return result

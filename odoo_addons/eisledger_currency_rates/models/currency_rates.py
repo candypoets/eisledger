@@ -269,6 +269,47 @@ class CurrencyEvidence(models.AbstractModel):
         return dict(proof, acquisition_id=receipt.id, snapshot_id=snapshot.id, sha256=digest)
 
 
+    @api.model
+    def revalue_drafts(self, company_id, move_ids):
+        """Revalue only explicitly selected draft invoices through native Odoo.
+
+        Acquisition alone never changes accounting. No rates/formulas or supplied
+        EUR values cross this API; Odoo converts and synchronizes taxes/terms.
+        """
+        company = self._company(company_id)
+        if (not isinstance(move_ids, list) or not 1 <= len(move_ids) <= 100 or
+                any(type(i) is not int or i <= 0 for i in move_ids) or len(set(move_ids)) != len(move_ids)):
+            raise UserError('currency_revalue_ids_invalid')
+        moves = self.env['account.move'].browse(move_ids).exists()
+        if set(moves.ids) != set(move_ids):
+            raise UserError('currency_revalue_move_missing')
+        # Validate the whole selection before any write; an RPC transaction
+        # rolls back native failures. Posted/reconciled history is untouched.
+        for move in moves:
+            move.check_access_rights('write')
+            move.check_access_rule('write')
+            if (move.company_id != company or move.state != 'draft' or
+                    not move.is_invoice(include_receipts=True) or move.currency_id == company.currency_id or
+                    any(line.matched_debit_ids or line.matched_credit_ids for line in move.line_ids)):
+                raise UserError('currency_revalue_requires_unreconciled_foreign_draft_invoice')
+            requested = [{'currency': move.currency_id.name, 'date_from': fields.Date.to_string(day)}
+                         for day in {move.date, move.invoice_date or move.date}]
+            if self.inspect_coverage(company.id, requested)['status'] != 'covered':
+                raise UserError('currency_revalue_coverage_missing')
+        for move in moves:
+            commands = []
+            for line in move.line_ids.filtered(lambda l: l.display_type in ('product', 'tax')):
+                balance = line.currency_id._convert(line.amount_currency, company.currency_id,
+                                                    company, line._get_rate_date())
+                commands.append((1, line.id, {'balance': balance}))
+            # Native write owns dynamic taxes, payment terms, rounding, balance
+            # validation and all totals; do not independently calculate any.
+            move.write({'line_ids': commands})
+        return {'status': 'revalued', 'company_id': company.id,
+                'moves': moves.read(['state', 'date', 'invoice_date', 'currency_id',
+                                     'amount_total', 'amount_total_signed', 'line_ids'])}
+
+
 class Move(models.Model):
     _inherit = 'account.move'
 

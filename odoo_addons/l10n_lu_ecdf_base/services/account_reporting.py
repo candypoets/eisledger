@@ -13,7 +13,7 @@ PURCHASE_BASE_FIELDS = {'0.0': '128', '17.0': '771', '16.0': '971', '14.0': '772
                         '13.0': '972', '12.0': '774', '8.0': '773', '7.0': '973', '3.0': '775'}
 
 
-def account_defaults(code, account_type):
+def account_defaults(code, account_type, *, year=None, xmlid=None, form="TVA_DECA"):
     fields, category = '', False
     if account_type == 'asset_fixed':
         category = 'fixed_assets'
@@ -23,6 +23,11 @@ def account_defaults(code, account_type):
         fields = '155'
     elif code.startswith('706') and account_type == 'income':
         fields = '002'
+    if year is not None and xmlid:
+        # Identity/name eligibility is checked by the native account model.
+        # Never infer these purpose-specific defaults from a code prefix alone.
+        from .reporting_defaults import standard_fields
+        fields = ' '.join(standard_fields(xmlid, code, account_type, year, form)) or fields
     return fields, category
 
 

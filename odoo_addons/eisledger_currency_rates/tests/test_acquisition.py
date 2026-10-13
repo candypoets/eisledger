@@ -10,6 +10,12 @@ from ..evidence import ECB_URL
 
 @tagged('post_install', '-at_install')
 class TestCurrencyAcquisition(TransactionCase):
+    def setUp(self):
+        super().setUp()
+        # The provider contract is explicitly EUR-based, independently of the
+        # disposable database's default country/currency.
+        self.env.company.currency_id = self.env.ref('base.EUR')
+
     def test_retained_history_covers_a_new_request_without_network(self):
         service = self.env['eisledger.currency.rates']
         raw = b'<gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><Cube><Cube time="2025-01-03"><Cube currency="USD" rate="1.03000"/></Cube><Cube time="2025-01-06"><Cube currency="USD" rate="1.04000"/></Cube></Cube></gesmes:Envelope>'
@@ -68,3 +74,46 @@ class TestCurrencyAcquisition(TransactionCase):
             second = service.acquire(self.env.company.id, requested, 'native-fx-recovery')
         self.assertEqual(second['acquisition_id'], first['acquisition_id'])
         self.assertEqual(self.env['res.currency.rate'].search_count([]), count)
+
+    def test_explicit_draft_revaluation_uses_native_conversion_and_preserves_foreign_inputs(self):
+        from odoo.exceptions import UserError
+        company = self.env.company
+        company.currency_id = self.env.ref('base.EUR')
+        usd = self.env.ref('base.USD')
+        usd.active = True
+        expense = self.env['account.account'].create({'name': 'FX test expense', 'code': 'FX600',
+            'account_type': 'expense', 'company_id': company.id})
+        payable = self.env['account.account'].create({'name': 'FX test payable', 'code': 'FX440',
+            'account_type': 'liability_payable', 'reconcile': True, 'company_id': company.id})
+        partner = self.env['res.partner'].create({'name': 'FX test supplier', 'property_account_payable_id': payable.id})
+        journal = self.env['account.journal'].create({'name': 'FX test purchases', 'code': 'FXT',
+            'type': 'purchase', 'company_id': company.id})
+        tax = self.env['account.tax'].create({'name': 'FX test VAT', 'type_tax_use': 'purchase',
+            'amount_type': 'percent', 'amount': 17, 'company_id': company.id})
+        tax.invoice_repartition_line_ids.filtered(lambda line: line.repartition_type == 'tax').account_id = expense
+        bill = self.env['account.move'].create({'company_id': company.id, 'journal_id': journal.id,
+            'partner_id': partner.id, 'move_type': 'in_invoice', 'currency_id': usd.id,
+            'invoice_date': '2025-01-03', 'date': '2025-01-03',
+            'invoice_line_ids': [(0, 0, {'name': 'Source item', 'account_id': expense.id,
+                                       'quantity': 1, 'price_unit': 103, 'tax_ids': [(6, 0, tax.ids)]})]})
+        service = self.env['eisledger.currency.rates']
+        with self.assertRaises(UserError), self.cr.savepoint():
+            service.revalue_drafts(company.id, bill.ids)
+        raw = b'<gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref"><Cube><Cube time="2025-01-03"><Cube currency="USD" rate="1.03000"/></Cube></Cube></gesmes:Envelope>'
+        frozen = {'source_url': ECB_URL, 'sha256': hashlib.sha256(raw).hexdigest(),
+                  'data': base64.b64encode(raw).decode(), 'fetched_at': '2025-01-07 12:00:00'}
+        proof = service.acquire(company.id, [{'currency': 'USD', 'date_from': '2025-01-03'}], 'revalue-test', frozen)
+        self.assertEqual(proof['status'], 'covered')
+        source_amount = bill.invoice_line_ids.amount_currency
+        result = service.revalue_drafts(company.id, bill.ids)
+        self.assertEqual(result['status'], 'revalued')
+        self.assertEqual(bill.state, 'draft')
+        self.assertEqual(bill.invoice_line_ids.amount_currency, source_amount)
+        expected = usd._convert(source_amount, company.currency_id, company, bill.invoice_date)
+        self.assertEqual(bill.invoice_line_ids.balance, expected)
+        with bill._check_balanced({'records': bill}):
+            pass
+        bill.action_post()
+        with self.assertRaises(UserError), self.cr.savepoint():
+            service.revalue_drafts(company.id, bill.ids)
+        self.assertEqual(bill.state, 'posted')

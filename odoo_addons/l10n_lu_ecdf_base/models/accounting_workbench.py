@@ -907,6 +907,14 @@ class AccountingWorkbench(models.AbstractModel):
                 else:
                     native = company.compute_fiscalyear_dates(day)
                     start, end = native['date_from'], native['date_to']
+                    # A default calendar year must never cover an established
+                    # exceptional/deed-defined year, even if day precedes it.
+                    if any(r.period_start <= end and start <= r.period_end for r in existing):
+                        raise UserError('posted_activity_outside_financial_year')
+                    if any(v['period_start'] <= str(end) and str(start) <= v['period_end']
+                           and (v['period_start'], v['period_end']) != (str(start), str(end))
+                           for v in scopes.values()):
+                        raise UserError('report_period_ambiguous')
                 values = {'period_start': str(start), 'period_end': str(end)}
             else:
                 frequency = company.l10n_lu_vat_filing_regime
@@ -1462,7 +1470,7 @@ class AccountingWorkbench(models.AbstractModel):
                     if kind == 'vat' and include_current and not prepare_filings else dates)
                 scopes = self._scopes(company, scope_dates, kind)
             except UserError as exc:
-                blockers.append({'owner': 'configuration' if 'configured' in str(exc) else 'review', 'reason': str(exc), 'model': name})
+                blockers.append({'owner': 'agent' if str(exc) == 'posted_activity_outside_financial_year' else ('configuration' if 'configured' in str(exc) else 'review'), 'reason': str(exc), 'model': name})
                 continue
             # Explicit source-bound coverage survives later messages even when
             # no posted movement falls in a requested period. Untracked drafts

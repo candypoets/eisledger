@@ -625,3 +625,26 @@ def test_calendar_last_representable_year_does_not_overflow_scope_probe(native):
     result = ensure(native, coverage(start='9999-10-01', end='9999-12-31'))
     assert result['scopes'][0]['period_end'] == '9999-12-31'
     assert not result['computed']
+
+
+def test_formation_activity_never_creates_overlapping_calendar_year(native):
+    model = native.env['lu.annual.accounts']
+    known = model.create({'company_id': 1, 'period_start': '2025-01-08', 'period_end': '2025-12-31'})
+    with pytest.raises(UserError, match='posted_activity_outside_financial_year'):
+        native.wb._scopes(native.company, [date(2025, 1, 6), date(2025, 3, 1)], 'year_end')
+    assert len(model.rows) == 1 and model.rows[0].id == known[0].id
+    # Settlement returns an agent-owned blocker and still prepares other kinds.
+    native.env['account.move'].create({'company_id': 1, 'state': 'posted', 'date': date(2025, 1, 6)})
+    result = native.wb.settle()
+    assert {'owner': 'agent', 'reason': 'posted_activity_outside_financial_year',
+            'model': 'lu.annual.accounts'} in result['blockers']
+    assert len(model.rows) == 1
+    assert any(row['kind'] == 'vat' for row in result['reports'])
+
+
+def test_adjacent_years_and_repeated_days_remain_valid(native):
+    model = native.env['lu.annual.accounts']
+    model.create({'company_id': 1, 'period_start': '2025-01-08', 'period_end': '2025-12-31'})
+    scopes = native.wb._scopes(native.company, [date(2025, 3, 1), date(2026, 1, 1), date(2026, 12, 31)], 'year_end')
+    assert scopes == [{'period_start': '2025-01-08', 'period_end': '2025-12-31'},
+                      {'period_start': '2026-01-01', 'period_end': '2026-12-31'}]

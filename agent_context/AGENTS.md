@@ -214,3 +214,11 @@ source identifier and precise exception if correction is blocked.
 
 The full result uses schema version 2. A runtime file handoff is a different
 object, schema version 1, pointing to that complete result by private path/hash.
+
+Foreign-currency documents require the workbench `fx coverage` / `fx acquire`
+workflow (see `workbench-help fx`) before native posting. Odoo owns ECB evidence,
+rates and all conversions. Never write rates manually or ask a client for a rate.
+Use explicit native draft revaluation and verify source currency amounts; missing
+coverage stays an internal exception. Financial-year overlap and rejected payroll
+inputs retain their explicit blockers (see `workbench-help financial-years` and
+`workbench-help payroll-issues`).

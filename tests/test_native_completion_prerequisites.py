@@ -166,3 +166,32 @@ def test_payroll_preserves_actual_issue_ownership_and_missing_attempt():
     assert result['issues'][0]['suggested_owner']=='client' and result['issues'][0]['message']=='Current tax card'
     assert result['issues'][1]['code']=='payroll_not_prepared'
     assert result['issues'][1]['ids']==[2]
+
+
+def test_expanded_defaults_classify_named_purposes_but_never_guess_ambiguous_accounts(services):
+    module=importlib.import_module('odoo.addons.l10n_lu_ecdf_base.services.reporting_defaults')
+    defaults=importlib.import_module('odoo.addons.l10n_lu_ecdf_base.services.account_reporting')
+    for code,field in [('6135','188'),('6146','331'),('61845','287'),('61853','345')]:
+        identity=next(k for k,v in module.STANDARD.items() if v[0]==code)
+        assert defaults.account_defaults(code.ljust(6,'0'),'expense',year=2025,xmlid='account.1_'+identity)[0]==field
+        assert defaults.account_defaults(code.ljust(6,'0'),'expense')[0]==''
+    for code in module.AMBIGUOUS:
+        assert defaults.account_defaults(code.ljust(6,'0'),'expense',year=2025,
+            xmlid='account.1_lu_2011_account_'+code)[0]==''
+    assert module.CHART_SHA256 and module.CHART_SOURCE.endswith('account.account-lu.csv')
+
+
+@pytest.mark.parametrize('year',range(2023,2027))
+def test_annual_eu_service_tag_has_explicit_leaf_and_preserves_sign_override_and_unknowns(services,year):
+    mapper=importlib.import_module('odoo.addons.l10n_lu_ecdf.services.annual_ledger')
+    entry={'id':1,'account_id':10,'account_type':'income','balance':'-100.00',
+           'annual_fields':['004'],'tax_tag_invert':True,'tags':[{'field':'423','sign':1}]}
+    values,issues,trace=mapper.derive_annual_fields(year,[entry])
+    assert values=={'004':'100.00','423':'100.00'} and not issues
+    assert len(trace)==2
+    entry['tags']=[{'field':'424','sign':1}]
+    values,issues,_=mapper.derive_annual_fields(year,[entry])
+    assert values=={'004':'100.00'} and issues[0]['kind']=='unmapped_tax_tag'
+    entry['tags']=[{'field':'423','sign':1}]
+    values,issues,_=mapper.derive_annual_fields(year,[entry],{'tags':{'423':{'field':None,'reason':'Explicit evidenced omission'}}})
+    assert values=={} and issues[0]['kind']=='unmapped_account'

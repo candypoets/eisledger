@@ -53,6 +53,11 @@ def derive_annual_fields(year, entries, mapping=None, form_type="TVA_DECA", *, c
                 if not isinstance(target,dict) or not target.get('reason'):
                     raise ValueError('Each tax-tag classification needs an evidenced reason')
                 destination=target.get('field')
+            elif automatic and form_type == 'TVA_DECA' and key == '423':
+                # Both pinned forms explicitly name non-exempt services to an
+                # identified EU customer liable for VAT. This is a leaf, not a
+                # rate-pair assumption or the broader turnover classification.
+                destination = '423'
             elif key in shared:
                 destination=key
             else:
