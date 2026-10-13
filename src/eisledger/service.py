@@ -344,6 +344,11 @@ class EisledgerService:
                 challenge is None or referenced["id"] != challenge["id"]
             ):
                 return self._record_unrelated_reply(mail, sender, authentication)
+            if self.review.is_staff(sender):
+                # Staff replying to a review notification must never onboard a tenant.
+                raw_path = self.workspaces.quarantine_inbound(mail.raw, "review_staff_reply")
+                self.store.audit("review.staff_mail_ignored", {"message_id": mail.message_id, "raw_path": raw_path})
+                return None, False
             return self._handle_unknown_mail(mail, sender, authentication)
 
     def _accept_known_mail(

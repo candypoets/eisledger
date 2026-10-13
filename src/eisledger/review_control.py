@@ -120,6 +120,7 @@ class ReviewControlServer:
             try:
                 self.review.sync_cases()
                 self.review.sweep()
+                self.review.notify()
             except Exception:
                 log.exception("review sweep failed")
             self._stop.wait(SWEEP_SECONDS)

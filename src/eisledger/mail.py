@@ -455,6 +455,7 @@ class MailWorker:
         review = getattr(self.service, "review", None)
         if review is not None and not self._stop.is_set():
             review.mail.deliver_pending(self.adapter, self._stop)
+            review.mail.deliver_staff(self.adapter, self._stop)
 
     def _start_job(self, job_id: str) -> None:
         def run() -> None:

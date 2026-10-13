@@ -527,3 +527,44 @@ def test_release_is_refused_after_client_contact(world):
     ok(world, tokens["access_token"], "send_client_email", case_id=case_id, draft_id=draft["draft_id"], draft_sha256=draft["draft_sha256"])
     refused = tool(world, tokens["access_token"], "release_case", case_id=case_id, reason="x")
     assert "ask_operator" in refused["content"][0]["text"]
+
+
+def test_reviewers_are_notified_of_waiting_and_idle_cases_once_per_reminder(world):
+    from datetime import UTC, datetime, timedelta
+    service, tenant, review = world["service"], world["tenant"], world["review"]
+    paul, _ = review.add_reviewer("paul@eisledger.com", "Paul Weber", "Reviewer", PASSWORD)
+    paid_order(service, tenant, "tva_annual", "2025")
+    review.sync_cases()
+    now = datetime.now(UTC)
+    assert review.notify(now) == 2 and review.notify(now) == 0
+    assert review.notify(now + timedelta(days=2, hours=1)) == 2  # Still unclaimed: one reminder each.
+
+    class Adapter:
+        delivered = []
+
+        def deliver(self, recipient, raw):
+            self.delivered.append((recipient, raw.decode()))
+
+    adapter = Adapter()
+    assert review.mail.deliver_staff(adapter) == 4
+    assert {r for r, _ in adapter.delivered} == {"marie@eisledger.com", "paul@eisledger.com"}
+    first = adapter.delivered[0][1]
+    assert "Review waiting: Quarterly and annual TVA 2025" in first and "Auto-Submitted: auto-generated" in first
+    case_id = review.admin_cases()[0]["id"]
+    review.tool_claim_case(world["reviewer"], case_id)
+    assert review.notify(now + timedelta(days=2, hours=2)) == 0  # Claimed and active.
+    assert review.notify(now + timedelta(days=3, hours=1)) == 1  # Idle claim: only the holder.
+    review.mail.deliver_staff(adapter)
+    assert adapter.delivered[-1][0] == "marie@eisledger.com" and "idle" in adapter.delivered[-1][1]
+
+
+def test_staff_replies_to_notifications_never_onboard_a_tenant(world):
+    service = world["service"]
+    before = len(service.store.list_tenants()) if hasattr(service.store, "list_tenants") else None
+    job, created = service.receive_mail(MockMail.model_validate({"message_id": "<staff@reply>", "from": "marie@eisledger.com",
+                                                                 "subject": "Re: Review waiting", "text": "ok"}))
+    assert job is None and created is False
+    assert service.store.tenant_by_email("marie@eisledger.com") is None
+    assert service.store.latest_challenge_for_email("marie@eisledger.com") is None
+    if before is not None:
+        assert len(service.store.list_tenants()) == before

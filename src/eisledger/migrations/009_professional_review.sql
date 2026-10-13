@@ -130,6 +130,26 @@ CREATE TABLE review_emails (
     delivered_at TEXT
 );
 CREATE INDEX review_emails_queue ON review_emails(state, queued_at);
+-- Staff notifications to reviewers (new paid case, waiting case, idle claim).
+-- One row per case, reviewer, kind and reminder bucket keeps them idempotent.
+CREATE TABLE review_staff_mail (
+    id TEXT PRIMARY KEY,
+    case_id TEXT NOT NULL REFERENCES review_cases(id),
+    reviewer_id TEXT NOT NULL REFERENCES reviewers(id),
+    kind TEXT NOT NULL CHECK (kind IN ('case_waiting', 'unclaimed_reminder', 'claimed_idle')),
+    bucket TEXT NOT NULL,
+    recipient TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    external_message_id TEXT NOT NULL UNIQUE,
+    raw_path TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('pending', 'sending', 'sent')),
+    delivery_attempts INTEGER NOT NULL DEFAULT 0,
+    last_delivery_error TEXT,
+    created_at TEXT NOT NULL,
+    delivered_at TEXT,
+    UNIQUE (case_id, reviewer_id, kind, bucket)
+);
+CREATE INDEX review_staff_mail_queue ON review_staff_mail(state, created_at);
 -- Client replies to a reviewer's email reach the case, not the autonomous agent.
 CREATE TABLE review_inbound (
     external_message_id TEXT PRIMARY KEY REFERENCES messages(external_message_id),

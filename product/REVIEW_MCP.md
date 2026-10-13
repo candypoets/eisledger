@@ -41,6 +41,20 @@ orchestrator: ReviewService (review_service.py)
   `rpv:<id>` (drafts regenerated when a reviewer edit session ends). Each carries
   the SHA-256 of its frozen payload; decisions bind to that digest.
 
+## Notifications
+
+- Reviewers are emailed at the staff address the operator registered with
+  `reviewer-add`, which is also their login. Mail goes from the official mailbox as
+  "Eisledger Review" and is marked `Auto-Submitted`.
+- **New paid case:** every active reviewer is told.
+- **Still unclaimed:** a reminder goes to every active reviewer every 2 days.
+- **Claimed but idle:** after 3 days without reviewer activity, a reminder goes to
+  the holder, then every 3 days. Activity resets the timer.
+- Each notification is sent once per case, reviewer and reminder period. The
+  orchestrator checks once a minute.
+- If a reviewer replies from their staff address, the reply is quarantined and
+  audited. It never starts client onboarding.
+
 ## Tools
 
 | Scope | Tools |

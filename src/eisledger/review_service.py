@@ -37,6 +37,8 @@ CODE_TTL = timedelta(minutes=5)
 DOWNLOAD_TTL = timedelta(minutes=15)
 ATTEST_TTL = timedelta(minutes=15)
 SESSION_IDLE = timedelta(hours=4)
+UNCLAIMED_REMINDER = timedelta(days=2)
+CLAIMED_IDLE = timedelta(days=3)
 LOCKOUT_AFTER, LOCKOUT = 5, timedelta(minutes=15)
 SERVICE_KINDS = {"tva_annual": ("tva_periodic", "tva_annual"), "year_end": ("year_end",),
                  "payroll_employee_month": ("payroll",)}
@@ -1154,6 +1156,57 @@ class ReviewService:
     # ------------------------------------------------------------------
     # Maintenance
     # ------------------------------------------------------------------
+    def is_staff(self, email: str) -> bool:
+        with self.store.connect() as db:
+            return bool(db.execute("SELECT 1 FROM reviewers WHERE email=?", (str(email).strip().lower(),)).fetchone())
+
+    def notify(self, now: datetime | None = None) -> int:
+        """Email reviewers about new or waiting paid cases and idle claims (idempotent per bucket)."""
+        now = now or _now()
+        queued = 0
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            reviewers = [dict(r) for r in db.execute("SELECT id,email,display_name FROM reviewers WHERE state='active'")]
+            cases = [dict(r) for r in db.execute("""SELECT c.*, t.legal_name, t.simulation_mode FROM review_cases c
+                JOIN tenants t ON t.id=c.tenant_id WHERE c.state NOT IN ('approved','closed')""")]
+            for case in cases:
+                title = f"{SERVICE_TITLES.get(case['service'], case['service'])} {case['coverage_period']}"
+                test = "TEST / SIMULATION — " if case["simulation_mode"] else ""
+                company = case["legal_name"] or case["tenant_id"]
+                if case["reviewer_id"] is None:
+                    waited = now - datetime.fromisoformat(case["created_at"])
+                    reminder = int(waited / UNCLAIMED_REMINDER)
+                    kind, bucket = ("case_waiting", "new") if reminder == 0 else ("unclaimed_reminder", str(reminder))
+                    subject = (f"{test}Review waiting: {title} — {company}" if reminder == 0 else
+                               f"{test}Still unclaimed after {waited.days} days: {title} — {company}")
+                    body = (f"A paid professional review is waiting to be claimed.\n\nCompany: {company}\n"
+                            f"Service: {title}\nCase: {case['id']}\n\nIn your Claude client (eisledger-review), "
+                            f"call list_available_cases, then claim_case with this case id.")
+                    for reviewer in reviewers:
+                        queued += self.mail.queue_staff(db, case, reviewer, kind, bucket, subject, body)
+                    continue
+                reviewer = next((r for r in reviewers if r["id"] == case["reviewer_id"]), None)
+                if reviewer is None:
+                    continue
+                last = db.execute("""SELECT max(created_at) FROM review_events WHERE case_id=? AND reviewer_id=?
+                    AND event_type NOT IN ('document.download_link')""", (case["id"], reviewer["id"])).fetchone()[0]
+                last = last or case["assigned_at"] or case["updated_at"]
+                try:
+                    idle = now - datetime.fromisoformat(last)
+                except ValueError:
+                    continue
+                if idle >= CLAIMED_IDLE:
+                    bucket = f"{last}:{int(idle / CLAIMED_IDLE)}"
+                    subject = f"{test}Review idle for {idle.days} days: {title} — {company}"
+                    body = (f"You hold this review case and it has had no activity for {idle.days} days.\n\n"
+                            f"Company: {company}\nService: {title}\nCase: {case['id']}\nState: {case['state']}\n\n"
+                            "Continue it with get_case, or release_case if you cannot take it on "
+                            "(an operator reassigns cases that already have client contact or decisions).")
+                    queued += self.mail.queue_staff(db, case, reviewer, "claimed_idle", bucket, subject, body)
+        if queued and self.delivery_notifier:
+            self.delivery_notifier()
+        return queued
+
     def sweep(self) -> None:
         now = _ts(_now())
         with self.store.connect() as db:

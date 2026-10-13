@@ -142,6 +142,57 @@ class ReviewMail:
     def recover(self) -> None:
         with self.store.connect() as db:
             db.execute("UPDATE review_emails SET state='pending' WHERE state='sending'")
+            db.execute("UPDATE review_staff_mail SET state='pending' WHERE state='sending'")
+
+    # -- staff notifications ----------------------------------------------
+    def queue_staff(self, db, case: dict, reviewer: dict, kind: str, bucket: str, subject: str, body: str) -> bool:
+        """Queue one idempotent notification to a reviewer's registered staff address."""
+        if db.execute("SELECT 1 FROM review_staff_mail WHERE case_id=? AND reviewer_id=? AND kind=? AND bucket=?",
+                      (case["id"], reviewer["id"], kind, bucket)).fetchone():
+            return False
+        mail_id = new_id("rstaff")
+        message_id = f"<{mail_id}@{self.sender.rsplit('@', 1)[-1]}>"
+        message = EmailMessage()
+        message["From"] = Address(display_name="Eisledger Review", addr_spec=self.sender)
+        message["To"] = reviewer["email"]
+        message["Subject"] = subject
+        message["Date"] = format_datetime(datetime.now(UTC))
+        message["Message-ID"] = message_id
+        message["Auto-Submitted"] = "auto-generated"
+        message["X-Auto-Response-Suppress"] = "All"
+        message.set_content(body.rstrip() + "\n\nThis is an automatic staff notification. Do not reply; "
+                            "replies to this mailbox are not read.\n")
+        directory = self.settings.data_root / "control" / "review-mail"
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"{mail_id}.eml"
+        self.workspaces._write_bytes(path, message.as_bytes())
+        db.execute("""INSERT INTO review_staff_mail (id,case_id,reviewer_id,kind,bucket,recipient,subject,external_message_id,
+            raw_path,state,created_at) VALUES (?,?,?,?,?,?,?,?,?,'pending',?)""",
+                   (mail_id, case["id"], reviewer["id"], kind, bucket, reviewer["email"], subject, message_id,
+                    str(path.relative_to(self.settings.data_root)), utcnow()))
+        return True
+
+    def deliver_staff(self, adapter, stop=None) -> int:
+        delivered = 0
+        while stop is None or not stop.is_set():
+            with self.store.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute("SELECT * FROM review_staff_mail WHERE state='pending' ORDER BY created_at,id LIMIT 1").fetchone()
+                if row is None:
+                    return delivered
+                db.execute("UPDATE review_staff_mail SET state='sending',delivery_attempts=delivery_attempts+1 WHERE id=?",
+                           (row["id"],))
+            try:
+                adapter.deliver(row["recipient"], self.workspaces.read_control_mail(row["raw_path"]))
+            except Exception as exc:
+                with self.store.connect() as db:
+                    db.execute("UPDATE review_staff_mail SET state='pending',last_delivery_error=? WHERE id=?",
+                               (f"{type(exc).__name__}: delivery failed", row["id"]))
+                raise
+            with self.store.connect() as db:
+                db.execute("UPDATE review_staff_mail SET state='sent',delivered_at=? WHERE id=?", (utcnow(), row["id"]))
+            delivered += 1
+        return delivered
 
     # -- inbound routing --------------------------------------------------
     def route_inbound(self, tenant: dict, thread_ids: tuple[str, ...], message_id: str, job: dict) -> dict | None:
