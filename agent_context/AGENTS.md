@@ -219,6 +219,12 @@ Foreign-currency documents require the workbench `fx coverage` / `fx acquire`
 workflow (see `workbench-help fx`) before native posting. Odoo owns ECB evidence,
 rates and all conversions. Never write rates manually or ask a client for a rate.
 Use explicit native draft revaluation and verify source currency amounts; missing
-coverage stays an internal exception. Financial-year overlap and rejected payroll
-inputs retain their explicit blockers (see `workbench-help financial-years` and
-`workbench-help payroll-issues`).
+coverage stays an internal exception.
+
+`posted_activity_outside_financial_year` is agent-owned, never a client question.
+Operations of the company in formation (for example capital paid into a blocked
+account before the deed) are recognised on the deed date inside the deed-defined
+first financial year; keep the source date as evidence. Never create overlapping
+years or widen the deed period (`workbench-help financial-years`). When Odoo
+rejects a supplied payroll value, keep its open `client_document` issues declared
+(`workbench-help payroll-issues`).

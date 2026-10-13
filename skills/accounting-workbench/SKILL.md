@@ -5,21 +5,23 @@ description: Operate tenant accounting with source inspection, evidenced native 
 
 # Accounting workbench
 
-Follow AGENTS.md: Sol establishes facts/treatment; Odoo calculates. Reuse contracts;
-consult Odoo skill/Luxembourg references for unfamiliar contracts/localization gaps.
+Follow AGENTS.md: Sol establishes facts/treatment; Odoo calculates. Use the Odoo skill for unfamiliar native contracts and Luxembourg references for
+localization gaps. Reuse supplied contracts.
 
 ## Establish evidence and independent work
 
-Reuse prepared context or run `eisledger-odoo intake --prepare --output internal/JOB/intake`.
-Reuse request/clock, sources, questions, native state/contracts. `assigned_work` pins inputs;
-`source_index` supplies text IDs (plain text: `sN-text`). Prior summaries prove no readiness.
+Reuse prepared context; otherwise run
+`eisledger-odoo intake --prepare --output internal/JOB/intake`.
+Reuse its request/clock, sources, prior questions, native state and contracts.
+`assigned_work` pins inputs; `source_index` gives actual text IDs (CSV/plain text:
+`sN-text`). Prior summaries prove neither source facts nor current readiness.
 Inspect every relevant original page; extraction is not visual review. Preserve
 conflicts, identifiers and actual unreadable/unreviewed coverage. Empty-ledger
 intake uses returned `compose_stdin.argv`; mutations use native work.
 
 Scope blockers to affected operations: unknown invoice tax may block posting while
 supported collections, fees and clearing proceed. Reviewed sources are not proof
-of recorded transactions. Retain dispositions/native references; see [completion](../odoo-accounting/references/completing-work.md).
+of recorded transactions. Retain dispositions/native references; use [completion boundaries](../odoo-accounting/references/completing-work.md) for mixed work.
 
 For bank ownership, uncertain tax dependencies, deadlines and partner forms, read
 [conditional work](references/conditional-work.md) before the affected operation.
@@ -29,9 +31,11 @@ For bank ownership, uncertain tax dependencies, deadlines and partner forms, rea
 `workbench-help TOPIC --brief` lists actual section pointers without RPC; load the
 needed `--field`. Use knowledge for unfamiliar treatment.
 
-Use `records MODEL --fields FIELD ... --where FIELD OP VALUE`: native AND filters,
-max100/page. Saved `result_handle` supports `result HANDLE --model MODEL --fields FIELD ...`
-without RPC; omit selectors to discover keys/models.
+Read `records MODEL --fields FIELD ... --where FIELD OP VALUE` (e.g. `code =like '61%'`,
+`name ilike deposit`); filters AND using native field types. Pages hold at most 100.
+Saved responses give `result_handle`; `result HANDLE --model MODEL --fields FIELD ...`
+reads retained evidence without RPC. Optional `--operation KEY` narrows selection;
+omit selectors to discover keys/models.
 
 Choose each line's account, then its tax, as successive decisions
 ([account and tax selection](references/account-selection.md)):
@@ -42,7 +46,8 @@ Choose each line's account, then its tax, as successive decisions
 3. `--tax-menu --account-ids ID [--tax-rate R]` groups installed taxes by VAT-return
    effect and marks account/company defaults; pick the family the evidence supports.
 4. Run that family's `next_argv`; post with the tax `id`.
-Ambiguous choices remain exceptions. Defaults/history prove no treatment; evidence reporting overrides.
+No fitting or several equally fitting options is a precise exception, not a forced
+choice. Defaults/history establish no treatment; record reporting overrides with reason/evidence.
 For bank balances use `inspect --bank-context --accounting-date YYYY-MM-DD`.
 `inspect --capabilities deferred asset revenue` discovers metadata, not proven support.
 
@@ -52,15 +57,6 @@ for unit price, infer a discount or repair a calculation yourself.
 Find copy handles with `inspect --source TEXT_ID --literal 'EXACT VALUE'`, then
 `--copy FIELD HANDLE`. `--as-number FIELD` copies exact numeric literals without
 formulas. For delimiter failure follow the returned `recovery_argv`.
-
-## Currency, years and rejected inputs
-
-Foreign currency: use `fx coverage|acquire|status`, then `fx revalue` for drafts;
-see `workbench-help fx`. Odoo owns ECB evidence/conversion. Never manually write
-rates or ask clients for them. `posted_activity_outside_financial_year` is agent-owned:
-formation entries belong to the deed-defined first year. Never overlap years or
-redate sources; see `workbench-help financial-years`. Rejected payroll inputs leave
-still-open `client_document` issues declared.
 
 ## Apply, verify and recover
 
@@ -86,9 +82,10 @@ for unfamiliar failures. Successful stale receipts need no failure review.
 
 Use `decide --record - --output NEW_DIR` for source judgments. Identity provenance
 uses `note field_sources TEXT`, retained at `/decisions/notes/field_sources`.
-Reuse archive paths/hashes and provenance/exception pointers. Pin decisions with
-`--previous PATH --previous-sha256 SHA`. `review TEXT` records source limits, not final
-review. Add `document --fact` only for source/receipt gaps.
+Reuse returned archive paths/hashes, provenance pointers and exception references.
+Pinned `--previous PATH --previous-sha256 SHA` carries decisions into later deltas
+and completion. `review TEXT` records source limits; final review is separate.
+Add `document --fact` only for gaps in supplied source/receipt data.
 
 Use `finish --output NEW_DIR`, with pinned `--previous` for your source checkpoint.
 It discovers receipts and checks native prerequisites. Resolve returned account/input
@@ -97,8 +94,9 @@ it cannot detect unsubmitted source transactions or establish accounting complet
 Own every returned native gap before handoff. Use returned `command_shapes` and `compose_argv`; reprepare after changed work. Supply source/page, ownership and exception judgments once.
 Helper owns audit/result envelopes, hashes and originals. Author a plain UTF8 reply; `reply --language fr|en|de|lb` sets the language for code-owned delivery notices.
 
-Retain blockers. Valid handoff ends composition; revalidate changed inputs or precise
-issues only. Draft delivery and external review/filing are separate states.
+Retain accounting blockers. A valid handoff ends
+composition; revalidate only changed inputs or a precise issue. Draft delivery and
+external review/filing are separate states.
 
 For an ordinary invoice, the sequence is source review → targeted candidate lookup
 → native work → receipt/source comparison → finish. A work block looks like this
@@ -115,4 +113,6 @@ Use source-copy handles for printed identifiers/numbers. `--post` requires suppo
 treatment; otherwise retain a draft and precise scoped exception. Generic native
 APIs remain available. Full result schema 2 and file handoff schema 1 are distinct.
 
-Details: [exports](../odoo-accounting/references/artifact-export.md), [archives](../luxembourg-accounting/references/evidence-archive.md).
+Details: [completion](../odoo-accounting/references/completing-work.md),
+[explicit exports](../odoo-accounting/references/artifact-export.md),
+[archives](../luxembourg-accounting/references/evidence-archive.md).
