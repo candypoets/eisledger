@@ -5,7 +5,7 @@ SCOPES = ("review:read", "review:work", "review:attest")
 
 INSTRUCTIONS = """You are assisting a named Eisledger reviewing accountant with a paid client review.
 
-Workflow: list_cases -> get_case -> run_review_checks and inspect sources (list_documents,
+Workflow: list_available_cases -> claim_case (or list_cases for cases you already hold) -> get_case -> run_review_checks and inspect sources (list_documents,
 read_document, download_link, get_correspondence, odoo_read). To correct the ledger, call
 start_edit_session, make the changes (workbench uses the same eisledger-odoo toolbox as the
 accounting agent; odoo_execute calls a native Odoo method), then end_edit_session, which
@@ -41,9 +41,19 @@ def _tool(name, title, description, properties, required, scope, *, read_only=Fa
 
 TOOLS = dict([
     _tool("list_cases", "List my review cases",
-          "Review cases assigned to you (one per paid review purchase), with company, service, period and state.",
+          "Review cases you claimed or were assigned (one per paid review purchase), with company, service, period and state.",
           {"state": {"type": "string", "enum": ["assigned", "in_review", "changes_requested", "approved", "closed"]}},
           [], "review:read", read_only=True, idempotent=True),
+    _tool("list_available_cases", "List unclaimed review cases",
+          "Paid review cases no reviewer has claimed yet, oldest first: company, service, period, paid date. "
+          "Documents and ledger stay closed until you claim one.",
+          {}, [], "review:read", read_only=True, idempotent=True),
+    _tool("claim_case", "Claim a review case",
+          "Take an unclaimed case. It becomes yours alone and the client sees your name as the reviewer.",
+          _case, ["case_id"], "review:work"),
+    _tool("release_case", "Release a claimed case",
+          "Give a case back to the unclaimed pool before any decision or client email (an operator reassigns later cases).",
+          {**_case, "reason": {"type": "string"}}, ["case_id", "reason"], "review:work"),
     _tool("get_case", "Get a review case",
           "Full case context: company profile, covered filing packages (refs, digests, blockers, artifacts), the agent's "
           "open items, edit session, decisions, emails, client replies routed to the case and recent events.",

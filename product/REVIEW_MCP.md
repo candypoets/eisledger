@@ -27,6 +27,13 @@ orchestrator: ReviewService (review_service.py)
 - A case is opened for every paid `service_orders` row (`tva_annual YYYY`,
   `year_end YYYY`, `payroll_employee_month YYYY-MM`). An operator can open a
   courtesy case without an order (`case-open`).
+- Reviewers claim cases themselves. `list_available_cases` shows unclaimed cases,
+  oldest first, with the company, service, period and payment date only.
+  `claim_case` gives one reviewer exclusive access to that case. The claim is atomic,
+  so if two reviewers try at once only one wins, and the client sees the reviewer's
+  name. `release_case` returns a case to the pool, but only before any decision or
+  client email. After that, an operator reassigns it with `review_admin assign`,
+  which remains the override.
 - Covered packages are the current filing preparations whose kind and period fall
   inside the order: TVA covers every `tva_periodic` and `tva_annual` starting in
   the year, year-end covers `year_end` ending in the year, payroll covers the month.
@@ -38,8 +45,8 @@ orchestrator: ReviewService (review_service.py)
 
 | Scope | Tools |
 |---|---|
-| `review:read` | `list_cases`, `get_case`, `list_documents`, `read_document`, `download_link`, `get_correspondence`, `odoo_read`, `run_review_checks` |
-| `review:work` | `start_edit_session`, `end_edit_session`, `odoo_execute`, `workbench`, `add_note`, `draft_client_email`, `send_client_email`, `discard_client_email`, `release_client_message` |
+| `review:read` | `list_available_cases`, `list_cases`, `get_case`, `list_documents`, `read_document`, `download_link`, `get_correspondence`, `odoo_read`, `run_review_checks` |
+| `review:work` | `claim_case`, `release_case`, `start_edit_session`, `end_edit_session`, `odoo_execute`, `workbench`, `add_note`, `draft_client_email`, `send_client_email`, `discard_client_email`, `release_client_message` |
 | `review:attest` | `record_review_decision`, `report_submission` |
 
 - **Edits.** `start_edit_session` takes the tenant's single-operator lock:

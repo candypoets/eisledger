@@ -492,3 +492,38 @@ def test_control_socket_round_trip_and_large_download(world):
         assert base64.b64decode(fetched["result"]["data"]) == big
     finally:
         server.stop()
+
+
+def test_reviewers_claim_unassigned_cases_first_come_and_can_release_them(world):
+    service, tenant, review = world["service"], world["tenant"], world["review"]
+    paid_order(service, tenant, "tva_annual", "2025")
+    tokens = login(world)
+    available = ok(world, tokens["access_token"], "list_available_cases")["cases"]
+    assert len(available) == 1 and available[0]["company"] == "Atelier SARL"
+    case_id = available[0]["case_id"]
+    closed = tool(world, tokens["access_token"], "get_case", case_id=case_id)
+    assert closed["isError"]  # No access before claiming.
+    assert ok(world, tokens["access_token"], "claim_case", case_id=case_id)["state"] == "assigned"
+    assert ok(world, tokens["access_token"], "list_available_cases")["cases"] == []
+    assert ok(world, tokens["access_token"], "get_case", case_id=case_id)["case"]["reviewer_id"] == world["reviewer"]["id"]
+    # A second reviewer cannot take it.
+    other, secret = review.add_reviewer("paul@eisledger.com", "Paul Weber", "Reviewer", PASSWORD)
+    with pytest.raises(ReviewError, match="already_claimed"):
+        review.tool_claim_case(other, case_id)
+    released = ok(world, tokens["access_token"], "release_case", case_id=case_id, reason="Conflict of interest")
+    assert released["state"] == "unassigned"
+    assert review.tool_claim_case(other, case_id)["state"] == "assigned"
+    with service.store.connect() as db:
+        events = [r["event_type"] for r in db.execute("SELECT event_type FROM review_events WHERE case_id=? ORDER BY id", (case_id,))]
+    assert events == ["case.claimed", "case.released", "case.claimed"]
+
+
+def test_release_is_refused_after_client_contact(world):
+    tokens = login(world)
+    paid_order(world["service"], world["tenant"], "year_end", "2025")
+    case_id = ok(world, tokens["access_token"], "list_available_cases")["cases"][0]["case_id"]
+    ok(world, tokens["access_token"], "claim_case", case_id=case_id)
+    draft = ok(world, tokens["access_token"], "draft_client_email", case_id=case_id, subject="Hello", body="Starting your review.")
+    ok(world, tokens["access_token"], "send_client_email", case_id=case_id, draft_id=draft["draft_id"], draft_sha256=draft["draft_sha256"])
+    refused = tool(world, tokens["access_token"], "release_case", case_id=case_id, reason="x")
+    assert "ask_operator" in refused["content"][0]["text"]

@@ -563,6 +563,52 @@ class ReviewService:
                            ("yours" if r["session_holder"] == reviewer["id"] else "another_reviewer"),
                            "updated_at": r["updated_at"]} for r in rows]}
 
+    def tool_list_available_cases(self, reviewer):
+        """Unclaimed paid cases, oldest first. Only what is needed to choose one; no company data."""
+        self.sync_cases()
+        with self.store.connect() as db:
+            rows = db.execute("""SELECT c.*, t.legal_name, t.simulation_mode, o.paid_at FROM review_cases c
+                JOIN tenants t ON t.id=c.tenant_id LEFT JOIN service_orders o ON o.id=c.service_order_id
+                WHERE c.reviewer_id IS NULL AND c.state='unassigned' ORDER BY c.created_at""").fetchall()
+        return {"cases": [{"case_id": r["id"], "company": r["legal_name"], "service": r["service"],
+                           "service_title": SERVICE_TITLES.get(r["service"]), "coverage_period": r["coverage_period"],
+                           "quantity": r["quantity"], "origin": r["origin"], "paid_at": r["paid_at"],
+                           "waiting_since": r["created_at"], "simulation": bool(r["simulation_mode"])} for r in rows],
+                "note": "Claim a case with claim_case to get access to its documents and ledger."}
+
+    def tool_claim_case(self, reviewer, case_id):
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            claimed = db.execute("""UPDATE review_cases SET reviewer_id=?,assigned_by=?,assigned_at=?,state='assigned',updated_at=?
+                WHERE id=? AND reviewer_id IS NULL AND state='unassigned'""",
+                                 (reviewer["id"], f"self:{reviewer['id']}", utcnow(), utcnow(), str(case_id or ""))).rowcount
+            if not claimed:
+                raise ReviewError("case_unavailable_or_already_claimed")
+            case = dict(db.execute("SELECT * FROM review_cases WHERE id=?", (case_id,)).fetchone())
+            self._event(db, case, reviewer, "case.claimed", {"reviewer": reviewer["display_name"]},
+                        visibility="client_visible")
+        self.store.audit("review.case_claimed", {"case_id": case_id, "reviewer_id": reviewer["id"]}, case["tenant_id"])
+        return {"case_id": case_id, "state": "assigned", "next_step": "Call get_case to start the review."}
+
+    def tool_release_case(self, reviewer, case_id, reason):
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 2000:
+            raise ReviewError("reason_required")
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            case = self._case(db, reviewer, case_id, writable=True)
+            if db.execute("SELECT 1 FROM review_sessions WHERE case_id=? AND state='open'", (case["id"],)).fetchone():
+                raise ReviewError("end_edit_session_first")
+            if db.execute("""SELECT 1 FROM review_decisions WHERE case_id=? AND state IN ('recorded','pending_attestation')
+                    UNION SELECT 1 FROM review_emails WHERE case_id=? AND state IN ('pending','sending','sent')""",
+                          (case["id"], case["id"])).fetchone():
+                raise ReviewError("case_has_decisions_or_client_emails_ask_operator_to_reassign")
+            db.execute("UPDATE review_emails SET state='discarded' WHERE case_id=? AND state='draft'", (case["id"],))
+            db.execute("""UPDATE review_cases SET reviewer_id=NULL,assigned_by=NULL,assigned_at=NULL,state='unassigned',
+                updated_at=? WHERE id=?""", (utcnow(), case["id"]))
+            self._event(db, case, reviewer, "case.released", {"reason": reason.strip()})
+        self.store.audit("review.case_released", {"case_id": case["id"], "reviewer_id": reviewer["id"]}, case["tenant_id"])
+        return {"case_id": case["id"], "state": "unassigned"}
+
     def tool_get_case(self, reviewer, case_id):
         with self.store.connect() as db:
             case = self._case(db, reviewer, case_id)
