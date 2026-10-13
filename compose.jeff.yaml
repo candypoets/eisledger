@@ -52,6 +52,33 @@ services:
     ports:
       - "127.0.0.1:${EISLEDGER_VAULT_PORT:-18086}:8080"
 
+  review:
+    image: eisledger-jeff-vault:local
+    environment:
+      EISLEDGER_REVIEW_BASE_URL: https://${EISLEDGER_REVIEW_HOST:-review.eisledger.com}
+    labels: !override
+      traefik.enable: "true"
+      traefik.docker.network: traefik-net
+      traefik.http.routers.eisledger-jeff-review.rule: Host(`${EISLEDGER_REVIEW_HOST:-review.eisledger.com}`)
+      traefik.http.routers.eisledger-jeff-review.entrypoints: web
+      traefik.http.routers.eisledger-jeff-review.middlewares: eisledger-jeff-review-rate
+      traefik.http.middlewares.eisledger-jeff-review-rate.ratelimit.average: "120"
+      traefik.http.middlewares.eisledger-jeff-review-rate.ratelimit.period: 1m
+      traefik.http.middlewares.eisledger-jeff-review-rate.ratelimit.burst: "40"
+      traefik.http.services.eisledger-jeff-review.loadbalancer.server.port: "8080"
+    networks: !override
+      - default
+      - traefik-net
+    ports:
+      - "127.0.0.1:${EISLEDGER_REVIEW_PORT:-18090}:8080"
+
+  review-test:
+    image: eisledger-jeff-vault:local
+    environment:
+      EISLEDGER_REVIEW_BASE_URL: http://127.0.0.1:${EISLEDGER_TEST_REVIEW_PORT:-18091}
+    ports: !override
+      - "127.0.0.1:${EISLEDGER_TEST_REVIEW_PORT:-18091}:8080"
+
   vault-test:
     image: eisledger-jeff-vault:local
     ports: !override

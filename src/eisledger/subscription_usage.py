@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 from .codex_usage import FIELDS, summarize
-from .util import new_id, utcnow
+from .util import new_id, review_now, utcnow
 
 
 # Standard API-equivalent text rates, fetched 2026-10-05. Not actual Codex plan billing.
@@ -102,6 +102,13 @@ class SubscriptionUsage:
                 return 'finished', None
             if db.execute("SELECT 1 FROM jobs WHERE tenant_id=? AND status='running'", (job['tenant_id'],)).fetchone():
                 return 'busy', None
+            # A professional reviewer's open edit session is the tenant's active
+            # accounting operator; the job stays queued and resumes on release.
+            if db.execute("SELECT 1 FROM review_sessions WHERE tenant_id=? AND state='open' AND expires_at>?",
+                          (job['tenant_id'], review_now())).fetchone():
+                db.execute('INSERT OR IGNORE INTO review_held_jobs VALUES (?,?,?)',
+                           (job_id, job['tenant_id'], utcnow()))
+                return 'review_hold', None
             status = usage_status(db, job['tenant_id'], self.budget, self.enforce)
             if status['admission_reason']:
                 db.execute('''INSERT INTO job_admission_blocks VALUES (?,?,?)

@@ -10,6 +10,7 @@ from .config import Settings
 from .mail import MailboxAdapter, MailWorker, build_mailbox
 from .models import ClientCreate, MockMail
 from .service import EisledgerService
+from .review_control import ReviewControlServer
 from .vault_control import VaultControlServer
 
 
@@ -32,6 +33,15 @@ def create_app(
         else None
     )
     configured_service.vault.delivery_notifier = worker.wake if worker else None
+    configured_service.review.delivery_notifier = worker.wake if worker else None
+    review_control = (
+        ReviewControlServer(
+            configured_settings.resolved_review_control_socket,
+            configured_service.review,
+        )
+        if configured_settings.review_enabled
+        else None
+    )
     recovery_threads: list[threading.Thread] = []
     vault_control = (
         VaultControlServer(
@@ -58,11 +68,16 @@ def create_app(
             worker.start()
         if vault_control:
             vault_control.start()
+        if review_control:
+            review_control.start()
         application.state.mail_worker = worker
         application.state.vault_control = vault_control
+        application.state.review_control = review_control
         try:
             yield
         finally:
+            if review_control:
+                review_control.stop()
             if vault_control:
                 vault_control.stop()
             if worker:
@@ -113,6 +128,7 @@ def create_app(
                 **mail_health,
             },
             "vault": {"enabled": configured_settings.vault_enabled},
+            "review": {"enabled": configured_settings.review_enabled},
         }
 
     @application.post("/v1/clients", status_code=202)

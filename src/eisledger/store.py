@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from .util import utcnow
+from .util import review_now, utcnow
 from .contributors import ContributorStoreMixin
 from .migrations import migrate
 
@@ -525,8 +525,11 @@ class Store(ContributorStoreMixin):
                    WHERE id = ? AND status = 'queued'
                    AND NOT EXISTS (SELECT 1 FROM jobs active
                                    WHERE active.tenant_id=jobs.tenant_id
-                                   AND active.status='running')""",
-                (utcnow(), job_id),
+                                   AND active.status='running')
+                   AND NOT EXISTS (SELECT 1 FROM review_sessions review
+                                   WHERE review.tenant_id=jobs.tenant_id
+                                   AND review.state='open' AND review.expires_at>?)""",
+                (utcnow(), job_id, review_now()),
             )
         return cursor.rowcount == 1
 

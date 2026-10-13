@@ -88,6 +88,9 @@ class EisledgerService:
         # Verified billing changes resume queued work through the normal job path.
         self.vault.subscription_usage = self.subscription_usage
         self.vault.job_scheduler = self._resume_jobs
+        from .review_service import ReviewService
+        self.review = ReviewService(settings, self.store, self.workspaces, self.odoo,
+                                    vault=self.vault, job_scheduler=self._resume_jobs)
         self._locks_guard = threading.Lock()
         self._tenant_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
         self._ingest_lock = threading.RLock()
@@ -410,6 +413,13 @@ class EisledgerService:
                 },
                 tenant["id"],
             )
+            # A reply on a reviewer's thread belongs to that review case, not to
+            # an autonomous agent run; the reviewer can release it later.
+            routed = self.review.mail.route_inbound(
+                tenant, (*mail.in_reply_to, *mail.references), mail.message_id, job
+            )
+            if routed is not None:
+                job = routed
         return job, created
 
     def _receive_contribution(self, mail: InboundMail, authentication: AuthenticationEvidence | None):
@@ -999,6 +1009,9 @@ class EisledgerService:
                     return {**self.store.get_job(job_id), 'admission_reason': admission}
                 if admission == 'finished':
                     return self.store.get_job(job_id)
+                if admission == 'review_hold':
+                    # A reviewer's edit session owns the ledger; closing it resumes this job.
+                    return {**self.store.get_job(job_id), 'admission_reason': admission}
 
                 job = self.store.get_job(job_id)
                 if job["status"] != "queued":

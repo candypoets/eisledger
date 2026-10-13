@@ -69,6 +69,8 @@ class Settings:
     vault_session_hours: int = 8
     vault_grant_minutes: int = 5
     vault_resend_cooldown_seconds: int = 60
+    review_enabled: bool = False
+    review_control_socket: Path | None = None
     stripe_sandbox: StripeSandboxSettings | None = field(default=None, repr=False)
 
     @property
@@ -86,6 +88,10 @@ class Settings:
     @property
     def resolved_vault_control_socket(self) -> Path:
         return self.vault_control_socket or self.data_root / "control" / "vault.sock"
+
+    @property
+    def resolved_review_control_socket(self) -> Path:
+        return self.review_control_socket or self.data_root / "control" / "review.sock"
 
     @property
     def vault_enabled(self) -> bool:
@@ -308,6 +314,10 @@ class Settings:
             vault_resend_cooldown_seconds=int(
                 os.getenv("EISLEDGER_VAULT_RESEND_COOLDOWN_SECONDS", "60")
             ),
+            review_enabled=os.getenv("EISLEDGER_REVIEW_ENABLED", "0") == "1",
+            review_control_socket=Path(os.environ["EISLEDGER_REVIEW_CONTROL_SOCKET"])
+            if os.getenv("EISLEDGER_REVIEW_CONTROL_SOCKET")
+            else None,
         )
         settings.validate_allocator()
         settings.validate_mail()

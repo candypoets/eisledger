@@ -3,6 +3,12 @@
 Status: design only, 7 September 2026. No routes, credentials, database changes,
 accounting jobs, payments or authority actions are enabled by this document.
 
+Update 13 October 2026: the reviewer surface was built as a remote MCP server
+first, see [`REVIEW_MCP.md`](REVIEW_MCP.md). It differs from this design in three
+decided points: reviewers are Eisledger staff only, they edit the tenant ledger
+directly inside an edit session (not only through correction requests), and client
+email is sent from the official Eisledger mailbox under the reviewer's name.
+
 ## Purpose and ownership
 
 The human accountant works through an agent consuming this API. No separate

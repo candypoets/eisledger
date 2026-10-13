@@ -57,6 +57,9 @@ services:
       EISLEDGER_VAULT_SESSION_HOURS: ${EISLEDGER_VAULT_SESSION_HOURS:-8}
       EISLEDGER_VAULT_GRANT_MINUTES: ${EISLEDGER_VAULT_GRANT_MINUTES:-5}
       EISLEDGER_VAULT_RESEND_COOLDOWN_SECONDS: ${EISLEDGER_VAULT_RESEND_COOLDOWN_SECONDS:-60}
+      # Professional review control socket for the secret-free review gateway.
+      EISLEDGER_REVIEW_ENABLED: ${EISLEDGER_REVIEW_ENABLED:-0}
+      EISLEDGER_REVIEW_CONTROL_SOCKET: /review-control/review.sock
     ports:
       - "127.0.0.1:${EISLEDGER_PORT:-18081}:8080"
     volumes:
@@ -65,6 +68,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - vault-public:/vault-public
       - vault-control:/vault-control
+      - review-control:/review-control
     networks:
       - default
       # Vault publication reads the tenant-bound Odoo projection after each job.
@@ -111,6 +115,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - test-vault-public:/vault-public
       - test-vault-control:/vault-control
+      - test-review-control:/review-control
 
   vault-test:
     extends:
@@ -127,6 +132,57 @@ services:
       - test-vault-public:/vault-public:ro
       - test-vault-control:/vault-control
       - ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}/tenants:/tenant-workspaces:ro
+
+  # Public professional review gateway (OAuth + remote MCP). Same image as the
+  # vault gateway; holds no secrets and reaches the orchestrator only through the
+  # private review-control socket. Enable with COMPOSE_PROFILES=...,review and
+  # EISLEDGER_REVIEW_ENABLED=1 for the orchestrators.
+  review:
+    image: eisledger-vault:local
+    command: ["uvicorn", "eisledger.review_gateway:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "1", "--no-access-log"]
+    restart: unless-stopped
+    profiles: ["review"]
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    environment:
+      EISLEDGER_REVIEW_BASE_URL: ${EISLEDGER_REVIEW_BASE_URL:-https://review.eisledger.example}
+      EISLEDGER_REVIEW_CONTROL_SOCKET: /review-control/review.sock
+    volumes:
+      - review-control:/review-control
+    networks:
+      - traefik-net
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: traefik-net
+      traefik.http.routers.eisledger-review.rule: Host(`${EISLEDGER_REVIEW_HOST:-review.eisledger.example}`)
+      traefik.http.routers.eisledger-review.entrypoints: web
+      traefik.http.routers.eisledger-review.middlewares: eisledger-review-rate
+      traefik.http.middlewares.eisledger-review-rate.ratelimit.average: "120"
+      traefik.http.middlewares.eisledger-review-rate.ratelimit.period: 1m
+      traefik.http.middlewares.eisledger-review-rate.ratelimit.burst: "40"
+      traefik.http.services.eisledger-review.loadbalancer.server.port: "8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  review-test:
+    extends:
+      service: review
+    environment:
+      EISLEDGER_REVIEW_BASE_URL: http://127.0.0.1:${EISLEDGER_TEST_REVIEW_PORT:-18089}
+    ports:
+      - "127.0.0.1:${EISLEDGER_TEST_REVIEW_PORT:-18089}:8080"
+    labels: !reset {}
+    networks: !override
+      - default
+    volumes: !override
+      - test-review-control:/review-control
 
   ecdf-allocator:
     image: eisledger-orchestrator:local
@@ -251,3 +307,5 @@ volumes:
   vault-control:
   test-vault-public:
   test-vault-control:
+  review-control:
+  test-review-control:

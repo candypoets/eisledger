@@ -13,6 +13,11 @@ def utcnow() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def review_now() -> str:
+    """Fixed-width UTC timestamp used by review expiry columns (string-comparable)."""
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f+00:00")
+
+
 def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:20]}"
 

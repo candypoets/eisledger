@@ -435,7 +435,7 @@ class MailWorker:
         while not self._stop.is_set():
             delivery = self.service.store.claim_delivery()
             if delivery is None:
-                return
+                break
             try:
                 raw = (
                     self.service.workspaces.read_outbound(delivery["tenant_id"], delivery["raw_path"])
@@ -452,6 +452,9 @@ class MailWorker:
                 {"outbound_id": delivery["id"], "message_id": delivery["external_message_id"]},
                 delivery["tenant_id"],
             )
+        review = getattr(self.service, "review", None)
+        if review is not None and not self._stop.is_set():
+            review.mail.deliver_pending(self.adapter, self._stop)
 
     def _start_job(self, job_id: str) -> None:
         def run() -> None:

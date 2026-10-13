@@ -2,8 +2,13 @@
 # Run from the repository root. Updates production and test from one build.
 set -eu
 docker compose build orchestrator agent-image vault odoo-bootstrap-image
-docker compose up -d --wait orchestrator orchestrator-test vault vault-test company-research ecdf-allocator
-for pair in 'orchestrator orchestrator-test' 'vault vault-test' 'orchestrator company-research' 'orchestrator ecdf-allocator'; do
+# The review gateways (profile "review") share the vault image and deploy with it.
+review=$(docker compose config --services | grep -qx review && echo 'review review-test' || true)
+docker compose up -d --wait orchestrator orchestrator-test vault vault-test company-research ecdf-allocator $review
+pairs="'orchestrator orchestrator-test' 'vault vault-test' 'orchestrator company-research' 'orchestrator ecdf-allocator'"
+[ -z "$review" ] || pairs="$pairs 'vault review' 'vault review-test'"
+eval "set -- $pairs"
+for pair in "$@"; do
   set -- $pair
   live_id=$(docker compose ps -q "$1")
   test_id=$(docker compose ps -q "$2")
