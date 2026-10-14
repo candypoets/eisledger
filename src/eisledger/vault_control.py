@@ -93,10 +93,10 @@ def dispatch(vault: VaultService, request: dict[str, Any]) -> dict[str, Any]:
         return request_handoff(vault, str(request.get('session') or ''),
                                operation.removeprefix('filing_handoff_'), str(request.get('case_id') or ''),
                                **{key: request.get(key, '') for key in ('csrf_token', 'idempotency_token', 'expected_version')})
-    if operation in {"contributors_list", "contributors_add", "contributors_remove"}:
+    if operation in {"contributors_list", "contributors_remove"}:
         return vault.contributors.request(
             str(request.get("session") or ""), operation.removeprefix("contributors_"),
-            **{key: request.get(key, "") for key in ("email", "label", "id", "csrf_token")},
+            **{key: request.get(key, "") for key in ("id", "csrf_token")},
         )
     if operation == "inspect":
         return {"ok": True, **vault.inspect_link(str(request.get("token") or ""))}

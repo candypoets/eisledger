@@ -30,8 +30,6 @@ Deploy both environments with the repository script, then execute a fresh run:
 ```sh
 EISLEDGER_TEST_CODEX_MODEL=gpt-5.6-luna sh scripts/deploy.sh
 EISLEDGER_RUN_HTTP_ACCEPTANCE=1 EISLEDGER_EXPECT_CODEX_MODEL=gpt-5.6-luna \
-  .venv/bin/python acceptance/luna_image_probe.py
-EISLEDGER_RUN_HTTP_ACCEPTANCE=1 EISLEDGER_EXPECT_CODEX_MODEL=gpt-5.6-luna \
   .venv/bin/python acceptance/proactive_preparation.py --execute
 ```
 

@@ -331,7 +331,6 @@ def test_solo_runner_refreshes_after_model_exits_without_report_feedback(tmp_pat
     monkeypatch.setattr(runner, 'OdooClient', lambda *a, **k: native)
     monkeypatch.setattr(runner, '_final_validation_feedback', lambda *a: [])
     monkeypatch.setattr(runner, '_validate_final_with_repair', lambda p: json.loads(p.read_text()))
-    monkeypatch.setenv('EISLEDGER_ACCOUNTING_STRATEGY', 'solo')
     def run(directory, workspace, prompt, builder, **options):
         value = example_result(); value['status'] = 'bookkeeping_in_progress'
         case = value['filing_preparations'][0]
