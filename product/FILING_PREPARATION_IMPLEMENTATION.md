@@ -85,7 +85,7 @@ later professional API; this does not implement its entire case model.
 
 ## Generator capabilities and limits
 
-Annual TVA uses the [restored exporter](ANNUAL_TVA_RESTORATION.md), source
+Annual TVA uses the [restored exporter](history/ANNUAL_TVA_RESTORATION.md), source
 `l10n_lu_ecdf` 17.0.9.0.0, over authoritative Odoo accounting results and evidenced
 supplementary inputs. This supersedes the native-reporting-only retirement guidance.
 Base `account`, `l10n_lu` and `l10n_lu_ecdf_base` suffice; Enterprise
@@ -107,7 +107,7 @@ deployment alone does not align Odoo addon artifacts or upgrade tenant databases
 
 Review PDFs are not automatically official upload forms. Annual statement PDFs alone
 do not establish a complete LBR deposit, corporate approval or company-tax package.
-The [base-alignment fixes](ODOO_BASE_ALIGNMENT_FIXES.md) extend the operator contract:
+The [base-alignment fixes](history/ODOO_BASE_ALIGNMENT_FIXES.md) extend the operator contract:
 
 - Periodic TVA preserves native VAT amounts/signs and tax-exigibility selection.
   Nonzero bases require explicit VAT, including zero. `accounting_regime` is an
@@ -126,7 +126,7 @@ The [base-alignment fixes](ODOO_BASE_ALIGNMENT_FIXES.md) extend the operator con
   periods. EUR company ledgers are required; existing Odoo company-currency balances
   handle foreign-currency transactions.
 
-Final [alignment validation](ODOO_BASE_ALIGNMENT_VALIDATION_20260908.md): combined
+Final [alignment validation](history/ODOO_BASE_ALIGNMENT_VALIDATION_20260908.md): combined
 Odoo fresh install and upgrade each passed 100 tests. The implementation report
 records 205 focused and 860 full host tests; platform's separate focused selection
 passed 201. Five real packages/eleven PDFs matched 289 XML numeric/choice fields
@@ -164,13 +164,13 @@ matching artifacts remain required for `prepared`; export success is not review 
 submission. For XML retain exact schema and validation evidence; pinned public v2 XSD
 success does not establish complete authority validation or interface acceptance.
 
-The [restoration report](ANNUAL_TVA_RESTORATION.md) records 171 focused and 826 full
+The [restoration report](history/ANNUAL_TVA_RESTORATION.md) records 171 focused and 826 full
 host tests, 92 fresh-install and 92 upgrade tests, and actual native cash
 partial-payment/year-boundary adapter checks. Four historical records and seven
 versions remain unchanged. Fifteen styled XML/PDF packages contain 1,018 numeric
 XML fields and 2,975 PDF rows with zero mismatches and verified hashes/schema.
 The temporary HTTP service is stopped; final restoration provenance is in the
-[platform restoration report](ODOO_ANNUAL_RESTORATION_VALIDATION_20260908.md).
+[platform restoration report](history/ODOO_ANNUAL_RESTORATION_VALIDATION_20260908.md).
 Earlier annual packages retain their historical provenance. This documentation change executes no Odoo accounting workflow.
 
 Remaining tasks are to review the final source/packages and platform provenance,

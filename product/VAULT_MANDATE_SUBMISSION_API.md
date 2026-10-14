@@ -1,3 +1,5 @@
+> **Pricing superseded.** The EUR 299/399 bundles and recurring payroll below are replaced by the EUR 99/year subscription plus one-time per-period service packages; see [approved commercial decisions](COMMERCIAL_DECISIONS.md).
+
 # Vault Mandate and Review/submission — proposed contract v1
 
 **Architecture assessment and proposal only. These endpoints, tables, adapters and

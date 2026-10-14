@@ -1,3 +1,5 @@
+> **Superseded design (2026-09-16).** Accounting runs as a single solo Codex agent (`EISLEDGER_ACCOUNTING_STRATEGY=solo`); the three-pass baseline is legacy. See [solo operator tools](../SOLO_OPERATOR_TOOLS.md).
+
 # Three-pass simplification and comparison
 
 Deployed for the 2026-09-16 fresh comparison below. No measured latency or

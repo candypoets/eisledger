@@ -18,7 +18,10 @@ The current milestone provides:
 Mock mail remains the default. Real mail activates only when `EISLEDGER_MAIL_MODE=imap_smtp` and every required mail setting is present. Codex can fully operate the assigned Odoo ledger and prepare filing artifacts, but it has no eCDF, LBR, MyGuichet, LuxTrust, bank, or payment credentials for external submission.
 
 Read [the architecture and data-ownership guide](product/ARCHITECTURE.md) for the
-current schema map, Vault publication format and migration procedure.
+current schema map, Vault publication format and migration procedure. The
+[product documentation index](product/INDEX.md) lists the living design and
+operations docs; dated reports and benchmarks live in `product/history/` and are
+accurate only for their stated date.
 
 ## Isolation boundary
 
@@ -53,7 +56,7 @@ New exact-XSD validation requires the shared hash-pinned Python dependencies in
 `docker/odoo-python-requirements.txt` in both bootstrap and serving Odoo.
 `Dockerfile.odoo-serving` defines the dependency-bearing serving/test image;
 copying addons alone does not install those packages. This source change is not
-a production rollout. See `product/ODOO_XMLSCHEMA_DEPENDENCY_PLAN.md` for ownership,
+a production rollout. See `product/history/ODOO_XMLSCHEMA_DEPENDENCY_PLAN.md` for ownership,
 the isolated validation image, and the coordinated rollout boundary.
 
 ```bash
@@ -322,7 +325,8 @@ migration details.
 
 The gateway does not receive the control database, Docker socket, Odoo or mail
 credentials, Codex state, or authority credentials. A private Unix socket handles
-authentication and the narrow owner contributor/handoff operations; it is not a
+authentication, owner listing and removal of historical contributor grants (new
+contributor intake is disabled), and owner filing-handoff operations; it is not a
 general-purpose database or ledger interface.
 
 

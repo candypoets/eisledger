@@ -6,7 +6,7 @@ Audit date: 2026-09-08. Owner: eis-odoo. This is a bounded engineering audit of 
 
 The repository supplies nine Odoo 17 addons covering the core Luxembourg ledger, quarterly TVA preparation, annual-account review workpapers, archived authority evidence and monthly payroll. Source availability is not proof of installation, configuration completeness, statutory coverage, or authority acceptance. The PRD's remaining invoicing, owner-money, document drafting, professional-review and submission workflows cannot be inferred from the presence of Odoo accounting.
 
-Requirements inspected: `AGENTS.md`, `product/PRD.md`, `product/TEST_ORCHESTRATOR.md`, `product/OWNER_CC_ROUTING_RECOVERY.md`, custom payroll/evidence READMEs, vendored payroll READMEs and provenance, payroll schema resource README, manifests, bootstrap entrypoint, company/access hooks, Odoo adapter, addon tests and host tests. No independent regulatory revalidation was performed; date/format coverage below describes the installed source contract.
+Requirements inspected: `AGENTS.md`, `product/PRD.md`, `product/TEST_ORCHESTRATOR.md`, `product/history/OWNER_CC_ROUTING_RECOVERY.md`, custom payroll/evidence READMEs, vendored payroll READMEs and provenance, payroll schema resource README, manifests, bootstrap entrypoint, company/access hooks, Odoo adapter, addon tests and host tests. No independent regulatory revalidation was performed; date/format coverage below describes the installed source contract.
 
 ## Capability-to-module matrix
 

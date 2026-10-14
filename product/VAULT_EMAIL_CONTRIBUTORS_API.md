@@ -1,3 +1,5 @@
+> **Retired design.** Delegated contributor intake is disabled (`contributor_intake_disabled`); one verified sender manages one legal entity. See [single-company contract](SINGLE_COMPANY.md).
+
 # Vault Company — Email contributors, v1
 
 Implemented backend/UI handoff. No deployment, live Odoo, real accounting-agent run,

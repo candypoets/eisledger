@@ -44,7 +44,7 @@ def route(root, campaign, label):
   'invoices':verification['invoices'],'reconciliations':verification['reconciled_bank'],
   'report_drafts':verification['report_drafts'],'native_artifacts':len(verification['native_artifact_paths']),
   'evidence':{'automated':str(campaign/'candidate/verification.json'),
-              'manual':str(campaign/'candidate/manual-evidence-review.json') if manual.exists() else 'product/SOL_SPEED_AUDIT.md'}}
+              'manual':str(campaign/'candidate/manual-evidence-review.json') if manual.exists() else 'product/history/SOL_SPEED_AUDIT.md'}}
 
 
 def report(root):

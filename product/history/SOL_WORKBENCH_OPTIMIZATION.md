@@ -1242,7 +1242,7 @@ variance/novel accounting coverage require a separate matched matrix before
 claiming broader speed guarantees.
 
 Metadata-only regeneration: acceptance/goal_benchmark_report.py writes
-product/SOL_BENCHMARK_RESULTS.json from retained nativeMAX/CLI/verification/
+product/history/SOL_BENCHMARK_RESULTS.json from retained nativeMAX/CLI/verification/
 manual receipts, including every completed matched iteration and frozenreplica,
 corrected tool/file/model/RPC definitions and exact evidence paths. No financial
 calculation/network/auth/source mutation. Final architecture ordinary regression
@@ -2450,7 +2450,7 @@ out; total6,697.697s/111m38 and finalthread usage incomplete. No2.49x/3x speed o
 token win can be claimed. Observer transport timeout did not remove candidate
 canonical native usage/timing or synchronously frozen evidence. No mutation replay.
 
-Next reviewable plan is product/GRANDROUTE_EFFICIENCY_PLAN.md. Prioritize one durable
+Next reviewable plan is product/history/GRANDROUTE_EFFICIENCY_PLAN.md. Prioritize one durable
 explicit decision record plus non-JSON audit/result completion; issue exact source
 handles instead of operator-calculated offsets; expose bounded candidate/field
 inspection and compact native deltas. Use existing JEV/native guards/compilers;

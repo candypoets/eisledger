@@ -32,7 +32,7 @@ for 2023–2026; annual reconciliation for monthly filers remains excluded.
 ## Pinned specifications and actual controls
 
 Original official bytes, URL, retrieval date, year/model and SHA-256 are in
-[`sources.json`](../odoo_addons/l10n_lu_ecdf_base/resources/forms/sources.json).
+[`sources.json`](../../odoo_addons/l10n_lu_ecdf_base/resources/forms/sources.json).
 The 45 resources comprise 2023–2026 public fieldlists and arithmetic-rule PDFs
 for TVA_DECT, TVA_DECA, CA_PLANCOMPTA, CA_BILANABR and CA_COMPPABR, four standard
 mapping XML downloads, and the public eCDF XML v2 example. Extracted rule text
@@ -152,7 +152,7 @@ support or acceptance of newly generated annual XML.
 Reproduction tool: `scripts/verify_private_ecdf_reference.py` accepts explicit
 reference paths and expected source hash. It writes only source hashes, field
 counts, mismatch IDs and acceptance limitations. Results:
-[`private-reference-comparison.json`](examples/ecdf/private-reference-comparison.json).
+[`private-reference-comparison.json`](../examples/ecdf/private-reference-comparison.json).
 No original private XML/PDF/CSV is committed or included in addon resources/images.
 Other saved XML drafts are not used as accepted fixtures.
 
@@ -160,7 +160,7 @@ Other saved XML drafts are not used as accepted fixtures.
 
 `python scripts/generate_ecdf_samples.py --output /tmp/ecdf-samples` produces three
 synthetic XML/snapshot packages and hashes without network, credentials or Odoo.
-Retained samples: [`examples/ecdf`](examples/ecdf). Render the same snapshots through
+Retained samples: [`examples/ecdf`](../examples/ecdf). Render the same snapshots through
 `ecdf.filing.version.action_generate_pdf` in dedicated Odoo for the combined review
 PDF. XML is deterministic for identical facts and explicit transport values; PDF
 bytes can contain renderer metadata, so their archived hash is recorded rather
@@ -200,7 +200,7 @@ rollout.** No approval is required merely to finish this isolated implementation
   `509daa393e4df4896bcb8fe1fbae0e7582eca2136c7480da5fd4e28951e5e8dd`.
 - Real PDF rendering uses isolated Odoo HTTP, cron off, no host ports, synthetic
   company/CSV inputs, wkhtmltopdf 0.12.6.1. Temporary HTTP container stopped.
-- Matching retained [Odoo packages](examples/ecdf/odoo/) contain exact XML,
+- Matching retained [Odoo packages](../examples/ecdf/odoo/) contain exact XML,
   calculation JSON, validation report, review PDF and verified SHA-256 manifests.
   These differ from independent offline samples; never mix the two sets.
 - Annual accounts' exhaustive field-table review PDF is 58 pages for this minimal

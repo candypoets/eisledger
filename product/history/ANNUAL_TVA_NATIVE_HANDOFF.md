@@ -51,7 +51,7 @@ platform owns its installation and rollout. Tests then cover correct provider,
 company/period selection, faithful export and evidence retention.
 
 Active operator guidance:
-[annual-tva-preparation.md](../skills/odoo-accounting/references/annual-tva-preparation.md).
+[annual-tva-preparation.md](../../skills/odoo-accounting/references/annual-tva-preparation.md).
 
 ## Verification
 

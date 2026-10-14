@@ -43,7 +43,7 @@ and is currently 58 pages. These are review evidence PDFs, not official forms.
 Current developer XSD and complete conditional-rule validation are unavailable;
 read each validation report and the implementation report before rollout.
 
-Monthly TVA was added in [the monthly implementation report](../../MONTHLY_TVA_20260908.md).
+Monthly TVA was added in [the monthly implementation report](../../history/MONTHLY_TVA_20260908.md).
 
 `odoo/monthly/{2023,2024,2025,2026}/` contains four actual matching monthly
 XML/PDF packages, separate from the offline monthly example. Each manifest is

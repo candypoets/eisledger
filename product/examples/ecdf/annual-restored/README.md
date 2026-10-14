@@ -19,4 +19,4 @@ uv run --extra dev python scripts/verify_restored_annual_samples.py
 
 The driver compares exported tax/base values with Odoo invoice values and preserves them; it does not independently certify Odoo tax calculations or complete cash activity classification. Cash recognition is covered separately by `test_annual_cash_integration.py`, using native payment reconciliation and Odoo's exigibility domain.
 
-See [platform validation report](../../../ODOO_ANNUAL_RESTORATION_VALIDATION_20260908.md).
+See [platform validation report](../../../history/ODOO_ANNUAL_RESTORATION_VALIDATION_20260908.md).

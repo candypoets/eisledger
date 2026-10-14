@@ -26,7 +26,7 @@ The first fresh/upgrade runs each had one test failure: the Odoo-owner test mapp
 
 ## Same-snapshot real XML/PDF exports
 
-[Retained packages and driver](examples/ecdf/annual-restored/README.md): 12 real monthly versions, annual mapped office-cost ledger/reconciliation, standard scalar/repeated annex and separate TVA_DECAS. **15 packages**, all exact same-row XML/snapshot/validation/PDF exports. Annual amount comparisons use Odoo posted invoice totals, not independently recomputed tax. The office example explicitly maps general-expense input TVA to pinned leaf 085 and its dedicated input-tax account to annex 333 after checking the account contains no unrelated lines.
+[Retained packages and driver](../examples/ecdf/annual-restored/README.md): 12 real monthly versions, annual mapped office-cost ledger/reconciliation, standard scalar/repeated annex and separate TVA_DECAS. **15 packages**, all exact same-row XML/snapshot/validation/PDF exports. Annual amount comparisons use Odoo posted invoice totals, not independently recomputed tax. The office example explicitly maps general-expense input TVA to pinned leaf 085 and its dedicated input-tax account to annex 333 after checking the account contains no unrelated lines.
 
 `scripts/verify_restored_annual_samples.py` / package `comparison.json`: unchanged original v2 XSD validation using xmlschema; **1,018 XML numeric fields and 2,975 PDF rows** checked, plus annual choices, expense table text/amounts, file bytes/hashes and visible XML/snapshot digests. Zero mismatches. These checks establish local adapter/export consistency, not authority acceptance or independent certification of the underlying Odoo tax treatment.
 

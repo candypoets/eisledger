@@ -295,7 +295,7 @@ def main():
         verified = json.loads((reference/'candidate/verification.json').read_text())
         if original['status'] != 'execution_completed' or not verified['automated_complete']:
             raise ValueError('Performance reference must be completed and pass native/evidence gate')
-        if not (ROOT/'product/SOL_SPEED_AUDIT.md').is_file():
+        if not (ROOT/'product/history/SOL_SPEED_AUDIT.md').is_file():
             raise ValueError('Audit previous trace before next iteration')
         campaign = ROOT/'runtime'/('goal-speed-'+secrets.token_hex(8));campaign.mkdir(mode=0o700,parents=True)
         commit = subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
@@ -310,7 +310,7 @@ def main():
         save(campaign/'campaign.json',{'candidate':commit,'reference_campaign':str(reference),
             'reference_elapsed_seconds':original['elapsed_seconds'],'reference_candidate':json.loads((reference/'campaign.json').read_text())['candidate'],
             'agent_image':image,'native_addon_root':str(addon_root),'identical_sources':True,'equivalent_work_verified':False,
-            'audit_sha256':hashlib.sha256((ROOT/'product/SOL_SPEED_AUDIT.md').read_bytes()).hexdigest(),'status':'preparing'})
+            'audit_sha256':hashlib.sha256((ROOT/'product/history/SOL_SPEED_AUDIT.md').read_bytes()).hexdigest(),'status':'preparing'})
         print('Campaign '+str(campaign),flush=True)
         prepared = prepare_route(campaign,'candidate',campaign/'candidate-source',addon_root,sources,image)
         # Preserve trusted fixture clock across midnight; mail cannot supply it.

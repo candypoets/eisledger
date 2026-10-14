@@ -1,3 +1,5 @@
+> **Retired design.** Delegated contributor intake is disabled (`contributor_intake_disabled`); one verified sender manages one legal entity. See [single-company contract](SINGLE_COMPANY.md).
+
 # Vault email contributors — design handoff
 
 Design owner: wP:p3. Frontend: wP:p4. Platform: wP:p5. Product: wP:p2.

@@ -23,7 +23,7 @@ It does **not** label the whole addon or all client preparation complete.
 
 ## Specifications and concrete corrections
 
-The [source manifest](../odoo_addons/l10n_lu_ecdf_base/resources/forms/sources.json)
+The [source manifest](../../odoo_addons/l10n_lu_ecdf_base/resources/forms/sources.json)
 records URL, retrieval date, model/year and SHA-256. New resources include four
 independent TVA_DECAS fieldlist/rule pairs, the official v2 XSD and technical PDF.
 Existing original resources are preserved. Derived JSON now includes conditional
@@ -60,7 +60,7 @@ Concrete defects corrected during expansion:
 ## Preparation contract
 
 Detailed operator API and examples:
-[annual-tva-preparation.md](../skills/odoo-accounting/references/annual-tva-preparation.md).
+[annual-tva-preparation.md](../../skills/odoo-accounting/references/annual-tva-preparation.md).
 
 `source_mode='ledger'` performs fresh posted-ledger computation on preparation.
 Map actual tenant account IDs to annual fields with explicit debit/credit sign and
@@ -105,7 +105,7 @@ precedence for implementation; full version equivalence was not established.
   real XML/PDF passes. Office expense and input VAT are explicitly classified into
   annex 332/333 and deduction 085. Annual 103/104/105 are 183.60/8.50/175.10;
   monthly differences are zero. Missing mappings/months retain precise exceptions.
-- [Sixteen retained packages](examples/ecdf/annual-expanded/README.md) pass independent
+- [Sixteen retained packages](../examples/ecdf/annual-expanded/README.md) pass independent
   unchanged-v2-XSD, byte/hash, choice/table and PDF checks: **1,068 emitted XML
   numeric fields and 3,419 PDF snapshot rows, zero mismatches**.
 - A later cash-helper-only malformed-input fix was tested separately through the

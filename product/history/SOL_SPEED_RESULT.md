@@ -39,7 +39,7 @@ not represented as fully complete or submission-ready where those exceptions app
 
 One continuous gpt-6.1-sol operator uses the existing provider-neutral runtime and
 Odoo boundary. Public `eisledger-odoo` inspect/apply/settle/status contracts and the
-[workbench skill](../skills/accounting-workbench/SKILL.md) guide source selections,
+[workbench skill](../../skills/accounting-workbench/SKILL.md) guide source selections,
 native recipes, selected JEV bank reconciliation, idempotent receipts/recovery,
 native VAT/fiscal fixed-point settlement, artifact inspection and compact handoff.
 Exact saved fields need no code browsing or RPC. Full evidence remains durable.
@@ -63,4 +63,4 @@ deployment, real-client database mutation or other-worktree changes.
 [All measurements and exact evidence paths](SOL_BENCHMARK_RESULTS.json),
 [optimization journal and failed approaches](SOL_SPEED_AUDIT.md),
 [architecture/benchmark plan](SOL_WORKBENCH_OPTIMIZATION.md).
-Regenerate metadata with `PYTHONPATH=src .venv/bin/python acceptance/goal_benchmark_report.py --output product/SOL_BENCHMARK_RESULTS.json`.
+Regenerate metadata with `PYTHONPATH=src .venv/bin/python acceptance/goal_benchmark_report.py --output product/history/SOL_BENCHMARK_RESULTS.json`.
