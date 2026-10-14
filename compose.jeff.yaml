@@ -78,3 +78,8 @@ networks:
     ipam:
       config:
         - subnet: 10.252.77.0/24
+  # Docker's default address pools are exhausted on this host.
+  odoo-db:
+    ipam:
+      config:
+        - subnet: 10.252.78.0/24
