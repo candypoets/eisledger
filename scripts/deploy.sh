@@ -42,7 +42,8 @@ done
 if has odoo; then
   # Tenant bootstrap must extend the serving image's exact layers (same addons).
   serving=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q odoo)")
-  bootstrap=$(docker compose config --images | grep -- '-odoo-bootstrap:' | head -n 1)
+  # The bootstrap image belongs to the build-only profile.
+  bootstrap=$(docker compose --profile build-only config --images | grep -- '-odoo-bootstrap:' | head -n 1)
   serving_layers=$(docker image inspect --format '{{range .RootFS.Layers}}{{.}} {{end}}' "$serving")
   bootstrap_layers=$(docker image inspect --format '{{range .RootFS.Layers}}{{.}} {{end}}' "$bootstrap")
   case "$bootstrap_layers" in
