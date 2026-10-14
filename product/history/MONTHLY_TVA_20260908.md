@@ -20,7 +20,7 @@ Source TVA version is **17.0.5.0.0**; eCDF base **17.0.3.0.0**; annual accounts
 remains **17.0.2.0.0**. Existing serving versions are not changed by these edits.
 
 Eight original monthly resources are newly pinned: fieldlist and arithmetic-rule
-PDF for each year. The [source manifest](../odoo_addons/l10n_lu_ecdf_base/resources/forms/sources.json)
+PDF for each year. The [source manifest](../../odoo_addons/l10n_lu_ecdf_base/resources/forms/sources.json)
 records original URLs, retrieval date, model/year and SHA-256. Original bytes are
 preserved; derived text/JSON is reproducible with `scripts/compile_ecdf_profiles.py`.
 Official discovery uses the [eCDF form catalogue](https://ecdf.b2g.etat.lu/ecdf/forms)
@@ -72,8 +72,8 @@ annual annexes or any external filing path.
   snapshot/XML hashes, mocked PDF storage/filename checks, recomputation/frequency
   invalidation, leap-year rejection and preserved quarterly default. Real renderer
   validation is recorded separately below; mocked output is never a sample PDF.
-- Offline monthly example: [monthly-2024-02.xml](examples/ecdf/monthly-2024-02.xml),
-  adjacent snapshot and [validation manifest](examples/ecdf/validation.json).
+- Offline monthly example: [monthly-2024-02.xml](../examples/ecdf/monthly-2024-02.xml),
+  adjacent snapshot and [validation manifest](../examples/ecdf/validation.json).
   Reproduce with `.venv/bin/python scripts/generate_ecdf_samples.py --output /tmp/ecdf-samples`.
 
 - Isolated Odoo fresh installation and committed-baseline upgrade: **87 tests
@@ -90,8 +90,8 @@ annual annexes or any external filing path.
   protection and all exported hashes: **zero mismatches**. First-page visual
   inspection is readable. This is a review table, not an official interactive form.
 
-[Matching packages](examples/ecdf/odoo/monthly/) and
-[comparison results](examples/ecdf/odoo/monthly/comparison.json) are synthetic only.
+[Matching packages](../examples/ecdf/odoo/monthly/) and
+[comparison results](../examples/ecdf/odoo/monthly/comparison.json) are synthetic only.
 Reproduce the offline comparison:
 
 ```sh

@@ -191,8 +191,8 @@ Prepared from repository scenario definitions and recorded reports, reviewed on 
 - `acceptance/FULL_YEAR_SCENARIOS.md` and `acceptance/year_scenarios/README.md` — seven journeys and fixture limitations.
 - `acceptance/PARALLEL_STRESS.md` — document-handling cases.
 - `acceptance/PROACTIVE_PREPARATION.md` — separate preparation journey.
-- `product/FOCUSED_LUNA_20260916.md` — focused TVA/year-end outcomes.
-- `product/MODEL_COMPARISON_20260916.md` — one-month payroll comparison and hours finding.
-- `product/FULL_YEAR_PARALLEL_20260915.md` — dated full-year campaign outcome.
+- `product/history/FOCUSED_LUNA_20260916.md` — focused TVA/year-end outcomes.
+- `product/history/MODEL_COMPARISON_20260916.md` — one-month payroll comparison and hours finding.
+- `product/history/FULL_YEAR_PARALLEL_20260915.md` — dated full-year campaign outcome.
 
 The accompanying source bundle contains only the frozen fictional full-year documents and readable stage messages, plus this guide. It excludes execution logs, credentials, client workspaces and private automated answer keys. It is intended for human review, not for feeding future evidence or expected outcomes into an agent test.

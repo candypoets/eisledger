@@ -1,3 +1,5 @@
+> **Historical record (2026-09-17).** Accurate for its date only; the current solo operator tool surface is described in [solo operator tools](../SOLO_OPERATOR_TOOLS.md).
+
 # Odoo report and tool ergonomics
 
 Source implementation only. No deployment, paid replay, live Odoo mutation,

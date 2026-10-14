@@ -36,6 +36,6 @@ integration run must adapt the database assertions and use its own temporary out
 paths, retaining the same fixture facts and execution sequence. The old-source
 baseline must contain the annual model; committed HEAD at audit time did not.
 
-See the [implementation report](../../../TVA_COMPLETION_20260908.md) and
-[platform evidence](../../../ODOO_ANNUAL_LEDGER_VALIDATION_20260908.md) for isolation,
+See the [implementation report](../../../history/TVA_COMPLETION_20260908.md) and
+[platform evidence](../../../history/ODOO_ANNUAL_LEDGER_VALIDATION_20260908.md) for isolation,
 source snapshots, upgrade checks, dependency image and remaining completion tasks.

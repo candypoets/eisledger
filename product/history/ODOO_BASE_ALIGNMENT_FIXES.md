@@ -97,7 +97,7 @@ and rollback plan. Ordinary application deployment is not an Odoo addon upgrade.
 
 Detailed frozen-source, migration and artifact evidence:
 [platform validation report](ODOO_BASE_ALIGNMENT_VALIDATION_20260908.md).
-Reproducible synthetic examples: [base-alignment packages](examples/ecdf/base-alignment/README.md).
+Reproducible synthetic examples: [base-alignment packages](../examples/ecdf/base-alignment/README.md).
 The final preservation result covers the recorded available payloads; unrelated
 pre-existing missing file-backed attachments in the inherited synthetic filestore
 are explicitly excluded by the platform report, not claimed recovered.

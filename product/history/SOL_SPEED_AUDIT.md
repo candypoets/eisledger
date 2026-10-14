@@ -1189,7 +1189,7 @@ variance/novel accounting coverage require a separate matched matrix before
 claiming broader speed guarantees.
 
 Metadata-only regeneration: acceptance/goal_benchmark_report.py writes
-product/SOL_BENCHMARK_RESULTS.json from retained nativeMAX/CLI/verification/
+product/history/SOL_BENCHMARK_RESULTS.json from retained nativeMAX/CLI/verification/
 manual receipts, including every completed matched iteration and frozenreplica,
 corrected tool/file/model/RPC definitions and exact evidence paths. No financial
 calculation/network/auth/source mutation. Final architecture ordinary regression

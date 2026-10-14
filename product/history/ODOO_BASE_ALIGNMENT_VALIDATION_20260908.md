@@ -14,7 +14,7 @@ Completed without deployment, client-ledger changes or authority submission.
 
 ## Artifacts and reproduction
 
-[Samples, exact driver, checker and source/image provenance](examples/ecdf/base-alignment/README.md). [Machine-readable comparison](examples/ecdf/base-alignment/comparison.json).
+[Samples, exact driver, checker and source/image provenance](../examples/ecdf/base-alignment/README.md). [Machine-readable comparison](../examples/ecdf/base-alignment/comparison.json).
 
 Local logs: `/tmp/eisledger-alignment-TV1w8aF5/fresh.log`, `upgrade.log`, `capture.log`, `check.log`, `packages.log`. Frozen source archive SHA-256: `5350adff79d5d228f86ae2829966f92714789ae0aae64f9444380b4e800662ad`. Dedicated image SHA-256: `8d69942564b1efaed8085738b644480f4909aae4ff4e093371d919dc1ad076a7`.
 

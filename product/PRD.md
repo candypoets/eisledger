@@ -1,6 +1,6 @@
 # Eisledger
 
-Eisledger is an email-first automated accounting service for Luxembourg small businesses, with transparent annual pricing including professional review and submission for the agreed scope; see [approved pricing](COMMERCIAL_DECISIONS.md).
+Eisledger is an email-first automated accounting service for Luxembourg small businesses, with transparent pricing that includes professional review and submission for the purchased scope; [approved commercial decisions](COMMERCIAL_DECISIONS.md) are the single pricing source.
 
 ## Already implemented
 
@@ -14,6 +14,8 @@ Eisledger is an email-first automated accounting service for Luxembourg small bu
 - Payroll preparation generates validated DECSAL, DECMAL, DECAFF, RTS XML, ECSP XML, review workpapers, and annual salary certificates without claiming filing.
 - The read-only Vault uses emailed expiring links and short-lived secure sessions without customer accounts, passwords, or permanent logins.
 - The Vault projects company data, financial summaries, ledger and account details, payroll and declarations, TVA, year-end, correspondence, review evidence, and safe downloads without exposing Odoo.
+- Stripe billing (sandbox or live by configuration) covers the annual subscription checkout and webhooks plus one-time per-period professional-service purchases bound to tenant, service, period, quantity and terms version (`src/eisledger/stripe_billing.py`, `src/eisledger/service_billing.py`).
+- One verified sender manages one legal entity; delegated contributor intake is disabled (`contributor_intake_disabled`).
 
 ## Left to implement
 
@@ -23,7 +25,7 @@ Eisledger is an email-first automated accounting service for Luxembourg small bu
 - Owner-money workflows covering remuneration choices, dividends, shareholder loans and repayments, interest, reimbursements, contributions, and drawings.
 - Controlled document drafting from approved templates and verified ledger facts, with immutable versions, missing-term blockers, and human review for obligations.
 - Narrow Vault actions for TVA, year-end, invoicing, owner-money, and drafted documents while requests remain email-first.
-- Billing for approved annual packages and payroll pricing, with professional review and submission included for agreed scope and separately quoted additional work.
+- Quotes and billing for separately quoted additional work (monthly TVA, catch-up and complex scope).
 - A professional review queue with evidence packages, changes, approval, responsibility, and an audit trail.
 - Authorized professional submission to Luxembourg authorities with verifiable receipts and client notification.
 
@@ -38,6 +40,7 @@ Eisledger is an email-first automated accounting service for Luxembourg small bu
 
 [Architecture and data ownership](ARCHITECTURE.md) describes the implemented
 source, schema migrations and worker contract. The Vault's accounting/evidence
-views remain read-only; narrow owner contributor controls and filing-handoff
-intake exist, while completed professional review, commercial entitlement and
-authoritative submission remain separate unfinished product work.
+views remain read-only; contributor intake is disabled, filing-handoff intake
+exists, and paid service purchases record entitlement evidence, while completed
+professional review and authoritative submission remain separate unfinished
+product work.

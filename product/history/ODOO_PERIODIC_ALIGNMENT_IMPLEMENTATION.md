@@ -32,4 +32,4 @@ The first development run exposed three older at-install fixtures relying on def
 Combined fresh/upgrade and same-snapshot real periodic/year-end XML/PDF checks remain pending all-addon readiness. None of the above constitutes authority acceptance or independent certification of Odoo's underlying tax calculation.
 # Final combined validation
 
-Completed isolated fresh/upgrade and real XML/PDF checks: see [final validation report](ODOO_BASE_ALIGNMENT_VALIDATION_20260908.md) and [retained synthetic artifacts](examples/ecdf/base-alignment/README.md). Temporary HTTP stopped; no deployment.
+Completed isolated fresh/upgrade and real XML/PDF checks: see [final validation report](ODOO_BASE_ALIGNMENT_VALIDATION_20260908.md) and [retained synthetic artifacts](../examples/ecdf/base-alignment/README.md). Temporary HTTP stopped; no deployment.

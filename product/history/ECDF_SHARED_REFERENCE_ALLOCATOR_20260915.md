@@ -11,7 +11,7 @@ orchestrators and all tenant databases. Tenant-scoped bearer tokens authenticate
 API payload has only `{prefix, request_key}` where request_key is a SHA-256 fingerprint.
 No caller-selected tenant ID, accounting values, tenant enumeration or registration API exists.
 The orchestrator-only provisioning path registers token hashes and saves each tenant token.
-See [platform contract](ECDF_ALLOCATOR_PLATFORM.md).
+See [platform contract](../ECDF_ALLOCATOR_PLATFORM.md).
 
 `POST /internal/ecdf/references` returns `{reference, request_key}`. Transactional
 `BEGIN IMMEDIATE` reservations have unique constraints on the full reference, prefix/second/

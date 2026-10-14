@@ -80,8 +80,8 @@ reference was used or copied into fixtures/images in this restoration.
   the same addon snapshot. Final rendering had no warnings; temporary HTTP stopped.
 - These are dedicated synthetic-database checks, not production readiness or
   deployment evidence. Sample packages and their reproducible driver are in
-  [annual-restored](examples/ecdf/annual-restored/README.md); exact comparison
-  results are in [comparison.json](examples/ecdf/annual-restored/comparison.json).
+  [annual-restored](../examples/ecdf/annual-restored/README.md); exact comparison
+  results are in [comparison.json](../examples/ecdf/annual-restored/comparison.json).
 - `git diff --check` passed.
 
 Frozen source/image hashes, migration details, initial failed test and PDF-asset
@@ -98,4 +98,4 @@ for rollback; do not downgrade a migrated database by swapping Python code alone
 No client database is a test target or template. Validate restoration in dedicated
 synthetic databases before requesting production rollout approval.
 
-Operator contract: [annual TVA preparation](../skills/odoo-accounting/references/annual-tva-preparation.md).
+Operator contract: [annual TVA preparation](../../skills/odoo-accounting/references/annual-tva-preparation.md).

@@ -1,3 +1,5 @@
+> **Positioning superseded.** "Automation starts free" is replaced by the EUR 99/year subscription plus one-time per-period service packages; see [approved commercial decisions](COMMERCIAL_DECISIONS.md).
+
 # Meet your AI accountant
 
 Ask anything. Email Eisledger a question, invoice, receipt, bank document, or tax concern and get an immediate answer in clear, everyday language.
