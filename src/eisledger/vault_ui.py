@@ -2,8 +2,7 @@
 
 The vault gateway API stays JSON. These renderings expose the same payloads on
 separate authenticated ``/vault/app`` routes. Every page is
-read-only for accounting records. Company also exposes owner-only email contributor
-management. An application-owned script changes the selected year. There are no uploads, payments, signing or filing approvals. Anything that changes the books happens by
+read-only for accounting records. An application-owned script changes the selected year. There are no uploads, payments, signing or filing approvals. Anything that changes the books happens by
 email. All interpolated values are HTML-escaped; the CSP permits only same-origin external scripts.
 """
 
@@ -255,48 +254,6 @@ th.number, td.number { text-align: right; }
 .slot-name { font-weight: 550; }
 .slot-note { display: block; color: var(--muted); font-size: 13px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.contributors-section { padding: 36px 0 64px; }
-.contributor-heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; }
-.contributors-section h2 { font-size: 34px; }
-.contributors-intro { max-width: 700px; color: var(--muted); }
-.contributor-table { width: 100%; border-collapse: collapse; margin: 30px 0; }
-.contributor-table th { text-align: left; font: 550 11px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 14px 12px 14px 0; border-bottom: 1px solid var(--fg); }
-.contributor-table td { padding: 20px 12px 20px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
-.contributor-table strong { display: block; font-weight: 550; overflow-wrap: anywhere; }
-.contributor-table small { display: block; color: var(--muted); overflow-wrap: anywhere; }
-.contributor-table .quiet-button { color: var(--accent); min-height: 44px; font: 550 14px var(--font-body); text-transform: none; letter-spacing: normal; }
-.contributor-meta { margin: 12px 0 0; color: var(--muted); font-size: 13px; max-width: 760px; }
-.contributor-state { font: 550 11px var(--font-mono); text-transform: uppercase; letter-spacing: .04em; }
-.contributor-active { color: var(--success); }
-.contributor-suspended { color: var(--accent); }
-.contributor-form { padding: 24px 0; border-block: 1px solid var(--border); margin-top: 28px; }
-.contributor-form h3 { font-size: 25px; margin-bottom: 20px; }
-.contributor-fields { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; max-width: 800px; }
-.contributor-form label { display: block; margin-bottom: 7px; font-size: 14px; }
-.contributor-form input { width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); font: inherit; }
-.contributor-button, .contributor-cancel { display: inline-block; box-sizing: border-box; min-height: 44px; padding: 10px 16px; border: 1px solid var(--fg); background: var(--fg); color: var(--surface); font: 550 14px/22px var(--font-body); cursor: pointer; text-decoration: none; }
-.contributor-cancel { background: transparent; color: var(--fg); border-color: var(--border); }
-.contributor-actions { display: flex; gap: 12px; margin-top: 20px; }
-.contributor-empty { padding: 32px 0; border-block: 1px solid var(--border); margin: 28px 0; }
-.contributor-empty h3 { font-size: 25px; }
-.contributor-empty p { color: var(--muted); }
-.contributor-example { border-top: 1px solid var(--border); padding-top: 30px; display: grid; grid-template-columns: .85fr 1.15fr; gap: 48px; }
-.contributor-example h3 { font-size: 25px; }
-.contributor-example p { color: var(--muted); max-width: 620px; }
-.contributor-example dl { margin: 18px 0; display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 6px 18px; font-size: 14px; }
-.contributor-example dt { color: var(--muted); }
-.contributor-example dd { margin: 0; overflow-wrap: anywhere; }
-.contributor-error { color: var(--accent); margin: 18px 0; }
-@media (max-width: 700px) {
-  .contributor-fields, .contributor-example { grid-template-columns: 1fr; gap: 20px; }
-  .contributor-table thead { display: none; }
-  .contributor-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid var(--border); padding: 16px 0; }
-  .contributor-table td { display: block; border: 0; padding: 5px 0; grid-column: 1; }
-  .contributor-table td:not([data-label])::before { content: none; }
-  .contributor-table td:last-child { grid-column: 2; grid-row: 1/5; }
-  .contributor-table td[data-label]:before { content: attr(data-label) ': '; color: var(--muted); }
-  .contributors-section h2 { font-size: 29px; }
-}
 .facts { margin: 0; border-top: 1px solid var(--fg); }
 .fact {
   display: grid;
@@ -1038,7 +995,6 @@ def _shell(
     contact_email: str | None,
     description: str | None = None,
     year_context: dict[str, Any] | None = None,
-    contributor_management: bool = False,
 ) -> str:
     company_name = str(company or "").strip() or "Eisledger Ledger"
     subject = f"{company_name} — Ledger" if company else None
@@ -1050,9 +1006,6 @@ def _shell(
     )
     contact = _contact_phrase(contact_email, subject)
     reassurance = (
-        "Your accounting records are read-only. Here you can manage who may send documents by email. "
-        "Contributors cannot open Ledger or receive accounting replies. Your secure session ends, your records do not."
-        if contributor_management else
         "This is your read-only window. Nothing here can be changed, signed, or submitted, and nothing "
         "charges you: payments happen only on Stripe’s own pages, when you choose to go there. "
         "Your documents are stored safely; this secure session ends, your records do not."
@@ -2112,43 +2065,12 @@ def render_payroll(
     )
 
 
-_CONTRIBUTOR_ERRORS = {
-    "invalid_input": "Enter a valid email address and check the optional label.",
-    "invalid_csrf": "This page could not authorise the change. Reload Ledger and try again.",
-    "invalid_origin": "This page could not authorise the change. Reload Ledger and try again.",
-    "contributor_limit": "You can have up to 20 contributors. Remove one before adding another.",
-    "not_found": "This contributor is no longer available. Reload the list before trying again.",
-}
-
-
-def _contributor_date(value: Any) -> str:
-    if not isinstance(value, str) or not value:
-        return "Not available"
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if parsed.tzinfo is None:
-            return "Not available"
-        parsed = parsed.astimezone(timezone.utc)
-        return f"{parsed.day} {_MONTHS_LONG[parsed.month - 1]} {parsed.year}, {parsed:%H:%M} UTC"
-    except ValueError:
-        return "Not available"
-
-
-def _render_contributors(payload: dict[str, Any] | None) -> str:
-    # Historical grants are retained privately; new delegated intake is retired.
-    return ""
-
-
-
-
-
 def render_company(
     payload: dict[str, Any],
     *,
     company: str | None = None,
     contact_email: str | None = None,
     year_context: dict[str, Any] | None = None,
-    contributors: dict[str, Any] | None = None,
 ) -> str:
     profile = payload.get("company")
     profile = profile if isinstance(profile, dict) else {}
@@ -2175,7 +2097,6 @@ def render_company(
     contact = _contact_phrase(contact_email, "Company details")
     if _contact(contact_email):
         contact = f"email {contact}"
-    contributor_section = _render_contributors(contributors)
     body = f"""
 <section class="shell hero" aria-labelledby="page-title">
   <p class="eyebrow">Settings</p>
@@ -2187,11 +2108,9 @@ def render_company(
   {facts}
   <p class="orientation">If any of these details are wrong or out of date, {contact}.</p>
 </section>
-{contributor_section}
 """
     return _shell(
         title="Settings",
-        contributor_management=bool(contributor_section),
         active="company",
         body=body,
         year_context=year_context,

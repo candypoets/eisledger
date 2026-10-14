@@ -50,7 +50,7 @@ def test_feedback_preserves_rejected_candidate_and_only_returns_static_errors(tm
         agent_runner._validate_final_with_repair(path)
 
 
-@pytest.mark.parametrize('correct_after', [1, 2, None])
+@pytest.mark.parametrize('correct_after', [1, None])
 def test_real_feedback_resumes_same_session_without_restarting_accounting(
         tmp_path, monkeypatch, correct_after):
     job, calls, build, _ = setup_run(tmp_path, monkeypatch)
@@ -65,26 +65,25 @@ def test_real_feedback_resumes_same_session_without_restarting_accounting(
         from pathlib import Path
         completed = fake_run(command, **kwargs)
         path = Path(command[command.index('--output-last-message') + 1])
-        if path.name not in {'codex-process.json', 'codex-reconcile.json'}:
-            candidates.append(path)
-            correction = len(candidates) - 1
-            value = corrected if correct_after is not None and correction >= correct_after else rejected
-            path.write_text(json.dumps(value))
+        candidates.append(path)
+        correction = len(candidates) - 1
+        value = corrected if correct_after is not None and correction >= correct_after else rejected
+        path.write_text(json.dumps(value))
         return completed
 
     monkeypatch.setattr(codex_workflow.subprocess, 'run', run)
     if correct_after is None:
         with pytest.raises(RuntimeError, match='correction limit exhausted'):
             codex_workflow.run_workflow(job, tmp_path, 'Accounting job', build,
-                validation_feedback=agent_runner._final_validation_feedback, strategy="three-pass-baseline")
-        assert len(calls) == 5
+                validation_feedback=agent_runner._final_validation_feedback)
+        assert len(calls) == 2
         assert not (job / 'codex-final.before-correction.json').exists()
     else:
         final = codex_workflow.run_workflow(job, tmp_path, 'Accounting job', build,
-            validation_feedback=agent_runner._final_validation_feedback, strategy="three-pass-baseline")
+            validation_feedback=agent_runner._final_validation_feedback)
         actual = agent_runner._validate_final_with_repair(final)
         assert actual == corrected
-        assert len(calls) == 3 + correct_after
+        assert len(calls) == 1 + correct_after
         assert json.loads((job / 'codex-final.before-correction.json').read_text()) == rejected
         for before, after in zip(rejected['filing_preparations'], actual['filing_preparations']):
             assert before['artifacts'] == after['artifacts']
@@ -92,10 +91,10 @@ def test_real_feedback_resumes_same_session_without_restarting_accounting(
             assert before['checks'] == after['checks']
         assert actual['summary']['odoo_records'] == rejected['summary']['odoo_records']
     phases = json.loads((job / 'codex-workflow.json').read_text())['passes']
-    assert [p['phase'] for p in phases[:3]] == ['process', 'reconcile', 'verify']
-    assert all(p['phase'].startswith('correct-') for p in phases[3:])
-    assert phases[2]['validation_errors'][0]['location'] == ['filing_preparations', 0]
-    assert all('resume' in cmd and cmd[-2] == SESSION for cmd, _ in calls[3:])
+    assert phases[0]['phase'] == 'account'
+    assert all(p['phase'].startswith('correct-') for p in phases[1:])
+    assert phases[0]['validation_errors'][0]['location'] == ['filing_preparations', 0]
+    assert all('resume' in cmd and cmd[-2] == SESSION for cmd, _ in calls[1:])
     budgets = [kwargs['timeout'] for _, kwargs in calls]
     assert all(a > b for a, b in zip(budgets, budgets[1:]))
     assert not (job / 'result.json').exists()  # No intermediate candidate delivered.

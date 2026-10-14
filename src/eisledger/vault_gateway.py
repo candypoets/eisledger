@@ -189,7 +189,7 @@ def create_vault_app(
         if not result.get("ok"):
             error = result.get("error", "request_failed")
             status = {"unauthorized": 401, "owner_required": 403, "invalid_csrf": 403,
-                      "not_found": 404, "contributor_limit": 409, "invalid_input": 400}.get(error, 503)
+                      "not_found": 404, "invalid_input": 400}.get(error, 503)
             raise HTTPException(status_code=status, detail=error)
         return result
 
@@ -220,28 +220,14 @@ def create_vault_app(
                 values = {key: value[0] for key, value in parsed.items()}
             else:
                 raise ValueError
-            allowed = {"email", "label", "csrf_token"} if action == "add" else {"csrf_token"}
-            if not isinstance(values, dict) or set(values) - allowed or any(not isinstance(v, str) for v in values.values()):
+            if not isinstance(values, dict) or set(values) - {"csrf_token"} or any(not isinstance(v, str) for v in values.values()):
                 raise ValueError
         except (ValueError, UnicodeError):
             raise HTTPException(400, detail="invalid_input") from None
-        try:
-            result = contributor_result(f"contributors_{action}", session, **values, **({"id": grant_id} if action == "remove" else {}))
-        except HTTPException as exc:
-            if content_type != "application/x-www-form-urlencoded":
-                raise
-            # Render only after a fresh owner check. Never echo stale CSRF tokens.
-            current = contributor_result("contributors_list", session)
-            current.update(error=exc.detail, form_values={k: values.get(k, "")[:254] for k in ("email", "label")})
-            identity = authorized(session)
-            return render_page(identity, "company", vault_ui.render_company, contributors=current, response_status=exc.status_code)
+        result = contributor_result(f"contributors_{action}", session, **values, id=grant_id)
         if content_type == "application/x-www-form-urlencoded":
             return RedirectResponse("/vault/app/company", status_code=303)
         return JSONResponse(result, headers={"Cache-Control": "private, no-store"})
-
-    @application.post("/vault/contributors/add")
-    async def contributor_add(request: Request, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
-        return await mutate_contributor(request, "add", session)
 
     @application.post("/vault/contributors/{grant_id}/remove")
     async def contributor_remove(grant_id: str, request: Request, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> Response:
@@ -537,9 +523,7 @@ def create_vault_app(
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> Response:
         identity = authorized(session)
-        result = control.call("contributors_list", session=session or "")
-        return render_page(identity, "company", vault_ui.render_company, year=year,
-                           contributors=result if result.get("ok") else None)
+        return render_page(identity, "company", vault_ui.render_company, year=year)
 
     @application.get("/vault/app/accounts/{handle}")
     def app_account(

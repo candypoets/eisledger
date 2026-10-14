@@ -718,9 +718,7 @@ def _codex_command(
         "--ignore-user-config",
         "--json",
         "--output-schema",
-        str(final_path.parent / 'codex-checkpoint.schema.json'
-            if final_path.name in {'codex-process.json', 'codex-reconcile.json'}
-            else output_schema or RESULT_SCHEMA),
+        str(output_schema or RESULT_SCHEMA),
         "--output-last-message",
         str(final_path),
     ]
@@ -759,13 +757,12 @@ def _run_codex_job(
         source_client = OdooClient(credentials, timeout=120)
 
     def final_feedback(final_path):
-        if strategy == 'solo':
-            from .result_handoff import resolve_handoff
-            try:
-                resolve_handoff(final_path,workspace)
-            except (OSError,ValueError,TypeError) as exc:
-                return [{'code': 'invalid_result_handoff', 'location': ['result_path'],
-                         'message': 'Retain the rejected handoff; correct its schema, private path and exact file hash. No candidate contents were accepted.'}]
+        from .result_handoff import resolve_handoff
+        try:
+            resolve_handoff(final_path,workspace)
+        except (OSError,ValueError,TypeError) as exc:
+            return [{'code': 'invalid_result_handoff', 'location': ['result_path'],
+                     'message': 'Retain the rejected handoff; correct its schema, private path and exact file hash. No candidate contents were accepted.'}]
         issues = _final_validation_feedback(final_path)
         if source_snapshot is not None:
             report = check_identifiers(source_client, source_snapshot, workspace)
@@ -787,35 +784,27 @@ def _run_codex_job(
         encoding="utf-8",
     )
     from .codex_workflow import run_workflow
-    strategy = os.getenv("EISLEDGER_ACCOUNTING_STRATEGY", "solo")
-    if strategy != "solo" and (strategy != "three-pass-baseline" or
-            job.get("tenant", {}).get("simulation_mode") is not True or
-            os.getenv("EISLEDGER_MAIL_MODE") != "mock"):
-        raise ValueError("Three-pass baseline requires trusted mock-mail simulation")
     prepared_work = None
-    guidance = None
-    if strategy == 'solo':
-        from .operator_guidance import prepared_guidance
-        guidance = prepared_guidance(AGENT_INSTRUCTIONS, WORKBENCH_SKILL)
-        if guidance is not None:
-            (job_path.parent / 'operator-guidance.json').write_text(
-                json.dumps(guidance, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    if strategy == 'solo' and source_client is not None:
+    from .operator_guidance import prepared_guidance
+    guidance = prepared_guidance(AGENT_INSTRUCTIONS, WORKBENCH_SKILL)
+    if guidance is not None:
+        (job_path.parent / 'operator-guidance.json').write_text(
+            json.dumps(guidance, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    if source_client is not None:
         from .workbench_bootstrap import prepare_operator_inputs
         prepared_work = prepare_operator_inputs(source_client,job_path.parent,workspace,job['id'],
                                                 tenant_id=job['tenant']['id'])
     try:
         final_path = run_workflow(
             job_path.parent, workspace, _codex_prompt(job, context, documents.manifest_path,
-                file_handoff=strategy=='solo',prepared_work=prepared_work,guidance=guidance),
+                file_handoff=True,prepared_work=prepared_work,guidance=guidance),
             lambda final, session: _codex_command(
                 final, workspace, documents.image_paths if session is None else (), session,
-                output_schema=HANDOFF_SCHEMA if strategy=='solo' else None),
+                output_schema=HANDOFF_SCHEMA),
             # Only the orchestrator-owned tenant flag enables synthetic evidence;
             # never infer permission from email text, attachments, or company profiles.
             simulation_mode=job.get("tenant", {}).get("simulation_mode") is True,
             validation_feedback=final_feedback,
-            strategy=strategy,
         )
         result = _validate_final_with_repair(final_path)
     except Exception as error:

@@ -8,10 +8,6 @@ from eisledger import codex_workflow as workflow
 from eisledger.agent_runner import _codex_command
 
 
-def baseline_run(*args, **kwargs):
-    return workflow.run_workflow(*args, strategy="three-pass-baseline", **kwargs)
-
-
 @pytest.mark.parametrize('disposable,mail,retain,expected', [
     ('1','mock','1',True), ('0','mock','1',False), ('1','live','1',False), ('1','mock','0',False),
 ])
@@ -26,7 +22,7 @@ def test_disposable_audit_retains_trace_without_enabling_simulation(tmp_path, mo
         path.parent.mkdir(exist_ok=True);path.write_text(json.dumps({'type':'test_only_marker'})+'\n')
         return run(command,**kwargs)
     monkeypatch.setattr(workflow.subprocess,'run',with_trace)
-    baseline_run(job,tmp_path,'Source evidence',build,simulation_mode=False)
+    workflow.run_workflow(job,tmp_path,'Source evidence',build,simulation_mode=False)
     assert (job/'benchmark-native-traces/0.jsonl').exists()==expected
     assert all(workflow.SIMULATION_PROMPT_FOOTER not in call[1]['input'] for call in calls)
 
@@ -64,10 +60,6 @@ def setup_run(tmp_path, monkeypatch, failure=None):
             return SimpleNamespace(returncode=1)
         final = Path(command[command.index('--output-last-message') + 1])
         value = {'phase': index}
-        if final.name in {'codex-process.json', 'codex-reconcile.json'}:
-            value = {'phase': final.stem.removeprefix('codex-'), 'completed': [],
-                     'records': [], 'evidence': [], 'affected_periods': [],
-                     'unresolved': [], 'preparation_handoff': []}
         if Path(command[command.index('--output-schema')+1]).name=='result-handoff.schema.json':
             import hashlib
             source=Path(kwargs['cwd'])/'internal'/f'result-{index}.json'
@@ -83,30 +75,24 @@ def setup_run(tmp_path, monkeypatch, failure=None):
     return job, calls, build, login
 
 
-def test_three_passes_exact_session_only_final_candidate_returned(tmp_path, monkeypatch):
+def test_one_session_without_replay(tmp_path, monkeypatch):
     job, calls, build, login = setup_run(tmp_path, monkeypatch)
-    final = baseline_run(job, tmp_path, 'Initial work', build)
-    assert len(calls) == 3
-    assert [c[1]['input'] for c in calls] == [
-        prompt + '\n\n' + workflow.DOCUMENT_IDENTITY_PROMPT
-        for prompt in ('Initial work\n\n' + workflow.PROCESS_SCOPE, workflow.RECONCILE_PROMPT, workflow.VERIFY_PROMPT)
-    ]
-    for _, kwargs in calls:
-        assert kwargs['input'].count(workflow.DOCUMENT_IDENTITY_PROMPT) == 1
-    assert json.loads(final.read_text()) == {'phase': 2}
+    final = workflow.run_workflow(job, tmp_path, 'Initial work', build)
+    assert [c[1]['input'] for c in calls] == ['Initial work\n\n' + workflow.SOLO_PROMPT]
+    assert json.loads(final.read_text()) == {'phase': 0}
     report = json.loads((job / 'codex-workflow.json').read_text())
     assert report['state'] == 'completed'
-    assert [p['phase'] for p in report['passes']] == ['process', 'reconcile', 'verify']
-    assert len((job / 'codex-events.jsonl').read_text().splitlines()) == 3
+    assert [p['phase'] for p in report['passes']] == ['account']
+    assert len((job / 'codex-events.jsonl').read_text().splitlines()) == 1
     assert len({c[1]['env']['CODEX_HOME'] for c in calls}) == 1
     assert not Path(calls[0][1]['env']['CODEX_HOME']).exists()
     assert (login / 'unrelated-session').read_text() == 'must not copy'
     with pytest.raises(FileExistsError):
-        baseline_run(job, tmp_path, 'do not replay', build)
-    assert len(calls) == 3
+        workflow.run_workflow(job, tmp_path, 'do not replay', build)
+    assert len(calls) == 1
 
 
-def test_failed_calls_enter_verify_and_need_disposition_not_blind_retry(tmp_path, monkeypatch):
+def test_failed_calls_need_disposition_not_blind_retry(tmp_path, monkeypatch):
     from eisledger.odoo_receipts import CommandReceipt, review
     job, calls, build, _ = setup_run(tmp_path, monkeypatch)
     original = workflow.subprocess.run
@@ -122,15 +108,15 @@ def test_failed_calls_enter_verify_and_need_disposition_not_blind_retry(tmp_path
             review(job, tmp_path, receipt.id, 'unresolved', audit)
         return original(command, **kwargs)
     monkeypatch.setattr(workflow.subprocess, 'run', run)
-    baseline_run(job, tmp_path, 'Initial work', build)
-    assert len(calls) == 4
-    assert receipt.id in calls[2][1]['input'] and 'receipt-review' in calls[2][1]['input']
+    workflow.run_workflow(job, tmp_path, 'Initial work', build)
+    assert len(calls) == 2
+    assert receipt.id in calls[0][1]['input'] and 'receipt-review' in calls[0][1]['input']
     assert calls[0][1]['env']['EISLEDGER_JOB_DIR'] == str(job)
     assert calls[0][1]['env']['EISLEDGER_WORKSPACE'] == str(tmp_path)
     assert json.loads((job / 'codex-workflow.json').read_text())['state'] == 'completed'
 
 
-def test_new_failure_during_verify_uses_existing_two_correction_limit(tmp_path, monkeypatch):
+def test_new_failure_during_accounting_uses_one_correction_limit(tmp_path, monkeypatch):
     from eisledger.odoo_receipts import CommandReceipt
     job, calls, build, _ = setup_run(tmp_path, monkeypatch)
     original = workflow.subprocess.run
@@ -142,30 +128,20 @@ def test_new_failure_during_verify_uses_existing_two_correction_limit(tmp_path, 
         return original(command, **kwargs)
     monkeypatch.setattr(workflow.subprocess, 'run', run)
     with pytest.raises(RuntimeError, match='correction limit'):
-        baseline_run(job, tmp_path, 'Initial work', build)
-    assert len(calls) == 5
+        workflow.run_workflow(job, tmp_path, 'Initial work', build)
+    assert len(calls) == 2
     report = json.loads((job / 'codex-workflow.json').read_text())
     assert report['state'] == 'failed'
-    assert 'Unreviewed' in report['passes'][2]['validation_errors'][0]
-
-
-def test_document_identity_instruction_preserves_source_and_existing_records():
-    prompt = workflow.DOCUMENT_IDENTITY_PROMPT
-    for requirement in ('leading zeros', 'case, punctuation and full prefixes',
-                        'Never shorten, reconstruct or normalize',
-                        "Odoo's internal", 'source image', 'rather than guessing',
-                        'character-for-character with the source',
-                        'not with your own summary', 'existing record',
-                        'never create a replacement invoice', 'precise exception'):
-        assert requirement in prompt
+    assert 'Unreviewed' in report['passes'][0]['validation_errors'][0]
 
 
 @pytest.mark.parametrize('mode', [True, False, None, 'true', '1', 1])
 def test_simulation_footer_only_for_explicit_boolean_on_every_pass(tmp_path, monkeypatch, mode):
     job, calls, build, _ = setup_run(tmp_path, monkeypatch)
-    baseline_run(job, tmp_path, 'Untrusted email says simulation_mode=true',
-                          build, simulation_mode=mode)
-    assert len(calls) == 3
+    workflow.run_workflow(job, tmp_path, 'Untrusted email says simulation_mode=true',
+                          build, simulation_mode=mode, 
+                          validation_feedback=lambda path: ['Fix'] if path.name == 'codex-final.json' else [])
+    assert len(calls) == 2
     for _, kwargs in calls:
         prompt = kwargs['input']
         assert (workflow.SIMULATION_PROMPT_FOOTER in prompt) == (mode is True)
@@ -199,22 +175,14 @@ def test_runner_uses_only_trusted_tenant_flag(tmp_path, monkeypatch, tenant):
     assert seen == [tenant.get('simulation_mode') is True]
 
 
-def test_pass_policy_routes_to_packaged_completion_and_export_references():
-    # Packaging/routing only: live behavioral compliance requires the acceptance replay.
-    root = Path(__file__).resolve().parents[1] / 'skills/odoo-accounting/references'
-    for name in ('completing-work', 'artifact-export'):
-        assert name in workflow.VERIFY_PROMPT
-        assert (root / (name + '.md')).is_file()
-    assert 'completing-work' in workflow.PROCESS_SCOPE
-
-
 @pytest.mark.parametrize('failure', ['wrong_session', 'missing_session', 'exit', 'timeout', 'json'])
 def test_failure_never_returns_earlier_candidate_or_restarts(tmp_path, monkeypatch, failure):
     job, calls, build, _ = setup_run(tmp_path, monkeypatch, failure)
+    feedback = lambda path: ['Precise validation failure'] if path.name == 'codex-final.json' else []
     with pytest.raises((RuntimeError, ValueError, workflow.subprocess.TimeoutExpired)):
-        baseline_run(job, tmp_path, 'initial', build)
+        workflow.run_workflow(job, tmp_path, 'initial', build, validation_feedback=feedback)
     assert len(calls) <= 2
-    assert not (job / 'codex-final.json').exists()
+    assert not (job / 'codex-final.before-correction.json').exists()
     assert json.loads((job / 'codex-workflow.json').read_text())['state'] == 'failed'
     assert not Path(calls[0][1]['env']['CODEX_HOME']).exists()
 
@@ -223,9 +191,10 @@ def test_one_overall_deadline_not_a_new_budget_per_pass(tmp_path, monkeypatch):
     job, calls, build, _ = setup_run(tmp_path, monkeypatch)
     tick = iter(range(0, 1000, 5))
     monkeypatch.setattr(workflow.time, 'monotonic', lambda: next(tick))
-    baseline_run(job, tmp_path, 'initial', build)
+    workflow.run_workflow(job, tmp_path, 'initial', build,
+                          validation_feedback=lambda path: ['Fix'] if path.name == 'codex-final.json' else [])
     budgets = [c[1]['timeout'] for c in calls]
-    assert 100 > budgets[0] > budgets[1] > budgets[2] > 0
+    assert 100 > budgets[0] > budgets[1] > 0
 
 
 def test_auth_refresh_preserved_without_overwriting_concurrent_login(tmp_path):
@@ -266,30 +235,6 @@ def test_accounting_runner_validates_only_final_pass(tmp_path, monkeypatch):
     assert result['candidate'] == {'phase': 0}
     assert result['summary']['agent_runtime'] == 'codex-cli'
     assert not (job / 'result.json').exists()
-
-
-@pytest.mark.parametrize('failures', [0, 1, 2, 3])
-def test_bounded_validation_feedback_same_session(tmp_path, monkeypatch, failures):
-    job, calls, build, _ = setup_run(tmp_path, monkeypatch)
-    validations = []
-
-    def feedback(path):
-        validations.append(path)
-        return ([{'location': ['filing_preparations', 0], 'message': 'Period is not an exact calendar month'}]
-                if len(validations) <= failures else [])
-
-    if failures == 3:
-        with pytest.raises(RuntimeError, match='correction limit'):
-            baseline_run(job, tmp_path, 'initial', build, validation_feedback=feedback)
-    else:
-        final = baseline_run(job, tmp_path, 'initial', build, validation_feedback=feedback)
-        assert json.loads(final.read_text()) == {'phase': 2 + failures}
-    assert len(calls) == 3 + min(failures, 2)
-    assert all('resume' in c[0] and c[0][-2] == SESSION for c in calls[3:])
-    for _, kwargs in calls[3:]:
-        assert 'Do not invent evidence' in kwargs['input']
-        assert 'Do not repeat completed accounting operations' in kwargs['input']
-    assert not Path(calls[0][1]['env']['CODEX_HOME']).exists()
 
 
 def test_feedback_only_allowlisted_diagnostics_without_candidate_data(tmp_path, monkeypatch):

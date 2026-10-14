@@ -275,7 +275,7 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
     for directory in ['src','skills','agent_context','odoo_addons']:
         volumes[str(source_root/directory)]={'bind':'/opt/eisledger/'+directory,'mode':'ro'}
     env={'PYTHONPATH':'/opt/eisledger/src','CODEX_HOME':'/run/codex','EISLEDGER_WORKSPACE':'/workspace',
-        'EISLEDGER_AGENT_ENGINE':'codex','EISLEDGER_ACCOUNTING_STRATEGY':'solo',
+        'EISLEDGER_AGENT_ENGINE':'codex',
         'EISLEDGER_ACCEPTANCE_CODEX_MODEL':manifest['model'],
         'EISLEDGER_ACCEPTANCE_CODEX_REASONING_EFFORT':manifest['reasoning_effort'],
         'EISLEDGER_AGENT_TIMEOUT_SECONDS':str(timeout),'EISLEDGER_BENCHMARK_RETAIN_TRACE':'1',
