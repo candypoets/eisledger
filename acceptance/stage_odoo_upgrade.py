@@ -37,7 +37,7 @@ def main():
     (destination / 'proof.json').write_text(json.dumps(proof))
     image = 'eisledger-odoo-upgrade:' + run
     with (destination / 'private-build.log').open('w') as log:
-        subprocess.run(['docker','build','-f','Dockerfile.odoo-bootstrap','-t',image,'.'],cwd=repo,stdout=log,stderr=log,check=True,timeout=900)
+        subprocess.run(['docker','build','-f','Dockerfile.odoo','--target','bootstrap','-t',image,'.'],cwd=repo,stdout=log,stderr=log,check=True,timeout=900)
     for path in [destination, *destination.rglob('*')]:
         os.chown(path,101,101)
         path.chmod(0o700 if path.is_dir() else 0o600)

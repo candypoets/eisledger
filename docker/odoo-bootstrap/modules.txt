@@ -1,0 +1,11 @@
+# Repository addons installed into every tenant database, in addition to
+# Odoo's account and l10n_lu. Bootstrap installs them on create and on every
+# controlled resume, then updates them. tests/test_odoo_module_contract.py
+# checks that every repository model the agent tooling calls is provided here.
+l10n_lu_ecdf
+l10n_lu_ecdf_annual_accounts
+eisledger_authority_evidence
+eisledger_lu_payroll
+eisledger_agent_access
+currency_rate_update
+eisledger_currency_rates

@@ -12,10 +12,9 @@ def test_odoo_validator_dependency_pins_match_dev_and_images():
     requirements = (ROOT / 'docker/odoo-python-requirements.txt').read_text()
     for pin in ('xmlschema==4.2.0', 'elementpath==5.1.4'):
         assert pin in dev and pin + ' --hash=sha256:' in requirements
-    for name in ('Dockerfile.odoo-bootstrap', 'Dockerfile.odoo-serving'):
-        dockerfile = (ROOT / name).read_text()
-        assert 'docker/odoo-python-requirements.txt' in dockerfile
-        assert '--require-hashes' in dockerfile and '--only-binary=:all:' in dockerfile
+    dockerfile = (ROOT / 'Dockerfile.odoo').read_text()
+    assert 'docker/odoo-python-requirements.txt' in dockerfile
+    assert '--require-hashes' in dockerfile and '--only-binary=:all:' in dockerfile
 
 
 def test_xsd_bracketed_unicode_category_complement():

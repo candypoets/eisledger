@@ -52,14 +52,13 @@ def test_luxembourg_addon_uses_community_payroll_without_a_prevalidation_gate() 
     bootstrap = (ROOT / "docker" / "odoo-bootstrap" / "entrypoint.sh").read_text(
         encoding="utf-8"
     )
-    assert "eisledger_lu_payroll" in bootstrap
-    assert (
-        'odoo_run "eisledger_company_seed,l10n_lu_ecdf_base,l10n_lu_ecdf,'
-        'l10n_lu_ecdf_annual_accounts,eisledger_authority_evidence,'
-        'eisledger_lu_payroll,'
-        'eisledger_agent_access" "update"'
-    ) in bootstrap
-    assert "l10n_lu_hr_payroll" not in bootstrap
+    modules = (ROOT / "docker" / "odoo-bootstrap" / "modules.txt").read_text(
+        encoding="utf-8"
+    ).split()
+    # Installed on create and updated on every controlled resume.
+    assert "eisledger_lu_payroll" in modules
+    assert 'odoo_run "eisledger_company_seed,l10n_lu_ecdf_base,$managed_modules" "update"' in bootstrap
+    assert "l10n_lu_hr_payroll" not in bootstrap + " ".join(modules)
     payslip_model = (
         ADDONS / "eisledger_lu_payroll" / "models" / "hr_payslip.py"
     ).read_text(encoding="utf-8")

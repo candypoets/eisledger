@@ -74,15 +74,15 @@ odoo_run() {
     --no-http \
     --log-level=warn \
     --data-dir=/var/lib/odoo \
-    --addons-path=/opt/eisledger-addons,/mnt/extra-addons,/usr/lib/python3/dist-packages/odoo/addons
+    --addons-path=/opt/eisledger-addons,/usr/lib/python3/dist-packages/odoo/addons
 }
 
 odoo_shell() {
   # Odoo discovers CLI commands before parsing shell arguments. Supply the
-  # candidate-first path before "shell", otherwise the default config can put
-  # /mnt/extra-addons ahead of the bundled version in Python's import path.
+  # bundled addons path before "shell", otherwise the default config's path
+  # is used to import modules.
   printf '%s\n' "$1" | odoo \
-    --addons-path=/opt/eisledger-addons,/mnt/extra-addons,/usr/lib/python3/dist-packages/odoo/addons \
+    --addons-path=/opt/eisledger-addons,/usr/lib/python3/dist-packages/odoo/addons \
     shell \
     --db_host="$ODOO_DB_HOST" \
     --db_port="${ODOO_DB_PORT:-5432}" \
@@ -92,7 +92,7 @@ odoo_shell() {
     --no-http \
     --log-level=warn \
     --data-dir=/var/lib/odoo \
-    --addons-path=/opt/eisledger-addons,/mnt/extra-addons,/usr/lib/python3/dist-packages/odoo/addons
+    --addons-path=/opt/eisledger-addons,/usr/lib/python3/dist-packages/odoo/addons
 }
 
 if [ "$db_exists" = "no" ]; then
@@ -103,14 +103,17 @@ else
   odoo_run "eisledger_company_seed"
 fi
 
+managed_modules="$(grep -Ev '^[[:space:]]*(#|$)' /opt/eisledger-odoo-modules.txt | paste -sd, -)"
+: "${managed_modules:?the managed module list is empty}"
+
 stage accounting_modules
-odoo_run "account,l10n_lu,l10n_lu_ecdf,l10n_lu_ecdf_annual_accounts,eisledger_authority_evidence,eisledger_lu_payroll,eisledger_agent_access"
+odoo_run "account,l10n_lu,$managed_modules"
 if [ "$mode" = "ensure" ]; then
   # --init installs modules added after the tenant was first provisioned but
   # deliberately does not upgrade an already-installed module.  Apply managed
   # Eisledger schema/data revisions explicitly on every controlled resume.
   stage managed_module_update
-  odoo_run "eisledger_company_seed,l10n_lu_ecdf_base,l10n_lu_ecdf,l10n_lu_ecdf_annual_accounts,eisledger_authority_evidence,eisledger_lu_payroll,eisledger_agent_access" "update"
+  odoo_run "eisledger_company_seed,l10n_lu_ecdf_base,$managed_modules" "update"
 fi
 stage agent_user
 odoo_shell "from odoo.addons.eisledger_agent_access.hooks import configure_agent_user; configure_agent_user(env); env.cr.commit()"

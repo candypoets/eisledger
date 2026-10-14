@@ -15,7 +15,9 @@ if ! docker network inspect "$egress_network" >/dev/null 2>&1; then
   docker network create --driver bridge "$egress_network" >/dev/null
 fi
 
-if ! docker inspect "$odoo_container" \
+# A compose-managed Odoo (profile "odoo") joins the API network itself; only a
+# legacy external Odoo container needs connecting here.
+if docker inspect "$odoo_container" >/dev/null 2>&1 && ! docker inspect "$odoo_container" \
   --format '{{json .NetworkSettings.Networks}}' | grep -q '"'"$api_network"'"'; then
   docker network connect "$api_network" "$odoo_container"
 fi

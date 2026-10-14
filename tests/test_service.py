@@ -31,7 +31,6 @@ def settings(tmp_path: Path) -> Settings:
         odoo_bootstrap_image="unused",
         odoo_bootstrap_network="unused",
         odoo_host_env_file=tmp_path / "odoo.env",
-        odoo_host_addons=tmp_path / "addons",
         odoo_host_data=tmp_path / "data",
         workspace_uid=None,
         workspace_gid=None,

@@ -1,0 +1,22 @@
+# One Odoo image per release: pinned Odoo, pinned Python dependencies and every
+# repository addon. Serving and tenant bootstrap use the same layers, so a tenant
+# database is always upgraded and served by the same addon code.
+FROM odoo@sha256:f4d974041d580ef358ab2d7a49a67439252797a791b7799d3a3432da3ac92722 AS odoo
+
+USER root
+COPY docker/odoo-python-requirements.txt /opt/eisledger-odoo-python-requirements.txt
+RUN python3 -m pip install --no-cache-dir --only-binary=:all: --require-hashes \
+    -r /opt/eisledger-odoo-python-requirements.txt
+# Read-only for the odoo user: addon code changes only with a new image.
+COPY odoo_addons /opt/eisledger-addons
+COPY docker/odoo-bootstrap/modules.txt /opt/eisledger-odoo-modules.txt
+USER odoo
+
+FROM odoo AS bootstrap
+
+USER root
+COPY docker/odoo-bootstrap/entrypoint.sh /usr/local/bin/eisledger-odoo-bootstrap
+RUN chmod 0755 /usr/local/bin/eisledger-odoo-bootstrap
+USER odoo
+
+ENTRYPOINT ["/usr/local/bin/eisledger-odoo-bootstrap"]

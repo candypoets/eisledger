@@ -41,7 +41,6 @@ services:
       EISLEDGER_ODOO_BOOTSTRAP_IMAGE: unused
       EISLEDGER_ODOO_BOOTSTRAP_NETWORK: acceptance-no-odoo
       EISLEDGER_ODOO_HOST_ENV_FILE: /acceptance/no-odoo.env
-      EISLEDGER_ODOO_HOST_ADDONS: /acceptance/no-odoo-addons
       EISLEDGER_ODOO_HOST_DATA: /acceptance/no-odoo-data
       EISLEDGER_WORKSPACE_UID: "10001"
       EISLEDGER_WORKSPACE_GID: "10001"

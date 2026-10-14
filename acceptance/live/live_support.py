@@ -252,7 +252,6 @@ class LiveConfig:
             "LIVE_ODOO_BOOTSTRAP_IMAGE",
             "LIVE_ODOO_BOOTSTRAP_NETWORK",
             "LIVE_ODOO_HOST_ENV_FILE",
-            "LIVE_ODOO_HOST_ADDONS",
             "LIVE_ODOO_HOST_DATA",
             "LIVE_TRAEFIK_NETWORK",
             "LIVE_DEPLOYED_ORCHESTRATOR_CONTAINER",
@@ -1260,7 +1259,6 @@ def validate_local_preflight(config: LiveConfig) -> None:
     paths = (
         "LIVE_CODEX_HOME",
         "LIVE_ODOO_HOST_ENV_FILE",
-        "LIVE_ODOO_HOST_ADDONS",
         "LIVE_ODOO_HOST_DATA",
     )
     missing = [key for key in paths if not config.path(key).exists()]

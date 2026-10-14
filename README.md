@@ -50,20 +50,39 @@ ephemeral Codex agent -- internal network -- Odoo 17
 
 ## Deploy on befree
 
-The bootstrap image is pinned to the same official Odoo 17 image digest used by the existing deployment.
+### Odoo per installation
 
-New exact-XSD validation requires the shared hash-pinned Python dependencies in
-`docker/odoo-python-requirements.txt` in both bootstrap and serving Odoo.
-`Dockerfile.odoo-serving` defines the dependency-bearing serving/test image;
-copying addons alone does not install those packages. This source change is not
-a production rollout. See `product/history/ODOO_XMLSCHEMA_DEPENDENCY_PLAN.md` for ownership,
-the isolated validation image, and the coordinated rollout boundary.
+Each installation (for example the default `eisledger` and `eisledger-jeff`
+projects) runs its own PostgreSQL (`odoo-db`) and Odoo server (`odoo`), enabled
+with `COMPOSE_PROFILES=...,odoo`. `Dockerfile.odoo` builds one image per release:
+the pinned official Odoo 17 digest, the hash-pinned Python dependencies in
+`docker/odoo-python-requirements.txt`, and every addon under `odoo_addons/` at
+`/opt/eisledger-addons`. Its `odoo` target serves; its `bootstrap` target adds the
+tenant bootstrap entrypoint on top of the same layers. No host addons directory is
+mounted, so addon code changes only with a new image.
+
+Odoo serves only `acct_tnt_*` databases (`--db-filter`) with the database manager
+disabled. Bootstrap installs `account`, `l10n_lu` and the repository modules in
+`docker/odoo-bootstrap/modules.txt` into each tenant database;
+`tests/test_odoo_module_contract.py` fails if the agent tooling uses a repository
+model whose addon that list does not install. Carried but uninstalled addons stay
+available to databases that already have them.
+
+Per-installation settings (in the installation's ignored `.env`):
+`EISLEDGER_ODOO_HOST_ENV_FILE` (PostgreSQL credentials and `ODOO_DB_HOST=odoo-db`),
+`EISLEDGER_ODOO_POSTGRES_ROOT`, `EISLEDGER_ODOO_HOST_DATA` (filestore),
+`EISLEDGER_ODOO_CONFIG_ROOT` (`odoo.conf` with `admin_passwd`),
+`EISLEDGER_ODOO_DB_NETWORK` (also `EISLEDGER_ODOO_BOOTSTRAP_NETWORK`),
+`EISLEDGER_ODOO_API_NETWORK` and `EISLEDGER_ODOO_HOSTNAME` (the alias in
+`EISLEDGER_ODOO_URL`). `scripts/deploy.sh` builds the image, stops serving and
+the orchestrators, applies the new modules to every provisioned tenant database
+with `eisledger-odoo-upgrade`, then serves them with exactly that code.
+
+An installation without the `odoo` profile still points at the legacy shared
+`/root/odoo-docker` server, whose addons were copied there by hand.
 
 ```bash
 cd /root/code/eisledger
-
-# Make the generic bootstrap addons visible to the long-running Odoo app.
-rsync -a odoo_addons/ /root/odoo-docker/odoo-addons/
 
 # Create the internal Odoo network, agent egress network, and Codex profile directory.
 ./scripts/setup_odoo_boundary.sh

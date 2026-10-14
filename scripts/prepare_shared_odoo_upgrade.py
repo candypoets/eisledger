@@ -42,7 +42,7 @@ def main():
     root = ODOO / 'backups' / ('shared-upgrade-' + token); root.mkdir(mode=0o700)
     image = 'eisledger-odoo-serving:upgrade-' + token
     with (root/'build.private.log').open('w') as log:
-        run(['docker','build','-f','Dockerfile.odoo-serving','-t',image,'.'],cwd=REPO,stdout=log,stderr=log)
+        run(['docker','build','-f','Dockerfile.odoo','--target','odoo','-t',image,'.'],cwd=REPO,stdout=log,stderr=log)
     export = 'eisledger-addon-export-' + token
     run(['docker','create','--name',export,'--entrypoint','true',CANDIDATE],capture_output=True)
     try:

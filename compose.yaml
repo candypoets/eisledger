@@ -26,7 +26,6 @@ services:
       EISLEDGER_ODOO_BOOTSTRAP_IMAGE: ${EISLEDGER_ODOO_BOOTSTRAP_IMAGE:-eisledger-odoo-bootstrap:local}
       EISLEDGER_ODOO_BOOTSTRAP_NETWORK: ${EISLEDGER_ODOO_BOOTSTRAP_NETWORK:-odoo-docker_default}
       EISLEDGER_ODOO_HOST_ENV_FILE: ${EISLEDGER_ODOO_HOST_ENV_FILE:-/root/odoo-docker/.env}
-      EISLEDGER_ODOO_HOST_ADDONS: ${EISLEDGER_ODOO_HOST_ADDONS:-/root/odoo-docker/odoo-addons}
       EISLEDGER_ODOO_HOST_DATA: ${EISLEDGER_ODOO_HOST_DATA:-/root/odoo-docker/odoo-data}
       EISLEDGER_WORKSPACE_UID: "10001"
       EISLEDGER_WORKSPACE_GID: "10001"
@@ -234,8 +233,62 @@ services:
     image: eisledger-odoo-bootstrap:local
     build:
       context: .
-      dockerfile: Dockerfile.odoo-bootstrap
+      dockerfile: Dockerfile.odoo
+      target: bootstrap
     profiles: ["build-only"]
+
+  # Installation-owned Odoo (COMPOSE_PROFILES=...,odoo): one PostgreSQL server and
+  # one Odoo server per installation, serving only acct_tnt_* tenant databases.
+  # The image carries every repository addon; tenant bootstrap uses the same
+  # layers, so each database is upgraded and served by the same addon code.
+  odoo-db:
+    image: postgres:15-alpine
+    profiles: ["odoo"]
+    restart: unless-stopped
+    env_file:
+      - ${EISLEDGER_ODOO_HOST_ENV_FILE:-/root/odoo-docker/.env}
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - ${EISLEDGER_ODOO_POSTGRES_ROOT:-/srv/eisledger/odoo/postgres}:/var/lib/postgresql/data
+    networks:
+      - odoo-db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  odoo:
+    image: eisledger-odoo:local
+    build:
+      context: .
+      dockerfile: Dockerfile.odoo
+      target: odoo
+    profiles: ["odoo"]
+    restart: unless-stopped
+    depends_on:
+      odoo-db:
+        condition: service_healthy
+    env_file:
+      - ${EISLEDGER_ODOO_HOST_ENV_FILE:-/root/odoo-docker/.env}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - >-
+        export HOST="$${ODOO_DB_HOST:?required}" USER="$${ODOO_DB_USER:?required}"
+        PASSWORD="$${ODOO_DB_PASSWORD:?required}";
+        exec /entrypoint.sh odoo --config /etc/odoo/odoo.conf
+        --addons-path=/opt/eisledger-addons,/usr/lib/python3/dist-packages/odoo/addons
+        --data-dir=/var/lib/odoo --no-database-list --max-cron-threads=0
+        '--db-filter=^acct_tnt_[a-f0-9]{20}$$'
+    volumes:
+      - ${EISLEDGER_ODOO_HOST_DATA:-/srv/eisledger/odoo/data}:/var/lib/odoo
+      - ${EISLEDGER_ODOO_CONFIG_ROOT:-/srv/eisledger/odoo/config}:/etc/odoo:ro
+    networks:
+      odoo-db: {}
+      odoo-api:
+        aliases:
+          - ${EISLEDGER_ODOO_HOSTNAME:-odoo}
 
   landing:
     image: nginx:1.27-alpine
@@ -301,6 +354,10 @@ networks:
   odoo-api:
     external: true
     name: ${EISLEDGER_ODOO_API_NETWORK:-eisledger-odoo-api}
+  # Odoo and its PostgreSQL only; tenant bootstrap containers join it. Not
+  # internal: Odoo fetches ECB reference rates for the FX workflow.
+  odoo-db:
+    name: ${EISLEDGER_ODOO_DB_NETWORK:-eisledger-odoo-db}
 
 volumes:
   vault-public:

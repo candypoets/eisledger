@@ -34,7 +34,6 @@ class Settings:
     odoo_bootstrap_image: str
     odoo_bootstrap_network: str
     odoo_host_env_file: Path
-    odoo_host_addons: Path
     odoo_host_data: Path
     workspace_uid: int | None
     workspace_gid: int | None
@@ -248,11 +247,6 @@ class Settings:
             ),
             odoo_host_env_file=Path(
                 os.getenv("EISLEDGER_ODOO_HOST_ENV_FILE", "/root/odoo-docker/.env")
-            ),
-            odoo_host_addons=Path(
-                os.getenv(
-                    "EISLEDGER_ODOO_HOST_ADDONS", "/root/odoo-docker/odoo-addons"
-                )
             ),
             odoo_host_data=Path(
                 os.getenv("EISLEDGER_ODOO_HOST_DATA", "/root/odoo-docker/odoo-data")

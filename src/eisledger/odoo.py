@@ -212,8 +212,17 @@ class OdooProvisioner:
             raise ValueError(f"Unknown Odoo provisioner: {self.settings.odoo_provisioner}")
         return self._provision_live(tenant, workspace, database)
 
+    def upgrade(self, tenant: dict[str, Any], workspace: Path) -> str:
+        """Apply the current image's managed modules to an existing tenant database.
+
+        Unlike a provisioning retry, a failure never resets the tenant's secrets.
+        """
+        if self.settings.odoo_provisioner != "live":
+            raise ValueError("Odoo module upgrades require live provisioning")
+        return self._provision_live(tenant, workspace, self.database_name(tenant["id"]), upgrade=True)
+
     def _provision_live(
-        self, tenant: dict[str, Any], workspace: Path, database: str
+        self, tenant: dict[str, Any], workspace: Path, database: str, *, upgrade: bool = False
     ) -> str:
         import docker
 
@@ -221,6 +230,8 @@ class OdooProvisioner:
         bootstrap_path = self.bootstrap_secret_path(tenant["id"])
         secret_path.parent.mkdir(parents=True, exist_ok=True)
         resumed = secret_path.exists() or bootstrap_path.exists()
+        if upgrade and not resumed:
+            raise OdooProvisioningError("Tenant has no provisioned Odoo database to upgrade")
         if resumed:
             if not secret_path.exists() or not bootstrap_path.exists():
                 raise OdooProvisioningError("Tenant Odoo secret set is incomplete")
@@ -272,28 +283,25 @@ class OdooProvisioner:
         ensure_allocator_credential(self.settings, bootstrap_path, tenant["id"], database)
 
         marker = workspace / "odoo" / "provisioning.json"
-        marker.write_text(
-            json.dumps(
-                {
-                    "mode": "live",
-                    "database": database,
-                    "ledger_created": False,
-                    "state": "bootstrapping",
-                },
-                indent=2,
+        if not upgrade:
+            marker.write_text(
+                json.dumps(
+                    {
+                        "mode": "live",
+                        "database": database,
+                        "ledger_created": False,
+                        "state": "bootstrapping",
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
             )
-            + "\n",
-            encoding="utf-8",
-        )
 
         client = docker.from_env()
         volumes = {
             str(self.settings.odoo_host_env_file): {
                 "bind": "/run/secrets/odoo.env",
-                "mode": "ro",
-            },
-            str(self.settings.odoo_host_addons): {
-                "bind": "/mnt/extra-addons",
                 "mode": "ro",
             },
             str(self.settings.odoo_host_data): {
@@ -327,12 +335,13 @@ class OdooProvisioner:
             # Exit 65 means the create-only guard found a pre-existing database.
             # Never let the presence of our newly written secret turn the next
             # attempt into an `ensure` operation against that database.
-            if not resumed and exc.exit_status == 65:
+            # An upgrade of an existing tenant never resets its secrets.
+            if not upgrade and not resumed and exc.exit_status == 65:
                 secret_path.unlink(missing_ok=True)
                 bootstrap_path.unlink(missing_ok=True)
             # Exit 66 means a previous attempt did not create anything. Reset to
             # create-only semantics for a later retry.
-            if resumed and exc.exit_status == 66:
+            if not upgrade and resumed and exc.exit_status == 66:
                 secret_path.unlink(missing_ok=True)
                 bootstrap_path.unlink(missing_ok=True)
             raise OdooProvisioningError(

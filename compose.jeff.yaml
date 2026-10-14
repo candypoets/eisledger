@@ -20,21 +20,10 @@ services:
   odoo-bootstrap-image:
     image: eisledger-jeff-odoo-bootstrap:local
 
-  odoo-jeff:
-    image: eisledger-odoo-validation:xmlschema-4.2.0
-    restart: unless-stopped
-    env_file:
-      - /root/odoo-docker/.env
-    entrypoint: ["/bin/sh", "-ec"]
-    command:
-      - 'export HOST="$${ODOO_DB_HOST:?required}" USER="$${ODOO_DB_USER:?required}" PASSWORD="$${ODOO_DB_PASSWORD:?required}"; exec /entrypoint.sh odoo --config /etc/odoo/odoo.conf'
-    volumes:
-      - /root/odoo-docker/odoo-data:/var/lib/odoo
-      - /srv/eisledger-jeff/odoo-config:/etc/odoo:ro
-      - ${EISLEDGER_ODOO_HOST_ADDONS:-/srv/eisledger-jeff/odoo-addons}:/mnt/extra-addons:ro
-    networks:
-      - odoo-api
-      - odoo-db
+  # Jeff's own Odoo and PostgreSQL (COMPOSE_PROFILES includes odoo); the
+  # odoo-jeff network alias keeps the URL recorded in tenant secrets.
+  odoo:
+    image: eisledger-jeff-odoo:local
 
   vault:
     image: eisledger-jeff-vault:local
@@ -89,6 +78,3 @@ networks:
     ipam:
       config:
         - subnet: 10.252.77.0/24
-  odoo-db:
-    external: true
-    name: odoo-docker_default
