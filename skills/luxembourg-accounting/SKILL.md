@@ -78,6 +78,8 @@ maintaining a second localization manual:
 - [Evidence archive](references/evidence-archive.md): canonical paths, source preservation,
   document completeness and authority-correspondence linkage.
 - [Period close](references/period-close.md): coordinate ledger completeness and preparations.
+- [Unsupported bank lines](references/unsupported-bank-lines.md): ask by email and classify
+  undocumented lines as salary, dividend or withdrawal.
 - [Direct tax and social correspondence](references/direct-tax-and-social.md): investigate
   obligations beyond the installed generators.
 

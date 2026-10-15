@@ -25,8 +25,9 @@ same presentation or report requirements.
 4. Prepare approval documents, management report, allocation of result, and other
    non-structured documents only when applicable to the company. Apply the
    [profit-allocation and dividend rules](profit-allocation-dividends.md): file those
-   documents against the financial year being allocated and never infer dividend or
-   withholding amounts.
+   documents against the financial year being allocated. The shareholders agree the
+   dividend; `lu.profit.allocation` computes the allocation and withholding and
+   generates the decision for signature.
 5. Reconcile every presented total to the final ledger and retain the mapping workpaper.
 6. In Odoo, create a `lu.annual.accounts` record. Prefer the posted ledger when its
    fail-closed mapping and balance controls pass. If migration or neutralization entries

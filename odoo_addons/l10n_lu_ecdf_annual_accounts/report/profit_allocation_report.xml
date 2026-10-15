@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <template id="report_profit_allocation_document">
+        <t t-foreach="docs" t-as="o"><t t-call="web.basic_layout">
+            <t t-set="w" t-value="o._terms()"/>
+            <t t-set="year_start" t-value="o._fr_date(o.annual_accounts_id.period_start)"/>
+            <t t-set="year_end" t-value="o._fr_date(o.annual_accounts_id.period_end)"/>
+            <t t-set="units_total" t-value="sum(o.shareholder_ids.mapped('units'))"/>
+            <div class="page" style="font-size:11pt; line-height:1.45">
+                <p style="text-align:center; margin-bottom:0"><strong t-esc="o.company_id.name"/></p>
+                <p style="text-align:center; margin:0" t-esc="w['form']"/>
+                <p style="text-align:center; margin:0">Siège social : <span t-esc="o._company_address()"/></p>
+                <p style="text-align:center; margin:0">R.C.S. Luxembourg <span t-esc="o.company_id.company_registry"/></p>
+                <p style="text-align:center">Capital social : <span t-esc="o._fr_amount(o.capital)"/></p>
+
+                <h3 style="text-align:center; margin:24px 0 4px" t-esc="w['title']"/>
+                <p style="text-align:center">du <span t-esc="o._fr_date(o.decision_date)"/></p>
+
+                <p t-if="o.decision_form == 'general_meeting'">
+                    L'assemblée générale ordinaire de la société s'est réunie le <span t-esc="o._fr_date(o.decision_date)"/>
+                    <t t-if="o.meeting_place"> à <span t-esc="o.meeting_place"/></t>.
+                    Les <span t-esc="w['holders']"/> présents ou représentés détiennent l'intégralité des
+                    <span t-esc="units_total"/> <span t-esc="w['units']"/> émises. L'assemblée, régulièrement
+                    constituée, peut valablement délibérer sur l'ordre du jour suivant : approbation des comptes annuels
+                    de l'exercice, affectation du résultat et distribution d'un dividende<t t-if="o.discharge">, décharge
+                    aux <span t-esc="w['managers']"/></t>.
+                </p>
+                <p t-elif="w['sole']">
+                    <span t-esc="o.shareholder_ids[:1].name"/>, <span t-esc="w['holder']"/> unique de la société, détenant
+                    l'intégralité des <span t-esc="units_total"/> <span t-esc="w['units']"/> émises et exerçant les
+                    pouvoirs dévolus à l'assemblée générale, prend les décisions suivantes :
+                </p>
+                <p t-else="">
+                    Les <span t-esc="w['holders']"/> soussignés, détenant ensemble l'intégralité des
+                    <span t-esc="units_total"/> <span t-esc="w['units']"/> émises, adoptent par écrit, conformément
+                    aux statuts, les résolutions suivantes :
+                </p>
+
+                <h5 style="margin-top:18px">Première résolution — Approbation des comptes annuels</h5>
+                <p>
+                    Les comptes annuels de l'exercice du <span t-esc="year_start"/> au <span t-esc="year_end"/>,
+                    comprenant le bilan, le compte de profits et pertes et l'annexe, sont approuvés. Ils font apparaître
+                    <t t-if="o.result &gt;= 0">un bénéfice</t><t t-else="">une perte</t> de
+                    <span t-esc="o._fr_amount(abs(o.result))"/>.
+                </p>
+
+                <h5>Deuxième résolution — Affectation du résultat</h5>
+                <table class="table table-sm" style="width:100%">
+                    <tr><td>Résultat de l'exercice</td><td style="text-align:right" t-esc="o._fr_amount(o.result)"/></tr>
+                    <tr t-if="o.brought_forward"><td>Résultats reportés des exercices antérieurs</td><td style="text-align:right" t-esc="o._fr_amount(o.brought_forward)"/></tr>
+                    <tr t-if="o.from_free_reserves"><td>Prélèvement sur les réserves disponibles</td><td style="text-align:right" t-esc="o._fr_amount(o.from_free_reserves)"/></tr>
+                    <tr><td><strong>Montant à affecter</strong></td><td style="text-align:right"><strong t-esc="o._fr_amount(o.result + o.brought_forward + o.from_free_reserves)"/></td></tr>
+                    <tr><td>Dotation à la réserve légale</td><td style="text-align:right" t-esc="o._fr_amount(o.legal_allocation)"/></tr>
+                    <tr><td>Dividende brut</td><td style="text-align:right" t-esc="o._fr_amount(o.dividend_amount)"/></tr>
+                    <tr><td>Report à nouveau</td><td style="text-align:right" t-esc="o._fr_amount(o.carried_forward)"/></tr>
+                </table>
+
+                <h5>Troisième résolution — Distribution d'un dividende</h5>
+                <p>
+                    Un dividende brut de <span t-esc="o._fr_amount(o.dividend_amount)"/> est distribué aux
+                    <span t-esc="w['holders']"/> en proportion de leurs <span t-esc="w['units']"/>, sous déduction de la
+                    retenue d'impôt sur les revenus de capitaux de <span t-esc="'%g' % (o.withholding_rate * 100)"/> %
+                    lorsqu'elle est due<t t-if="o.payment_date">, et mis en paiement à partir du
+                    <span t-esc="o._fr_date(o.payment_date)"/></t>.
+                </p>
+                <table class="table table-sm" style="width:100%">
+                    <thead><tr><th><t t-esc="w['holder'].capitalize()"/></th><th style="text-align:right"><t t-esc="w['units'].capitalize()"/></th>
+                        <th style="text-align:right">Dividende brut</th><th style="text-align:right">Retenue à la source</th>
+                        <th style="text-align:right">Dividende net</th></tr></thead>
+                    <tbody><tr t-foreach="o.shareholder_ids" t-as="s">
+                        <td t-esc="s.name"/><td style="text-align:right" t-esc="s.units"/>
+                        <td style="text-align:right" t-esc="o._fr_amount(s.gross)"/>
+                        <td style="text-align:right"><t t-esc="o._fr_amount(s.withholding)"/><t t-if="s.withholding_exempt"> (exonéré)</t></td>
+                        <td style="text-align:right" t-esc="o._fr_amount(s.net)"/>
+                    </tr></tbody>
+                </table>
+
+                <t t-if="o.discharge">
+                    <h5>Quatrième résolution — Décharge</h5>
+                    <p>
+                        Décharge est accordée aux <span t-esc="w['managers']"/><t t-if="o.manager_names">
+                        (<span t-esc="o.manager_names"/>)</t> pour l'exécution de leur mandat au cours de l'exercice clos
+                        le <span t-esc="year_end"/>.
+                    </p>
+                </t>
+
+                <p t-if="o.decision_form == 'general_meeting'" style="margin-top:18px">
+                    Plus rien n'étant à l'ordre du jour, la séance est levée.
+                </p>
+                <table style="width:100%; margin-top:36px">
+                    <tr>
+                        <t t-if="o.decision_form == 'general_meeting'">
+                            <td style="width:50%; padding-bottom:48px">Le président de séance<br/><br/>____________________</td>
+                            <td style="width:50%; padding-bottom:48px">Le secrétaire<br/><br/>____________________</td>
+                        </t>
+                        <t t-else="">
+                            <t t-foreach="o.shareholder_ids" t-as="s">
+                                <td style="padding-bottom:48px"><span t-esc="s.name"/><br/><br/>____________________</td>
+                            </t>
+                        </t>
+                    </tr>
+                </table>
+            </div>
+        </t></t>
+    </template>
+    <record id="action_report_profit_allocation" model="ir.actions.report">
+        <field name="name">Décision d'affectation du résultat</field>
+        <field name="model">lu.profit.allocation</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">l10n_lu_ecdf_annual_accounts.report_profit_allocation_document</field>
+        <field name="report_file">l10n_lu_ecdf_annual_accounts.report_profit_allocation_document</field>
+    </record>
+</odoo>

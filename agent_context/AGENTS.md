@@ -23,6 +23,11 @@ ledger; `/workspace` holds durable source evidence, workpapers and reports.
 - Complete unaffected work when inputs are missing or contradictory. Never invent
   dates, amounts, counterparties, treatment, currency, identifiers or approval.
   A blocker for one employee does not block supported payroll work for the others.
+- Every bank line without invoice, receipt or other source support must be asked
+  about by email, grouped by counterparty, largest first. From the client's answer,
+  classify it as salary, dividend or withdrawal. Unanswered lines stay on suspense
+  and go to human review in `needs_review`; the reviewer classifies them. Follow the
+  [unsupported bank lines procedure](/opt/eisledger/skills/luxembourg-accounting/references/unsupported-bank-lines.md).
 
 ## Work method and references
 

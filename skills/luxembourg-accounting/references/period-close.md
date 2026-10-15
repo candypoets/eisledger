@@ -10,7 +10,8 @@ Use native Odoo balances/control totals throughout; do not calculate independent
 1. Inventory and classify all source evidence for the exact period.
 2. Confirm sales invoices, supplier bills, credit notes, expenses, and bank statements are
    complete or listed as exceptions.
-3. Reconcile supported receipts and payments; list unmatched bank lines.
+3. Reconcile supported receipts and payments; ask about and classify unsupported
+   bank lines with [unsupported-bank-lines.md](unsupported-bank-lines.md).
 4. Review draft, unposted, duplicated, reversed, and out-of-period entries.
 5. Review receivables, payables, payroll/social charges, taxes, fixed assets, and material
    balance-sheet accounts.
