@@ -432,7 +432,8 @@ def execute(selected, budget, timeout=1200, comparison_profiles=None):
             assert not state['moves'] and not state['payslips'] and not state['bank']
             if name == 'takeover_year_end':
                 module = next(m for m in state['modules'] if m['name'] == 'l10n_lu_ecdf_annual_accounts')
-                assert module['installed_version'] == '17.0.3.0.4', 'Annual repair not installed'
+                version = tuple(int(part) for part in module['installed_version'].split('.'))
+                assert version >= (17, 0, 3, 0, 4), 'Annual repair not installed'
         observer = Observer([t['id'] for t in tenants.values()], provenance['agent_image']); observer.thread.start()
         report['status'] = 'running'; save()
         with ThreadPoolExecutor(max_workers=len(selected)) as pool:

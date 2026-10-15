@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_lu_profit_allocation_tree" model="ir.ui.view">
+        <field name="name">lu.profit.allocation.tree</field>
+        <field name="model">lu.profit.allocation</field>
+        <field name="arch" type="xml">
+            <tree string="Profit Allocations">
+                <field name="name"/>
+                <field name="decision_date"/>
+                <field name="dividend_amount"/>
+                <field name="state"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_lu_profit_allocation_form" model="ir.ui.view">
+        <field name="name">lu.profit.allocation.form</field>
+        <field name="model">lu.profit.allocation</field>
+        <field name="arch" type="xml">
+            <form string="Profit Allocation">
+                <header>
+                    <field name="state" widget="statusbar"/>
+                    <button name="action_compute" type="object" string="Compute" class="oe_highlight" invisible="state not in ('draft', 'computed', 'generated')"/>
+                    <button name="action_generate_document" type="object" string="Generate Decision" class="oe_highlight" invisible="state not in ('computed', 'generated')"/>
+                    <button name="action_record_signed" type="object" string="Record Signed Copy" invisible="state != 'generated'"/>
+                    <button name="action_post_allocation" type="object" string="Post Allocation" class="oe_highlight" invisible="state != 'signed'"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert" invisible="not computation_errors">
+                        <field name="computation_errors"/>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="annual_accounts_id"/>
+                            <field name="legal_form"/>
+                            <field name="decision_form"/>
+                            <field name="decision_date"/>
+                            <field name="meeting_place" invisible="decision_form != 'general_meeting'"/>
+                        </group>
+                        <group>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="dividend_amount"/>
+                            <field name="payment_date"/>
+                            <field name="discharge"/>
+                            <field name="manager_names" invisible="not discharge"/>
+                        </group>
+                    </group>
+                    <field name="shareholder_ids">
+                        <tree editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name"/>
+                            <field name="partner_id"/>
+                            <field name="units"/>
+                            <field name="withholding_exempt"/>
+                            <field name="exemption_basis"/>
+                            <field name="currency_id" column_invisible="1"/>
+                            <field name="gross"/>
+                            <field name="withholding"/>
+                            <field name="net"/>
+                        </tree>
+                    </field>
+                    <group string="Computed by Odoo">
+                        <group>
+                            <field name="result"/>
+                            <field name="brought_forward"/>
+                            <field name="legal_reserve"/>
+                            <field name="free_reserves"/>
+                            <field name="capital"/>
+                        </group>
+                        <group>
+                            <field name="legal_allocation"/>
+                            <field name="available"/>
+                            <field name="from_free_reserves"/>
+                            <field name="carried_forward"/>
+                            <field name="withholding_rate"/>
+                            <field name="withholding"/>
+                        </group>
+                    </group>
+                    <group string="Document">
+                        <field name="document" filename="document_filename"/>
+                        <field name="document_filename" invisible="1"/>
+                        <field name="document_sha256"/>
+                        <field name="signed_filename"/>
+                        <field name="signed_sha256"/>
+                        <field name="signed_source"/>
+                        <field name="move_id"/>
+                        <field name="source_evidence_json"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_lu_profit_allocation" model="ir.actions.act_window">
+        <field name="name">Profit Allocations</field>
+        <field name="res_model">lu.profit.allocation</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+    <menuitem id="menu_lu_profit_allocation" name="Profit Allocations" parent="menu_lu_annual_accounts_root"
+              action="action_lu_profit_allocation" sequence="20"/>
+</odoo>

@@ -27,25 +27,62 @@
     },
     {
       "id": "profit-allocation",
-      "title": "Profit allocation evidence and implementation limits",
-      "scope": "Eisledger evidence policy, not a statutory dividend calculator. No dedicated dividend/withholding generator is implemented here.",
+      "title": "Annual profit allocation and dividend decision",
+      "scope": "Prepares, documents and posts the annual shareholders' decision; interim dividends, share-premium distributions and withholding gross-up are not supported.",
       "documents": [
         "knowledge/profit-allocation-dividends.md"
       ],
       "models": {
+        "lu.profit.allocation": {
+          "fields": [
+            "annual_accounts_id",
+            "legal_form",
+            "decision_form",
+            "decision_date",
+            "meeting_place",
+            "dividend_amount",
+            "payment_date",
+            "manager_names",
+            "discharge",
+            "source_evidence_json",
+            "shareholder_ids",
+            "state",
+            "available",
+            "legal_allocation",
+            "carried_forward",
+            "withholding",
+            "computation_errors",
+            "document",
+            "document_sha256",
+            "signed_filename",
+            "signed_sha256",
+            "signed_source",
+            "move_id"
+          ],
+          "methods": [
+            "action_compute",
+            "action_generate_document",
+            "action_record_signed",
+            "action_post_allocation"
+          ]
+        },
+        "lu.profit.allocation.shareholder": {
+          "fields": [
+            "name",
+            "partner_id",
+            "units",
+            "withholding_exempt",
+            "exemption_basis",
+            "gross",
+            "withholding",
+            "net"
+          ],
+          "methods": []
+        },
         "lu.annual.accounts": {
           "fields": [
             "earnings_evidence_json",
             "xml_source_evidence_json"
-          ],
-          "methods": []
-        },
-        "account.move": {
-          "fields": [
-            "ref",
-            "date",
-            "state",
-            "line_ids"
           ],
           "methods": []
         }

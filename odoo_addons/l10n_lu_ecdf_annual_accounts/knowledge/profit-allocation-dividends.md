@@ -1,38 +1,52 @@
 # Profit allocation and dividends
 
-Treat the approved AGM minutes as the controlling source document for a dividend workflow.
-The ledger, annual profit, shareholder register, ownership percentages, tax rates, prior
-minutes, and draft resolutions are context and controls; none of them authorizes the agent
-to infer a dividend or dividend-withholding amount.
+`lu.profit.allocation` prepares the annual shareholders' decision for one validated
+`lu.annual.accounts` year: approval of the accounts, allocation of the result,
+dividend, and discharge of the managers. It covers the common sole-shareholder
+S.à r.l. as well as written resolutions and an ordinary general meeting. Interim
+dividends, share-premium distributions and a withholding gross-up borne by the
+company are not supported; record them as capability gaps.
 
-## Coverage and provenance
+## Who decides what
 
-The amounts policy below is the existing Eisledger preparation policy. It is not
-an assertion that Luxembourg law requires withholding amounts to be written in AGM
-minutes. This module has annual-account earnings evidence and ordinary ledger
-records, but no dedicated dividend authorization model, withholding calculator or
-voucher/declaration generator. Do not claim those capabilities from this topic's
-presence. Inspect `lu.annual.accounts.earnings_evidence_json`, its linked
-`xml_source_evidence_json`, posted entries and the preserved decisions together.
-Retain any unsupported preparation as an explicit capability gap.
+- **The shareholders decide the gross dividend.** Take it only from the client's
+  explicit agreement (email or document) and record the source in
+  `source_evidence_json`. Never propose, round or derive the amount yourself. When
+  the client asks how much is possible, run `action_compute` with a candidate amount
+  and report `available` from Odoo.
+- **The agent supplies facts:** legal form, decision form, decision date, meeting
+  place, payment date, manager names, and each shareholder's name, contact, units
+  and any withholding exemption with its evidenced basis. Take units and holders
+  from the articles, register or client confirmation, never from the bank.
+- **Odoo calculates everything else** with `action_compute`: legal reserve
+  allocation, amount available for distribution, use of free reserves, carry
+  forward, each shareholder's gross dividend, withholding and net dividend. It
+  refuses unvalidated accounts, a decision dated within the year, a dividend above
+  the available amount, interim dividends and unclassified reserves.
 
-Workspace placement follows the application's canonical evidence-archive reference;
-the allocated fiscal year and actual meeting date are separate evidenced facts.
+## Document and signature
 
-## Amount authority
+1. `action_generate_document` renders the French decision PDF (`document`,
+   `document_filename`, `document_sha256`). Archive it under
+   `reports/annual_accounts/<allocated-fiscal-year>/profit_allocation/` and send it
+   for human review with the year-end package. In simulation, keep the TEST / SIMULATION provenance.
+2. After review, the client signs and returns it. The agent never signs, dates on
+   the client's behalf or represents the decision as adopted before the signed copy
+   arrives.
+3. Archive the signed copy, set `signed_filename`, `signed_sha256` and
+   `signed_source` (Message-ID or path), then `action_record_signed`.
+4. `action_post_allocation` posts the allocation entry dated on the decision:
+   result for the year, legal reserve (131), free reserves used (1381), carry
+   forward (1412), net dividend payable per shareholder (4712) and withholding
+   payable (46125). Every shareholder must be linked to a contact.
 
-- Read the dividend amount and the withholding amount from the preserved, attributable AGM
-  minutes. Record the source path, document checksum, meeting date, allocated financial
-  year, resolution reference, and exact stated amounts.
-- Never derive or back-solve either amount from distributable profit, ledger entries,
-  shareholder holdings, an assumed withholding rate, a dividend voucher, a declaration,
-  cash paid, or a prior year.
-- Use vouchers, declarations, and ledger postings only to reconcile back to the AGM amounts.
-  A mismatch is an exception; it is not permission to replace the minutes' values.
-- If the minutes are missing, ambiguous, internally inconsistent, or omit a required
-  dividend or withholding amount, complete unaffected year-end work and route the precise
-  gap through `needs_client_input` or `needs_review`. Do not generate a completed voucher,
-  declaration, or posting with an invented value.
+Paying the dividend and declaring and paying the withholding tax to the ACD are
+external acts outside the agent's authority. Record the bank payment against 4712
+and 46125 only when the bank statement shows it.
 
-Human review follows the ordinary Eisledger workflow. External filing, signature, payment,
-or distribution remains outside the tenant agent's authority.
+## Existing minutes
+
+When the client already holds signed minutes, they control: read the decision date,
+dividend and allocation from them, enter the same facts, and compare Odoo's results
+with the minutes. A difference is an exception for review, never a reason to
+replace either figure. Record the minutes as the signed copy.
