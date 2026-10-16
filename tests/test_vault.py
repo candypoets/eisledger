@@ -233,12 +233,15 @@ def test_completed_job_falls_back_to_needs_review_for_unarchived_source(
             (job_path.parent / "document-extraction.json").write_text(
                 json.dumps(
                     {
-                        "version": 1,
+                        "version": 3,
                         "attachments": [
                             {
                                 "source_path": attachment["stored_path"],
                                 "sha256": attachment["sha256"],
-                                "status": "processed",
+                                "status": "available",
+                                "detected_content_type": "application/pdf",
+                                "page_count": 1,
+                                "warnings": [],
                             }
                         ],
                     }

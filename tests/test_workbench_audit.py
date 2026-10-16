@@ -12,7 +12,7 @@ def prepared(tmp_path):
     raw=b'%PDF-exact-untrusted-source';(workspace/'inbox/source.pdf').write_bytes(raw)
     sha=hashlib.sha256(raw).hexdigest()
     (job/'document-extraction.json').write_text(json.dumps({'attachments':[{'source_path':'inbox/source.pdf','sha256':sha,
-        'page_count':3,'status':'partial','warnings':['One source page requires review']}]}))
+        'page_count':3,'status':'available','warnings':['One source page requires review']}]}))
     (job/'job.json').write_text(json.dumps({'message':{'message_id':'<retained-id>'},'preparation_context':{'current_date':'2026-10-01'}}))
     receipt={'receipts':[{'key':'source:post','state':'verified','request_sha256':'b'*64,
         'sources':[{'reference':'inbox/source.pdf','sha256':sha}],
@@ -166,40 +166,25 @@ def test_cli_source_audit_delta_and_exact_facts_require_no_ledger_connection(tmp
     with pytest.raises(SystemExit):odoo_cli.main()
 
 
-def test_exact_fact_selections_retain_source_and_native_values_without_transcription(tmp_path):
-    from eisledger.source_identifiers import snapshot_sources,save_catalog
+def test_native_fact_selections_retain_values_and_source_text_selections_are_rejected(tmp_path):
     job,workspace,plan,_=prepared(tmp_path)
-    extraction=job/'document-extraction';extraction.mkdir()
-    (extraction/'exact.txt').write_text('Source number: 00-ÉT.001/25\nTwo mutually exclusive source fees: EUR 50 or EUR 80\n')
-    manifest_path=job/'document-extraction.json';manifest=json.loads(manifest_path.read_text())
-    manifest['attachments'][0]['embedded_text_path']='exact.txt';manifest_path.write_text(json.dumps(manifest))
-    save_catalog(snapshot_sources(manifest_path,workspace),job)
-    plan['documents'][0]['facts']={'selected_source':{'$source_excerpt':{'text':'s1-embedded','first':1,'count':2}},
-        'selected_native':{'$native_fields':{'key':'source:post','model':'account.move','fields':['ref','state']}},
+    plan['documents'][0]['facts']={'selected_native':{'$native_fields':{'key':'source:post','model':'account.move','fields':['ref','state']}},
         'treatment':'Explicit Sol treatment; both alternatives stay unresolved'}
     source_audit(plan,job,workspace,'internal/selected-facts.json')
     value=json.loads((workspace/'internal/selected-facts.json').read_text())['documents'][0]['facts']
-    assert value['selected_source']['lines'][1]['text']=='Two mutually exclusive source fees: EUR 50 or EUR 80'
     assert value['selected_native']['records']==[{'id':17,'ref':'00-ÉT.001/25','state':'posted'}]
     assert value['treatment']==plan['documents'][0]['facts']['treatment']
     plan['documents'][0]['facts']['selected_native']['$native_fields']['key']='unlinked:wrong-key'
     with pytest.raises(ValueError,match='source-linked'):
         source_audit(plan,job,workspace,'internal/wrong-native-facts.json')
-    plan['documents'][0]['facts'].pop('selected_native')
-    plan['documents'][0]['facts']['selected_source']['$source_excerpt']['count']=3
-    with pytest.raises(ValueError,match='outside'):
-        source_audit(plan,job,workspace,'internal/nonexistent-source-lines.json')
+    plan['documents'][0]['facts']={'selected_source':{'$source_excerpt':{'text':'s1-embedded','first':1,'count':2}}}
+    with pytest.raises(ValueError,match='Source-text selections were removed'):
+        source_audit(plan,job,workspace,'internal/source-text-facts.json')
 
 
 def template_fixture(tmp_path):
-    from eisledger.source_identifiers import snapshot_sources,save_catalog
     from eisledger.workbench_audit import audit_template
     job,workspace,plan,receipt=prepared(tmp_path)
-    extraction=job/'document-extraction';extraction.mkdir()
-    (extraction/'exact.txt').write_text('Source number: 00-ÉT.001/25\nAmbiguous alternatives: EUR 50 or EUR 80\n')
-    manifest_path=job/'document-extraction.json';manifest=json.loads(manifest_path.read_text())
-    manifest['attachments'][0]['embedded_text_path']='exact.txt';manifest_path.write_text(json.dumps(manifest))
-    save_catalog(snapshot_sources(manifest_path,workspace),job)
     template=audit_template(job,workspace,['internal/receipt.json'])
     (workspace/'internal/template.json').write_text(json.dumps(template))
     doc=plan['documents'][0];doc['facts']={'assessment':'Both printed alternatives retained; native source links inspected; unread page remains explicit.'}
@@ -217,7 +202,7 @@ def test_template_retains_unassessed_inventory_then_explicit_all_source_judgment
     plan=template_plan(decisions,'internal/template.json',job,workspace)
     result=source_audit(plan,job,workspace,'internal/complete.json')
     value=json.loads((workspace/result['audit']['path']).read_text());facts=value['documents'][0]['facts']
-    assert facts['retained_source_text']['lines'][1]['text']=='Ambiguous alternatives: EUR 50 or EUR 80'
+    assert 'retained_source_text' not in facts
     assert facts['assessment']==decisions['documents'][0]['facts']['assessment']
     assert value['documents'][0]['reviewed_pages']==[1] and value['documents'][0]['unreviewed_pages']==[2,3]
     assert value['exceptions']==decisions['exceptions'] and value['external_authority'] is False
@@ -250,3 +235,10 @@ def test_template_cli_generation_and_compact_composition_use_no_rpc(tmp_path,mon
     (workspace/'internal/decisions.json').write_text(json.dumps(decisions))
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','source-audit','internal/decisions.json','--template-file','internal/cli-template.json','--output','internal/cli-audit.json'])
     odoo_cli.main();assert json.loads(capsys.readouterr().out)['source_native_receipts']==1
+
+
+@pytest.mark.parametrize('key', ['$source', '$source_field', '$source_excerpt'])
+def test_removed_source_text_selectors_are_rejected_in_facts(tmp_path, key):
+    from eisledger.workbench_audit import _selected_facts
+    with pytest.raises(ValueError, match='Source-text selections were removed'):
+        _selected_facts({'reference': {key: 's1-embedded:L1:T2'}}, tmp_path, tmp_path, {}, [], {})

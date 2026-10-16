@@ -18,7 +18,6 @@ from eisledger.accounting_workbench import MODEL, deliver_settlement
 from eisledger.workbench_artifacts import save_private
 from eisledger.workbench_commands import WorkCommandError, run_commands
 from eisledger.workbench_decisions import prepare, compose
-from eisledger.source_identifiers import snapshot_sources, save_catalog
 from eisledger.odoo import OdooProvisioningError
 
 
@@ -61,13 +60,10 @@ def main():
         job.mkdir()
         (job / 'document-extraction.json').write_text(json.dumps({'attachments': [{
             'source_path': 'inbox/commands-source.txt', 'sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
-            'page_count':1, 'status':'processed', 'embedded_text_path':'commands.txt'}]}))
-        (job / 'document-extraction').mkdir()
-        (job / 'document-extraction/commands.txt').write_bytes(source.read_bytes())
+            'page_count':1, 'status':'available'}]}))
         (job / 'job.json').write_text(json.dumps({'message':{'message_id':'<disposable-commands-regression>'}}))
-        save_catalog(snapshot_sources(job / 'document-extraction.json', state), job)
         def work(text, role):
-            return run_commands(text.encode(), job, state, 'internal/commands-' + role, lambda: client, lambda v: v)
+            return run_commands(text.encode(), job, state, 'internal/commands-' + role, lambda: client)
         result = work(f'invoice commands:invoice-v1 --source 1 --type in_invoice --partner {partner} '
             f'--currency {company["currency_id"][0]} --invoice-date 2026-08-15 --date 2026-08-15 '
             f'--ref COMMAND-001 --post --total 117 --tax-total 17 --untaxed 100\n'

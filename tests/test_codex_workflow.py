@@ -71,7 +71,7 @@ def setup_run(tmp_path, monkeypatch, failure=None):
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(workflow.subprocess, 'run', run)
-    build = lambda final, session: _codex_command(final, tmp_path, (Path('/page.jpg'),) if session is None else (), session)
+    build = lambda final, session: _codex_command(final, tmp_path, session)
     return job, calls, build, login
 
 
@@ -158,8 +158,8 @@ def test_runner_uses_only_trusted_tenant_flag(tmp_path, monkeypatch, tenant):
     schema = tmp_path / 'schema.json'; schema.write_text('{}')
     monkeypatch.setattr(agent_runner, 'AGENT_INSTRUCTIONS', instructions)
     monkeypatch.setattr(agent_runner, 'RESULT_SCHEMA', schema)
-    monkeypatch.setattr(agent_runner, 'prepare_document_inputs', lambda *args:
-                        SimpleNamespace(image_paths=(), manifest_path=None))
+    monkeypatch.setattr(agent_runner, 'record_source_inventory', lambda *args, **kwargs:
+                        SimpleNamespace(manifest_path=None))
     monkeypatch.setattr(agent_runner, 'codex_execution_profile', lambda: ('test-model', None))
     monkeypatch.setattr(agent_runner, '_validate_final_with_repair', lambda path: {'summary': {}})
     seen = []
@@ -219,8 +219,8 @@ def test_accounting_runner_validates_only_final_pass(tmp_path, monkeypatch):
     schema = tmp_path / 'schema.json'; schema.write_text('{}')
     monkeypatch.setattr(runner, 'AGENT_INSTRUCTIONS', instructions)
     monkeypatch.setattr(runner, 'RESULT_SCHEMA', schema)
-    monkeypatch.setattr(runner, 'prepare_document_inputs', lambda *args:
-                        SimpleNamespace(image_paths=(), manifest_path=job / 'manifest.json'))
+    monkeypatch.setattr(runner, 'record_source_inventory', lambda *args, **kwargs:
+                        SimpleNamespace(manifest_path=job / 'manifest.json'))
     validated = []
 
     def validate(path):

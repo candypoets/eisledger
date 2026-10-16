@@ -137,12 +137,8 @@ def document_manifest(job, limit=20, after=0):
         return {'documents': [], 'has_more': False, 'next_after': after}
     value = json.loads(path.read_text())
     sources = value.get('attachments', [])
-    names = ('source_path', 'sha256', 'status', 'warnings', 'embedded_text_path',
-             'page_count', 'filename', 'detected_content_type')
-    rows = [{'source_id': index + 1, **{key: row[key] for key in names if key in row},
-             'prepared_images': len(row.get('page_images', [])),
-             'deferred_images': len(row.get('deferred_image_paths', [])),
-             'ocr_channels': len(row.get('ocr_text_paths', []))}
+    names = ('source_path', 'sha256', 'status', 'warnings', 'page_count', 'filename', 'detected_content_type')
+    rows = [{'source_id': index + 1, **{key: row[key] for key in names if key in row}}
             for index, row in enumerate(sources) if index >= after][:limit]
     return {'documents': rows, 'has_more': len(sources) > after + limit,
             'next_after': after + len(rows), 'manifest_path': str(path)}

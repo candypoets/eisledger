@@ -29,7 +29,7 @@ def test_early_decisions_archive_once_and_finish_only_adds_scope_outcomes(tmp_pa
     assert final['valid']
     audit = json.loads((root / final['audit']['path']).read_text())
     assert audit['documents'][0]['archive_path'] == archive['path']
-    assert audit['documents'][0]['facts']['reference']['value'] == '000123/26'
+    assert audit['documents'][0]['facts']['reference'] == '000123/26'
     assert audit['documents'][0]['native_receipts'][0]['key'] == 'invoice-v1'
     assert json.loads((root / final['decisions']['path']).read_text())['previous'] == delta['decisions']
     # Final scope checks never come from the source-only checkpoint.
@@ -38,7 +38,7 @@ def test_early_decisions_archive_once_and_finish_only_adds_scope_outcomes(tmp_pa
                 'internal/no-scope', previous=early['decisions']['path'], previous_sha256=early['decisions']['sha256'])
 
 
-@pytest.mark.parametrize('change', ['intake', 'source', 'text', 'archive', 'checkpoint', 'evidence'])
+@pytest.mark.parametrize('change', ['intake', 'source', 'page_count', 'archive', 'checkpoint', 'evidence'])
 def test_source_checkpoints_refuse_stale_identity_and_evidence(tmp_path, change):
     job, root, _ = fixture(tmp_path)
     text = DOC
@@ -47,7 +47,10 @@ def test_source_checkpoints_refuse_stale_identity_and_evidence(tmp_path, change)
     early = record(job, root, text.encode(), 'internal/early')
     if change == 'intake': (job / 'job.json').write_text('{"message":{"message_id":"other"}}')
     if change == 'source': (root / 'inbox/invoice.pdf').write_bytes(b'changed')
-    if change == 'text': (job / 'document-extraction/invoice.txt').write_text('changed')
+    if change == 'page_count':
+        manifest = json.loads((job / 'document-extraction.json').read_text())
+        manifest['attachments'][0]['page_count'] = 3
+        (job / 'document-extraction.json').write_text(json.dumps(manifest))
     if change == 'archive': (root / early['archives'][0]['path']).write_bytes(b'changed')
     if change == 'checkpoint': (root / early['decisions']['path']).write_text('{}')
     if change == 'evidence': (root / 'internal/receipts.json').write_text('{}')
@@ -58,7 +61,7 @@ def test_source_checkpoints_refuse_stale_identity_and_evidence(tmp_path, change)
 
 
 @pytest.mark.parametrize('text', [DOC.replace('--pages 1', '--pages 3'),
-    DOC.replace('--unreadable 2', '--unreadable 1'), DOC.replace('s1-embedded:L1:T2','missing:L1:T2'),
+    DOC.replace('--unreadable 2', '--unreadable 1'), DOC.replace('--fact reference 000123/26', '--fact reference 000123/26 --fact reference other'),
     "scope S1 --state prepared --assessment ready\n", DOC.replace('purchase_invoices/2026','wrong/2026')])
 def test_early_invalid_review_or_fact_copies_no_bytes(tmp_path, text):
     job, root, _ = fixture(tmp_path)
@@ -91,7 +94,7 @@ def test_authority_archive_is_bound_and_verified_before_mock_native_dispatch(tmp
                 return {'receipts': []}
         return Native()
     command = b'record authority --source 1 --model eisledger.authority.document --create --archive contracts/2026 --text source_message_id fixture\n'
-    run_commands(command, job, root, 'internal/work', client, lambda value: value)
+    run_commands(command, job, root, 'internal/work', client)
     assert len(calls) == 1
     assert (root / 'internal/work/provenance.json').exists()
 
@@ -102,13 +105,12 @@ def test_manual_authority_hash_mismatch_rejects_whole_batch_before_rpc_or_archiv
                'record b --source 1 --model eisledger.authority.document --create --text archive_path archive/contracts/2026/b.pdf '
                '--text source_sha256 ' + 'b'*64 + '\n').encode()
     with pytest.raises(WorkCommandError, match='exact selected original'):
-        run_commands(command, job, root, 'internal/bad', lambda: pytest.fail('No authentication/RPC'), lambda value: value)
+        run_commands(command, job, root, 'internal/bad', lambda: pytest.fail('No authentication/RPC'))
     assert not (root / 'archive').exists()
     assert (root / 'internal/bad/commands.txt').read_bytes() == command
 
 
 def test_partial_source_checkpoint_reports_remaining_without_implicit_dispositions(tmp_path):
-    from eisledger.source_identifiers import snapshot_sources, save_catalog, CATALOG
     job, root, _ = fixture(tmp_path)
     manifest = json.loads((job / 'document-extraction.json').read_text())
     other = copy.deepcopy(manifest['attachments'][0])
@@ -116,8 +118,6 @@ def test_partial_source_checkpoint_reports_remaining_without_implicit_dispositio
     (root / other['source_path']).write_bytes(b'other')
     manifest['attachments'].append(other)
     (job / 'document-extraction.json').write_text(json.dumps(manifest))
-    (job / CATALOG).unlink()
-    save_catalog(snapshot_sources(job / 'document-extraction.json', root), job)
     result = record(job, root, DOC.encode(), 'internal/partial')
     assert result['recorded_sources'] == [1] and result['remaining_source_ids'] == [2]
     checkpoint = json.loads((root / result['decisions']['path']).read_text())

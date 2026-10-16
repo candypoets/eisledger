@@ -62,10 +62,9 @@ localization-owned evidence policy and implementation limits.
 ## Classification
 
 For a scan containing several letters, check document boundaries and each letter's printed
-page numbering. Successful extraction establishes that supplied pages were prepared for review;
-it does not establish that every enclosed letter is complete or has been reviewed. Record a
-missing page, annex, or referenced enclosure against the affected document, even when the
-extraction manifest has no warning. Ask for it only when it blocks an in-scope conclusion;
+page numbering. The source inventory's page count does not establish that every enclosed
+letter is complete or has been reviewed. Record a missing page, annex, or referenced enclosure
+against the affected document, even when the inventory has no warning. Ask for it only when it blocks an in-scope conclusion;
 an incomplete personal document does not block unrelated company bookkeeping. Keep the
 original bundle and the page-to-document/source-checksum linkage for separated copies.
 
@@ -119,7 +118,7 @@ record linked with `supersedes_id`, never an edit to recorded evidence.
 ## Filename and metadata
 
 The archive and report trees are published in the client vault. Keep agent-generated
-classification metadata, checksum indexes, extraction/OCR text, and processing logs in
+classification metadata, checksum indexes, rendered pages/extracted text, and processing logs in
 `/workspace/internal/evidence/` (or the existing private job audit), not beside source
 documents in `archive` or as standalone client reports. Link that private metadata to
 the genuine source path and checksum. A `.metadata.json` sidecar is not a received

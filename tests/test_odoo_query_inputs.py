@@ -175,12 +175,12 @@ def test_unknown_cli_flag_is_compact_and_does_not_echo_values(environment, monke
     workspace, job = environment
     monkeypatch.setattr(odoo_cli, '_client', lambda: pytest.fail('Must not connect'))
     with pytest.raises(SystemExit):
-        invoke(monkeypatch, 'source-text', 's1-embedded', '--limit', 'PRIVATE VALUE' * 1000)
+        invoke(monkeypatch, 'records', 'res.partner', '--fields', 'name', '--bogus', 'PRIVATE VALUE' * 1000)
     error = capsys.readouterr().err
     diagnostic = json.loads(error)
     assert len(error) < 600 and 'PRIVATE' not in error and 'usage:' not in error
-    assert diagnostic['ledger_dispatch'] == 'not_called' and '--limit' in diagnostic['reason']
-    assert diagnostic['help_argv'] == ['eisledger-odoo', 'source-text', '--help']
+    assert diagnostic['ledger_dispatch'] == 'not_called' and '--bogus' in diagnostic['reason']
+    assert diagnostic['help_argv'] == ['eisledger-odoo', 'records', '--help']
 
 
 def test_post_rpc_argument_error_is_not_mislabeled_as_zero_rpc(environment, monkeypatch, capsys):

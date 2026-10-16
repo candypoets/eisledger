@@ -308,7 +308,7 @@ def test_generated_native_working_copy_reaches_authenticated_client_downloads(tm
 
 @pytest.mark.parametrize('failed_refresh', [False, True])
 def test_solo_runner_refreshes_after_model_exits_without_report_feedback(tmp_path, monkeypatch, failed_refresh):
-    from eisledger import agent_runner as runner, codex_workflow, source_identifiers, workbench_bootstrap
+    from eisledger import agent_runner as runner, codex_workflow
     from test_agent_runner import job as example_job, result as example_result
     workspace = tmp_path / 'workspace'; workspace.mkdir()
     job_dir = tmp_path / 'job'; job_dir.mkdir()
@@ -316,11 +316,7 @@ def test_solo_runner_refreshes_after_model_exits_without_report_feedback(tmp_pat
     schema = tmp_path / 'schema.json'; schema.write_text('{}')
     monkeypatch.setattr(runner, 'AGENT_INSTRUCTIONS', policy)
     monkeypatch.setattr(runner, 'RESULT_SCHEMA', schema)
-    monkeypatch.setattr(runner, 'prepare_document_inputs', lambda *a: SimpleNamespace(image_paths=(), manifest_path=job_dir / 'manifest.json'))
-    monkeypatch.setattr(source_identifiers, 'snapshot_sources', lambda *a: {})
-    monkeypatch.setattr(source_identifiers, 'save_catalog', lambda *a: None)
-    monkeypatch.setattr(source_identifiers, 'check_identifiers', lambda *a: {'issues': []})
-    monkeypatch.setattr(workbench_bootstrap, 'prepare_operator_inputs', lambda *a, **k: None)
+    monkeypatch.setattr(runner, 'record_source_inventory', lambda *a, **k: SimpleNamespace(manifest_path=job_dir / 'manifest.json'))
     monkeypatch.setattr(runner.OdooCredentials, 'from_file', lambda *a, **k: object())
     native = Client()
     if failed_refresh:

@@ -11,13 +11,11 @@ def test_native_candidate_query_never_reads_or_attaches_prepared_sources(tmp_pat
     from types import SimpleNamespace
     from eisledger import accounting_workbench
     job=tmp_path/'job';job.mkdir()
-    (job/'source-text.json').write_text('Existing source catalog need not be reread')
     query={'candidate_context':{'direction':'purchase','tax_ids':[23]},'limit':3}
     (tmp_path/'query.json').write_text(json.dumps(query))
     monkeypatch.setenv('EISLEDGER_WORKSPACE',str(tmp_path))
     monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job))
     def forbidden(*args,**kwargs):pytest.fail('Exact native selection must not load source payloads')
-    monkeypatch.setattr(odoo_cli,'_source_catalog',forbidden)
     monkeypatch.setattr(accounting_workbench,'document_manifest',forbidden)
     calls=[]
     native={'candidate_context':{'taxes':[{'id':23,'native_ancestry':['intra-community']}],
@@ -38,7 +36,7 @@ def test_ordinary_default_inspection_keeps_current_document_projection(tmp_path,
     from types import SimpleNamespace
     job=tmp_path/'job';job.mkdir()
     (job/'document-extraction.json').write_text(json.dumps({'attachments':[
-        {'source_path':'inbox/original.pdf','sha256':'a'*64,'status':'partial','page_count':1}]}))
+        {'source_path':'inbox/original.pdf','sha256':'a'*64,'status':'available','page_count':1}]}))
     monkeypatch.setenv('EISLEDGER_JOB_DIR',str(job))
     monkeypatch.setattr(odoo_cli,'_recorded_client',lambda:SimpleNamespace(execute_kw=lambda *a:{'company':{'id':1}}))
     monkeypatch.setattr(sys,'argv',['eisledger-odoo','inspect'])
@@ -64,93 +62,44 @@ def test_actual_field_contract_keeps_absence_and_bounds_custom_fields_without_al
     assert 'l10n_lu_pcn_code' not in result['fields']
 
 
-def test_unified_source_projection_preserves_ambiguities_and_bounds_large_documents(tmp_path):
-    attachment={'source_path':'inbox/source.pdf','sha256':'a'*64,'status':'partial','warnings':['Conflicting source values'],'page_count':20}
-    (tmp_path/'document-extraction.json').write_text(json.dumps({'attachments':[attachment]*25}))
+def test_source_inventory_projection_preserves_warnings_and_bounds_large_inventories(tmp_path):
+    attachment={'source_path':'inbox/source.pdf','sha256':'a'*64,'status':'available','warnings':['Conflicting source values'],'page_count':20,
+                'filename':'source.pdf','detected_content_type':'application/pdf','declared_content_type':'application/pdf'}
+    (tmp_path/'document-extraction.json').write_text(json.dumps({'version':3,'attachments':[attachment]*25}))
     (tmp_path/'job.json').write_text(json.dumps({'message':{'message_id':'<source-id>','body':'Exact current request'},'preparation_context':{'current_date':'2026-10-01'}}))
-    snapshot={'texts':{'s1-embedded':{'source_path':'inbox/source.pdf','source_sha256':'a'*64,'channel':'embedded','page':None,
-        'lines':['Mutually exclusive EUR 50 or EUR 80']+['x'*1000]*200}}}
-    result=prepare_sources(tmp_path,snapshot)
-    assert result['source_texts_has_more'] and len(result['source_texts'])==20
-    assert result['source_texts'][0]['text_channels'][0]['lines'][0]['text']=='Mutually exclusive EUR 50 or EUR 80'
-    assert result['source_texts'][0]['text_channels'][0]['has_more']
+    result=prepare_sources(tmp_path)
+    assert result['source_inventory_has_more'] and len(result['source_inventory'])==20
+    assert result['source_inventory'][0]=={'source_id':1,'source_path':'inbox/source.pdf','sha256':'a'*64,'filename':'source.pdf',
+        'detected_content_type':'application/pdf','declared_content_type':'application/pdf','status':'available',
+        'warnings':['Conflicting source values'],'page_count':20}
+    assert prepare_sources(tmp_path,after=20)['source_inventory'][0]['source_id']==21
+    assert not {'source_index','source_texts','source_texts_has_more','source_selection'} & set(result)
+    assert 'OCR' in result['source_reading'] and 'directly' in result['source_reading']
+    assert result['current_request']['text']=='Exact current request'
     assert result['trusted_preparation_context']['current_date']=='2026-10-01'
     assert result['runtime_capabilities']['company_research']['service_state'] in {'available','unavailable','unknown'}
-    assert sum(len(l['text'].encode()) for d in result['source_texts'] for c in d['text_channels'] for l in c['lines'])<=16000
 
 
-def prepared_manifest(tmp_path, pages=2):
-    root = tmp_path / 'document-extraction'
-    root.mkdir()
-    images = []
-    for page in range(pages):
-        image = root / ('page-' + str(page + 1) + '.png')
-        image.write_bytes(b'Actual prepared view ' + str(page).encode())
-        images.append('/run/job/document-extraction/' + image.name)
-    source = {'source_path': 'inbox/original.pdf', 'sha256': 'a' * 64,
-              'filename': 'Original.pdf', 'detected_content_type': 'application/pdf',
-              'declared_content_type': 'application/pdf', 'status': 'processed',
-              'warnings': [], 'page_count': pages, 'page_images': images,
-              'initial_image_paths': images[:1], 'deferred_image_paths': images[1:],
-              'visual_batches': [images[:1], images[1:]]}
-    value = {'version': 2, 'limits': {'max_pdf_pages': 200}, 'attachments': [source]}
-    (tmp_path / 'document-extraction.json').write_text(json.dumps(value))
-    (tmp_path / 'job.json').write_text(json.dumps({'message': {'message_id': '<fresh>', 'body': 'New instructions'}}))
-    return value
-
-
-def test_prepared_manifest_views_bind_actual_bytes_without_inferring_review(tmp_path):
+def test_prepared_manifest_hash_is_pinned_and_rechecked(tmp_path):
     import hashlib
     from eisledger.workbench_inspect import verify_prepared_views
-    manifest = prepared_manifest(tmp_path)
-    prepared = prepare_sources(tmp_path, {'texts': {}})
+    source = {'source_path': 'inbox/original.pdf', 'sha256': 'a' * 64, 'size': 10,
+              'filename': 'Original.pdf', 'detected_content_type': 'application/pdf',
+              'declared_content_type': 'application/pdf', 'status': 'available',
+              'warnings': [], 'page_count': 2}
+    (tmp_path / 'document-extraction.json').write_text(json.dumps({'version': 3, 'attachments': [source]}))
+    (tmp_path / 'job.json').write_text(json.dumps({'message': {'message_id': '<fresh>', 'body': 'New instructions'}}))
+    prepared = prepare_sources(tmp_path)
     meta = prepared['document_manifest']
-    views = prepared['source_texts'][0]['views']
-    assert meta['version'] == 2 and meta['limits'] == manifest['limits']
+    assert meta['version'] == 3 and meta['attachment_count'] == 1 and not meta['has_more']
     assert meta['evidence']['sha256'] == hashlib.sha256((tmp_path / 'document-extraction.json').read_bytes()).hexdigest()
     assert meta['evidence']['path'] == '/run/job/document-extraction.json'
-    assert prepared['source_texts'][0]['filename'] == 'Original.pdf'
-    assert views['initial']['items'][0]['page'] == 1 and views['deferred']['items'][0]['page'] == 2
-    assert views['deferred']['exact_pointer'] == '/attachments/0/deferred_image_paths'
-    assert views['actual_review_inferred'] is False and not views['has_more']
-    assert views['deferred']['items'][0]['sha256'] == hashlib.sha256((tmp_path / 'document-extraction/page-2.png').read_bytes()).hexdigest()
+    assert prepared['source_inventory'][0]['filename'] == 'Original.pdf'
     verify_prepared_views(tmp_path, prepared)
-    (tmp_path / 'document-extraction/page-2.png').write_bytes(b'Changed view; original source identity alone is insufficient')
-    with pytest.raises(ValueError, match='view bytes changed'):
+    source['page_count'] = 3
+    (tmp_path / 'document-extraction.json').write_text(json.dumps({'version': 3, 'attachments': [source]}))
+    with pytest.raises(ValueError, match='manifest bytes changed'):
         verify_prepared_views(tmp_path, prepared)
-
-
-@pytest.mark.parametrize('defect', ['outside', 'symlink', 'missing', 'unassociated'])
-def test_prepared_view_identity_failure_preserves_precise_unknown(tmp_path, defect):
-    manifest = prepared_manifest(tmp_path)
-    image = tmp_path / 'document-extraction/page-1.png'
-    row = manifest['attachments'][0]
-    if defect == 'outside': row['initial_image_paths'] = row['page_images'] = [str(tmp_path / 'job.json')]
-    elif defect == 'missing': image.unlink()
-    elif defect == 'symlink':
-        image.unlink(); image.symlink_to(tmp_path / 'job.json')
-    else: row['initial_image_paths'] = ['/run/job/document-extraction/not-declared.png']
-    (tmp_path / 'document-extraction.json').write_text(json.dumps(manifest))
-    views = prepare_sources(tmp_path, {'texts': {}})['source_texts'][0]['views']
-    assert views['initial']['has_more'] and views['errors']
-    assert views['initial']['items'] == [] and views['actual_review_inferred'] is False
-
-
-def test_view_projection_is_bounded_and_missing_channels_remain_unknown(tmp_path):
-    prepared_manifest(tmp_path, pages=60)
-    prepared = prepare_sources(tmp_path, {'texts': {}})
-    views = prepared['source_texts'][0]['views']
-    assert sum(len(views[name]['items']) for name in ['initial', 'deferred']) <= 32
-    assert views['has_more'] and prepared['document_manifest']['view_metadata_has_more']
-    manifest = json.loads((tmp_path / 'document-extraction.json').read_text())
-    manifest['attachments'] = manifest['attachments'] * 100
-    (tmp_path / 'document-extraction.json').write_text(json.dumps(manifest))
-    prepared = prepare_sources(tmp_path, {'texts': {}}, limit=100)
-    assert sum(len(json.dumps(s['views'], ensure_ascii=False).encode()) for s in prepared['source_texts']) <= 8192
-    manifest['attachments'][0].pop('deferred_image_paths')
-    (tmp_path / 'document-extraction.json').write_text(json.dumps(manifest))
-    views = prepare_sources(tmp_path, {'texts': {}})['source_texts'][0]['views']
-    assert views['deferred']['count'] is None and views['deferred']['has_more']
 
 
 def test_native_diagnostics_always_use_actual_singleton_ids(tmp_path,monkeypatch,capsys):

@@ -126,12 +126,9 @@ def test_lost_response_is_called_once_and_requires_read_back(tmp_path, monkeypat
     assert len(calls) == 1
 
 
-def test_typed_values_support_exact_source_copy_without_inventing_bindings(tmp_path, monkeypatch):
-    snapshot = {'texts': {'s1-embedded': {'lines': ['Identifier TST001']}}}
-    monkeypatch.setattr(odoo_cli, '_source_catalog', lambda: snapshot)
+def test_typed_values_are_sent_exactly_as_typed(tmp_path, monkeypatch):
     values = tmp_path / 'values.json'
-    values.write_text(json.dumps({'lu_seculine_id': {'$source':'s1-embedded:L1:T2'},
-                                 'lu_ccss_registration_document_id': 7}))
+    values.write_text(json.dumps({'lu_seculine_id': 'TST001', 'lu_ccss_registration_document_id': 7}))
     calls = []
     monkeypatch.setattr(odoo_cli, '_client', lambda: SimpleNamespace(execute_kw=lambda *a:calls.append(a)))
     invoke(monkeypatch, values, tmp_path/'receipt', '--write', '1')
@@ -144,13 +141,14 @@ def test_unresolved_batch_references_refused_without_rpc(tmp_path, monkeypatch):
     with pytest.raises(SystemExit): invoke(monkeypatch, values, tmp_path/'receipt', '--create')
 
 
-def test_invalid_source_reference_fails_before_receipt_or_rpc(tmp_path, monkeypatch):
-    values = tmp_path/'values.json'; values.write_text('{"identifier":{"$source":"unknown:L1:T1"}}')
+def test_removed_source_copy_payload_fails_before_receipt_or_rpc(tmp_path, monkeypatch, capsys):
+    values = tmp_path/'values.json'; values.write_text('{"identifier":{"$source":"s1-embedded:L1:T1"}}')
     receipt = tmp_path/'receipt'
-    monkeypatch.setattr(odoo_cli, '_source_catalog', lambda: {'texts':{}})
     monkeypatch.setattr(odoo_cli, '_client', lambda: pytest.fail('must not connect'))
     with pytest.raises(SystemExit): invoke(monkeypatch, values, receipt, '--create')
     assert not receipt.exists()
+    output = capsys.readouterr()
+    assert '$source copies were removed' in output.out + output.err
 
 
 @pytest.mark.parametrize('command', ['call','search-read','search_read'])

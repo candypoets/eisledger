@@ -104,7 +104,7 @@ counts and representative records first, then verify the resulting counts and to
 - [RPC execution](references/rpc-execution.md): inspect `evidence-contract` before
   sealing evidence; use `evidence-apply` for atomic evidence
   application, `--args-file` for complex calls, and `batch` for dependent RPCs. Owns
-  exact source copying, returned-ID references and failed-call receipt review.
+  exact identifier transcription, returned-ID references and failed-call receipt review.
 - [Payments and reconciliation](references/payments-and-reconciliation.md): ledger payment
   recording and bank matching with `bank-context` and `reconcile-check`; this
   supplies no bank payment authority.

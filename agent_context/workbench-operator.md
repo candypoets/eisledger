@@ -12,7 +12,7 @@ For a concrete gap:
 - [Native operations](../skills/accounting-workbench/references/native-work.md):
   source-bound work, readbacks and retained decisions.
 - [Odoo discovery](../skills/odoo-accounting/SKILL.md): missing model/field/method
-  contracts. Reuse prepared context and already-discovered signatures.
+  contracts. Reuse context and signatures already discovered.
 - [Localization](../skills/luxembourg-accounting/SKILL.md): installed treatment
   guidance and official-source fallback.
 - [RPC recovery](../skills/odoo-accounting/references/rpc-execution.md): distinguish

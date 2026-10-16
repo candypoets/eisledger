@@ -9,12 +9,10 @@ One continuous Sol operator chooses evidence-backed facts and accounting treatme
 The existing tenant Odoo boundary owns calculations and durable native receipts.
 These operations add no external authority or separately privileged service.
 
-Use `eisledger-odoo inspect` for bounded source manifests/excerpts, native company,
+Use `eisledger-odoo inspect` for the source inventory, native company,
 open invoices/bank movements, reference-match hints, draft state and blockers.
-Hints are candidates, never matching/treatment decisions. The source manifest
-reports visual coverage, not proof of review: inspect original prepared images.
-`inspect --source s1-embedded --first 1 --limit 12` returns exact source text and
-copy handles. `--field /company/name --field /settlement/drafts` selects JSON
+Hints are candidates, never matching/treatment decisions. The inventory proves
+hashes, not review: read the originals yourself. `--field /company/name --field /settlement/drafts` selects JSON
 Pointers; missing fields are errors. To inspect exact native fields, use a query
 file: `{"model":"account.move","fields":["ref","state","amount_total"],
 "domain":[["ref","=","INV-0001"]],"limit":20,"after":0}`. Keep its domain and
@@ -30,13 +28,13 @@ reuse. Native open movement hints do not authorize reconciliation.
 {"operations":[{"key":"invoice:S1:record-v1",
  "sources":[{"reference":"inbox/invoice.pdf","sha256":"ACTUAL_64_HEX_SOURCE_HASH"}],
  "steps":[{"id":"invoice","model":"account.move","method":"create",
-   "args":[{"move_type":"in_invoice","ref":{"$source":"s1-embedded:L3:T2"},
+   "args":[{"move_type":"in_invoice","ref":"INV-0001",
             "partner_id":17,"invoice_date":"2025-12-10",
             "invoice_line_ids":[[0,0,{"name":"Source description","quantity":1,
               "price_unit":100,"account_id":43,"tax_ids":[[6,0,[27]]]}]]}],"kwargs":{}}],
  "verify":[{"model":"account.move","ids":[{"$ref":"invoice"}],
    "fields":["ref","state","amount_total","partner_id"],
-   "expected":{"ref":{"$source":"s1-embedded:L3:T2"},"state":"draft",
+   "expected":{"ref":"INV-0001","state":"draft",
                "amount_total":117,"partner_id":17}}]}]}
 ```
 

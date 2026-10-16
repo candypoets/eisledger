@@ -7,7 +7,6 @@ from pathlib import Path
 
 from .contracts import Evidence
 from .filing_preparation import verified_bytes
-from .source_identifiers import load_catalog
 from .workbench_audit import audit_template, _archive, _selected_facts
 from .workbench_artifacts import private_path, save_private
 from .workbench_commands import MAX_INPUT_BYTES, WorkCommandError
@@ -18,13 +17,9 @@ EARLY_FIELDS = {'documents', 'exceptions', 'notes', 'actions', 'missing', 'risks
 
 
 def _identity(template, job, root):
-    catalog = load_catalog(job, root)
     manifest = json.loads((Path(job) / 'document-extraction.json').read_text())['attachments']
     return {'source_message_id': template['source_message_id'], 'source_inventory': template['source_inventory'],
-            'page_counts': [source.get('page_count') for source in manifest],
-            'text_inventory': {key: {field: item[field] for field in
-                ('source_path', 'source_sha256', 'text_sha256', 'channel', 'page')}
-                for key, item in catalog['texts'].items()}}
+            'page_counts': [source.get('page_count') for source in manifest]}
 
 
 def validate_checkpoint(checkpoint, template, job, root):
@@ -63,7 +58,7 @@ def record(job, workspace, payload, destination, *, previous=None, previous_sha2
         decisions = compile_decisions(payload.decode('utf-8'), {'scopes': {}, 'native_blockers': {}, 'outcomes': {}},
                                       template, old, complete=False)
         manifest = json.loads((job / 'document-extraction.json').read_text())['attachments']
-        archives = []; catalog_cache = {}
+        archives = []
         # Validate every selected document/fact/page before copying any original.
         for document in decisions['documents'].values():
             source = manifest[document['source_id'] - 1]
@@ -74,7 +69,7 @@ def record(job, workspace, payload, destination, *, previous=None, previous_sha2
                     raise WorkCommandError('Source decisions need distinct actual page numbers')
             if set(reviewed) & set(unreadable):
                 raise WorkCommandError('A page cannot be reviewed and unreadable')
-            _selected_facts(document['facts'], job, root, source, [], {}, catalog_cache)
+            _selected_facts(document['facts'], job, root, source, [], {})
             target = Evidence(path=document['archive_path'], sha256=source['sha256'])
             current = root
             for part in Path(target.path).parts:

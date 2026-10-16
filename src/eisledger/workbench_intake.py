@@ -17,7 +17,6 @@ from .accounting_workbench import MODEL
 from .filing_preparation import verified_bytes
 from .contracts import ALLOWED_STATUSES, AgentResult, Evidence
 from .odoo_receipts import CURRENT, summaries
-from .source_identifiers import load_catalog, select
 from .workbench_audit import (_preview_review, _selected_facts, audit_template,
                               source_audit, template_plan)
 from .workbench_artifacts import private_path, result_check, result_compose, result_scaffold
@@ -33,7 +32,7 @@ CONTRACT = {
     'selection': 'Sol selects this lane only when no supported ledger/configuration mutation is justified; otherwise use inspect/apply/settle.',
     'no_supported_mutation': 'Explicit nonempty evidence-backed reason; not a helper classification.',
     'audit': {
-        'documents': 'array of objects. Exact $source identifier and $source_excerpt fact selections copy only this document’s hash-bound text; full selections remain in operator evidence. Every current source exactly once: source_id, archive_path in archive/, disposition, facts.assessment and established facts, reviewed_pages. Optional unreadable_pages/native_receipts. No inferred year, visual review, relevance or passing checks.',
+        'documents': 'array of objects. Every current source exactly once: source_id, archive_path in archive/, disposition, facts.assessment and established facts, reviewed_pages. Optional unreadable_pages/native_receipts. No inferred year, visual review, relevance or passing checks.',
         'checks': 'object of explicit operator-selected checks; include request/body review and unresolved uncertainty. No automatic passed checks.',
         'exceptions': 'array of objects with owner:string and reason:string; internal capability/configuration gaps remain internal, not invented client questions. Use [] only when explicitly assessed none.',
         'scope_assessment': 'object with explicit source/request relevance and why no supported ledger/report work is available; never a string or null.',
@@ -45,11 +44,7 @@ CONTRACT = {
                       'risks': 'string[]', 'payroll_case_ids': '[] in this lane',
                       'payroll_client_document_issues': '[] in this lane', 'payroll_review_packages': '[] in this lane',
                       'odoo_context': 'Strict empty object {}; runtime attaches native context after handoff. Never copy context command fields here.'},
-    'source_fact_selectors': {
-        'excerpt_example': {'$source_excerpt': {'text': 'ACTUAL_TEXT_ID', 'first': 1, 'count': 1}},
-        'grammar': 'Exactly text:string, first:integer >=1, count:integer 1..100, within actual retained lines. No last field. Select this document’s text ID from sources.source_texts; truncated/missing lines remain inspectable.',
-    },
-    'authoring': 'Use concise explicit facts, comparisons and judgments with exact source handles. Keep every material identifier/conflict, actual page coverage, question and exception owner. State the no-supported-mutation reason once in no_supported_mutation: compose attaches it to scope_assessment. Scope still explicitly addresses relevance and unaffected work. Reuse the injected native proof instead of narrating the emptiness queries again; no omitted checks or default passing judgments.',
+    'authoring': 'Use concise explicit facts, comparisons and judgments as read from the originals. Keep every material identifier/conflict, actual page coverage, question and exception owner. State the no-supported-mutation reason once in no_supported_mutation: compose attaches it to scope_assessment. Scope still explicitly addresses relevance and unaffected work. Reuse the injected native proof instead of narrating the emptiness queries again; no omitted checks or default passing judgments.',
     'prior_work': 'Retained prior audits are evidence-backed context, not new classifications. Inspect exact fields via private path/hash when truncated; acknowledge previous documents/answers and do not request another copy merely because absent from this email.',
     'fallback': 'Existing ledger/bank/report, unknown native count, changed company/source/message or unreviewed failed RPC requires ordinary workbench; this helper never posts or settles.',
 }
@@ -112,14 +107,10 @@ def _identity(job, workspace):
     manifest = json.loads((job / 'document-extraction.json').read_text())
     for row in manifest['attachments']:
         verified_bytes(Path(workspace).resolve(), Evidence(path=row['source_path'], sha256=row['sha256']))
-    # Catalog validates every full extracted channel, including truncated text.
-    catalog_path = job / 'source-text.json'
-    catalog = load_catalog(job, Path(workspace).resolve()) if catalog_path.exists() else None
     message = json.loads((job / 'job.json').read_text())
     return {'job_path': str(job), 'message_id': message['message'].get('message_id'),
             'job_sha256': _hash(job / 'job.json'),
-            'manifest_sha256': _hash(job / 'document-extraction.json'),
-            'catalog_sha256': _hash(catalog_path) if catalog_path.exists() else None}, catalog
+            'manifest_sha256': _hash(job / 'document-extraction.json')}
 
 
 def _native(client):
@@ -224,27 +215,20 @@ def _fallback(proof, issues=(), projection=None):
 def prepare(client, job, workspace, destination, *, observation_callback=None):
     """Prepare a new job-private directory, returning a bounded editable contract."""
     job, root = Path(job).resolve(), Path(workspace).resolve()
-    identity, catalog = _identity(job, root)
+    identity = _identity(job, root)
     proof, projection = _native(client)
     if observation_callback is not None:
         observation_callback(deepcopy(projection))
     issues = _receipt_feedback(job, root)
-    sources = prepare_sources(job, catalog or {'texts': {}})
-    prior_projection, prior_refs = prior_work(root, identity['message_id'], sources['source_texts'])
-    if catalog is None and json.loads((job / 'document-extraction.json').read_text())['attachments']:
-        proof['eligible'] = False
-        proof['blockers'].append({'owner': 'internal', 'reason': 'Source catalog unavailable; exact source-channel inspection required'})
+    sources = prepare_sources(job)
+    prior_projection, prior_refs = prior_work(root, identity['message_id'], sources['source_inventory'])
     if not proof['eligible'] or issues:
         return {**_fallback(proof, issues, projection), 'sources': sources, 'prior_work': prior_projection}
     directory = private_path(root, Path(destination) / 'bundle.json').parent
     # A fresh directory guarantees per-job outputs cannot overwrite previous jobs.
     directory.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     directory.mkdir(mode=0o700)
-    template = audit_template(job, root) if catalog is not None else {
-        'schema_version': 1, 'source_message_id': identity['message_id'], 'source_inventory': [],
-        'receipt_evidence': [], 'plan': {'documents': [], 'checks': {}, 'exceptions': [],
-                                       'scope_assessment': {}, 'review_limits': {}},
-        'semantics': 'No attachments or extracted catalog exist; Sol supplies all request judgments.'}
+    template = audit_template(job, root)
     template_ref = _atomic(root, directory / 'audit-template.json', template)
     scaffold_ref = _atomic(root, directory / 'result-scaffold.json',
                            writer=lambda path: result_scaffold({'reports': []}, root, path))
@@ -276,7 +260,7 @@ def prepare(client, job, workspace, destination, *, observation_callback=None):
         'prior_work': prior_projection, 'prior_evidence': prior_refs,
         'sources': sources, 'source_manifest': json.loads((job / 'document-extraction.json').read_text()),
         'request_message': json.loads((job / 'job.json').read_text())['message'],
-        'catalog': catalog, 'audit_template': template_ref, 'result_scaffold': scaffold_ref,
+        'audit_template': template_ref, 'result_scaffold': scaffold_ref,
         'decisions_template': decisions_ref, 'contract': CONTRACT,
     })
     response_sources = deepcopy(sources)
@@ -296,27 +280,7 @@ def prepare(client, job, workspace, destination, *, observation_callback=None):
             'external_authority': False}
 
 
-def _fact_source_values(value, source, catalog):
-    """Copy exact identifier selectors only from this declared document's bytes."""
-    if isinstance(value, dict):
-        if '$source' in value:
-            if set(value) != {'$source'}:
-                raise ValueError('A $source reference cannot contain other keys')
-            spec = value['$source']
-            # Existing selector validates token/line/column/delimiter boundaries.
-            copied = select(catalog or {'texts': {}}, spec)
-            text = spec.split(':', 1)[0] if isinstance(spec, str) else spec['text']
-            selected = catalog['texts'][text]
-            if (selected['source_path'], selected['source_sha256']) != (source['source_path'], source['sha256']):
-                raise ValueError('Fact $source selector belongs to a different retained document')
-            return copied
-        return {key: _fact_source_values(child, source, catalog) for key, child in value.items()}
-    if isinstance(value, list):
-        return [_fact_source_values(child, source, catalog) for child in value]
-    return value
-
-
-def _audit_preflight(plan, job, root, catalog):
+def _audit_preflight(plan, job, root):
     """Validate local audit selections without archiving or dispatching to Odoo.
 
     Reuse the source-audit fact/preview resolvers. Only mechanical inventory,
@@ -326,7 +290,6 @@ def _audit_preflight(plan, job, root, catalog):
     if not isinstance(plan['review_limits'], dict):
         raise ValueError('Explicit actual review-limit object required')
     manifest = json.loads((job / 'document-extraction.json').read_text())['attachments']
-    catalog_cache = {}
     for decision in plan['documents']:
         source = manifest[decision['source_id'] - 1]
         disposition = decision['disposition']
@@ -356,8 +319,7 @@ def _audit_preflight(plan, job, root, catalog):
                 raise ValueError('Review coverage uses distinct actual page numbers')
         if set(reviewed) & set(unreadable):
             raise ValueError('A page cannot be claimed reviewed and unreadable')
-        decision['facts'] = _fact_source_values(decision['facts'], source, catalog)
-        _selected_facts(decision['facts'], job, root, source, [], {}, catalog_cache)
+        _selected_facts(decision['facts'], job, root, source, [], {})
     preview = plan['review_limits'].get('preview_review')
     if preview is not None:
         if not isinstance(preview, dict):
@@ -372,7 +334,7 @@ def compose(client, job, workspace, bundle, decisions, destination):
     saved, bundle_path = _load(root, bundle)
     if saved.get('schema_version') != 1 or saved.get('native', {}).get('eligible') is not True:
         raise ValueError('Select a verified eligible intake bundle')
-    identity, catalog = _identity(job, root)
+    identity = _identity(job, root)
     if identity != saved['identity']:
         raise ValueError('Job/source/message identity changed; prepare new evidence via ordinary workbench')
     verify_prepared_views(job, saved.get('sources', {}))
@@ -405,7 +367,7 @@ def compose(client, job, workspace, bundle, decisions, destination):
             or any(risk in result['summary']['risks'] for risk in scaffold['summary']['risks'])):
         raise ValueError('Unfinished result scaffold: supply actual operator reply and summary')
     plan = template_plan(audit_decisions, template_path, job, root)
-    _audit_preflight(plan, job, root, catalog)
+    _audit_preflight(plan, job, root)
     plan['checks']['intake_native_proof'] = {
         'evidence': {'path': str(bundle_path.relative_to(root)), 'sha256': _hash(bundle_path)},
         'meaning': 'Read-only emptiness/configuration proof; not an accounting or source-review check',

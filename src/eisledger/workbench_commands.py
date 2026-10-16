@@ -70,13 +70,6 @@ def _fields(parser):
     parser.add_argument('--clear', action='append', default=[])
     for option in ('text', 'number', 'id', 'boolean', 'many', 'expect-text', 'expect-number', 'expect-id', 'expect-boolean'):
         parser.add_argument('--' + option, nargs=2, action='append', default=[])
-    parser.add_argument('--copy-line', nargs=3, action='append', default=[])
-    parser.add_argument('--copy', nargs=2, action='append', default=[])
-    parser.add_argument('--copy-span', nargs=5, action='append', default=[])
-    parser.add_argument('--copy-after', nargs=4, action='append', default=[])
-    parser.add_argument('--copy-between', nargs=5, action='append', default=[])
-    parser.add_argument('--copy-column', nargs=5, action='append', default=[])
-    parser.add_argument('--as-number', action='append', default=[])
     parser.add_argument('--read', action='append', default=[])
 
 
@@ -173,27 +166,6 @@ def _inputs(args, values=None, expected=None):
             _put(target, field, {'$literal': value})
     for field in args.clear:
         _put(values, field, {'$clear': True})
-    for field, text, line in args.copy_line:
-        _put(values, field, {'$source': {'text': text, 'line': _positive(line)}})
-    for field, handle in args.copy:
-        _put(values, field, {'$source': handle})
-    for field, text, line, start, end in args.copy_span:
-        if not start.isdecimal() or not end.isdecimal() or int(end) <= int(start):
-            raise WorkCommandError('Copy span uses explicit zero-based start and exclusive end')
-        _put(values, field, {'$source': {'text': text, 'line': _positive(line), 'start': int(start), 'end': int(end)}})
-    for field, text, line, prefix in args.copy_after:
-        _put(values, field, {'$source': {'text': text, 'line': _positive(line), 'after': prefix}})
-    for field, text, line, prefix, suffix in args.copy_between:
-        _put(values, field, {'$source': {'text': text, 'line': _positive(line), 'after': prefix, 'before': suffix}})
-    for field, text, line, separator, column in args.copy_column:
-        _put(values, field, {'$source': {'text': text, 'line': _positive(line), 'separator': separator, 'column': _positive(column)}})
-    for field in args.as_number:
-        value = values.get(field)
-        if not isinstance(value, dict) or set(value) != {'$source'}:
-            raise WorkCommandError('--as-number requires a distinct source-copied field')
-        if field in expected:
-            raise WorkCommandError('Numeric source copies verify the copied value; omit the separate expectation')
-        values[field] = {**value, '$as': 'number'}
     return values, expected
 
 
@@ -286,7 +258,7 @@ def compile_commands(text, manifest, *, conditions=None):
                 if args.no_ref and 'ref' in values:
                     raise WorkCommandError('No-ref conflicts with a selected ref input')
                 if 'ref' not in values and not args.no_ref:
-                    raise WorkCommandError('Invoice needs its evidenced ref, exact-copy ref selector, or explicit no-ref')
+                    raise WorkCommandError('Invoice needs its evidenced ref or explicit no-ref')
                 model, ids, actions = 'account.move', None, ['action_post'] if args.post else []
                 reads = ['state', 'amount_untaxed', 'amount_tax', 'amount_total', 'amount_residual', 'payment_state', *args.read]
                 invoice_keys.add(args.key)
@@ -329,7 +301,7 @@ def compile_commands(text, manifest, *, conditions=None):
     return {'records': recipes}
 
 
-def run_commands(payload, job, workspace, destination, client_factory, copy_sources, *, decisions=None, decisions_sha256=None):
+def run_commands(payload, job, workspace, destination, client_factory, *, decisions=None, decisions_sha256=None):
     """Retain exact commands and native envelopes; reuse atomic dispatch/readback."""
     root = private_path(workspace, Path(destination) / 'commands.txt').parent
     root.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -382,21 +354,19 @@ def run_commands(payload, job, workspace, destination, client_factory, copy_sour
                     return {k: placeholder(v) for k, v in value.items()}
                 if isinstance(value, list): return [placeholder(v) for v in value]
                 return value
-            bound_sources(validate_operations(copy_sources(compile_records(placeholder(plan)))), workspace)
+            bound_sources(validate_operations(compile_records(placeholder(plan))), workspace)
             phase = 'native_metadata_read'
             client = client_factory()
             plan = resolve_literals(plan, client)
             save_private(workspace, root / 'resolved-plan.json', plan)
-        request = (bound_sources(validate_operations(copy_sources(compile_records(plan))), workspace)
+        request = (bound_sources(validate_operations(compile_records(plan)), workspace)
                    if records else {'matches': bound_sources(plan['matches'], workspace)})
         keys = [op['key'] for op in (request if records else request['matches'])]
         save_private(workspace, root / 'request.json', {'operations': request} if records else request)
         if records:
             from .workbench_provenance import authority_archives
             from .workbench_audit import _archive
-            # Use resolved recipe values, so exact-copy inputs are checked too.
-            archive_records = copy_sources(plan)['records']
-            selected_archives = authority_archives(archive_records, manifest, Path(workspace).resolve())
+            selected_archives = authority_archives(plan['records'], manifest, Path(workspace).resolve())
             retained_archives = [_archive(Path(workspace).resolve(), target.path, source, target.sha256)
                                  for target, source in selected_archives]
             if retained_archives:

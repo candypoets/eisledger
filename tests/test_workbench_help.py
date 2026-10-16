@@ -37,7 +37,7 @@ def test_explicit_topic_option_matches_positional_without_rpc(monkeypatch,capsys
 
 @pytest.mark.parametrize('topics,pointers', [
     (['records'], ['/request/children', '/request/ids']),
-    (['audit'], ['/fact_selections/source']),
+    (['audit'], ['/fact_selections/native']),
     (['bank', 'reconcile'], ['/topics/bank/request', '/topics/reconcile/request_schema']),
 ])
 def test_exact_public_help_fields_preserve_actual_contract_without_auth(monkeypatch,capsys,topics,pointers):

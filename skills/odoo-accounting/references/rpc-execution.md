@@ -93,7 +93,7 @@ eisledger-odoo evidence-apply --evidence 9 --model eisledger.lu.tax.card --creat
 
 Use actual returned IDs, not these example numbers. Include the source links and
 facts required by that consumer in the values object; the command never invents
-bindings or classifications. `$source` references work in the file; `$ref` belongs
+bindings or classifications. `$ref` belongs
 to multi-step batches, not a standalone values file.
 
 This sends one `record_and_apply` RPC: Odoo records the evidence and creates/writes
@@ -106,26 +106,16 @@ A lost response can follow a commit: inspect Odoo before any retry, especially
 
 ## Copy identifiers from sources
 
-Use `eisledger-odoo source-text` to list this job's checksum-verified PDF/image
-extractions, then `eisledger-odoo source-text TEXT_ID --first 1 --count 20` to read
-numbered lines and exact token references. Compare the label and image to select
-the right fact. Put the returned `{"$source":"s1-embedded:L10:T4"}` token reference
-in place of a string in call/batch JSON or the evidence values file. Copy the returned handle rather
-than counting character offsets. The CLI copies that token
-verbatim before RPC; it does not reconstruct, normalize or infer the identifier.
-Use the same reference for an evidence fact and its destination company/employee
-field. Nested ingest payloads and ordinary batch `$ref` dependencies are supported.
-For an identifier spanning multiple tokens, the explicit
-`{"$source":{"text":"…","line":1,"start":0,"end":6}}` form remains available:
-offsets are zero-based, end-exclusive; lines are one-based. Preserve leading zeros,
-case and punctuation. Do not select a shorter span to satisfy a field constraint.
+Read identifiers from the original page (AGENTS.md, Reading sources) and type them
+as literal strings in call/batch JSON or the evidence values file. Use the same
+value for an evidence fact and its destination company/employee field. Preserve
+leading zeros, case and punctuation; do not shorten a value to satisfy a field
+constraint. A born-digital PDF's embedded text may confirm digits; if it disagrees
+with the page, preserve the discrepancy; do not manufacture a source.
 
-Source selection is still your responsibility. Text/OCR agreement does not prove
-issuer authenticity, field meaning or applicability. If extraction disagrees with
-the image, preserve the discrepancy and inspect it; do not manufacture a source.
-The wrapper independently checks current-source authority identifier facts and
-linked payroll company identifiers in Odoo. Other identifiers still need your
-source-to-ledger read-back. Correct a transcription mistake through the supported
+Source selection is your responsibility. Legible text does not prove issuer
+authenticity, field meaning or applicability. Read back every identifier from
+Odoo against the original. Correct a transcription mistake through the supported
 evidence correction workflow and dependent records, not by asking the client for
 an identifier already present. Never edit the preserved original to match a typo.
 

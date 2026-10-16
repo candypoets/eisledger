@@ -118,7 +118,7 @@ remove an applicable safeguard merely to make validation pass.
 After rejection, inspect state before fixing the existing draft. An idempotent
 ingest retry must carry the same payload; it is not an update API. If already
 recorded, use the documented linked correction without altering original evidence
-or pretending an extraction correction is a newly received authority letter.
+or pretending a transcription correction is a newly received authority letter.
 
 ## Corrections
 

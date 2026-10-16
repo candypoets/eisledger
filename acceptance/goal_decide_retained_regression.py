@@ -13,7 +13,6 @@ import shutil
 import time
 
 from eisledger.workbench_decisions import prepare, compose
-from eisledger.source_identifiers import CATALOG
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -28,13 +27,6 @@ def run(route):
     for tree in (job,old):
         if any(p.is_symlink() for p in tree.rglob('*')):raise ValueError('Refuse symlink evidence copy')
     root=directory/'workspace';shutil.copytree(old,root);copied_job=directory/'job';shutil.copytree(job,copied_job)
-    # Preserve exact extraction bytes while updating this copy's containment paths.
-    catalog=json.loads((copied_job/CATALOG).read_text())
-    for item in catalog['texts'].values():
-        text_path=Path(item['text_path'])
-        base=Path('/run/job/document-extraction') if text_path.is_relative_to('/run/job/document-extraction') else job/'document-extraction'
-        item['text_path']=str(copied_job/'document-extraction'/text_path.relative_to(base))
-    (copied_job/CATALOG).write_text(json.dumps(catalog))
     internal=Path('internal')/identifier
     original=json.loads((root/internal/'source-decisions-v3.json').read_text())
     decisions=json.loads((root/internal/'result-decisions.json').read_text())

@@ -109,7 +109,7 @@ external authority. Preserve the original request's scope and all safety boundar
 
 
 SOLO_PROMPT = """Complete the assigned job in this continuous session using the supplied
-accounting-workbench skill. Reuse prepared facts/contracts and retained readbacks.
+accounting-workbench skill. Reuse retained readbacks and contracts already read.
 Return only the runtime's file handoff after finish. Code generates and delivers
 financial drafts after this session; there is no routine model report review.
 """

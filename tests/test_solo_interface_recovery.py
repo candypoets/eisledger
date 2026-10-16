@@ -9,7 +9,6 @@ import pytest
 
 from eisledger import odoo_cli
 from eisledger.accounting_workbench import select_fields
-from eisledger.source_identifiers import select, resolve_sources, resolve_work_sources
 from eisledger.workbench_commands import compile_commands, run_commands, WorkCommandError
 from eisledger.workbench_help import TOPICS, brief_help, help_contract
 from eisledger.workbench_views import candidate_view
@@ -26,63 +25,16 @@ def test_every_brief_help_section_resolves_to_its_actual_contract_without_rpc(mo
         assert select_fields(help_contract(topic), brief['sections'])
 
 
-@pytest.mark.parametrize('first,limit', [(0, 10), (1, 180), (1, 0)])
-def test_source_excerpt_bounds_fail_locally_with_copyable_limits(monkeypatch, capsys, first, limit):
-    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: pytest.fail('No RPC'))
-    monkeypatch.setattr(odoo_cli, '_source_catalog', lambda: pytest.fail('No source pull'))
-    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--source', 's1-embedded',
-        '--first', str(first), '--limit', str(limit)])
-    with pytest.raises(SystemExit):
-        odoo_cli.main()
-    output = capsys.readouterr()
-    assert '1..100' in output.err + output.out
-    assert 'Traceback' not in output.err + output.out
-
-
-def test_exact_text_and_identifier_selection_preserve_layout_and_type_boundaries():
-    snapshot = {'texts': {'s1-embedded': {'lines': ['       2026-03-16 | Déblocage 00123 | 12000.00',
-        'Supplier: Société 00123 S.à r.l.; invoice: AS-001', '   ' ]}}}
-    full = {'text': 's1-embedded', 'line': 1}
-    assert select(snapshot, full) == snapshot['texts']['s1-embedded']['lines'][0]
-    # Identifiers still cannot silently include padding or be trimmed by helper.
-    with pytest.raises(ValueError, match='whitespace'):
-        select(snapshot, {**full, 'start': 0, 'end': 17})
-    with pytest.raises(ValueError, match='nonblank'):
-        select(snapshot, {'text': 's1-embedded', 'line': 3})
-    snapshot['texts']['s1-embedded']['lines'].append(' X' * 3000)
-    with pytest.raises(ValueError, match='4KiB'):
-        select(snapshot, {'text': 's1-embedded', 'line': 4})
-
-
-def test_work_delimiters_copy_complete_fields_without_offset_counting():
-    source = {'source_id': 1, 'source_path': 'inbox/a.pdf', 'sha256': 'a' * 64}
-    snapshot = {'texts': {'s1-embedded': {'lines': ['Company: Société 00123 S.à r.l.',
-        'Supplier: Société 00123; invoice: AS-001', '00123 | Société ÉT | exact reference']}}}
-    commands = '''record party --source 1 --model res.partner --create --copy-after name s1-embedded 1 'Company: '
-record second --source 1 --model res.partner --create --copy-between name s1-embedded 2 'Supplier: ' '; invoice:'
-record bank --source 1 --model account.bank.statement.line --create --copy-column payment_ref s1-embedded 3 ' | ' 3
-'''
-    plan = resolve_sources(compile_commands(commands, [source]), snapshot)
-    assert [r['values'] for r in plan['records']] == [{'name': 'Société 00123 S.à r.l.'},
-        {'name': 'Société 00123'}, {'payment_ref': 'exact reference'}]
-    ambiguous = copy.deepcopy(snapshot)
-    ambiguous['texts']['s1-embedded']['lines'][0] += '; Company: Other'
-    with pytest.raises(ValueError, match='ambiguous'):
-        resolve_work_sources(compile_commands(commands, [source]), ambiguous)
-
-
-def test_bad_copy_reports_field_and_retains_batch_without_dispatch(tmp_path):
+def test_removed_copy_flag_is_rejected_and_retains_batch_without_dispatch(tmp_path):
     job = tmp_path / 'job'; job.mkdir()
     source = tmp_path / 'inbox/a.pdf'; source.parent.mkdir(); source.write_bytes(b'original')
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
-    (job / 'document-extraction.json').write_text(json.dumps({'attachments': [{'source_path': 'inbox/a.pdf', 'sha256': digest}]}))
-    snapshot = {'texts': {'s1-embedded': {'lines': ['PRIVATE SOURCE VALUE']}}}
+    (job / 'document-extraction.json').write_text(json.dumps({'attachments': [{'source_path': 'inbox/a.pdf', 'sha256': digest, 'status': 'available'}]}))
     commands = b'record a --source 1 --model res.partner --create --text name First\nrecord b --source 1 --model res.partner --create --copy-after name s1-embedded 1 Missing\n'
     calls = []
-    with pytest.raises(WorkCommandError, match='/1/steps/0/args/0/name') as error:
-        run_commands(commands, job, tmp_path, 'internal/run', lambda: calls.append(True),
-                     lambda value: resolve_work_sources(value, snapshot))
-    assert not calls and 'PRIVATE' not in str(error.value)
+    with pytest.raises(WorkCommandError):
+        run_commands(commands, job, tmp_path, 'internal/run', lambda: calls.append(True))
+    assert not calls
     assert (tmp_path / 'internal/run/commands.txt').read_bytes() == commands
     assert json.loads((tmp_path / 'internal/run/failure.json').read_text())['ledger_dispatch'] == 'not_called'
 
@@ -169,19 +121,3 @@ def test_recognized_rpc_errors_are_compact_but_remain_failed_receipts(tmp_path, 
     assert not receipt['ledger_rpc_proven_not_called']
 
 
-@pytest.mark.parametrize('selector', ['1', 's999-embedded'])
-def test_unknown_text_selector_returns_actual_recovery_argv_without_rpc(selector, monkeypatch, capsys):
-    monkeypatch.setattr(odoo_cli, '_source_catalog', lambda: {'texts': {
-        's1-embedded': {'lines': ['PRIVATE ORIGINAL TEXT']},
-        's1-ocr-1': {'lines': ['PRIVATE OCR TEXT']}}})
-    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda *a, **k: pytest.fail('No RPC'))
-    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'inspect', '--source', selector, '--literal', 'PRIVATE'])
-    with pytest.raises(SystemExit) as error:
-        odoo_cli.main()
-    assert error.value.code == 2
-    output = capsys.readouterr()
-    diagnostic = json.loads(output.err)
-    assert diagnostic['available_text_ids'] == ['s1-embedded', 's1-ocr-1']
-    assert diagnostic['recovery_argv'][0] == ['eisledger-odoo','inspect','--source','s1-embedded','--tokens']
-    assert diagnostic['ledger_dispatch'] == 'not_called'
-    assert 'PRIVATE' not in output.err and 'Traceback' not in output.err

@@ -6,19 +6,17 @@ import pytest
 
 from eisledger.workbench_decisions import prepare, compose
 from eisledger.workbench_commands import WorkCommandError, compile_commands
-from eisledger.source_identifiers import snapshot_sources, save_catalog
 
 
 def fixture(tmp_path, blocked=False):
     workspace=tmp_path/'workspace';(workspace/'inbox').mkdir(parents=True);(workspace/'internal').mkdir()
-    job=tmp_path/'job';(job/'document-extraction').mkdir(parents=True)
+    job=tmp_path/'job';job.mkdir(parents=True)
     raw=b'Original native test source';(workspace/'inbox/invoice.pdf').write_bytes(raw)
-    source={'source_path':'inbox/invoice.pdf','sha256':hashlib.sha256(raw).hexdigest(),
-            'embedded_text_path':'invoice.txt','page_count':2,'status':'partial','warnings':['Review page 2']}
-    (job/'document-extraction/invoice.txt').write_text('Invoice 000123/26\nMutually exclusive fees: 50 or 80\n')
-    (job/'document-extraction.json').write_text(json.dumps({'attachments':[source]}))
+    source={'filename':'invoice.pdf','source_path':'inbox/invoice.pdf','sha256':hashlib.sha256(raw).hexdigest(),'size':len(raw),
+            'declared_content_type':'application/pdf','detected_content_type':'application/pdf',
+            'page_count':2,'status':'available','warnings':['Review page 2']}
+    (job/'document-extraction.json').write_text(json.dumps({'version':3,'attachments':[source]}))
     (job/'job.json').write_text(json.dumps({'message':{'message_id':'<fixture>'}}))
-    save_catalog(snapshot_sources(job/'document-extraction.json',workspace),job)
     receipt={'key':'invoice-v1','state':'verified','request_sha256':'b'*64,
         'sources':[{'reference':source['source_path'],'sha256':source['sha256']}],
         'readbacks':[{'model':'account.move','records':[{'id':7,'ref':'000123/26','state':'posted'}]}]}
@@ -34,7 +32,7 @@ def fixture(tmp_path, blocked=False):
     return job,workspace,bundle
 
 
-COMMANDS='''document 1 --archive purchase_invoices/2026 --disposition needs_review --assessment 'Invoice posted; conflicting printed fees preserved for review' --pages 1 --unreadable 2 --fact reference s1-embedded:L1:T2
+COMMANDS='''document 1 --archive purchase_invoices/2026 --disposition needs_review --assessment 'Invoice posted; conflicting printed fees preserved for review' --pages 1 --unreadable 2 --fact reference 000123/26
 native N1 --owner internal_configuration --message 'Native report configuration missing, internal work remains'
 exception fees --owner client --source 1 --message 'Which printed fee applies: 50 or 80?'
 scope S1 --state preparing --assessment 'Native Q1 draft retained with actual configuration blocker' --blocker fees
@@ -54,7 +52,7 @@ def test_full_text_completion_reuses_sources_receipts_all_scopes_and_unknown_che
     result=compose(job,root,bundle['bundle']['path'],COMMANDS.encode(),'internal/finish')
     assert result['valid'] and result['sources']==1 and result['scopes']==1
     audit=json.loads((root/result['audit']['path']).read_text());doc=audit['documents'][0]
-    assert doc['facts']['reference']['value']=='000123/26'
+    assert doc['facts']['reference']=='000123/26'
     assert doc['native_receipts'][0]['readback_records']==[{'model':'account.move','ids':[7]}]
     assert doc['reviewed_pages']==[1] and doc['unreadable_pages']==[2]
     assert (root/doc['archive_path']).read_bytes()==(root/'inbox/invoice.pdf').read_bytes()
@@ -67,7 +65,7 @@ def test_full_text_completion_reuses_sources_receipts_all_scopes_and_unknown_che
     assert hashlib.sha256((root/result['decisions']['path']).read_bytes()).hexdigest()==result['decisions']['sha256']
 
 
-@pytest.mark.parametrize('change', ['source','receipt','settlement','scaffold','missing_source','missing_scope','missing_native_owner','invented_pass','unreviewed_page','wrong_source_handle','duplicate_status','traversal','bad_archive','missing_review'])
+@pytest.mark.parametrize('change', ['source','receipt','settlement','scaffold','missing_source','missing_scope','missing_native_owner','invented_pass','unreviewed_page','wrong_source_id','duplicate_status','traversal','bad_archive','missing_review'])
 def test_rejected_completion_dispatches_nothing_and_archives_nothing(tmp_path,change):
     job,root,bundle=fixture(tmp_path);text=COMMANDS
     if change=='source':(root/'inbox/invoice.pdf').write_bytes(b'Changed source')
@@ -80,7 +78,7 @@ def test_rejected_completion_dispatches_nothing_and_archives_nothing(tmp_path,ch
     if change=='missing_review':text='\n'.join(l for l in text.splitlines() if not l.startswith('review'))
     if change=='invented_pass':text=text.replace('passed --evidence internal/settlement.json','passed')
     if change=='unreviewed_page':text=text.replace('--pages 1','--pages 3')
-    if change=='wrong_source_handle':text=text.replace('s1-embedded:L1:T2','s2-embedded:L1:T2')
+    if change=='wrong_source_id':text=text.replace('document 1 ','document 2 ')
     if change=='duplicate_status':text+='status needs_client_input\n'
     if change=='traversal':text+='exception invalid --owner internal_helper --message test --evidence ../secret\n'
     if change=='bad_archive':text=text.replace('purchase_invoices/2026','guessed/2026')
@@ -128,10 +126,10 @@ def test_cli_completion_has_no_native_client_or_repeat_validation(tmp_path,monke
     assert result['valid'] and result['handoff']
 
 
-def test_work_copy_exposes_existing_exact_handle_without_offset_arithmetic():
+def test_work_copy_flag_was_removed():
     manifest=[{'source_id':1,'source_path':'inbox/source.pdf','sha256':'a'*64}]
-    recipe=compile_commands('record exact --source 1 --model res.partner --create --copy name s1-embedded:L1:T2',manifest)['records'][0]
-    assert recipe['values']['name']=={'$source':'s1-embedded:L1:T2'}
+    with pytest.raises(WorkCommandError):
+        compile_commands('record exact --source 1 --model res.partner --create --copy name s1-embedded:L1:T2',manifest)
 
 
 def test_recorded_exception_reuses_owner_reason_and_summary_without_rewriting(tmp_path):
@@ -214,7 +212,7 @@ def test_condition_checkpoint_blocks_unknown_work_without_rpc_and_pins_evidence(
     def forbidden():
         raise AssertionError('Unresolved condition must not call Odoo')
     with pytest.raises(WorkCommandError, match='Unresolved dependency'):
-        run_commands(commands, job, root, 'internal/blocked-work', forbidden, lambda value: value,
+        run_commands(commands, job, root, 'internal/blocked-work', forbidden,
                      decisions=early['decisions']['path'], decisions_sha256=early['decisions']['sha256'])
     failure = json.loads((root / 'internal/blocked-work/failure.json').read_text())
     assert failure['ledger_dispatch'] == 'not_called'
@@ -224,7 +222,7 @@ def test_condition_checkpoint_blocks_unknown_work_without_rpc_and_pins_evidence(
     assert json.loads((root / old['path']).read_text())['decisions']['conditions']['deduction']['state'] == 'unknown'
     (root / 'inbox/invoice.pdf').write_bytes(b'Changed evidence')
     with pytest.raises(WorkCommandError):
-        run_commands(commands, job, root, 'internal/changed-evidence', forbidden, lambda value: value,
+        run_commands(commands, job, root, 'internal/changed-evidence', forbidden,
                      decisions=updated['decisions']['path'], decisions_sha256=updated['decisions']['sha256'])
 
 

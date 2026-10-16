@@ -241,12 +241,10 @@ def test_empty_settlement_has_no_invented_checks_or_inspection(tmp_path):
 
 
 def test_empty_intake_still_returns_native_scopes_for_assessment(tmp_path):
-    from eisledger.source_identifiers import snapshot_sources, save_catalog
     _, root, _ = fixture(tmp_path)
     job = tmp_path / 'empty-job'; job.mkdir()
     (job / 'job.json').write_text('{"message": {"message_id": "<empty>"}}')
-    (job / 'document-extraction.json').write_text('{"attachments": []}')
-    save_catalog(snapshot_sources(job / 'document-extraction.json', root), job)
+    (job / 'document-extraction.json').write_text('{"version": 3, "attachments": []}')
     result = prepare(job, root, 'internal/settlement.json', [], 'internal/no-intake')
     assert result['documents'] == [] and result['view']['remaining']['source_ids'] == 0
     assert result['view']['report_count'] == 1 and result['view']['remaining']['scope_handles'] == 1

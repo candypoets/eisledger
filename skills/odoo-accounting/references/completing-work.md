@@ -86,7 +86,7 @@ in the existing audit: processed with record references; duplicate with the
 existing reference; excluded with a reason; or unresolved with a precise question.
 Preserve originals in every case. One file can contain several invoices or both
 relevant and unrelated evidence; do not treat a filename as the accounting unit.
-Check extraction/page completeness before claiming the whole document was reviewed.
+Check that you viewed every page before claiming the whole document was reviewed.
 
 For batches, reconcile the source inventory with these dispositions. For a single
 document, a concise audit entry is sufficient. Do not generate busywork reports

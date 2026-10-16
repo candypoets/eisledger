@@ -10,14 +10,12 @@ localization gaps. Reuse supplied contracts.
 
 ## Establish evidence and independent work
 
-Reuse prepared context; otherwise run
+For the compact editable contract run
 `eisledger-odoo intake --prepare --output internal/JOB/intake`.
 Reuse its request/clock, sources, prior questions, native state and contracts.
-`assigned_work` pins inputs; `source_index` gives actual text IDs (CSV/plain text:
-`sN-text`). Prior summaries prove neither source facts nor current readiness.
-Inspect every relevant original page; extraction is not visual review. Preserve
-conflicts, identifiers and actual unreadable/unreviewed coverage. Empty-ledger
-intake uses returned `compose_stdin.argv`; mutations use native work.
+Prior summaries prove neither source facts nor current readiness. Read every relevant original page yourself (AGENTS.md, Reading sources).
+Preserve conflicts, identifiers and actual unreadable/unreviewed coverage.
+Empty-ledger intake uses returned `compose_stdin.argv`; mutations use native work.
 
 Scope blockers to affected operations: unknown invoice tax may block posting while
 supported collections, fees and clearing proceed. Reviewed sources are not proof
@@ -54,9 +52,8 @@ For bank balances use `inspect --bank-context --accounting-date YYYY-MM-DD`.
 Choose taxes by installed mappings/reporting tags and source treatment, not rate
 or abbreviation alone; check active and price_include. Copy the source unit/net/gross input required by Odoo. Never substitute a total
 for unit price, infer a discount or repair a calculation yourself.
-Find copy handles with `inspect --source TEXT_ID --literal 'EXACT VALUE'`, then
-`--copy FIELD HANDLE`. `--as-number FIELD` copies exact numeric literals without
-formulas. For delimiter failure follow the returned `recovery_argv`.
+Type values as literals exactly as read from the original (`--ref`, `--text`,
+`--number`, `--set`, line `--name/--qty/--price`); no formulas.
 
 ## Apply, verify and recover
 
@@ -109,7 +106,7 @@ line --name 'SOURCE_DESCRIPTION' --qty 1 --price 100 --account 411 --tax 51
 WORK
 ```
 
-Use source-copy handles for printed identifiers/numbers. `--post` requires supported
+Type printed identifiers/numbers exactly as read from the original. `--post` requires supported
 treatment; otherwise retain a draft and precise scoped exception. Generic native
 APIs remain available. Full result schema 2 and file handoff schema 1 are distinct.
 

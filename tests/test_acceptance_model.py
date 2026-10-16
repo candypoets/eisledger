@@ -21,16 +21,15 @@ def test_luna_refused_outside_simulation(monkeypatch, simulation, mail):
 
 
 @pytest.mark.parametrize('model,effort', [('gpt-5.6-luna','low'), ('gpt-5.6-luna','max'), ('gpt-5.6-sol','low')])
-def test_comparison_keeps_visual_inputs(monkeypatch, model, effort):
+def test_comparison_selects_model_without_image_attachments(monkeypatch, model, effort):
     monkeypatch.setenv('EISLEDGER_ACCEPTANCE_CODEX_MODEL', model)
     monkeypatch.setenv('EISLEDGER_ACCEPTANCE_CODEX_REASONING_EFFORT', effort)
     monkeypatch.setenv('EISLEDGER_SIMULATION_MODE', '1')
     monkeypatch.setenv('EISLEDGER_MAIL_MODE', 'mock')
-    command = _codex_command(Path('/run/job/final.json'), Path('/workspace'),
-                             (Path('/run/job/page.jpg'),))
+    command = _codex_command(Path('/run/job/final.json'), Path('/workspace'))
     assert command[command.index('--model') + 1] == model
     assert command[command.index('-c') + 1] == f'model_reasoning_effort="{effort}"'
-    assert command[command.index('--image') + 1] == '/run/job/page.jpg'
+    assert '--image' not in command
     assert command[-1] == '-'
 
 

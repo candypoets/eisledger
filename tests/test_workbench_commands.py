@@ -15,7 +15,7 @@ from eisledger.workbench_recipes import compile_records
 
 
 SOURCE = {'source_id': 7, 'source_path': 'inbox/source.pdf', 'sha256': 'a' * 64}
-INVOICE = "invoice inv-v1 --source 7 --type in_refund --partner 16 --currency 126 --invoice-date 2026-05-31 --date 2026-06-01 --copy-span ref s7-embedded 12 1 9 --post --total 117 --tax-total 17\nline --name 'Exact source line' --qty 1 --price 100 --account 411 --tax 51\n"
+INVOICE = "invoice inv-v1 --source 7 --type in_refund --partner 16 --currency 126 --invoice-date 2026-05-31 --date 2026-06-01 --ref AS-001/26 --post --total 117 --tax-total 17\nline --name 'Exact source line' --qty 1 --price 100 --account 411 --tax 51\n"
 MATCH = 'match bank-v1 --source 7 --bank 1 --counterpart 10 --items 7 --account 23 --partner 14 --partial\n'
 
 
@@ -36,7 +36,7 @@ def test_multiline_refund_compiles_equivalent_native_inputs_actions_and_all_line
     text = INVOICE + "line --name 'Second source line' --qty 2 --price 0 --account 412 --no-tax\n"
     plan = compile_commands(text, [SOURCE])
     recipe = plan['records'][0]
-    assert recipe['values']['ref'] == {'$source': {'text': 's7-embedded', 'line': 12, 'start': 1, 'end': 9}}
+    assert recipe['values']['ref'] == 'AS-001/26'
     assert recipe['expected'] == {'state': 'posted', 'amount_total': 117, 'amount_tax': 17}
     operation, = compile_records(plan)
     assert operation['steps'][1]['method'] == 'action_post'
@@ -112,7 +112,7 @@ def test_bad_later_command_retains_failed_input_and_calls_no_client(tmp_path, su
     # No selectors needed for this local validation proof.
     text = 'record first --source 7 --model res.partner --create --text name First\n' + suffix
     with pytest.raises(WorkCommandError):
-        run_commands(text.encode(), job, tmp_path, 'internal/run', lambda: calls.append(True), lambda value: value)
+        run_commands(text.encode(), job, tmp_path, 'internal/run', lambda: calls.append(True))
     assert calls == []
     assert (tmp_path / 'internal/run/commands.txt').read_text() == text
     failed = json.loads((tmp_path / 'internal/run/failure.json').read_text())
@@ -138,7 +138,7 @@ def test_source_and_output_guards_before_rpc_and_no_overwrite(tmp_path, change):
         (tmp_path / 'internal').symlink_to(tmp_path / 'elsewhere', target_is_directory=True)
     calls = []
     with pytest.raises((WorkCommandError, ValueError, FileExistsError)):
-        run_commands(text.encode(), job, tmp_path, 'internal/run', lambda: calls.append(True), lambda value: value)
+        run_commands(text.encode(), job, tmp_path, 'internal/run', lambda: calls.append(True))
     assert calls == []
     if change == 'existing':
         assert (tmp_path / 'internal/run/keep').read_text() == 'Previous unknown outcome'
@@ -212,7 +212,7 @@ def test_uncertain_bank_dispatch_stops_without_replaying_prior_checkpoint(tmp_pa
     text = MATCH + MATCH.replace('bank-v1', 'second').replace('--bank 1 ', '--bank 2 ').replace('--counterpart 10 ', '--counterpart 20 ')
     text += MATCH.replace('bank-v1', 'third').replace('--bank 1 ', '--bank 3 ').replace('--counterpart 10 ', '--counterpart 30 ')
     with pytest.raises(TimeoutError):
-        run_commands(text.encode(), job, tmp_path, 'internal/run', lambda: object(), lambda value: value)
+        run_commands(text.encode(), job, tmp_path, 'internal/run', lambda: object())
     assert called == ['bank-v1', 'second']
     assert json.loads((tmp_path / 'internal/run/match-001.json').read_text())['outcome']['owner'] == 'internal'
     assert not (tmp_path / 'internal/run/match-002.json').exists()
@@ -229,13 +229,13 @@ def test_source_bound_requests_are_retained_before_uncertain_native_call(tmp_pat
             raise TimeoutError('Lost outcome')
     with pytest.raises(TimeoutError):
         run_commands(b'record first --source 7 --model res.partner --create --text name First', job, tmp_path,
-                     'internal/run', Unknown, lambda value: value)
+                     'internal/run', Unknown)
     assert json.loads((tmp_path / 'internal/run/failure.json').read_text())['keys'] == ['first']
 
 
 def test_explicit_evidence_and_no_ref_keep_unknown_identifiers_without_inventing(tmp_path):
     job, checksum = setup_job(tmp_path)
-    text = INVOICE.replace('--source 7', f'--evidence {SOURCE["source_path"]} {checksum}').replace('--copy-span ref s7-embedded 12 1 9', '--no-ref')
+    text = INVOICE.replace('--source 7', f'--evidence {SOURCE["source_path"]} {checksum}').replace('--ref AS-001/26', '--no-ref')
     plan = compile_commands(text, [])
     assert 'ref' not in plan['records'][0]['values']
     assert plan['records'][0]['sources'] == [{'reference': SOURCE['source_path'], 'sha256': checksum}]
@@ -259,69 +259,18 @@ def test_untrusted_unknown_flag_diagnostic_is_bounded():
     assert len(str(error.value)) < 600
 
 
-@pytest.mark.parametrize('selector,line', [
-    ('--copy amount s7-text:L1:T1', '17.50'),
-    ('--copy-line amount s7-text 1', '17.50'),
-    ('--copy-span amount s7-text 1 2 7', 'X 17.50 end'),
-    ("--copy-after amount s7-text 1 'amount='", 'amount=17.50'),
-    ("--copy-between amount s7-text 1 'amount=' ';'", 'amount=17.50;'),
-    ("--copy-column amount s7-text 1 ',' 2", 'date,17.50,ref'),
-])
-def test_numeric_copy_selectors_feed_identical_native_input_and_readback(tmp_path, selector, line):
-    from eisledger.source_identifiers import resolve_work_sources
-    job, checksum = setup_job(tmp_path)
-    snapshot = {'texts': {'s7-text': {'lines': [line]}}}
-    original = copy.deepcopy(snapshot)
-    text = f'record bank --source 7 --model account.bank.statement.line --create {selector} --as-number amount'
-    client = Client()
-    run_commands(text.encode(), job, tmp_path, 'internal/run', lambda: client,
-                 lambda v: resolve_work_sources(v, snapshot))
-    operation, = client.calls[0][2][0]
-    assert operation['steps'][0]['args'][0]['amount'] == 17.5
-    assert operation['verify'][0]['expected']['amount'] == 17.5
-    assert type(operation['verify'][0]['expected']['amount']) is float
-    assert operation['sources'] == [{'reference': SOURCE['source_path'], 'sha256': checksum}]
-    assert snapshot == original
-    assert (tmp_path/'internal/run/commands.txt').read_text() == text
-    plan = json.loads((tmp_path/'internal/run/plan.json').read_text())
-    assert plan['records'][0]['values']['amount']['$as'] == 'number'
-    assert '$source' in plan['records'][0]['values']['amount']
-
-
-@pytest.mark.parametrize('literal', ['1,234','1+2','NaN','Infinity','1e999','17.0000000000000001',' 17.50 '])
-def test_bad_later_numeric_copy_rejects_entire_batch_before_client(tmp_path, literal):
-    from eisledger.source_identifiers import resolve_work_sources
-    job, _ = setup_job(tmp_path)
-    snapshot = {'texts': {'s7-text': {'lines': [literal]}}}
-    text = ('record first --source 7 --model res.partner --create --text name Supported\n'
-            'record bank --source 7 --model account.bank.statement.line --create '
-            '--copy-line amount s7-text 1 --as-number amount')
-    calls = []
-    with pytest.raises(WorkCommandError, match='Source copy at /1/steps/0/args/0/amount'):
-        run_commands(text.encode(),job,tmp_path,'internal/run',lambda:calls.append(True),
-                     lambda v:resolve_work_sources(v,snapshot))
-    assert calls == []
-    assert json.loads((tmp_path/'internal/run/failure.json').read_text())['ledger_dispatch']=='not_called'
-
-
 @pytest.mark.parametrize('flags', [
-    '--as-number absent',
+    '--copy amount s7-text:L1:T1',
+    '--copy-line amount s7-text 1',
+    '--copy-span amount s7-text 1 2 7',
+    "--copy-after amount s7-text 1 'amount='",
+    "--copy-between amount s7-text 1 'amount=' ';'",
+    "--copy-column amount s7-text 1 ',' 2",
     '--number amount 17.50 --as-number amount',
-    '--copy-line amount s7-text 1 --as-number amount --as-number amount',
-    '--copy-line amount s7-text 1 --as-number amount --expect-number amount 18',
 ])
-def test_numeric_modifier_requires_one_copy_without_conflicting_expectation(flags):
-    with pytest.raises(WorkCommandError):
+def test_removed_source_copy_flags_are_unknown_arguments(flags):
+    with pytest.raises(WorkCommandError, match='unrecognized arguments'):
         compile_commands('record bank --source 7 --model account.bank.statement.line --create '+flags,[SOURCE])
-
-
-def test_plain_copy_preserves_identifier_and_numeric_copy_preserves_sign():
-    from eisledger.source_identifiers import resolve_work_sources
-    snapshot={'texts':{'s7-text':{'lines':['001234;-1500.00']}}}
-    plan=compile_commands("record bank --source 7 --model account.bank.statement.line --create --copy-column payment_ref s7-text 1 ';' 1 --copy-column amount s7-text 1 ';' 2 --as-number amount",[SOURCE])
-    operation,=resolve_work_sources(compile_records(plan),snapshot)
-    assert operation['steps'][0]['args'][0]=={'payment_ref':'001234','amount':-1500.0}
-    assert operation['verify'][0]['expected']=={'payment_ref':'001234','amount':-1500.0}
 
 
 def test_oversized_input_is_rejected_without_claiming_complete_retention(tmp_path):
@@ -330,7 +279,7 @@ def test_oversized_input_is_rejected_without_claiming_complete_retention(tmp_pat
     called = []
     with pytest.raises(WorkCommandError, match='4MiB'):
         run_commands(b'x' * (MAX_INPUT_BYTES + 100), job, tmp_path, 'internal/run',
-                     lambda: called.append(True), lambda v: v)
+                     lambda: called.append(True))
     assert called == []
     failure = json.loads((tmp_path / 'internal/run/failure.json').read_text())
     assert failure['input']['complete_input'] is False
@@ -379,28 +328,3 @@ def test_invoice_hold_preserves_independent_cash_and_declared_ownership_boundary
     assert compile_commands(draft, [SOURCE], conditions=conditions)['records'][0]['actions'] == []
 
 
-def test_delimiter_copy_failure_returns_exact_local_inspection_without_rpc(tmp_path, monkeypatch, capsys):
-    job, checksum = setup_job(tmp_path)
-    snapshot = {'texts': {'s7-embedded': {'source_path': SOURCE['source_path'], 'source_sha256': checksum,
-        'channel': 'embedded', 'page': None, 'lines': ['Actual name: Source Company']}}}
-    monkeypatch.setenv('EISLEDGER_WORKSPACE', str(tmp_path))
-    monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job))
-    monkeypatch.setattr(odoo_cli, '_source_catalog', lambda: snapshot)
-    monkeypatch.setattr(odoo_cli, '_recorded_client', lambda: pytest.fail('Copy failure must be before RPC'))
-    monkeypatch.setattr(sys, 'stdin', io.StringIO(
-        "record company --source 7 --model res.company --ids 1 --copy-after name s7-embedded 1 'Guessed prefix: '\n"))
-    monkeypatch.setattr(sys, 'argv', ['eisledger-odoo', 'work', '-', '--output', 'internal/failed-copy'])
-    with pytest.raises(SystemExit) as stopped:
-        odoo_cli.main()
-    assert stopped.value.code == 2
-    diagnostic = json.loads(capsys.readouterr().err)
-    assert diagnostic['ledger_dispatch'] == 'not_called' and not diagnostic['retried']
-    assert diagnostic['recovery_argv'] == ['eisledger-odoo', 'inspect', '--source', 's7-embedded',
-        '--first', '1', '--limit', '1', '--tokens']
-    assert 'Source Company' not in diagnostic['reason']
-    monkeypatch.setattr(sys, 'argv', diagnostic['recovery_argv'])
-    odoo_cli.main()
-    recovered = json.loads(capsys.readouterr().out)
-    assert recovered['lines'][0]['text'] == 'Actual name: Source Company'
-    assert recovered['lines'][0]['tokens']
-    assert (tmp_path / 'internal/failed-copy/commands.txt').exists()

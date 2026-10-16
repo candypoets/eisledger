@@ -19,11 +19,6 @@ RUN apt-get update \
         jq \
         poppler-utils \
         ripgrep \
-        tesseract-ocr \
-        tesseract-ocr-deu \
-        tesseract-ocr-eng \
-        tesseract-ocr-fra \
-        tesseract-ocr-ltz \
     && npm install --global "@openai/codex@${CODEX_VERSION}" \
     && codex --version \
     && addgroup --gid 10001 eisledger \

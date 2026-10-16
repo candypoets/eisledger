@@ -39,24 +39,18 @@ def setup(tmp_path, sources=1, long=False):
     root = tmp_path / 'workspace'
     (root / 'inbox').mkdir(parents=True)
     job = tmp_path / 'job'
-    (job / 'document-extraction').mkdir(parents=True)
-    attachments, texts = [], {}
+    job.mkdir(parents=True)
+    attachments = []
     for index in range(1, sources + 1):
         path = 'inbox/source-' + str(index) + '.pdf'
         raw = b'%PDF-original-' + str(index).encode()
         (root / path).write_bytes(raw)
         sha = hashlib.sha256(raw).hexdigest()
-        text_path = job / 'document-extraction' / ('source-' + str(index) + '.txt')
-        text = '\n'.join(['Source identity evidence'] * (80 if long else 1))
-        text_path.write_text(text)
-        attachments.append({'source_path': path, 'sha256': sha, 'status': 'processed',
-                            'warnings': [], 'page_count': 2 if long else 1,
-                            'embedded_text_path': text_path.name})
-        texts['s' + str(index) + '-embedded'] = {'source_path': path, 'source_sha256': sha,
-                'text_path': str(text_path), 'text_sha256': hashlib.sha256(text.encode()).hexdigest(),
-                'channel': 'embedded', 'page': None, 'lines': text.splitlines()}
-    (job / 'document-extraction.json').write_text(json.dumps({'attachments': attachments}))
-    (job / 'source-text.json').write_text(json.dumps({'version': 1, 'texts': texts}))
+        attachments.append({'filename': 'source-' + str(index) + '.pdf', 'source_path': path, 'sha256': sha,
+                            'size': len(raw), 'declared_content_type': 'application/pdf',
+                            'detected_content_type': 'application/pdf', 'status': 'available',
+                            'warnings': [], 'page_count': 2 if long else 1})
+    (job / 'document-extraction.json').write_text(json.dumps({'version': 3, 'attachments': attachments}))
     (job / 'job.json').write_text(json.dumps({'message': {'message_id': '<unique-message>',
             'text': 'Please inspect identity ambiguity.' + ('x' * 9000 if long else '')},
             'preparation_context': {'current_date': '2026-10-02'}}))
@@ -92,9 +86,7 @@ def test_prepared_stdin_command_executes_with_exact_source_grammar_and_evidence(
     native, job, root = setup(tmp_path)
     prepared = prepare(native, job, root, 'internal/opaque-job/bootstrap')
     _, selected = judgments(root, prepared)
-    excerpt = deepcopy(prepared['contract']['source_fact_selectors']['excerpt_example'])
-    excerpt['$source_excerpt']['text'] = 's1-embedded'
-    selected['audit']['documents'][0]['facts']['selected_literal'] = excerpt
+    selected['audit']['documents'][0]['facts']['selected_literal'] = 'Source identity evidence'
     raw = (json.dumps(selected, ensure_ascii=False) + '\n').encode('utf-8')
     monkeypatch.setenv('EISLEDGER_WORKSPACE', str(root))
     monkeypatch.setenv('EISLEDGER_JOB_DIR', str(job))
@@ -108,8 +100,7 @@ def test_prepared_stdin_command_executes_with_exact_source_grammar_and_evidence(
     operator = root / audit['operator_selection']['path']
     assert operator.read_bytes() == raw
     assert hashlib.sha256(raw).hexdigest() == audit['operator_selection']['sha256']
-    assert audit['documents'][0]['facts']['selected_literal']['lines'] == [
-        {'line': 1, 'text': 'Source identity evidence'}]
+    assert audit['documents'][0]['facts']['selected_literal'] == 'Source identity evidence'
     assert audit['exceptions'] == selected['audit']['exceptions']
     assert audit['checks']['request_review'] == selected['audit']['checks']['request_review']
     assert audit['scope_assessment']['operator_no_supported_mutation'] == selected['no_supported_mutation']
@@ -159,7 +150,7 @@ def test_unknown_native_count_never_becomes_zero_or_client_question(tmp_path, co
     assert response['native']['blockers'][0]['owner'] == 'internal'
 
 
-@pytest.mark.parametrize('drift', ['move', 'company', 'source', 'message', 'catalog', 'template'])
+@pytest.mark.parametrize('drift', ['move', 'company', 'source', 'message', 'manifest', 'template'])
 def test_stale_native_company_or_source_proof_cannot_complete(tmp_path, drift):
     native, job, root = setup(tmp_path)
     prepared = prepare(native, job, root, 'internal/job-A/intake')
@@ -174,8 +165,10 @@ def test_stale_native_company_or_source_proof_cannot_complete(tmp_path, drift):
         message = json.loads((job / 'job.json').read_text())
         message['message']['text'] = 'Changed request'
         (job / 'job.json').write_text(json.dumps(message))
-    elif drift == 'catalog':
-        (job / 'source-text.json').write_text(json.dumps({'version': 1, 'texts': {}}))
+    elif drift == 'manifest':
+        manifest = json.loads((job / 'document-extraction.json').read_text())
+        manifest['attachments'][0]['page_count'] = 3
+        (job / 'document-extraction.json').write_text(json.dumps(manifest))
     elif drift == 'template':
         bundle = json.loads((root / prepared['bundle']['path']).read_text())
         (root / bundle['audit_template']['path']).write_text('{}')
@@ -192,11 +185,10 @@ def test_truncation_preserves_full_request_channels_and_unknown_page_coverage(tm
     native, job, root = setup(tmp_path, sources=21, long=True)
     prepared = prepare(native, job, root, 'internal/job-A/intake')
     assert prepared['sources']['current_request']['truncated']
-    assert prepared['sources']['source_texts_has_more']
-    assert prepared['sources']['source_texts'][0]['text_channels'][0]['has_more']
+    assert prepared['sources']['source_inventory_has_more']
+    assert len(prepared['sources']['source_inventory']) == 20
     bundle = json.loads((root / prepared['bundle']['path']).read_text())
     assert len(bundle['source_manifest']['attachments']) == 21
-    assert len(bundle['catalog']['texts']['s1-embedded']['lines']) == 80
     assert len(bundle['request_message']['text']) > 8000
     path, _ = judgments(root, prepared)
     result = compose(native, job, root, prepared['bundle'], path, 'internal/job-A/result.json')
@@ -284,19 +276,15 @@ def test_large_inline_template_retains_all_unassessed_documents_on_disk(tmp_path
     assert inline['exact_pointer'] == '/audit/documents'
 
 
-def test_changed_pinned_current_source_view_is_local_failure_before_rpc(tmp_path):
+def test_changed_pinned_source_inventory_is_local_failure_before_rpc(tmp_path):
     native, job, root = setup(tmp_path)
-    manifest = json.loads((job / 'document-extraction.json').read_text())
-    image = job / 'document-extraction/page-1.png'
-    image.write_bytes(b'Prepared current page view')
-    path = '/run/job/document-extraction/page-1.png'
-    manifest['attachments'][0].update(page_images=[path], initial_image_paths=[path], deferred_image_paths=[], visual_batches=[[path]])
-    (job / 'document-extraction.json').write_text(json.dumps(manifest))
     prepared = prepare(native, job, root, 'internal/job-A/intake')
     decisions, _ = judgments(root, prepared)
-    image.write_bytes(b'Changed after preparation')
+    manifest = json.loads((job / 'document-extraction.json').read_text())
+    manifest['attachments'][0]['warnings'] = ['Changed after preparation']
+    (job / 'document-extraction.json').write_text(json.dumps(manifest))
     native.calls.clear()
-    with pytest.raises(ValueError, match='view bytes changed'):
+    with pytest.raises(ValueError, match='identity changed'):
         compose(native, job, root, prepared['bundle'], decisions, 'internal/job-A/result.json')
     assert native.calls == [] and not (root / 'archive').exists()
 
@@ -384,27 +372,16 @@ def test_native_draft_tracker_and_operation_recovery_are_not_empty_work(tmp_path
         assert result['projection']['settlement']['operations'] == settlement['operations']
 
 
-def test_no_attachments_without_catalog_preserves_explicit_absence_and_request(tmp_path):
+def test_no_attachments_preserves_explicit_absence_and_request(tmp_path):
     native, job, root = setup(tmp_path, sources=0)
-    (job / 'source-text.json').unlink()
     prepared = prepare(native, job, root, 'internal/job-A/intake')
     assert prepared['eligible']
     bundle = json.loads((root / prepared['bundle']['path']).read_text())
-    assert bundle['catalog'] is None and bundle['identity']['catalog_sha256'] is None
+    assert 'catalog' not in bundle and 'catalog_sha256' not in bundle['identity']
     path, _ = judgments(root, prepared)
     completed = compose(native, job, root, prepared['bundle'], path, 'internal/job-A/result.json')
     assert completed['valid']
     assert json.loads((root / completed['audit']['path']).read_text())['documents'] == []
-    assert not (job / 'source-text.json').exists()
-
-
-def test_absent_catalog_with_sources_is_unknown_not_empty(tmp_path):
-    native, job, root = setup(tmp_path)
-    (job / 'source-text.json').unlink()
-    result = prepare(native, job, root, 'internal/job-A/intake')
-    assert not result['eligible'] and result['native']['blockers'][0]['owner'] == 'internal'
-    assert result['sources']['source_texts'][0]['text_channels'] == []
-    assert not (root / 'internal/job-A/intake').exists()
 
 
 def test_prior_audits_retain_previous_documents_and_owner_blockers_without_raw_history(tmp_path):
@@ -491,7 +468,7 @@ def test_cli_invalid_result_context_then_correction_dispatches_no_rpc_or_receipt
 @pytest.mark.parametrize('invalid', [
     'archive_none', 'archive_category', 'archive_conflict', 'archive_symlink',
     'disposition_none', 'disposition_whitespace', 'missing_assessment', 'out_of_range_page',
-    'page_overlap', 'native_receipt', 'wrong_source_excerpt', 'out_of_range_excerpt',
+    'page_overlap', 'native_receipt', 'removed_source_excerpt',
     'review_limits', 'preview_missing', 'result_summary', 'output_exists', 'output_parent_file',
     'scaffold_reply', 'scaffold_risk',
 ])
@@ -513,8 +490,7 @@ def test_all_local_selection_errors_fail_before_native_dispatch_or_archive(tmp_p
     elif invalid == 'out_of_range_page': document['reviewed_pages'] = [2]
     elif invalid == 'page_overlap': document['unreadable_pages'] = [1]
     elif invalid == 'native_receipt': document['native_receipts'] = [{'path': 'internal/fake-receipt.json', 'key': 'fake'}]
-    elif invalid == 'wrong_source_excerpt': document['facts']['field'] = {'$source_excerpt': {'text': 's2-embedded', 'first': 1, 'count': 1}}
-    elif invalid == 'out_of_range_excerpt': document['facts']['field'] = {'$source_excerpt': {'text': 's1-embedded', 'first': 2, 'count': 1}}
+    elif invalid == 'removed_source_excerpt': document['facts']['field'] = {'$source_excerpt': {'text': 's1-embedded', 'first': 1, 'count': 1}}
     elif invalid == 'review_limits': decisions['audit']['review_limits'] = None
     elif invalid == 'preview_missing': decisions['audit']['review_limits'] = {'preview_review': {'inspection': 'internal/missing.json', 'findings': 'Explicit actual findings'}}
     elif invalid == 'result_summary': decisions['result']['summary']['actions'] = None
@@ -548,37 +524,3 @@ def test_unknown_legal_relevance_receives_canonical_undated_policy_without_class
     assert native.company['fiscalyear_last_month'] == 12
 
 
-def test_exact_identifier_fact_selection_is_copied_and_original_selection_remains_durable(tmp_path):
-    native, job, root = setup(tmp_path)
-    prepared = prepare(native, job, root, 'internal/job-A/intake')
-    path, decisions = judgments(root, prepared)
-    selection = {'$source': {'text': 's1-embedded', 'line': 1, 'after': 'Source '}}
-    decisions['audit']['documents'][0]['facts']['identifier'] = selection
-    path.write_text(json.dumps(decisions))
-    native.calls.clear()
-    completed = compose(native, job, root, prepared['bundle'], path, 'internal/job-A/result.json')
-    assert completed['valid'] and len(native.calls) == 6
-    audit = json.loads((root / completed['audit']['path']).read_text())
-    assert audit['documents'][0]['facts']['identifier'] == 'identity evidence'
-    operator = audit['operator_selection']
-    retained = root / operator['path']
-    assert hashlib.sha256(retained.read_bytes()).hexdigest() == operator['sha256']
-    assert json.loads(retained.read_text())['audit']['documents'][0]['facts']['identifier'] == selection
-
-
-@pytest.mark.parametrize('selection', [
-    {'$source': {'text': 's1-embedded', 'line': 1, 'after': 'Absent literal'}},
-    {'$source': {'text': 's1-embedded', 'line': 2}},
-    {'$source': {'text': 's1-embedded', 'line': 1, 'after': 'Source'}, 'invented': 'value'},
-    {'$source': {'text': 's2-embedded', 'line': 1, 'after': 'Source '}},
-])
-def test_malformed_or_other_document_identifier_fact_does_no_native_dispatch(tmp_path, selection):
-    native, job, root = setup(tmp_path, sources=2)
-    prepared = prepare(native, job, root, 'internal/job-A/intake')
-    path, decisions = judgments(root, prepared)
-    decisions['audit']['documents'][0]['facts']['identifier'] = selection
-    path.write_text(json.dumps(decisions))
-    native.calls.clear()
-    with pytest.raises(ValueError):
-        compose(native, job, root, prepared['bundle'], path, 'internal/job-A/result.json')
-    assert native.calls == [] and not (root / 'archive').exists()

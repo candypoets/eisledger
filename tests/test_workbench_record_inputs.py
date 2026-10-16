@@ -31,7 +31,7 @@ def test_batch_literals_preserve_text_false_and_relations_once_per_model(tmp_pat
     text='''record p --source 7 --model res.partner --create --set name 'Source Co' --set company_type company --set zip 00123 --set country_id 17 --set category_id 2,3 --review identity supported 'Printed corporation'
 record q --source 7 --model res.partner --ids 9 --set is_company false --expect name 'Source Person' --clear vat
 '''
-    result=run_commands(text.encode(),job,tmp_path,'internal/work',lambda:client,lambda v:v)
+    result=run_commands(text.encode(),job,tmp_path,'internal/work',lambda:client)
     assert [call[1] for call in client.calls]==['fields_get','apply']
     operations=client.calls[-1][2][0]
     values=operations[0]['steps'][0]['args'][0]
@@ -49,7 +49,7 @@ def test_invalid_literals_read_metadata_but_never_mutate(tmp_path,field,value):
     job,_=setup_job(tmp_path);client=MetadataClient()
     with pytest.raises(WorkCommandError) as error:
         run_commands(f'record p --source 7 --model res.partner --create --set {field} {value}'.encode(),
-                     job,tmp_path,'internal/work',lambda:client,lambda v:v)
+                     job,tmp_path,'internal/work',lambda:client)
     assert [c[1] for c in client.calls]==['fields_get']
     assert error.value.ledger_dispatch=='metadata_only'
     assert json.loads((tmp_path/'internal/work/failure.json').read_text())['ledger_dispatch']=='metadata_only'
@@ -59,7 +59,7 @@ def test_later_invalid_source_is_rejected_before_metadata(tmp_path):
     job,_=setup_job(tmp_path)
     with pytest.raises(WorkCommandError):
         run_commands(b'record p --source 7 --model res.partner --create --set name First\nrecord q --source 88 --model res.partner --create --set name Later',
-                     job,tmp_path,'internal/work',lambda:pytest.fail('No metadata or mutation'),lambda v:v)
+                     job,tmp_path,'internal/work',lambda:pytest.fail('No metadata or mutation'))
 
 
 def test_form_reports_actual_defaults_without_certifying_sources():

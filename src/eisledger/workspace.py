@@ -11,6 +11,9 @@ from pathlib import Path
 from .models import InboundMail
 from .util import safe_component, utcnow
 
+# Formats published as fallback evidence when the agent did not archive them.
+DOCUMENT_TYPES = ("application/pdf", "image/", "text/plain")
+
 MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 
 
@@ -181,14 +184,15 @@ class WorkspaceManager:
         attachments: list[dict],
         extraction_manifest: Path,
     ) -> list[str]:
-        """Ensure every successfully extracted source has a visible evidence copy.
+        """Ensure every verified document source has a visible evidence copy.
 
         The accounting agent may archive a source into a more precise category.
         If it did not, retain an exact fallback under ``needs_review`` rather
         than inventing a date or accounting classification. The private inbox
-        original remains untouched. A trusted-wrapper extraction record is
-        required so ordinary non-document attachments are not published merely
-        because a job completed.
+        original remains untouched. The trusted-wrapper source inventory is
+        required, and only document formats (PDF, image, text) are published, so
+        ordinary non-document attachments are not published merely because a job
+        completed.
         """
         manifest = json.loads(extraction_manifest.read_text(encoding="utf-8"))
         extracted = manifest.get("attachments")
@@ -196,7 +200,8 @@ class WorkspaceManager:
             raise ValueError("Document extraction manifest is incomplete")
         processed: set[tuple[str, str]] = set()
         for item in extracted:
-            if not isinstance(item, dict) or item.get("status") != "processed":
+            if (not isinstance(item, dict) or item.get("status") != "available"
+                    or not str(item.get("detected_content_type") or "").startswith(DOCUMENT_TYPES)):
                 continue
             source_path = item.get("source_path")
             digest = item.get("sha256")

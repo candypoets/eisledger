@@ -46,8 +46,7 @@ with explicit `active_test:false,preserve_domain:true`. Ordinary exact inspectio
 keeps its defaults unless these read-only options are selected. Preserve internal
 capability unknowns and source ambiguities separately. Read more only for a concrete
 gap; ordinary inspect remains available. Exact candidate queries omit unrelated
-source payloads; reuse the prepared current-source projection. When supplied,
-`native_work` gives actual job-private commands and safe unfilled recipe inputs.
+source payloads.
 Use `workbench-help TOPIC --brief` for actual section pointers, then select the
 needed `--field POINTER`. Sections differ by topic; `/request` is not universal
 and the empty pointer, not `/`, selects a whole object. Ordinary full topic help
@@ -68,29 +67,12 @@ question, `inspect --capabilities deferred asset revenue --limit 10 --save NEW_F
 combines model/module searches and matching account.move fields. Metadata presence
 is not proof of supported calculations; inspect the relevant native contract.
 
-## Exact source copies
+## Exact source values
 
-Find exact source-copy handles with
-`inspect --source TEXT_ID --literal 'EXACT VALUE' --first LINE --limit COUNT`;
-select the intended occurrence and use `--copy FIELD HANDLE`. A failed delimiter
-copy returns `recovery_argv` for that one retained line with handles.
-
-Exact copying in `work` accepts `--copy-line FIELD TEXT_ID LINE` (full text,
-layout whitespace preserved), `--copy-after FIELD TEXT_ID LINE 'EXACT PREFIX'`,
-`--copy-between FIELD TEXT_ID LINE 'EXACT PREFIX' 'EXACT SUFFIX'`, and
-`--copy-column FIELD TEXT_ID LINE 'EXACT SEPARATOR' ONE_BASED_COLUMN`.
-The latter three select bounded field values; ambiguous/missing delimiters remain
-errors. Do not substitute generic line-number labels for actual bank descriptions.
-Source-copy failures identify the generated input field before any ledger call;
-correct that selection, not the accounting treatment or other batch inputs.
-
-For numeric copies add `--as-number FIELD` to any copy selector, for example
-`--copy-column amount s14-text 3 ',' 4 --as-number amount`. The helper preserves
-the exact selector/source and converts a finite numeric literal into both input
-and expected readback before RPC. No separate expectation for that field.
-Plain copy remains text. No formulas, locale inference, whitespace stripping or
-rounding; ambiguous/non-numeric/lossy values fail locally with a field pointer.
-Correct that selection or supply an explicitly supported numeric input.
+Type each value as a literal read from the original (`--ref`, `--text`,
+`--number`, `--set`, line `--name/--qty/--price`). Preserve case, punctuation,
+leading zeros and layout-significant characters; no formulas, locale inference or
+rounding. Do not substitute generic line-number labels for actual bank descriptions.
 
 ## Authority inputs
 
@@ -184,7 +166,7 @@ immutable output directory. Pass the source checkpoint to completion preparation
 to see its recorded sources/exceptions and receive the pinned finish command.
 Final `decide BUNDLE COMMANDS` also accepts that pinned
 source checkpoint and requires accounting exception owners,
-source review limits, status and reply. Changed intake/source/text/selected evidence
+source review limits, status and reply. Changed intake/source/selected evidence
 rejects reuse. Scope judgments from a prior settlement are never transferred by
 a source checkpoint. Early archive paths and authority `work --archive` use the
 same original basename and source ordinal; no filename/hash reconstruction.

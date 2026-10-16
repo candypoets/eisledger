@@ -66,7 +66,7 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
         selection_ref={'path':str(path.relative_to(root)),'sha256':hashlib.sha256(raw).hexdigest()}
     manifest=json.loads((job/'document-extraction.json').read_text())['attachments']
     required_doc={'source_id','archive_path','disposition','facts','reviewed_pages','unreadable_pages','native_receipts'}
-    seen=set();prepared=[];receipt_cache={};catalog_cache={}
+    seen=set();prepared=[];receipt_cache={}
     # Validate every source/evidence/selection before archiving any bytes.
     for decision in plan['documents']:
         if not isinstance(decision,dict) or set(decision)!=required_doc:
@@ -116,7 +116,7 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
                 'readback_records':[{'model':row['model'],'ids':[r['id'] for r in row['records']]} for row in native['readbacks']],
                 'native_readback_detail':'Exact selected key in the retained hash-bound receipt file; no repeated event/line payload'})
         decision=deepcopy(decision)
-        decision['facts']=_selected_facts(decision['facts'],job,root,source,receipts,receipt_cache,catalog_cache)
+        decision['facts']=_selected_facts(decision['facts'],job,root,source,receipts,receipt_cache)
         prepared.append((source,decision,root/source_ref.path,receipts,pages))
     if seen!=set(range(1,len(manifest)+1)):
         raise ValueError('Every current input needs an explicit disposition; no incomplete audit checkpoint')
@@ -152,14 +152,10 @@ def source_audit(plan, job, workspace, destination, operator_plan=None, previous
 
 def audit_template(job, workspace, receipt_paths=(), *, retain_unverified=False):
     """Mechanical current-intake inventory; no assessed facts, archive or review."""
-    from .source_identifiers import load_catalog
     job=Path(job);root=Path(workspace).resolve()
     manifest=json.loads((job/'document-extraction.json').read_text())['attachments']
     message=json.loads((job/'job.json').read_text())
     if len(receipt_paths)>100:raise ValueError('Select at most 100 native receipt files')
-    catalog=load_catalog(job,root);texts={}
-    for text_id,item in catalog['texts'].items():
-        if item['lines']:texts.setdefault((item['source_path'],item['source_sha256']),[]).append((text_id,item))
     sources=[{'path':s['source_path'],'sha256':s['sha256']} for s in manifest]
     by_hash={s['sha256']:[] for s in manifest};evidence=[];unverified=[];coverage_observations=[]
     for name in receipt_paths:
@@ -182,14 +178,7 @@ def audit_template(job, workspace, receipt_paths=(), *, retain_unverified=False)
     documents=[]
     for sid,source in enumerate(manifest,1):
         verified_bytes(root,Evidence(path=source['source_path'],sha256=source['sha256']))
-        selected=texts.get((source['source_path'],source['sha256']),[])
-        # One channel is a bounded starting selection, never all-source coverage.
-        selected.sort(key=lambda x:(x[1]['channel']!='embedded',x[1]['page'] or 0))
-        facts={}
-        if selected:
-            text_id,item=selected[0]
-            facts['retained_source_text']={'$source_excerpt':{'text':text_id,'first':1,'count':min(40,len(item['lines']))}}
-        documents.append({'source_id':sid,'archive_path':None,'disposition':'needs_review','facts':facts,
+        documents.append({'source_id':sid,'archive_path':None,'disposition':'needs_review','facts':{},
             'reviewed_pages':[],'unreadable_pages':[],'native_receipts':deepcopy(by_hash[source['sha256']])})
     from .workbench_source_coverage import unresolved_coverage
     return {'schema_version':1,'source_message_id':message.get('message',{}).get('message_id'),
@@ -197,7 +186,7 @@ def audit_template(job, workspace, receipt_paths=(), *, retain_unverified=False)
         'source_inventory':sources,'receipt_evidence':evidence,
         **({'unverified_receipts':unverified} if retain_unverified else {}),
         'plan':{'documents':documents,'checks':{},'exceptions':[], 'scope_assessment':{},'review_limits':{}},
-        'semantics':'Unassessed source text and selected verified receipt links only; Sol supplies every disposition, treatment, actual visual review and owner judgment.'}
+        'semantics':'Unassessed source inventory and selected verified receipt links only; Sol supplies every disposition, treatment, actual visual review and owner judgment.'}
 
 
 def template_plan(decisions, template, job, workspace):
@@ -230,36 +219,10 @@ def template_plan(decisions, template, job, workspace):
     return base
 
 
-def _selected_facts(value,job,root,source,receipts,cache,catalog_cache):
+def _selected_facts(value,job,root,source,receipts,cache):
     """Copy explicitly selected existing facts, never establish their treatment."""
-    if isinstance(value,dict) and '$source_field' in value:
-        from .source_identifiers import load_catalog,select
-        if set(value)!={'$source_field'} or not isinstance(value['$source_field'],str):
-            raise ValueError('Source fact selects one returned exact source token handle')
-        handle=value['$source_field'];text_id=handle.split(':',1)[0]
-        if 'snapshot' not in catalog_cache:catalog_cache['snapshot']=load_catalog(job,root)
-        snapshot=catalog_cache['snapshot'];item=snapshot['texts'].get(text_id)
-        if item is None or (item['source_path'],item['source_sha256'])!=(source['source_path'],source['sha256']):
-            raise ValueError('Selected fact handle must belong to this retained document')
-        return {'value':select(snapshot,handle),'selection':handle,
-            'source_evidence':{'path':source['source_path'],'sha256':source['sha256']}}
-    if isinstance(value,dict) and '$source_excerpt' in value:
-        spec=value['$source_excerpt']
-        if (set(value)!={'$source_excerpt'} or not isinstance(spec,dict) or set(spec)!={'text','first','count'}
-                or not isinstance(spec['text'],str) or type(spec['first']) is not int or type(spec['count']) is not int
-                or spec['first']<1 or not 1<=spec['count']<=100):
-            raise ValueError('Source excerpt selects exact text,first,count; 1..100 lines')
-        from .source_identifiers import load_catalog,describe
-        if 'snapshot' not in catalog_cache:catalog_cache['snapshot']=load_catalog(job,root)
-        snapshot=catalog_cache['snapshot'];item=snapshot['texts'].get(spec['text'])
-        if item is None or (item['source_path'],item['source_sha256'])!=(source['source_path'],source['sha256']):
-            raise ValueError('Fact excerpt must belong to this retained document')
-        if spec['first']+spec['count']-1>len(item['lines']):
-            raise ValueError('Exact fact excerpt lies outside actual retained text')
-        return {'source_evidence':{'path':source['source_path'],'sha256':source['sha256']},
-            'extraction_sha256':item['text_sha256'],'channel':item['channel'],'page':item['page'],
-            **describe(snapshot,spec['text'],spec['first'],spec['count'],tokens=False),
-            'interpretation':'Source text selected by Sol; not source authentication, visual review or automatic accounting classification'}
+    if isinstance(value,dict) and ({'$source','$source_field','$source_excerpt'}&set(value)):
+        raise ValueError('Source-text selections were removed; state the fact as read from the original')
     if isinstance(value,dict) and '$native_fields' in value:
         spec=value['$native_fields']
         if (set(value)!={'$native_fields'} or not isinstance(spec,dict) or set(spec)!={'key','model','fields'}
@@ -276,8 +239,8 @@ def _selected_facts(value,job,root,source,receipts,cache,catalog_cache):
         return {'evidence':deepcopy(ref),'key':spec['key'],'model':spec['model'],
             'records':[{'id':row['id'],**{f:deepcopy(row[f]) for f in spec['fields']}} for block in readbacks for row in block['records']],
             'interpretation':'Selected verified native readback; Sol establishes source comparison and treatment'}
-    if isinstance(value,dict):return {k:_selected_facts(v,job,root,source,receipts,cache,catalog_cache) for k,v in value.items()}
-    if isinstance(value,list):return [_selected_facts(v,job,root,source,receipts,cache,catalog_cache) for v in value]
+    if isinstance(value,dict):return {k:_selected_facts(v,job,root,source,receipts,cache) for k,v in value.items()}
+    if isinstance(value,list):return [_selected_facts(v,job,root,source,receipts,cache) for v in value]
     return value
 
 

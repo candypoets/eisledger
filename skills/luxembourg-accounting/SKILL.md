@@ -19,7 +19,7 @@ specific discrepancy or unsupported operation.
 ## Discover before deciding
 
 This skill supplies localization guidance, not a second execution loop. Reuse
-the workbench's prepared context and contracts. For an unfamiliar treatment:
+the workbench's context and contracts. For an unfamiliar treatment:
 
 1. Use the request, trusted preparation clock and retained evidence. Query
    `eisledger-odoo context` only for a missing or changed tenant detail.

@@ -19,7 +19,6 @@ from .odoo_batch import load_plan, run_batch, validate_plan
 from .odoo_discovery import bank_context, reconciliation_check
 from .odoo_evidence import application_step, read_json_file
 from .odoo_receipts import CURRENT, CommandReceipt, RecordedClient, summaries, review
-from .source_identifiers import SourceSelectorSyntaxError, SourceTextIdError, describe, has_sources, load_catalog, resolve_sources
 
 
 CLI_EXAMPLES = {
@@ -28,7 +27,6 @@ CLI_EXAMPLES = {
     'summary': 'eisledger-odoo summary --year 2024 --save internal/financial-overview.json\nOdoo owns totals and rounding. --year selects a returned period by its start year; no agent calculations.',
     'receipts': 'eisledger-odoo receipts',
     'receipt-review': 'eisledger-odoo receipt-review FAILED_ID --outcome corrected --audit internal/call-review.md --verified-by READBACK_ID',
-    'source-text': 'eisledger-odoo source-text\neisledger-odoo source-text s1-embedded --first 1 --count 20',
     'knowledge': ('eisledger-odoo knowledge\neisledger-odoo knowledge payroll\n'
                   'eisledger-odoo knowledge payroll-documents --document eisledger_lu_payroll/knowledge/payroll-documents.md --section 2\n'
                   'Use --full only when the complete topic is needed; reuse sections already read.'),
@@ -70,18 +68,19 @@ CLI_EXAMPLES = {
 }
 
 
-def _source_catalog() -> dict:
-    return load_catalog(Path(os.getenv("EISLEDGER_JOB_DIR", "/run/job")),
-                        Path(os.getenv("EISLEDGER_WORKSPACE", "/workspace")))
-
-
 def _copy_sources(value):
-    return resolve_sources(value, _source_catalog()) if has_sources(value) else value
-
-
-def _copy_work_sources(value):
-    from .source_identifiers import resolve_work_sources
-    return resolve_work_sources(value, _source_catalog()) if has_sources(value) else value
+    """Values are read from the originals and typed; there is no source-text copy."""
+    def visit(item):
+        if isinstance(item, dict):
+            if '$source' in item:
+                raise ValueError('$source copies were removed: type the value as read from the original')
+            for child in item.values():
+                visit(child)
+        elif isinstance(item, list):
+            for child in item:
+                visit(child)
+    visit(value)
+    return value
 
 
 def _json_array(value: str) -> list[Any]:
@@ -286,22 +285,6 @@ def _run_with_diagnostics():
             'correction': 'Retain failed input; correct only the explicit local issue into a new unused output directory.'},
             ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
         raise SystemExit(2) from None
-    except SourceTextIdError as error:
-        receipt = CURRENT.get()
-        if receipt is not None and receipt.rpc_started:
-            raise
-        print(json.dumps({'error': 'unknown_source_text_id', 'reason': str(error),
-            'ledger_dispatch': 'not_called', 'retried': False, 'available_text_ids': error.choices,
-            'truncated': error.truncated, 'help_argv': ['eisledger-odoo', 'source-text'],
-            'recovery_argv': [['eisledger-odoo', 'inspect', '--source', key, '--tokens'] for key in error.choices]},
-            separators=(',', ':')), file=sys.stderr)
-        raise SystemExit(2) from None
-    except SourceSelectorSyntaxError as error:
-        receipt = CURRENT.get()
-        if receipt is not None and receipt.rpc_started:
-            raise
-        _print_source_selector_error(error)
-        raise SystemExit(2) from None
     except OdooProvisioningError as error:
         known = {
             'Unknown or unavailable knowledge topic. Run knowledge without a topic.': {
@@ -325,15 +308,6 @@ def _run_with_diagnostics():
                           **_field_error_details(model, field),
                           'retried': False}), file=sys.stderr)
         raise SystemExit(2) from None
-
-
-def _print_source_selector_error(error):
-    print(json.dumps({'error': 'invalid_source_selector', 'reason': str(error),
-        'ledger_dispatch': 'not_called', 'retried': False,
-        'help_argv': ['eisledger-odoo', 'workbench-help', 'inspect',
-                      '--field', '/field_copy', '--field', '/full_line_copy', '--field', '/column_copy'],
-        'hint': 'Select exact retained source text; keep ambiguous or missing facts unresolved.'},
-        ensure_ascii=False, separators=(',', ':')), file=sys.stderr)
 
 
 def _fresh_save(args, workspace, stem):
@@ -397,7 +371,7 @@ def main() -> None:
     # Inspection/review commands cannot create recursive review obligations.
     # --pretty is the only global presentation option and can precede the command.
     command = next((arg for arg in sys.argv[1:] if arg != '--pretty'), None)
-    if not job.is_dir() or command in {'receipts', 'receipt-review', 'source-text', 'workbench-help'}:
+    if not job.is_dir() or command in {'receipts', 'receipt-review', 'workbench-help'}:
         return _run_with_diagnostics()
     receipt = CommandReceipt(job)
     token = CURRENT.set(receipt)
@@ -467,13 +441,8 @@ def _main() -> None:
     disposition.add_argument("--outcome", choices=('corrected', 'unresolved', 'not-applicable'), required=True)
     disposition.add_argument("--audit", type=Path, required=True)
     disposition.add_argument("--verified-by", help="Successful verification-call receipt required for corrected")
-    source = subcommands.add_parser("source-text", help="Inspect verified extraction and exact-copy $source references; no RPC")
-    source.add_argument("text_id", nargs="?")
-    source.add_argument("--first", type=int, default=1)
-    source.add_argument("--count", type=int, default=40)
     inspect = subcommands.add_parser('inspect', help='Bounded current work, native candidates, or exact source/record fields')
     inspect.add_argument('--query-file', type=Path)
-    inspect.add_argument('--source', help='Exact source-text ID; returns bounded excerpts/handles')
     inspect.add_argument('--first', type=int, default=1)
     inspect.add_argument('--limit', type=int, default=20)
     inspect.add_argument('--after', type=int, default=0)
@@ -484,8 +453,6 @@ def _main() -> None:
     inspect.add_argument('--rows', action='store_true', help='Page one exact saved array with full cells and explicit display coverage')
     inspect.add_argument('--columns', nargs='+', help='Literal saved row column names; requires --saved --rows')
     inspect.add_argument('--sha256',help='Optional exact saved evidence SHA-256; requires --saved')
-    inspect.add_argument('--tokens', action='store_true', help='Include exact token handles for selected source lines; default returns compact exact text')
-    inspect.add_argument('--literal', help='Return all bounded exact literal occurrences and copy handles; requires --source')
     inspect.add_argument('--prepare', action='store_true', help='Bounded current-work projection including useful source excerpts and trusted request/clock; no mutations')
     inspect.add_argument('--preparation', help='Native model with inspect_preparation; each selected ID gets its own singleton diagnostic call')
     inspect.add_argument('--ids', type=int, nargs='+', help='Actual selected IDs for native preparation diagnostics')
@@ -795,7 +762,7 @@ def _main() -> None:
         result = run_commands(payload,
             Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job')),
             Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), args.output,
-            _recorded_client, _copy_work_sources, decisions=args.decisions, decisions_sha256=args.decisions_sha256)
+            _recorded_client, decisions=args.decisions, decisions_sha256=args.decisions_sha256)
         from .workbench_completion import register
         indexed = register(Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job')),
                            Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace')), result['saved'])
@@ -1003,8 +970,8 @@ def _main() -> None:
         from .accounting_workbench import MODEL, bound_sources, document_manifest, deliver_settlement, select_fields, validate_operations
         job = Path(os.environ.get('EISLEDGER_JOB_DIR', '/run/job'))
         workspace = Path(os.environ.get('EISLEDGER_WORKSPACE', '/workspace'))
-        if args.command=='inspect' and sum(bool(v) for v in (args.source,args.facts,args.query_file,args.prepare,args.preparation,args.saved,args.candidates,args.bank_context,args.capabilities))>1:
-            parser.error('Select one native query, source text or retained facts projection')
+        if args.command=='inspect' and sum(bool(v) for v in (args.facts,args.query_file,args.prepare,args.preparation,args.saved,args.candidates,args.bank_context,args.capabilities))>1:
+            parser.error('Select one native query or retained facts projection')
         if args.command=='inspect' and (any((args.partner_name,args.account_name,args.account_code,args.partner_ids,args.account_ids,args.tax_ids)) or args.chart_prefix is not None or args.tax_menu or args.account_menu) and not args.candidates:
             parser.error('Candidate selector flags require --candidates purchase|sale')
         if args.command=='inspect' and any(v is not None for v in (args.reporting_search, args.reporting_form, args.reporting_after)) and not (args.candidates and args.accounting_date):
@@ -1017,8 +984,6 @@ def _main() -> None:
             parser.error('--sha256 requires --saved')
         if args.command=='inspect' and (args.rows and not args.saved or args.columns and not (args.saved and args.rows)):
             parser.error('--rows requires --saved; --columns requires --saved --rows')
-        if args.command=='inspect' and args.literal and (not args.source or args.tokens):
-            parser.error('--literal requires --source, separate from --tokens')
         if args.command=='inspect' and args.saved:
             if args.save or args.ids:parser.error('Saved inspection reads exact fields without output copy or native IDs')
             from .workbench_inspect import saved_projection
@@ -1031,7 +996,7 @@ def _main() -> None:
             return
         if args.command=='inspect' and args.ids and not args.preparation:
             parser.error('--ids requires --preparation MODEL')
-        if args.command=='inspect' and args.field and not any((args.source,args.facts,args.query_file,args.prepare,args.preparation,args.candidates,args.bank_context,args.capabilities)) and all(
+        if args.command=='inspect' and args.field and not any((args.facts,args.query_file,args.prepare,args.preparation,args.candidates,args.bank_context,args.capabilities)) and all(
                 p=='/native_account_field_contract' or p.startswith('/native_account_field_contract/') for p in args.field):
             from .workbench_inspect import account_field_contract
             result={'native_account_field_contract':account_field_contract(_recorded_client())}
@@ -1056,142 +1021,125 @@ def _main() -> None:
             result=facts_projection(workspace,args.facts,args.limit,args.after,args.field)
             _print_json(result,args.pretty)
             return
-        if args.command == 'inspect' and args.source:
-            if args.first < 1 or not 1 <= args.limit <= 100:
-                parser.error('Source excerpts require --first >= 1 and --limit 1..100; request another bounded excerpt for later lines')
-            if args.literal:
-                from .source_identifiers import literal_occurrences
-                result = literal_occurrences(_source_catalog(), args.source, args.literal, args.first, args.limit)
-            else:
-                result = describe(_source_catalog(), args.source, args.first, args.limit, tokens=args.tokens)
-        else:
-            if args.command == 'apply':
-                if args.save:
-                    from .workbench_artifacts import private_path
-                    if private_path(workspace,args.save).exists():
-                        raise FileExistsError('Receipt destination exists; inspect its exact prior outcome before execution')
-                plan = read_json_file(args.plan, dict)
-                if set(plan) != ({'records'} if args.recipes else {'operations'}):
-                    parser.error('Plan must contain only records with --recipes, otherwise only operations')
-                if args.recipes:
-                    from .workbench_recipes import compile_records
-                    raw = compile_records(plan)
-                else:
-                    raw = plan['operations']
-                operations = bound_sources(validate_operations(_copy_sources(raw)), workspace)
-            elif args.command == 'inspect':
-                if not 1 <= args.limit <= 100 or args.after < 0:
-                    parser.error('Use limit 1..100 and nonnegative after')
-                query = read_json_file(args.query_file, dict) if args.query_file else {}
-                if args.bank_context:
-                    query = {'bank_context': True, 'accounting_date': args.accounting_date}
-                if args.capabilities:
-                    query = {'capabilities': args.capabilities}
-                if args.candidates:
-                    if not args.save:
-                        parser.error('Candidate flags require --save NEW_PRIVATE_JSON; exact full evidence is retained before printing a bounded view')
-                    from .workbench_artifacts import private_path
-                    if private_path(workspace, args.save).exists():
-                        raise FileExistsError('Candidate evidence destination exists; inspect pinned fields or select a new path before another native read')
-                    context = {'direction': args.candidates}
-                    for name in ('partner_name', 'account_name', 'account_code', 'chart_prefix', 'partner_ids', 'account_ids', 'tax_ids', 'accounting_date', 'reporting_search', 'reporting_form', 'reporting_after'):
-                        value = getattr(args, name)
-                        if name.endswith('_ids') and value is not None:
-                            value = list(dict.fromkeys(value))
-                        if value is not None: context[name] = value
-                    sections = args.candidate_section
-                    if sections is None:
-                        sections = []
-                        if args.partner_ids or args.partner_name: sections += ['partners', 'history']
-                        if args.account_ids or args.account_name or args.account_code or args.chart_prefix is not None: sections.append('accounts')
-                        if args.tax_ids: sections.append('taxes')
-                        if not sections: sections = ['partners', 'history']
-                    context['sections'] = list(dict.fromkeys(sections))
-                    if args.account_menu:
-                        if any((args.partner_name, args.account_name, args.account_code, args.partner_ids, args.account_ids,
-                                args.tax_ids, args.tax_menu, args.tax_family)) or args.chart_prefix is not None:
-                            parser.error('--account-menu is a standalone read; use --chart PARENT next')
-                        context = {'direction': args.candidates, 'account_menu': True,
-                                   **({'accounting_date': args.accounting_date} if args.accounting_date else {})}
-                    if args.tax_family or args.tax_rate is not None or args.include_archived_taxes:
-                        args.tax_menu = True
-                    if args.tax_menu:
-                        if any((args.partner_name, args.account_name, args.account_code, args.partner_ids, args.tax_ids)) or args.chart_prefix is not None:
-                            parser.error('--tax-menu takes only the chosen --account-ids; select the account first')
-                        context = {'direction': args.candidates,
-                                   **({'account_ids': list(dict.fromkeys(args.account_ids))} if args.account_ids else {}),
-                                   **({'accounting_date': args.accounting_date} if args.accounting_date else {}),
-                                   'tax_menu': {k: v for k, v in (('family', args.tax_family),
-                                       ('rate', int(args.tax_rate) if args.tax_rate is not None and args.tax_rate == int(args.tax_rate) else args.tax_rate),
-                                       ('include_archived', True if args.include_archived_taxes else None)) if v is not None}}
-                    if args.tax_ids and 'taxes' in sections: context['mapping_selection'] = {'scope': 'selected_taxes'}
-                    query = {'candidate_context': context}
-                query.setdefault('limit', args.limit)
-                query.setdefault('after', args.after)
-            if args.command == 'settle' and args.receipts is not None and not args.prepare:
-                parser.error('--receipts belongs to settle --prepare NEW_DIR')
-            if args.command == 'settle' and (args.previous or args.previous_sha256):
-                if not args.prepare or bool(args.previous) != bool(args.previous_sha256):
-                    parser.error('Source checkpoint requires --prepare, --previous and --previous-sha256')
-                from .workbench_completion_view import source_checkpoint
-                from .workbench_audit import audit_template
-                source_checkpoint(job, workspace.resolve(), audit_template(job, workspace, retain_unverified=True),
-                                  args.previous, args.previous_sha256)
-            if args.command == 'settle' and args.prepare:
-                from .workbench_completion import snapshot
+        if args.command == 'apply':
+            if args.save:
                 from .workbench_artifacts import private_path
-                if private_path(workspace, args.prepare).exists():
-                    parser.error('Completion destination exists; reuse its bundle or choose a new directory')
-                indexed_receipts = snapshot(job, workspace) if args.receipts is None else None
-                selected_receipts = args.receipts if args.receipts is not None else [row['path'] for row in indexed_receipts]
+                if private_path(workspace,args.save).exists():
+                    raise FileExistsError('Receipt destination exists; inspect its exact prior outcome before execution')
+            plan = read_json_file(args.plan, dict)
+            if set(plan) != ({'records'} if args.recipes else {'operations'}):
+                parser.error('Plan must contain only records with --recipes, otherwise only operations')
+            if args.recipes:
+                from .workbench_recipes import compile_records
+                raw = compile_records(plan)
+            else:
+                raw = plan['operations']
+            operations = bound_sources(validate_operations(_copy_sources(raw)), workspace)
+        elif args.command == 'inspect':
+            if not 1 <= args.limit <= 100 or args.after < 0:
+                parser.error('Use limit 1..100 and nonnegative after')
+            query = read_json_file(args.query_file, dict) if args.query_file else {}
+            if args.bank_context:
+                query = {'bank_context': True, 'accounting_date': args.accounting_date}
+            if args.capabilities:
+                query = {'capabilities': args.capabilities}
+            if args.candidates:
                 if not args.save:
-                    args.save = Path(str(args.prepare) + '-settlement.json')
-            if args.command in {'settle', 'status'} and args.save:
+                    parser.error('Candidate flags require --save NEW_PRIVATE_JSON; exact full evidence is retained before printing a bounded view')
                 from .workbench_artifacts import private_path
                 if private_path(workspace, args.save).exists():
-                    parser.error('Saved destination exists; inspect its pinned result or select a new path')
-            client = _recorded_client(timeout=120) if args.command == 'settle' or getattr(args, 'deliver', False) else _recorded_client()
-            if args.command == 'apply':
-                result = client.execute_kw(MODEL, 'apply', [operations], {})
-            elif args.command == 'inspect':
-                result = client.execute_kw(MODEL, 'inspect', [query], {})
-                if not query.get('model') and not any(k in query for k in ('candidate_context', 'bank_context', 'capabilities')):
-                    result['sources'] = document_manifest(job, args.limit, args.after)
-                    if (job / 'source-text.json').exists():
-                        snapshot = _source_catalog()
-                        catalog = describe(snapshot)
-                        items = list(catalog.items())
-                        result['source_texts'] = {key: {**row, 'excerpt': [{'line': i + 1, 'text': text[:360], 'truncated': len(text) > 360}
-                                for i, text in enumerate(snapshot['texts'][key]['lines'][:6])]}
-                            for key, row in items[args.after:args.after + args.limit]}
-                        result['source_texts_has_more'] = len(items) > args.after + args.limit
-                    if args.prepare:
-                        from .workbench_inspect import prepare_sources, account_field_contract
-                        result.update(prepare_sources(job,snapshot if (job/'source-text.json').exists() else {'texts':{}},args.limit,args.after))
-                        from .workbench_history import prior_work
-                        message = read_json_file(job/'job.json',dict).get('message',{})
-                        result['prior_work'], result['prior_evidence'] = prior_work(
-                            workspace,message.get('message_id'),result['sources']['documents'])
-                    if (args.prepare and not args.field) or any(p=='/native_account_field_contract' or p.startswith('/native_account_field_contract/') or (p=='' and args.prepare) for p in (args.field or [])):
-                        from .workbench_inspect import account_field_contract
-                        result['native_account_field_contract']=account_field_contract(client)
-            elif args.command == 'status':
-                result = client.execute_kw(MODEL, 'status', [], {'keys': args.key, 'limit': args.limit, 'after': args.after})
-                if args.deliver:
-                    if result['drafts_has_more']:
-                        raise ValueError('Draft delivery needs exact scopes; more than 100 native drafts')
-                    result = {'reports': result['drafts'], 'blockers': [], 'external_authority': False}
-            else:
-                options = {'include_current': True} if args.current else {}
-                if args.prepare_filings: options['prepare_filings'] = True
-                result = client.execute_kw(MODEL, 'settle', [], options)
-            if args.command == 'settle' or args.command == 'status' and args.deliver:
-                from uuid import uuid4
-                from .workbench_artifacts import save_private
-                from .accounting_workbench import deliver_settlement_partial
-                observation = save_private(workspace, 'internal/native-settlements/' + uuid4().hex + '.json', result)
-                result = deliver_settlement_partial(client, result, workspace)
-                result['native_observation'] = observation
+                    raise FileExistsError('Candidate evidence destination exists; inspect pinned fields or select a new path before another native read')
+                context = {'direction': args.candidates}
+                for name in ('partner_name', 'account_name', 'account_code', 'chart_prefix', 'partner_ids', 'account_ids', 'tax_ids', 'accounting_date', 'reporting_search', 'reporting_form', 'reporting_after'):
+                    value = getattr(args, name)
+                    if name.endswith('_ids') and value is not None:
+                        value = list(dict.fromkeys(value))
+                    if value is not None: context[name] = value
+                sections = args.candidate_section
+                if sections is None:
+                    sections = []
+                    if args.partner_ids or args.partner_name: sections += ['partners', 'history']
+                    if args.account_ids or args.account_name or args.account_code or args.chart_prefix is not None: sections.append('accounts')
+                    if args.tax_ids: sections.append('taxes')
+                    if not sections: sections = ['partners', 'history']
+                context['sections'] = list(dict.fromkeys(sections))
+                if args.account_menu:
+                    if any((args.partner_name, args.account_name, args.account_code, args.partner_ids, args.account_ids,
+                            args.tax_ids, args.tax_menu, args.tax_family)) or args.chart_prefix is not None:
+                        parser.error('--account-menu is a standalone read; use --chart PARENT next')
+                    context = {'direction': args.candidates, 'account_menu': True,
+                               **({'accounting_date': args.accounting_date} if args.accounting_date else {})}
+                if args.tax_family or args.tax_rate is not None or args.include_archived_taxes:
+                    args.tax_menu = True
+                if args.tax_menu:
+                    if any((args.partner_name, args.account_name, args.account_code, args.partner_ids, args.tax_ids)) or args.chart_prefix is not None:
+                        parser.error('--tax-menu takes only the chosen --account-ids; select the account first')
+                    context = {'direction': args.candidates,
+                               **({'account_ids': list(dict.fromkeys(args.account_ids))} if args.account_ids else {}),
+                               **({'accounting_date': args.accounting_date} if args.accounting_date else {}),
+                               'tax_menu': {k: v for k, v in (('family', args.tax_family),
+                                   ('rate', int(args.tax_rate) if args.tax_rate is not None and args.tax_rate == int(args.tax_rate) else args.tax_rate),
+                                   ('include_archived', True if args.include_archived_taxes else None)) if v is not None}}
+                if args.tax_ids and 'taxes' in sections: context['mapping_selection'] = {'scope': 'selected_taxes'}
+                query = {'candidate_context': context}
+            query.setdefault('limit', args.limit)
+            query.setdefault('after', args.after)
+        if args.command == 'settle' and args.receipts is not None and not args.prepare:
+            parser.error('--receipts belongs to settle --prepare NEW_DIR')
+        if args.command == 'settle' and (args.previous or args.previous_sha256):
+            if not args.prepare or bool(args.previous) != bool(args.previous_sha256):
+                parser.error('Source checkpoint requires --prepare, --previous and --previous-sha256')
+            from .workbench_completion_view import source_checkpoint
+            from .workbench_audit import audit_template
+            source_checkpoint(job, workspace.resolve(), audit_template(job, workspace, retain_unverified=True),
+                              args.previous, args.previous_sha256)
+        if args.command == 'settle' and args.prepare:
+            from .workbench_completion import snapshot
+            from .workbench_artifacts import private_path
+            if private_path(workspace, args.prepare).exists():
+                parser.error('Completion destination exists; reuse its bundle or choose a new directory')
+            indexed_receipts = snapshot(job, workspace) if args.receipts is None else None
+            selected_receipts = args.receipts if args.receipts is not None else [row['path'] for row in indexed_receipts]
+            if not args.save:
+                args.save = Path(str(args.prepare) + '-settlement.json')
+        if args.command in {'settle', 'status'} and args.save:
+            from .workbench_artifacts import private_path
+            if private_path(workspace, args.save).exists():
+                parser.error('Saved destination exists; inspect its pinned result or select a new path')
+        client = _recorded_client(timeout=120) if args.command == 'settle' or getattr(args, 'deliver', False) else _recorded_client()
+        if args.command == 'apply':
+            result = client.execute_kw(MODEL, 'apply', [operations], {})
+        elif args.command == 'inspect':
+            result = client.execute_kw(MODEL, 'inspect', [query], {})
+            if not query.get('model') and not any(k in query for k in ('candidate_context', 'bank_context', 'capabilities')):
+                result['sources'] = document_manifest(job, args.limit, args.after)
+                if args.prepare:
+                    from .workbench_inspect import prepare_sources, account_field_contract
+                    result.update(prepare_sources(job,args.limit,args.after))
+                    from .workbench_history import prior_work
+                    message = read_json_file(job/'job.json',dict).get('message',{})
+                    result['prior_work'], result['prior_evidence'] = prior_work(
+                        workspace,message.get('message_id'),result['sources']['documents'])
+                if (args.prepare and not args.field) or any(p=='/native_account_field_contract' or p.startswith('/native_account_field_contract/') or (p=='' and args.prepare) for p in (args.field or [])):
+                    from .workbench_inspect import account_field_contract
+                    result['native_account_field_contract']=account_field_contract(client)
+        elif args.command == 'status':
+            result = client.execute_kw(MODEL, 'status', [], {'keys': args.key, 'limit': args.limit, 'after': args.after})
+            if args.deliver:
+                if result['drafts_has_more']:
+                    raise ValueError('Draft delivery needs exact scopes; more than 100 native drafts')
+                result = {'reports': result['drafts'], 'blockers': [], 'external_authority': False}
+        else:
+            options = {'include_current': True} if args.current else {}
+            if args.prepare_filings: options['prepare_filings'] = True
+            result = client.execute_kw(MODEL, 'settle', [], options)
+        if args.command == 'settle' or args.command == 'status' and args.deliver:
+            from uuid import uuid4
+            from .workbench_artifacts import save_private
+            from .accounting_workbench import deliver_settlement_partial
+            observation = save_private(workspace, 'internal/native-settlements/' + uuid4().hex + '.json', result)
+            result = deliver_settlement_partial(client, result, workspace)
+            result['native_observation'] = observation
         if getattr(args, 'save', None):
             from .workbench_artifacts import save_private, settlement_brief
             reference = save_private(workspace, args.save, result)
@@ -1306,13 +1254,6 @@ def _main() -> None:
             raise SystemExit(1)
         return
 
-    if args.command == "source-text":
-        try:
-            result = describe(_source_catalog(), args.text_id, args.first, args.count)
-        except (ValueError, OSError, KeyError):
-            parser.error("Source text unavailable or selection invalid; inspect the preserved extraction manifest")
-        _print_json(result, args.pretty)
-        return
     if args.command == "fields" and args.match is not None and args.names:
         parser.error("Use named fields or --match, not both")
     if args.command == "batch":

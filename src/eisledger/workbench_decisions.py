@@ -260,9 +260,9 @@ def compile_decisions(text, bundle, template, previous=None, *, complete=True):
                     from .workbench_provenance import archive_path
                     selected_path = archive_path(sid, template['source_inventory'][sid - 1]['path'], archive)
                     facts = {'assessment': item['assessment']}
-                    for field, handle in item['fact']:
+                    for field, value in item['fact']:
                         if field in facts: raise WorkCommandError('Duplicate fact field')
-                        facts[field] = {'$source_field': handle}
+                        facts[field] = value
                     result['documents'][name] = {'source_id': sid, 'archive_path': selected_path,
                         'disposition': item['disposition'], 'facts': facts, 'reviewed_pages': item['pages'], 'unreadable_pages': item['unreadable']}
                 elif kind in {'scope', 'check'}:
