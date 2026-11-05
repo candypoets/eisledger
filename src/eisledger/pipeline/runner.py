@@ -9,23 +9,25 @@
 
 A model/API error or crash reruns the story with tries unchanged. Accepted
 results are locked: code keeps a copy and a hash, and restores any change.
+Each session has its own deadline (EISLEDGER_AGENT_TIMEOUT_SECONDS) inside the
+job's (EISLEDGER_PIPELINE_TIMEOUT_SECONDS, limits.py).
 """
 from __future__ import annotations
 
 import hashlib
 import importlib
 import json
-import os
 import shutil
 import time
 from pathlib import Path
 from typing import Any, Callable
 
+from . import isolation, limits
 from . import prd as prd_file
 from . import prompt as prompts
 from .lists import load_lists, write_lists
 from .sessions import PrivateCodexHome, SessionCrash, run_session
-from .story import Observation, StoryContext, StoryOutcome
+from .story import Observation, StoryContext, StoryOutcome, source_text
 
 CODE_STORIES = ('post', 'payroll', 'reconcile', 'close')
 MAX_CRASHES = 2           # reruns per story after a crash, tries unchanged
@@ -103,15 +105,18 @@ class Pipeline:
         return path if name.endswith('.json') and path.is_file() else self.results / f'{name}.json'
 
     def lock(self, run: dict[str, Any], names: list[str]) -> list[str]:
+        """Keep a copy and a hash; the result itself becomes a runner-owned
+        read-only file, which a session (another user, sticky folder) cannot change."""
         locked = []
-        (self.results / LOCKED).mkdir(parents=True, exist_ok=True)
+        (self.results / LOCKED).mkdir(mode=0o755, parents=True, exist_ok=True)
         for name in names:
             path = self._result_path(name)
-            if not path.is_file() or path.name in run['locked']:
+            if path.is_symlink() or not path.is_file() or path.name in run['locked']:
                 continue
-            shutil.copyfile(path, self.results / LOCKED / path.name)
-            run['locked'][path.name] = _sha(path)
-            path.chmod(0o444)
+            data = path.read_bytes()
+            isolation.write_owned(self.results / LOCKED / path.name, data, 0o444)
+            isolation.write_owned(path, data, 0o444)
+            run['locked'][path.name] = hashlib.sha256(data).hexdigest()
             locked.append(path.name)
         return locked
 
@@ -120,12 +125,11 @@ class Pipeline:
         failures = []
         for name, digest in run['locked'].items():
             path, copy = self.results / name, self.results / LOCKED / name
-            if path.is_file() and _sha(path) == digest:
+            if not path.is_symlink() and path.is_file() and _sha(path) == digest:
                 continue
-            if path.is_symlink() or path.exists():
-                path.unlink()
-            shutil.copyfile(copy, path)
-            path.chmod(0o444)
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            isolation.write_owned(path, copy.read_bytes(), 0o444)
             failures.append({'file': name, 'check': 'a locked accepted result was changed; restored'})
         return failures
 
@@ -143,6 +147,9 @@ class Pipeline:
         stored = [row for row in self.load_observations() if row.get('story') != story_id]
         stored += [item.as_json() for item in items]
         prd_file._atomic_write(self._observations_path(), stored)
+        # The reply session's `check reply` reads it (questions to cover, figures
+        # allowed); _atomic_write's mkstemp file would be runner-only (0600).
+        self._observations_path().chmod(0o644)
 
     def observations(self) -> list[Observation]:
         return [Observation(**row) for row in self.load_observations()]
@@ -159,7 +166,7 @@ class Pipeline:
             for row in data.get('observations') or []:
                 if isinstance(row, dict) and row.get('audience') in ('client', 'info', 'review') and row.get('text'):
                     out.append(Observation(story_id, row['audience'], str(row.get('item') or item_default),
-                                           str(row['text']), str(row.get('source') or '')))
+                                           str(row['text']), source_text(row.get('source'))))
         return out
 
     # ---------- the loop ----------
@@ -174,8 +181,16 @@ class Pipeline:
         return sorted(p.name for p in (self.job_dir / 'attachments').iterdir()) \
             if (self.job_dir / 'attachments').is_dir() else []
 
+    def share_folders(self) -> None:
+        """The session may add files only to results/ and attachments/ (plus its own
+        sessions/<round>/ and CODEX_HOME). The job folder itself, prd.json,
+        progress.json, run.json, lists/, .tools/ and results/.locked/ stay runner-only."""
+        for folder in (self.results, self.job_dir / 'attachments'):
+            folder.mkdir(parents=True, exist_ok=True)
+            isolation.share_dir(folder)
+
     def run(self) -> dict[str, Any]:
-        self.results.mkdir(parents=True, exist_ok=True)
+        self.share_folders()
         copy_attachments(self.job, self.workspace, self.job_dir)
         prd = prd_file.write_prd(self.job_dir, self.job)
         write_lists(self.job_dir, self.job, self.client)
@@ -183,9 +198,8 @@ class Pipeline:
         run['state'] = 'running'
         prd_file.save_run(self.job_dir, run)
         started = time.monotonic()
-        budget = float(os.getenv('EISLEDGER_AGENT_TIMEOUT_SECONDS', '1800'))
-        if budget <= 0:
-            raise ValueError('Agent timeout must be positive')
+        self.session_limit = limits.session_seconds()
+        budget = limits.pipeline_seconds(session=self.session_limit)
         try:
             if self.use_private_home and any(
                     s['status'] in prd_file.RETRYABLE and s['id'] in prd_file.MODEL_STORIES
@@ -336,9 +350,14 @@ class Pipeline:
                                     self._reference_values(story_id), footer=footer)
         for note in (self.job_dir / 'note.json', self.results / 'note.json'):
             note.unlink(missing_ok=True)
+        session_start = time.monotonic()
+        left = budget - (session_start - started)
+        if left <= 0:
+            raise TimeoutError('Accounting workflow deadline exceeded')
         answer, session = run_session(
             self.job_dir, self.home, self.command_builder, story_id=story_id, round_no=run['round'],
-            model=model, effort=effort, prompt=text, schema=schema_path(), started=started, budget=budget)
+            model=model, effort=effort, prompt=text, schema=schema_path(),
+            started=session_start, budget=min(self.session_limit, left))
         note = self._take_note()
         restored = self.enforce_locks(run)
         report = self.check(story_id, self.job_dir, self.workspace)
@@ -348,8 +367,9 @@ class Pipeline:
                      for row in (_field(report, 'failures', []) or [])]
         newly_locked = self.lock(run, accepted)
         if story_id == 'documents':
+            # Only attachment results: company.json's observations are the company story's.
             self.save_observations('documents', self._result_observations(
-                'documents', sorted(run['locked'])))
+                'documents', sorted(name for name in run['locked'] if name not in ('company.json', 'reply.json'))))
         elif story_id == 'company':
             self.save_observations('company', self._result_observations('company', ['company.json']))
         prd_file.add_try(prd, story_id)
@@ -410,6 +430,48 @@ def _reply(job_dir: Path) -> dict[str, Any]:
     return Reply.model_validate(reply).model_dump()
 
 
+RECONCILED = ('reconciled_rules', 'reconciled_jev', 'partially_reconciled_jev')
+
+
+def story_records(details: dict[str, Any]) -> list[dict[str, str]]:
+    """The Odoo records the code stories wrote, from their own details."""
+    post = details.get('post') or {}
+    rows = [{'model': 'account.account', 'reference': f'{a.get("code")} (PCN {a.get("leaf")})',
+             'action': 'created'} for a in post.get('accounts_created') or [] if isinstance(a, dict)]
+    for invoice in post.get('invoices') or []:
+        if isinstance(invoice, dict) and invoice.get('move_id'):
+            rows.append({'model': 'account.move',
+                         'reference': f'{invoice["move_id"]} · {invoice.get("number") or ""}'.strip(' ·'),
+                         'action': ('created draft' if invoice.get('created') else 'kept draft')
+                                   if invoice.get('state') in ('ok', 'total_mismatch') else str(invoice.get('state'))})
+    for statement in post.get('statements') or []:
+        for page in (statement.get('pages') or []) if isinstance(statement, dict) else []:
+            if isinstance(page, dict) and page.get('statement_id'):
+                rows.append({'model': 'account.bank.statement',
+                             'reference': f'{page["statement_id"]} · {statement.get("attachment")} p.{page.get("page")}',
+                             'action': 'imported'})
+    for line in (details.get('reconcile') or {}).get('lines') or []:
+        if isinstance(line, dict) and line.get('status') in RECONCILED:
+            rows.append({'model': 'account.bank.statement.line', 'reference': f'{line.get("id")} · {line.get("item")}',
+                         'action': line['status'].replace('_', ' ')})
+    return rows
+
+
+def _payroll_cases(payroll: dict[str, Any]) -> list[dict[str, Any]]:
+    """The payroll story's detail: {'months': [{'month', 'cases': [{'case_id', 'client_issue_ids', ...}]}]}."""
+    return [case for month in payroll.get('months') or [] for case in month.get('cases') or []
+            if isinstance(case.get('case_id'), int) and case['case_id'] > 0]
+
+
+def payroll_case_ids(payroll: dict[str, Any]) -> list[int]:
+    return sorted({case['case_id'] for case in _payroll_cases(payroll)})
+
+
+def payroll_client_issues(payroll: dict[str, Any]) -> list[dict[str, int]]:
+    return [{'case_id': case['case_id'], 'issue_id': issue_id} for case in _payroll_cases(payroll)
+            for issue_id in case.get('client_issue_ids') or []]
+
+
 def build_result(job_dir: Path, prd: dict[str, Any], run: dict[str, Any],
                  observations: list[Observation]) -> dict[str, Any]:
     """Map the finished pipeline to the existing AgentResult so delivery is unchanged."""
@@ -432,6 +494,7 @@ def build_result(job_dir: Path, prd: dict[str, Any], run: dict[str, Any],
     odoo_records = [row for story_id in ('post', 'payroll', 'reconcile', 'close')
                     for row in (details.get(story_id) or {}).get('odoo_records', [])
                     if isinstance(row, dict) and {'model', 'reference', 'action'} <= set(row)]
+    odoo_records += story_records(details)
     status = 'needs_client_input' if client or 'company' in blocked else 'bookkeeping_in_progress'
     result = {
         'schema_version': 2, 'status': status,
@@ -444,8 +507,8 @@ def build_result(job_dir: Path, prd: dict[str, Any], run: dict[str, Any],
             'odoo_records': [{'model': str(r['model']), 'reference': str(r['reference']),
                               'action': str(r['action'])} for r in odoo_records],
             'risks': risks,
-            'payroll_case_ids': list(payroll.get('payroll_case_ids') or []),
-            'payroll_client_document_issues': list(payroll.get('payroll_client_document_issues') or []),
+            'payroll_case_ids': payroll_case_ids(payroll),
+            'payroll_client_document_issues': payroll_client_issues(payroll),
             'payroll_review_packages': list(payroll.get('payroll_review_packages') or []),
             'odoo_context': {},
         },

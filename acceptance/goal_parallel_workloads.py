@@ -272,7 +272,7 @@ def execute_stage(folder, meta, manifest, job, job_id, message_id, timeout):
     volumes={str(workspace):{'bind':'/workspace','mode':'rw'},str(job):{'bind':'/run/job','mode':'rw'},
         str(folder/'codex'):{'bind':'/run/codex','mode':'rw'},
         str(folder/'odoo.json'):{'bind':'/run/secrets/odoo.json','mode':'ro'}}
-    for directory in ['src','skills','agent_context','odoo_addons']:
+    for directory in ['src','agent_context','odoo_addons']:
         volumes[str(source_root/directory)]={'bind':'/opt/eisledger/'+directory,'mode':'ro'}
     env={'PYTHONPATH':'/opt/eisledger/src','CODEX_HOME':'/run/codex','EISLEDGER_WORKSPACE':'/workspace',
         'EISLEDGER_AGENT_ENGINE':'codex',

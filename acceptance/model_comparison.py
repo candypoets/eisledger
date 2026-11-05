@@ -41,7 +41,7 @@ def idle():
 
 
 def source_manifest():
-    paths = [p for folder in ('src', 'skills', 'agent_context', 'odoo_addons', 'docker', 'scripts', 'acceptance')
+    paths = [p for folder in ('src', 'agent_context', 'odoo_addons', 'docker', 'scripts', 'acceptance')
              for p in (REPO / folder).rglob('*') if p.is_file() and '__pycache__' not in p.parts
              and '.env' not in p.name and p.suffix != '.pyc']
     paths += list(REPO.glob('Dockerfile*'))

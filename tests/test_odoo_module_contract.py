@@ -57,7 +57,7 @@ def referenced_names():
     for source in (ROOT / 'src/eisledger').glob('*.py'):
         names.update(node.value for node in ast.walk(ast.parse(source.read_text()))
                      if isinstance(node, ast.Constant) and isinstance(node.value, str))
-    for guide in [*(ROOT / 'skills').rglob('*.md'), *(ROOT / 'agent_context').glob('*.md')]:
+    for guide in (ROOT / 'agent_context').rglob('*.md'):
         names.update(re.findall(r'[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+', guide.read_text()))
     return names
 

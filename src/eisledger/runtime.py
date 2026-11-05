@@ -7,6 +7,10 @@ from typing import Protocol
 
 from .agent_runner import run_job
 from .acceptance_profile import profile_for_job
+from .pipeline import limits
+
+JEV_KEY_ENV = "EISLEDGER_JEV_KEY_FILE"
+JEV_KEY_MOUNT = "/run/secrets/jev.key"
 
 
 class AgentRuntime(Protocol):
@@ -62,17 +66,23 @@ class DockerAgentRuntime:
             str(host_workspace): {"bind": "/workspace", "mode": "rw"},
             str(host_job_dir): {"bind": "/run/job", "mode": "rw"},
         }
+        # Per-session limit; the pipeline limit bounds the job and this wait.
+        pipeline_seconds = int(limits.pipeline_seconds(
+            {limits.PIPELINE_ENV: os.getenv(limits.PIPELINE_ENV, "")},
+            session=self.timeout_seconds,
+        ))
         environment = {
             "EISLEDGER_WORKSPACE": "/workspace",
             "EISLEDGER_AGENT_ENGINE": self.engine,
             "EISLEDGER_AGENT_TIMEOUT_SECONDS": str(self.timeout_seconds),
+            limits.PIPELINE_ENV: str(pipeline_seconds),
+            # The runner refuses to start sessions unless it can run them as
+            # another uid (pipeline/isolation.py).
+            "EISLEDGER_SESSION_ISOLATION": "required",
             "EISLEDGER_COMPANY_RESEARCH_URL": os.getenv(
                 "EISLEDGER_COMPANY_RESEARCH_URL", "http://company-research:8080"
             ),
         }
-        # Orchestrator-owned runner choice; never read from job or mail content.
-        if os.getenv("EISLEDGER_PIPELINE") == "staged":
-            environment["EISLEDGER_PIPELINE"] = "staged"
         if self.engine == "codex":
             model, reasoning = profile_for_job(job_path)
             if reasoning is not None:
@@ -100,6 +110,13 @@ class DockerAgentRuntime:
             job = json.loads(job_path.read_text(encoding="utf-8"))
             environment["EISLEDGER_TENANT_ID"] = job["tenant"]["id"]
             environment["EISLEDGER_ODOO_DATABASE"] = job["tenant"]["odoo_database"]
+        # Orchestrator-owned host path of the TypeSafe (Jev) key; empty means no Jev.
+        # Private (0600/0400) on the host: owned by root (the runner keeps a
+        # runner-only copy) or by the runner uid. Sessions cannot read it.
+        host_jev_key = os.getenv(JEV_KEY_ENV, "").strip()
+        if host_jev_key:
+            volumes[host_jev_key] = {"bind": JEV_KEY_MOUNT, "mode": "ro"}
+            environment[JEV_KEY_ENV] = JEV_KEY_MOUNT
         kwargs = {
             "image": self.image,
             "command": ["/run/job/job.json"],
@@ -113,8 +130,14 @@ class DockerAgentRuntime:
             "mem_limit": "1g",
             "nano_cpus": 2_000_000_000,
             "pids_limit": 256,
+            # Starts as root only to split runner (10001) from sessions (10003):
+            # SETUID/SETGID and nothing else (no DAC override, no chown).
+            "user": "0:0",
             "cap_drop": ["ALL"],
+            "cap_add": ["SETUID", "SETGID"],
             "security_opt": ["no-new-privileges:true"],
+            # Reaps session processes the runner kills after each session.
+            "init": True,
             # Private Codex transcripts share this tmpfs with CLI scratch data.
             # Allocated on demand, within the existing 1 GiB container RAM cap.
             "tmpfs": {"/tmp": "rw,noexec,nosuid,size=512m"},
@@ -130,7 +153,9 @@ class DockerAgentRuntime:
             if self.egress_network:
                 client.networks.get(self.egress_network).connect(container)
             container.start()
-            response = container.wait(timeout=self.timeout_seconds)
+            response = container.wait(
+                timeout=pipeline_seconds + limits.CONTAINER_GRACE_SECONDS
+            )
             if response.get("StatusCode") != 0:
                 logs = container.logs(tail=200).decode("utf-8", errors="replace")
                 raise RuntimeError(f"Agent exited with {response.get('StatusCode')}: {logs}")

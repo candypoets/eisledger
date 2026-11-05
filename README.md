@@ -100,28 +100,15 @@ Runtime data lives under `/srv/eisledger` by default. A tenant's Odoo service se
 
 ## Codex worker lifecycle
 
-For each email job, the orchestrator creates a container with only the assigned workspace, job directory, tenant Odoo secret, and the dedicated Codex profile. The worker joins the internal Odoo network and a separate egress network, verifies its company context, and runs `codex exec` with:
+For each email job, the orchestrator creates a container with only the assigned workspace, job directory, tenant Odoo secret, and the dedicated Codex profile. The worker joins the internal Odoo network and a separate egress network, verifies its company context, and runs the staged pipeline (`src/eisledger/pipeline/`): one fixed `prd.json` per mail, run by a plain code loop. Code stories call Odoo; model stories run in fresh `codex exec` sessions with:
 
 - ephemeral session storage;
 - the outer Docker container as the command sandbox;
 - JSONL execution events saved with the job;
-- a required JSON Schema for the client reply and accounting audit summary;
-- `/workspace/AGENTS.md` and two repository-owned skills copied into the image:
-  `luxembourg-accounting` for domain judgment and `odoo-accounting` for ledger execution;
-- the tenant-bound `eisledger-odoo` RPC command.
+- a per-story prompt filled by code from the templates in `agent_context/pipeline/`;
+- the `check` and `pcn` tools on PATH and no Odoo credential.
 
-Before Codex starts, the same unprivileged worker validates each preserved PDF or image
-against its recorded SHA-256 digest. It extracts embedded PDF text with Poppler, renders
-bounded PDF pages as JPEG, and runs local English, French, German, and Luxembourgish
-Tesseract OCR. A private job manifest records page counts, derived paths, limits, and
-completeness warnings.
-Rendered PDF pages and supported image attachments are passed to Codex as visual inputs;
-the original inbox evidence is never replaced. Encrypted, malformed, oversized, or partial
-extractions remain explicit review conditions rather than guessed accounting facts.
-
-The runtime instructions live in `agent_context/AGENTS.md`. The accounting playbooks live
-under `skills/` in this repository and are copied to `/opt/eisledger/skills` by
-`Dockerfile.agent`; they are not installed into the shared Codex profile.
+A story passes only when code (`check`) says so, never on the model's word.
 
 Check or renew the dedicated login at any time with:
 

@@ -170,21 +170,6 @@ def test_unwritable_receipt_prevents_rpc(tmp_path):
                   lambda: pytest.fail("must not connect"), odoo_cli._validate_call)
 
 
-def test_documented_json_plan_runs_with_real_reference_semantics(tmp_path):
-    reference = Path(__file__).resolve().parents[1] / "skills/odoo-accounting/references/rpc-execution.md"
-    example = reference.read_text().split('```json\n', 1)[1].split('```', 1)[0]
-    steps = validate_plan(json.loads(example), odoo_cli._validate_call)
-    calls = []
-    def execute(model, method, args, kwargs):
-        calls.append((model, method, args))
-        if method == "create": return 128
-        assert args == [[128], ["name"]]
-        return [{"id": 128, "name": "Example customer"}]
-    assert run_batch(steps, tmp_path / "receipt", lambda: SimpleNamespace(execute_kw=execute),
-                     odoo_cli._validate_call, lambda _: None)
-    assert len(calls) == 2
-
-
 def test_resolved_write_shape_is_checked_before_rpc(tmp_path):
     calls = []
     def execute(*args): calls.append(args); return 23

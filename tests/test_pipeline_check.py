@@ -68,12 +68,14 @@ LISTS = {
     'input_codes': [{'code': 'LU_OVERTIME_BASE', 'time': True}, {'code': 'LU_BENEFIT'}],
 }
 COMPANY = {
-    'name': {'value': 'Example Sàrl', 'evidence': 'STATEC filing L250012345'},
-    'rcs': {'value': 'B123456', 'evidence': 'STATEC filing L250012345'},
-    'vat': {'value': 'LU12345678', 'evidence': 'weber-2026-114.pdf p.1'},
-    'vat_regime': {'value': 'quarterly', 'evidence': {'file': 'mail', 'page': 1}},
-    'managers': {'value': ['Marie Muller'], 'evidence': 'flyer.pdf p.1'},
-    'company_size': {'value': 'small', 'evidence': 'STATEC filing L250012345'},
+    'facts': {
+        'name': {'value': 'Example Sàrl', 'evidence': 'STATEC filing L250012345'},
+        'rcs': {'value': 'B123456', 'evidence': 'STATEC filing L250012345'},
+        'vat': {'value': 'LU12345678', 'evidence': 'weber-2026-114.pdf p.1'},
+        'vat_regime': {'value': 'quarterly', 'evidence': {'file': 'mail', 'page': 1}},
+        'managers': {'value': ['Marie Muller'], 'evidence': 'flyer.pdf p.1'},
+        'company_size': {'value': 'small', 'evidence': 'STATEC filing L250012345'},
+    },
     'cannot': {'fiscal_year': {'reason': 'not in any source', 'looked': ['STATEC', 'mail body', 'attachments']}},
     'conflicts': [],
 }
@@ -188,6 +190,19 @@ def test_attachment_name_must_match(job):
 def test_citation_page_must_exist(job):
     assert_fails(job, edited(INVOICE, lambda d: d['work']['lines'][0]['source'].update(page=2)),
                  'weber-2026-114.pdf p.2 does not exist (weber-2026-114.pdf has 1 page)')
+
+
+def test_pages_come_from_the_session_readable_copy(job, tmp_path):
+    """A session cannot read the workspace inbox (0700, runner uid); it reads the
+    runner's copy in jobs/<id>/attachments/, so check must count pages there."""
+    import shutil
+    workspace = tmp_path / 'workspace'
+    stored = workspace / 'inbox' / 'abc' / '01_weber-2026-114.pdf'
+    (job / 'attachments').mkdir()
+    (job / 'attachments' / 'weber-2026-114.pdf').write_bytes(make_pdf(1))
+    shutil.rmtree(workspace / 'inbox')   # as unreadable to the session as a missing file
+    assert not stored.exists()
+    assert check_story('documents', job, 'weber-2026-114.pdf').ok
 
 
 def test_citation_file_must_be_an_attachment(job):
@@ -389,17 +404,17 @@ def test_company_passes(job):
 
 
 def test_company_missing_fact(job):
-    write(job, 'company', edited(COMPANY, lambda d: d.pop('rcs')))
+    write(job, 'company', edited(COMPANY, lambda d: d['facts'].pop('rcs')))
     assert any(p.startswith('rcs: missing') for p in problems(job, 'company'))
 
 
 def test_company_value_needs_evidence(job):
-    write(job, 'company', edited(COMPANY, lambda d: d['vat'].pop('evidence')))
+    write(job, 'company', edited(COMPANY, lambda d: d['facts']['vat'].pop('evidence')))
     assert any('vat: evidence missing' in p for p in problems(job, 'company'))
 
 
 def test_company_evidence_page_must_exist(job):
-    write(job, 'company', edited(COMPANY, lambda d: d['vat'].update(evidence='weber-2026-114.pdf p.4')))
+    write(job, 'company', edited(COMPANY, lambda d: d['facts']['vat'].update(evidence='weber-2026-114.pdf p.4')))
     assert any('p.4 does not exist' in p for p in problems(job, 'company'))
 
 
@@ -415,7 +430,7 @@ def test_company_conflict_is_listed_never_chosen(job):
     assert any('sources disagree; list them in conflicts and choose none' in p for p in problems(job, 'company'))
     def listed(values):
         def edit(data):
-            del data['vat_regime']
+            del data['facts']['vat_regime']
             data['conflicts'].append({'fact': 'vat_regime', 'values': values})
         return edit
     write(job, 'company', edited(COMPANY, listed(conflict['values'])))
@@ -424,9 +439,18 @@ def test_company_conflict_is_listed_never_chosen(job):
     assert any('at least two' in p for p in problems(job, 'company'))
 
 
+def test_company_facts_sit_under_facts(job):
+    """company.md, prompt.py and company_facts.py read results/company.json["facts"]."""
+    flat = edited(COMPANY, lambda d: d.update(d.pop('facts')))
+    write(job, 'company', flat)
+    found = problems(job, 'company')
+    assert any('put each fact under "facts"' in p for p in found)
+    assert any(p.startswith('rcs: missing') for p in found)
+
+
 def test_company_vat_regime_and_managers_shape(job):
-    write(job, 'company', edited(COMPANY, lambda d: (d['vat_regime'].update(value='yearly'),
-                                                    d['managers'].update(value='Marie Muller'))))
+    write(job, 'company', edited(COMPANY, lambda d: (d['facts']['vat_regime'].update(value='yearly'),
+                                                    d['facts']['managers'].update(value='Marie Muller'))))
     found = problems(job, 'company')
     assert any("vat_regime: 'yearly'" in p for p in found)
     assert any('managers: value must be a list' in p for p in found)
@@ -468,6 +492,28 @@ def test_reply_figure_from_observations_json(job):
         [{'story': 'payroll', 'audience': 'info', 'item': 'March payslips', 'text': 'Net pay total 4,512.30 EUR'}]))
     write(job, 'reply', edited(REPLY, lambda d: d.update(body=d['body'] + ' Payroll: 4512.30 EUR net.')))
     assert check_story('reply', job).ok, problems(job, 'reply')
+
+
+def test_reply_may_quote_a_client_questions_amount(job):
+    """A client question names its exact item, amount included (reconcile writes Odoo's
+    float, -468.0); the reply quoting it as 468.00 EUR is that figure, not a new one."""
+    item = 'bank-march.pdf p.1 line 1'
+    (job / 'observations.json').write_text(json.dumps([{
+        'story': 'reconcile', 'audience': 'client', 'item': item,
+        'text': 'Your bank statement shows a movement on 2026-03-20 of -468.0 EUR. Which invoice does it pay?'}]))
+    body = f'Hello,\n\n{item}: the payment of 468.00 EUR on 20 March - which invoice does it pay?\n\nKind regards'
+    write(job, 'reply', edited(REPLY, lambda d: d.update(body=body)))
+    assert check_story('reply', job).ok, problems(job, 'reply')
+    write(job, 'reply', edited(REPLY, lambda d: d.update(body=body.replace('468.00', '486.00'))))
+    assert any("'486.00 EUR' is not in the info lines" in p for p in problems(job, 'reply'))
+
+
+@pytest.mark.parametrize('figure, value', [('-468.0', '468'), ('468,00 €', '468'), ('1,171.00', '1171'),
+                                           ('1.171,00 EUR', '1171'), ("1'171.50", '1171.5'), ('1,171', '1171'),
+                                           ('12,5', '12.5'), ('17%', '17')])
+def test_figure_values(figure, value):
+    from decimal import Decimal
+    assert check._value(figure) == Decimal(value)
 
 
 @pytest.mark.parametrize('name', ['Luna', 'sol', 'Codex', 'JEV', 'prd.json', 'the documents story'])

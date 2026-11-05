@@ -72,7 +72,7 @@ TEMPLATE: list[dict[str, Any]] = [
      'acceptance': [
          "language, subject and body; written in the client's language",
          'covers every client observation and every blocked story, each naming its exact item',
-         'no figure that is not in the info lines; no model, story or internal code named']},
+         'no figure that is not in the info lines or the client questions; no model, story or internal code named']},
 ]
 assert tuple(story['id'] for story in TEMPLATE) == STORY_IDS
 

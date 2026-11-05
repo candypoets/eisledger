@@ -19,22 +19,18 @@ RUN apt-get update \
         jq \
         poppler-utils \
         ripgrep \
-        tesseract-ocr \
-        tesseract-ocr-deu \
-        tesseract-ocr-eng \
-        tesseract-ocr-fra \
-        tesseract-ocr-ltz \
     && npm install --global "@openai/codex@${CODEX_VERSION}" \
     && codex --version \
     && addgroup --gid 10001 eisledger \
     && adduser --disabled-password --gecos "" --uid 10001 --gid 10001 eisledger \
+    && addgroup --gid 10003 session \
+    && adduser --disabled-password --gecos "" --uid 10003 --gid 10003 session \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /root/.npm
 
 WORKDIR /opt/eisledger
 COPY pyproject.toml ./
 COPY src ./src
-COPY skills ./skills
 COPY agent_context ./agent_context
 COPY odoo_addons ./odoo_addons
 COPY scripts/validate_agent_context.py ./scripts/validate_agent_context.py
@@ -43,5 +39,7 @@ COPY scripts/generate_result_schema.py ./scripts/generate_result_schema.py
 RUN pip install --no-cache-dir . \
     && python ./scripts/generate_result_schema.py --check
 
+# Default: the runner uid. runtime.py starts jobs as root with only SETUID/SETGID;
+# the runner drops to 10001 and runs model sessions as 10003 (pipeline/isolation.py).
 USER 10001:10001
 ENTRYPOINT ["eisledger-agent"]

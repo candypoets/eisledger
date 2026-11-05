@@ -70,7 +70,7 @@ class CheckReport:
 # ---- reading the job -------------------------------------------------------------
 
 def pdf_page_count(path: Path) -> int | None:
-    """pdfinfo (as document_extract.py:172 does), else the PDF's own page objects."""
+    """pdfinfo (poppler-utils), else the PDF's own page objects."""
     try:
         completed = subprocess.run(['pdfinfo', str(path)], capture_output=True, text=True, timeout=30, check=False)
         match = re.search(r'(?mi)^Pages:\s+(\d+)\s*$', completed.stdout)
@@ -124,6 +124,11 @@ class Job:
             return 1
         if name not in self._pages:
             path = self.attachments.get(name)
+            # The runner's copy (runner.copy_attachments): a session cannot read the
+            # workspace inbox (0700, runner uid), only jobs/<id>/attachments/.
+            copy = self.dir / 'attachments' / name
+            if path is not None and copy.is_file() and not copy.is_symlink():
+                path = copy
             self._pages[name] = self._counter(path) if path is not None else None
         return self._pages[name]
 
@@ -374,6 +379,32 @@ def _digits(figure: str) -> str:
     return re.sub(r'\D', '', figure).lstrip('0') or '0'
 
 
+def _value(figure: str) -> Decimal | None:
+    """The figure's magnitude, for comparing spellings of one Odoo number
+    (Odoo's -468.0 and a reply's 468.00 EUR or 468,00 €). A lone separator before
+    exactly three digits is a thousands separator; otherwise the last one is decimal."""
+    number = re.sub(r"[^\d.,']", '', figure).replace("'", '')
+    if not number or not number[0].isdigit():
+        return None
+    separators = [i for i, ch in enumerate(number) if ch in '.,']
+    if separators:
+        last = separators[-1]
+        kinds = {number[i] for i in separators}
+        if len(kinds) == 1 and (len(separators) > 1 or len(number) - last - 1 == 3):
+            number = re.sub(r'[.,]', '', number)          # 1,171 · 1.171.000: thousands only
+        else:
+            number = re.sub(r'[.,]', '', number[:last]) + '.' + number[last + 1:]
+    try:
+        return abs(Decimal(number)).normalize()
+    except ArithmeticError:
+        return None
+
+
+def _allowed(figure: str, digits: set[str], values: set[Decimal]) -> bool:
+    value = _value(figure)
+    return _digits(figure) in digits or (value is not None and value in values)
+
+
 def client_observations(job: Job) -> list[dict[str, Any]]:
     out = []
     results_dir = job.dir / 'results'
@@ -408,10 +439,16 @@ def check_reply(job: Job) -> list[str]:
     text = f'{data["subject"]}\n{data["body"]}'
     for match in sorted({m.group(0).lower() for m in INTERNAL_NAMES.finditer(text)}):
         problems.append(f'names {match!r}: no model, story or internal code in a client reply')
-    allowed = {_digits(f) for info in info_observations(job) for f in _figures(info)}
+    # Figures the reply may quote: Odoo's and the documents', as the info lines and
+    # the client questions (which must name their exact amount) state them.
+    sources = info_observations(job) + [f'{o.get("item", "")} {o.get("text", "")}'
+                                        for o in client_observations(job)]
+    figures = [f for line in sources for f in _figures(line)]
+    digits = {_digits(f) for f in figures}
+    values = {v for v in map(_value, figures) if v is not None}
     for figure in dict.fromkeys(_figures(text)):
-        if _digits(figure) not in allowed:
-            problems.append(f'figure {figure!r} is not in the info lines; only Odoo\'s figures may be quoted')
+        if not _allowed(figure, digits, values):
+            problems.append(f'figure {figure!r} is not in the info lines; only figures from the info lines and client questions may be quoted')
     body = _norm(data['body'])
     for obs in client_observations(job):
         item = obs.get('item')

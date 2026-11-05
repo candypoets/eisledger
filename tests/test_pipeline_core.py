@@ -230,6 +230,51 @@ def test_happy_path_runs_every_story_and_maps_to_agent_result(tmp_path):
                                          'text': 'done', 'source': ''} in stored
 
 
+def test_observations_belong_to_their_story_and_are_session_readable(tmp_path):
+    """Live run 1: company.json's observations were stored again under documents (it
+    is a locked result too), a {"file", "page"} source became a Python repr, and the
+    0600 observations.json hid every code-story observation from `check reply`."""
+    company = {**COMPANY, 'observations': [{'audience': 'info', 'item': 'identity', 'text': 'cross-checked',
+                                            'source': {'file': 'weber.pdf', 'page': 1}}]}
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': company}, 'final': DONE}],
+        'documents': [{'files': {'results/weber.pdf.json': good('weber.pdf', observations=[
+                           {'audience': 'info', 'item': 'weber.pdf', 'text': 'read', 'source': {'file': 'weber.pdf', 'page': 1}}]),
+                                 'results/bank.pdf.json': good('bank.pdf')}, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    world.run()
+    path = world.job_dir / 'observations.json'
+    stored = json.loads(path.read_text())
+    assert [(o['story'], o['item']) for o in stored if o['item'] in ('identity', 'weber.pdf')] == [
+        ('company', 'identity'), ('documents', 'weber.pdf')]
+    assert {o['source'] for o in stored if o['item'] in ('identity', 'weber.pdf')} == {'weber.pdf p.1'}
+    assert path.stat().st_mode & 0o777 == 0o644
+
+
+def test_result_lists_the_odoo_records_code_stories_wrote(tmp_path):
+    """Live run 2: summary.odoo_records was empty though post created a draft and a statement."""
+    post = StoryOutcome('passes', detail={
+        'invoices': [{'attachment': 'weber.pdf', 'number': 'W-1', 'move_id': 4, 'created': True, 'state': 'ok'},
+                     {'attachment': 'x.pdf', 'number': 'X', 'state': 'observation'}],
+        'statements': [{'attachment': 'bank.pdf', 'pages': [{'page': 1, 'state': 'imported', 'statement_id': 9},
+                                                            {'page': 2, 'state': 'no_movements'}]}],
+        'accounts_created': [{'id': 50, 'code': '603500', 'leaf': '6035'}]})
+    reconcile = StoryOutcome('passes', detail={'lines': [
+        {'id': 11, 'item': 'bank.pdf p.1 line 1', 'status': 'reconciled_jev'},
+        {'id': 12, 'item': 'bank.pdf p.1 line 2', 'status': 'unmatched_no_candidates'}]})
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [{'files': {'results/weber.pdf.json': good('weber.pdf'),
+                                 'results/bank.pdf.json': good('bank.pdf')}, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    result = world.run(handlers={'post': world.handler('post', post), 'reconcile': world.handler('reconcile', reconcile)})
+    assert result['summary']['odoo_records'] == [
+        {'model': 'account.account', 'reference': '603500 (PCN 6035)', 'action': 'created'},
+        {'model': 'account.move', 'reference': '4 · W-1', 'action': 'created draft'},
+        {'model': 'account.bank.statement', 'reference': '9 · bank.pdf p.1', 'action': 'imported'},
+        {'model': 'account.bank.statement.line', 'reference': '11 · bank.pdf p.1 line 1', 'action': 'reconciled jev'}]
+
+
 def test_company_blocked_only_reply_runs_and_asks(tmp_path):
     world = World(tmp_path, {
         'company': [{'files': {'results/company.json': {'facts': {'vat_regime': {'cannot': 'STATEC, mail'}}}},
@@ -453,19 +498,9 @@ def test_lists_from_a_fake_odoo_client(tmp_path):
 
 
 # ---------- agent_runner integration ----------
-def test_flag_off_keeps_the_single_session_path(tmp_path, monkeypatch):
-    from eisledger import agent_runner
-    monkeypatch.delenv('EISLEDGER_PIPELINE', raising=False)
-    monkeypatch.setattr(agent_runner, 'AGENT_INSTRUCTIONS', tmp_path / 'missing.md')
-    monkeypatch.setattr(agent_runner, '_run_staged_job', lambda *a: pytest.fail('staged path used'))
-    with pytest.raises(RuntimeError, match='Codex agent context is missing'):
-        agent_runner._run_codex_job({'id': 'j'}, tmp_path / 'job.json', tmp_path, None)
-
-
-def test_flag_on_runs_the_staged_pipeline_and_preserves_on_failure(tmp_path, monkeypatch):
+def test_codex_engine_runs_the_staged_pipeline_and_preserves_on_failure(tmp_path, monkeypatch):
     from eisledger import agent_runner
     from eisledger.pipeline import runner
-    monkeypatch.setenv('EISLEDGER_PIPELINE', 'staged')
     seen = {}
 
     def fake_pipeline(job_dir, workspace, job, client, command_builder, *, simulation_mode):
@@ -493,3 +528,13 @@ def test_flag_on_runs_the_staged_pipeline_and_preserves_on_failure(tmp_path, mon
     with pytest.raises(RuntimeError, match='x'):
         agent_runner._run_codex_job(job, tmp_path / 'job.json', tmp_path, None)
     assert len(preserved) == 1
+
+
+def test_payroll_references_come_from_the_payroll_story_detail():
+    from eisledger.pipeline.runner import payroll_case_ids, payroll_client_issues
+    detail = {'months': [{'month': '2026-10', 'cases': [
+        {'case_id': 7, 'client_issue_ids': [31, 32]}, {'case_id': 5, 'client_issue_ids': []},
+        {'case_id': None}]}]}
+    assert payroll_case_ids(detail) == [5, 7]
+    assert payroll_client_issues(detail) == [{'case_id': 7, 'issue_id': 31}, {'case_id': 7, 'issue_id': 32}]
+    assert payroll_case_ids({}) == [] and payroll_client_issues({'months': []}) == []

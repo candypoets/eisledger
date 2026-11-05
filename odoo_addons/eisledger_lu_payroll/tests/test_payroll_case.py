@@ -1503,8 +1503,12 @@ class TestLuxembourgPayrollPreparationCase(TransactionCase):
     def test_closed_predecessor_is_sequential_not_concurrent(self):
         employee, contract = self._employee('pipeline-renewal')
         contract.write({'date_end': '2025-01-14'})
+        # The renewal carries its own classification evidence (the digest is not copied).
         contract.copy({'name': 'Renewal pipeline', 'date_start': '2025-01-15', 'date_end': False,
-                       'state': 'open'})
+                       'state': 'open',
+                       'lu_payroll_evidence_reference': 'Archived renewal fixture pipeline-renewal',
+                       'lu_payroll_evidence_sha256': hashlib.sha256(
+                           b'contract:pipeline-renewal:renewal').hexdigest()})
         case = self._case('pipeline-renewal', employee)
 
         case.prepare_maximally()

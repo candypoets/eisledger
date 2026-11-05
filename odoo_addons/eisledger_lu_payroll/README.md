@@ -224,9 +224,8 @@ annulments. The employee PDF supports Model 160 for 2025. A later year's
 unpublished format remains an explicit exception while its calculation
 workpapers can still be completed. The current employee PDF uses Windows-1252;
 unsupported text is reported rather than silently altered. See
-`resources/README.md` for XML sources and schemas, and
-`skills/odoo-accounting/references/payroll-documents.md` in the repository for
-agent selection, input and archival instructions.
+`resources/README.md` for XML sources and schemas. The staged pipeline's
+payroll story (`src/eisledger/pipeline/stories/payroll.py`) writes the inputs.
 The tenant accounting agent cannot call the professional-review transition; expert
 attestation is deliberately reserved for the separate human-review workflow.
 

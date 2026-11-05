@@ -179,10 +179,10 @@ def prepare_route(campaign, route, source_root, addon_root, sources, agent_image
     for path in [folder,*folder.rglob('*')]:
         os.chown(path,10001,10001)
         path.chmod(0o700 if path.is_dir() else 0o600)
-    # Source code/skills remain ordinary readonly image overlays in disposable workers.
+    # Source code remains ordinary readonly image overlays in disposable workers.
     volumes = {str(workspace):{'bind':'/workspace','mode':'rw'},str(job):{'bind':'/run/job','mode':'rw'},
         str(auth):{'bind':'/run/codex','mode':'rw'},str(folder/'odoo.json'):{'bind':'/run/secrets/odoo.json','mode':'ro'}}
-    for directory in ('src','skills','agent_context','odoo_addons'):
+    for directory in ('src','agent_context','odoo_addons'):
         volumes[str(source_root/directory)] = {'bind':'/opt/eisledger/'+directory,'mode':'ro'}
     env = {'PYTHONPATH':'/opt/eisledger/src','CODEX_HOME':'/run/codex','EISLEDGER_WORKSPACE':'/workspace',
         'EISLEDGER_AGENT_ENGINE':'codex','EISLEDGER_AGENT_TIMEOUT_SECONDS':'1800','EISLEDGER_BENCHMARK_RETAIN_TRACE':'1',
@@ -258,7 +258,7 @@ def recover_cli(campaign, agent_image):
         source_root = Path(manifest['source_root'])
         volumes = {str(folder/'workspace'):{'bind':'/workspace','mode':'rw'},str(job):{'bind':'/run/job','mode':'rw'},
             str(folder/'codex'):{'bind':'/run/codex','mode':'rw'},str(folder/'odoo.json'):{'bind':'/run/secrets/odoo.json','mode':'ro'}}
-        for directory in ('src','skills','agent_context','odoo_addons'):
+        for directory in ('src','agent_context','odoo_addons'):
             volumes[str(source_root/directory)] = {'bind':'/opt/eisledger/'+directory,'mode':'ro'}
         env = {'PYTHONPATH':'/opt/eisledger/src','CODEX_HOME':'/run/codex','EISLEDGER_WORKSPACE':'/workspace',
             'EISLEDGER_AGENT_ENGINE':'codex','EISLEDGER_AGENT_TIMEOUT_SECONDS':'1800',

@@ -13,9 +13,11 @@ dist/index.mjs and experiments/jev/branching/jev-typesafe.test.mjs):
 Question types: choice {criteria: {key: description}} -> {type, choice, confidence,
 probabilities}; boolean is sent as the native "noul" -> {type: "noul", noul: p(yes)}.
 
-The key lives on the runner (orchestrator side) in the file named by
-EISLEDGER_JEV_KEY_FILE; it is read here, never written to job output and never
-mounted into an agent container. No retries: a failed request is an error the
+The key lives on the runner in the file named by EISLEDGER_JEV_KEY_FILE: the
+orchestrator mounts it read-only at /run/secrets/jev.key, and the runner keeps a
+private copy when the mounted file is root-owned (pipeline/isolation.py). It is
+never written to job output, and sessions (another uid) can neither read it nor
+see the variable. No retries: a failed request is an error the
 caller records (bank_rows treated every Jev answer as untrusted).
 """
 from __future__ import annotations
@@ -77,7 +79,10 @@ def load_key(environ: Mapping[str, str] | None = None) -> tuple[str | None, str]
         return None, f'the Jev key file cannot be read ({type(error).__name__})'
     if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode) or info.st_mode & 0o077:
         return None, 'the Jev key file must be a private regular file (mode 600)'
-    key = path.read_text(encoding='utf-8').strip()
+    try:
+        key = path.read_text(encoding='utf-8').strip()
+    except (OSError, UnicodeDecodeError) as error:
+        return None, f'the Jev key file cannot be read ({type(error).__name__})'
     if not key:
         return None, 'the Jev key file is empty'
     return key, ''

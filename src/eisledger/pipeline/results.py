@@ -9,8 +9,8 @@ results/<attachment>.json
   {"attachment", "kind": invoice|bank_statement|payroll|other, "work": {...},
    "observations": [{"audience": client|info|review, "item", "text", "source": "file p.N"}]}
 results/company.json
-  {"name"|"rcs"|"vat"|"vat_regime"|"fiscal_year"|"managers"|"company_size":
-       {"value", "evidence": "<STATEC filing id>" | "<file> p.N"},
+  {"facts": {"name"|"rcs"|"vat"|"vat_regime"|"fiscal_year"|"managers"|"company_size":
+       {"value", "evidence": "<STATEC filing id>" | "<file> p.N"}},
    "cannot": {fact: {"reason", "looked": [where]}},
    "conflicts": [{"fact", "values": [{"value", "evidence"}, ...]}],
    "observations": [...]}
@@ -327,8 +327,17 @@ def validate_company(data: Any) -> Collector:
     if not isinstance(data, dict):
         c.fail('not a JSON object')
         return c
+    # The facts sit under "facts" (company.md), where prompt.py, company_facts.py
+    # and the stories read them.
+    facts = data.get('facts', {})
     cannot = data.get('cannot', {})
     conflicts = data.get('conflicts', [])
+    if not isinstance(facts, dict):
+        c.fail('facts: must be an object {fact: {"value", "evidence"}}')
+        facts = {}
+    stray = sorted(fact for fact in COMPANY_FACTS if fact in data)
+    if stray:
+        c.fail(f'{", ".join(stray)}: put each fact under "facts", not at the top level')
     if not isinstance(cannot, dict):
         c.fail('cannot: must be an object {fact: {"reason", "looked"}}')
         cannot = {}
@@ -352,7 +361,7 @@ def validate_company(data: Any) -> Collector:
             else:
                 _evidence(c, f'conflicts {fact} value {j + 1}', value.get('evidence'))
     for fact in COMPANY_FACTS:
-        entry = data.get(fact)
+        entry = facts.get(fact)
         if fact in cannot:
             why = cannot[fact]
             if not isinstance(why, dict) or not _text(why.get('reason')) or not why.get('looked'):

@@ -13,7 +13,8 @@ class BankStatementLine(models.Model):
 
     eisledger_import_key = fields.Char(index=True, copy=False, readonly=True)
     eisledger_import_journal_id = fields.Many2one(
-        'account.journal', related='journal_id', store=True, index=True, readonly=True)
+        'account.journal', related='journal_id', store=True, index=True, readonly=True,
+        string='Import journal')
     _sql_constraints = [('eisledger_bank_import_unique',
                          'unique(eisledger_import_journal_id, eisledger_import_key)',
                          'This source movement has already been imported.')]

@@ -63,7 +63,7 @@ def run(ctx: StoryContext, jev: Any = _FROM_ENV) -> StoryOutcome:
     lines = _job_lines(ctx)
     if not lines:
         return StoryOutcome('passes', reason='no imported bank lines in this job', detail={'lines': []})
-    open_items = None
+    open_items = drafts = None
     observations: list[Observation] = []
     rows: list[dict] = []
     rules_ran = rules_failed = 0
@@ -121,6 +121,18 @@ def run(ctx: StoryContext, jev: Any = _FROM_ENV) -> StoryOutcome:
         row.update(candidates=[c['key'] for c in found], question=question)
         # Gate.
         if not found:
+            # The label names an invoice that is still a draft (post books drafts only):
+            # nothing to ask the client; Odoo matches it once the draft is posted.
+            if drafts is None:
+                drafts = rc.draft_invoices(client)
+            named = rc.drafts_named(line, drafts)
+            if named:
+                row.update(status='unmatched_invoice_draft', drafts=[m['id'] for m in named])
+                observations.append(Observation(STORY, 'info', item,
+                    'This bank line names invoice ' + ', '.join(str(m['ref']) for m in named)
+                    + ', which is still a draft awaiting review; it is matched once that invoice is posted.',
+                    f'{LINE} {line["id"]}'))
+                continue
             row['status'] = 'unmatched_no_candidates'
             observations.append(Observation(STORY, 'client', item, _ask_client(line), f'{LINE} {line["id"]}'))
             continue

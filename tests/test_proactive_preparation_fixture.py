@@ -74,15 +74,6 @@ def test_discovery_checks_each_independent_boundary():
     assert not m.discovery_checks(bad, m.NAME, m.RCS)['no_accounting_entries']
 
 
-def test_agent_identity_instructions_require_write_and_read_back():
-    policy = (Path(__file__).resolve().parents[1] / 'agent_context/AGENTS.md').read_text()
-    ownership = policy.split('## Company-field ownership', 1)[1]
-    assert 'RCS registration number to `company_registry`' in ownership
-    assert 'Read back `name` and `company_registry`' in ownership
-    assert 'never replace an established legal entity' in ownership
-    assert 'do not fill unsupported fields' in ownership
-
-
 def test_invoice_oracle_fails_missing_duplicate_and_wrong_amounts():
     m = fixture_module()
     _, _, oracle = m.build_fixture('b' * 24)

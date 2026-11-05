@@ -3,7 +3,8 @@
 Reuses codex_workflow's private CODEX_HOME / auth-refresh handling and its
 provider-capacity retry (_run_pass). A session's workspace is the job folder; it
 gets the `check` and `pcn` tools (and eisledger-company for the company story)
-on PATH, and no Odoo credential in its environment.
+on PATH, and no Odoo credential or Jev key in its environment. In the agent
+container it runs as the session user (isolation.py), which cannot read either.
 """
 from __future__ import annotations
 
@@ -18,11 +19,12 @@ from typing import Any
 from uuid import UUID
 
 from .. import codex_workflow
+from . import isolation
 from ..codex_usage import rollout_summary
 
 SESSION_STATUSES = ('done', 'cannot')
-# Never handed to a session: the staged design gives it no Odoo access.
-_WITHHELD_ENV = ('EISLEDGER_ODOO_SECRET', 'EISLEDGER_ODOO_DATABASE')
+# Never handed to a session: the staged design gives it no Odoo or Jev access.
+_WITHHELD_ENV = ('EISLEDGER_ODOO_SECRET', 'EISLEDGER_ODOO_DATABASE', isolation.JEV_KEY_ENV)
 
 
 class SessionCrash(RuntimeError):
@@ -76,8 +78,10 @@ class PrivateCodexHome:
             self._tmp.cleanup()
             raise RuntimeError('Codex login file is unavailable')
         self._auth, self._original = auth, auth.read_bytes()
+        isolation.share_dir(self.path, isolation.PRIVATE_HOME_MODE)
         (self.path / 'auth.json').write_bytes(self._original)
-        (self.path / 'auth.json').chmod(0o600)
+        # The session (group) may read and refresh the login copy; no one else.
+        (self.path / 'auth.json').chmod(0o660 if isolation.active() else 0o600)
         from ..codex_live_usage import LiveUsageMonitor
         self._monitor = LiveUsageMonitor(self.path, self.job_dir).start()
         return self
@@ -89,6 +93,7 @@ class PrivateCodexHome:
         try:
             if self._monitor is not None:
                 self._monitor.stop()
+            isolation.end_session([self.path])
             try:
                 counters = rollout_summary(self.traces())
                 counters['workflow_state'] = 'failed' if exc[0] else self.state
@@ -98,7 +103,17 @@ class PrivateCodexHome:
                     'usage_observed': False, 'counter_extraction_failed': True}) + '\n')
             codex_workflow._save_auth_refresh(self._auth, self._original, self.path / 'auth.json')
         finally:
+            isolation.empty_as_session(self.path)
             self._tmp.cleanup()
+
+
+def end_session(job_dir: Path, folder: Path, home: PrivateCodexHome | None) -> None:
+    """Stop the session's leftovers, then drop links and special files it left in
+    the folders the runner reads next (final.json, results/, attachments/)."""
+    shared = [folder, job_dir / 'results', job_dir / 'attachments']
+    isolation.end_session(shared + ([home.path] if home is not None else []))
+    for path in shared:
+        isolation.sanitize(path)
 
 
 def session_usage(traces: list[Path]) -> dict[str, int] | None:
@@ -115,12 +130,15 @@ def run_session(job_dir: Path, home: PrivateCodexHome | None, command_builder, *
                 started: float, budget: float) -> tuple[dict[str, Any], dict[str, Any]]:
     """Run one fresh session in the job folder; returns (final answer, session record).
 
+    started/budget bound this session: the caller passes the session start and
+    the smaller of the session limit and what is left of the pipeline limit.
     Raises SessionCrash for a nonzero exit, failed turn, missing/invalid final
-    answer or wrong session identity; TimeoutError when the job deadline passes.
+    answer or wrong session identity; TimeoutError when the deadline passes.
     """
     job_dir = Path(job_dir)
     folder = job_dir / 'sessions' / f'{round_no:02d}-{story_id}'
     folder.mkdir(parents=True, exist_ok=True)
+    isolation.share_dir(folder)   # codex writes final.json here
     final, events, log = folder / 'final.json', folder / 'events.jsonl', folder / 'stderr.log'
     for stale in [final, events, log, *folder.glob('*-attempt-*')]:
         stale.unlink(missing_ok=True)
@@ -130,6 +148,8 @@ def run_session(job_dir: Path, home: PrivateCodexHome | None, command_builder, *
                        EISLEDGER_JOB_DIR=str(job_dir.resolve()), EISLEDGER_PIPELINE_STORY=story_id)
     if home is not None:
         environment['CODEX_HOME'] = str(home.path)
+        if isolation.active():   # the runner's HOME is not the session's
+            environment['HOME'] = str(home.path)
     marker = folder / 'session.json'
     report: dict[str, Any] = {'version': 1, 'story': story_id, 'round': round_no, 'model': model,
                               'effort': effort, 'state': 'started', 'passes': []}
@@ -146,9 +166,11 @@ def run_session(job_dir: Path, home: PrivateCodexHome | None, command_builder, *
         try:
             completed, used_events = codex_workflow._run_pass(
                 build, final, None, prompt, job_dir, environment, events, log,
-                started, budget, marker, report, entry)
+                started, budget, marker, report, entry, preexec_fn=isolation.session_preexec())
         except RuntimeError as exc:  # provider retries exhausted
             raise SessionCrash(str(exc)) from exc
+        finally:
+            end_session(job_dir, folder, home)
         if completed.returncode != 0:
             raise SessionCrash(f'{story_id} session exited with {completed.returncode}')
         threads = []

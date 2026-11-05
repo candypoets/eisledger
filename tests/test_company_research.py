@@ -114,7 +114,7 @@ def test_agent_network_and_discovery_contract():
     assert ':/reference:ro' in service
     assert 'docker.sock' not in service
     assert 'ports:' not in service
-    assert 'eisledger-company search' in (root / 'agent_context/AGENTS.md').read_text()
+    assert 'eisledger-company search' in (root / 'agent_context/pipeline/company.md').read_text()
     assert 'company-research' in (root / 'scripts/deploy.sh').read_text()
 
 

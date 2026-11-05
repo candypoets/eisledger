@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .story import Observation
+from .story import Observation, source_text
 
 # results.VAT_REGIMES → res.company.l10n_lu_vat_filing_regime (l10n_lu_ecdf_base res_company.py:13-17)
 ODOO_REGIME = {'annual': 'annual_only', 'quarterly': 'quarterly', 'monthly': 'monthly'}
@@ -25,7 +25,7 @@ def apply(client, job_dir: Path) -> list[Observation]:
     if not isinstance(fact, dict) or fact.get('value') not in ODOO_REGIME:
         return []
     wanted = ODOO_REGIME[fact['value']]
-    evidence = json.dumps(fact.get('evidence'), ensure_ascii=False)[:500]
+    evidence = source_text(fact.get('evidence'))[:500]
     companies = client.execute_kw('res.company', 'search_read', [[]],
                                   {'fields': ['id', 'l10n_lu_vat_filing_regime']})
     if len(companies) != 1:

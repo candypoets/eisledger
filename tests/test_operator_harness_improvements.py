@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from eisledger import agent_runner, job_recovery
+from eisledger import job_recovery
 from eisledger.client_notices import notice
 from eisledger.odoo_query_inputs import recover_untyped_filters, metadata_filters
 from eisledger.workbench_artifacts import save_private
@@ -20,19 +20,6 @@ def test_legacy_query_recovery_preserves_operator_and_leading_zero_literal():
     assert metadata_filters([('code', 'ilike', ['001%'])], {'code': {'type': 'char'}}) == [['code', 'ilike', '001%']]
     assert recover_untyped_filters(['records', 'x', '--where', 'code', '=like', '001%']) is None
     assert recover_untyped_filters(['records', 'x', '--where', 'partner_id.name', '=', '001']) is None
-
-
-def test_validation_feedback_hides_rejected_values_and_unknown_keys(tmp_path, monkeypatch):
-    from eisledger.contracts import Reply
-    path = tmp_path / 'candidate.json'; path.write_text('{}')
-    def reject(_):
-        Reply.model_validate({'subject': 'ok', 'body': 19, 'private-token-do-not-echo': 'secret'})
-    monkeypatch.setattr(agent_runner, '_validate_final_with_repair', reject)
-    issues = agent_runner._final_validation_feedback(path)
-    encoded = json.dumps(issues)
-    assert 'secret' not in encoded and 'private-token' not in encoded and '19' not in encoded
-    assert {row['code'] for row in issues} == {'string_type', 'extra_forbidden'}
-    assert issues[1]['location'] == ['<unknown-field>']
 
 
 def recovery_setup(tmp_path):

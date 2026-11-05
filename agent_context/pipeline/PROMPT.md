@@ -15,7 +15,7 @@ and run it again.
 Write only under results/. Never edit prd.json or progress.json.
 If a criterion cannot be met from the evidence, write "cannot" with the
 reason and where you looked, instead of guessing.
-Before you stop, write note.json: what you learned, and what the next
+Before you stop, write results/note.json: what you learned, and what the next
 session should do first.
 
 Reference for this story:

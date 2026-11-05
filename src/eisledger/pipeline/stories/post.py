@@ -174,8 +174,11 @@ def _statement(ctx, attachment, work):
     client = ctx.client
     iban = ''.join(str(work.get('iban') or '').split()).upper()
     item = f'{attachment} · bank statement' + (f' {iban}' if iban else '')
+    linked = None
     try:
         journal = _journal(client, iban) if iban else None
+        if journal is None and iban:
+            journal, linked = _link_unused_journal(client, iban)
     except RuntimeError as error:
         return {'attachment': attachment, 'state': 'observation'}, [
             Observation(STORY, 'review', item, 'Odoo could not be searched for the bank journal: ' + str(error)[:500], attachment)]
@@ -227,7 +230,10 @@ def _statement(ctx, attachment, work):
                     else 'Odoo refused the statement import: ' + reason[:500])
             pages.append({'page': page.get('page'), 'state': 'observation'})
             found.append(Observation(STORY, 'review', where, text, where))
-    if not found:
+    if linked:
+        found.insert(0, Observation(STORY, 'info', item, f'Bank account {iban} was set on the Odoo bank journal '
+                                    f'{linked}, which had no bank account yet.', f'account.journal {journal["id"]}'))
+    if not any(o.audience != 'info' for o in found):
         found.append(Observation(STORY, 'info', item, 'Statement imported into Odoo.', f'account.journal {journal["id"]}'))
     return {'attachment': attachment, 'journal_id': journal['id'], 'pages': pages,
             'state': 'observation' if any(p['state'] == 'observation' for p in pages) else 'ok'}, found
@@ -240,6 +246,20 @@ def _journal(client, iban):
     journals = client.execute_kw('account.journal', 'search_read',
         [[('type', '=', 'bank'), ('bank_account_id', 'in', banks)]], {'fields': ['currency_id'], 'order': 'id'})
     return journals[0] if len(journals) == 1 else None
+
+
+def _link_unused_journal(client, iban):
+    """No journal holds this IBAN: like Odoo's statement import on a journal without a
+    bank account (account.journal.set_bank_account), give it to the company's only
+    bank journal that has none. Returns (journal, its name) or (None, None)."""
+    journals = client.execute_kw('account.journal', 'search_read',
+        [[('type', '=', 'bank'), ('bank_account_id', '=', False)]],
+        {'fields': ['name', 'currency_id'], 'order': 'id'})
+    if len(journals) != 1:
+        return None, None
+    client.execute_kw('account.journal', 'set_bank_account', [[journals[0]['id']], iban])
+    journal = _journal(client, iban)
+    return (journal, journals[0].get('name') or str(journals[0]['id'])) if journal else (None, None)
 
 
 def _company_currency(client):

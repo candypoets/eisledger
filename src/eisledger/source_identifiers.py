@@ -1,10 +1,7 @@
-"""Copy source text, then check ledger evidence against a pre-agent snapshot.
+"""Copy exact source text through $source references from a document snapshot.
 
-This is transcription checking, not source authentication or accounting inference.
-The agent still chooses the relevant source, field and effective period. Automatic
-read-back currently covers authority identifier facts linked to this job's PDFs
-or images, plus their configured payroll company identifiers. Other uses of
-$source get exact copying, not an automatic semantic/ledger completion guarantee.
+This is transcription support, not source authentication or accounting inference.
+The operator still chooses the relevant source, field and effective period.
 """
 from __future__ import annotations
 
@@ -17,15 +14,7 @@ import re
 
 CATALOG = "source-text.json"
 MAX_TEXT = 4 * 1024 * 1024
-MAX_ROWS = 1000
-IDENTIFIER_KEY = re.compile(r"(?:^|_)(?:id|identifier|matricule|reference|number)$")
 TOKEN = re.compile(r"\w+(?:[./-]\w+)*")
-# These are existing Odoo provenance relationships, not an operation allowlist.
-COMPANY_IDENTIFIERS = {
-    "lu_ccss_employer_matricule": "lu_ccss_registration_document_id",
-    "lu_seculine_id": "lu_ccss_registration_document_id",
-    "lu_acd_employer_identifier": "lu_acd_registration_document_id",
-}
 
 
 class SourceTextIdError(ValueError):
@@ -262,16 +251,6 @@ def describe(snapshot: dict, text_id=None, first=1, count=40, tokens=True) -> di
         "line_count":len(lines),"has_more":len(lines)>=first+count,"next_first":min(first+count,len(lines)+1)}
 
 
-def _exact(value, texts) -> bool:
-    if not isinstance(value, str) or not value or len(value) > 256:
-        return False
-    if TOKEN.fullmatch(value):
-        return any(value == token[0] for item in texts for line in item["lines"]
-                   for token in TOKEN.finditer(line))
-    pattern = re.compile(r"(?<![\w/-])" + re.escape(value) + r"(?![\w/-])")
-    return any(pattern.search(line) for item in texts for line in item["lines"])
-
-
 def literal_occurrences(snapshot, text_id, literal, first=1, count=20):
     """Issue exact multi-token handles; every actual occurrence stays selectable."""
     if not isinstance(literal,str) or not literal or len(literal)>256 or literal!=literal.strip():
@@ -291,95 +270,3 @@ def literal_occurrences(snapshot, text_id, literal, first=1, count=20):
     return {'text':text_id,'source':{k:item[k] for k in ('source_path','source_sha256','channel','page')},
         'occurrences':occurrences,'occurrences_has_more':more,'lines_has_more':projection['has_more'],
         'next_first':projection['next_first'], 'semantics':'Exact bytes only; select an occurrence explicitly. No trim, classification or unique-occurrence assumption.'}
-
-
-def check_identifiers(client, snapshot: dict, workspace: Path) -> dict:
-    """Read actual Odoo projections, not the candidate reply or an agent summary.
-
-    No writes, accounting calculations, or automatic corrections. Never include
-    source text/identifier values in diagnostics. Unsupported sources are explicit.
-    """
-    issues, checked = [], []
-    texts = list(snapshot["texts"].values())
-
-    def issue(model, record, field, code):
-        issues.append({"location": [model, record, field], "message": code})
-
-    seen_sources = set()
-    for item in texts:
-        key = (item["source_path"], item["source_sha256"])
-        if key in seen_sources:
-            continue
-        seen_sources.add(key)
-        try:
-            unchanged = _digest(_inside(workspace, item["source_path"])) == item["source_sha256"]
-        except (OSError, ValueError):
-            unchanged = False
-        if not unchanged:
-            issue("source", item["source_path"], "sha256", "Preserved source attachment changed")
-    if not texts:
-        return {"issues": issues, "checked": checked, "coverage": "no_extracted_sources"}
-    installed = client.execute_kw("ir.model", "search_count",
-        [[["model", "=", "eisledger.authority.document"]]], {})
-    if not installed:
-        return {"issues": issues, "checked": checked, "coverage": "authority_model_unavailable"}
-    paths = sorted({t["source_path"] for t in texts})
-    hashes = sorted({t["source_sha256"] for t in texts})
-    documents = client.execute_kw("eisledger.authority.document", "search_read", [[
-        "|", ["archive_path", "in", paths], ["source_sha256", "in", hashes]]],
-        {"fields": ["archive_path", "source_sha256", "state", "supersedes_id"], "limit": MAX_ROWS + 1})
-    if len(documents) > MAX_ROWS:
-        raise ValueError("Identifier read-back exceeds bounded record limit")
-    # An old incorrect projection remains evidence. Only a recorded correction can
-    # supersede it; a draft placeholder does not make the discrepancy disappear.
-    superseded = {d["supersedes_id"][0] for d in documents
-                  if d["state"] == "recorded" and d.get("supersedes_id")}
-    active = {d["id"]: d for d in documents if d["id"] not in superseded}
-    by_document = {}
-    for identity, doc in active.items():
-        candidates = [t for t in texts if t["source_sha256"] == doc["source_sha256"]]
-        try:
-            if _digest(_inside(workspace, doc["archive_path"])) != doc["source_sha256"]:
-                candidates = []
-        except (OSError, ValueError):
-            candidates = []
-        if not candidates:
-            issue("eisledger.authority.document", identity, "archive_path", "Source provenance disagrees with preserved attachment")
-        by_document[identity] = candidates
-    facts = client.execute_kw("eisledger.authority.fact", "search_read",
-        [[["document_id", "in", list(active)], ["value_type", "in", ["text", "reference"]]]],
-        {"fields": ["document_id", "fact_key", "value_type", "value_text", "value_reference"],
-         "limit": MAX_ROWS + 1}) if active else []
-    if len(facts) > MAX_ROWS:
-        raise ValueError("Identifier read-back exceeds bounded fact limit")
-    for fact in facts:
-        if fact["value_type"] != "reference" and not IDENTIFIER_KEY.search(fact["fact_key"]):
-            continue
-        field = "value_" + fact["value_type"]
-        candidates = by_document.get(fact["document_id"][0], [])
-        checked.append({"model": "eisledger.authority.fact", "id": fact["id"], "field": field})
-        if not _exact(fact[field], candidates):
-            issue("eisledger.authority.fact", fact["id"], field,
-                  "Identifier does not match preserved source text; inspect source-text and the original, correct the evidence projection, then dependent records. Do not report a transcription error as missing client information")
-    names = sorted(set(COMPANY_IDENTIFIERS) | set(COMPANY_IDENTIFIERS.values()))
-    fields = client.execute_kw("res.company", "fields_get", [names], {"attributes": ["type"]})
-    pairs = {f: link for f, link in COMPANY_IDENTIFIERS.items() if f in fields and link in fields}
-    companies = client.execute_kw("res.company", "search_read", [[]],
-        {"fields": sorted(set(pairs) | set(pairs.values())), "limit": 2}) if pairs else []
-    if pairs and len(companies) != 1:
-        raise ValueError("Identifier read-back requires exactly one tenant company")
-    for company in companies:
-        for field, link in pairs.items():
-            relation = company.get(link)
-            if company.get(field) and relation and relation[0] in superseded:
-                issue("res.company", company["id"], field, "Configured identifier still cites a superseded source projection; inspect its correction")
-                continue
-            if not company.get(field) or not relation or relation[0] not in by_document:
-                continue
-            checked.append({"model": "res.company", "id": company["id"], "field": field})
-            if not _exact(company[field], by_document[relation[0]]):
-                issue("res.company", company["id"], field, "Configured identifier does not match its preserved source text")
-    return {"issues": issues, "checked": checked,
-            "coverage": "current_source_authority_identifiers_and_linked_company_fields",
-            "sources": [{"path": path, "sha256": digest} for path, digest in sorted(seen_sources)],
-            "source_authentication": False, "semantic_field_selection_verified": False}

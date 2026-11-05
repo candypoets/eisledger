@@ -306,55 +306,6 @@ def test_generated_native_working_copy_reaches_authenticated_client_downloads(tm
         assert anonymous.get('/vault/downloads/' + pdf['handle'], follow_redirects=False).status_code in {401, 403, 303}
 
 
-@pytest.mark.parametrize('failed_refresh', [False, True])
-def test_solo_runner_refreshes_after_model_exits_without_report_feedback(tmp_path, monkeypatch, failed_refresh):
-    from eisledger import agent_runner as runner, codex_workflow, source_identifiers, workbench_bootstrap
-    from test_agent_runner import job as example_job, result as example_result
-    workspace = tmp_path / 'workspace'; workspace.mkdir()
-    job_dir = tmp_path / 'job'; job_dir.mkdir()
-    policy = tmp_path / 'policy.md'; policy.write_text('Test policy')
-    schema = tmp_path / 'schema.json'; schema.write_text('{}')
-    monkeypatch.setattr(runner, 'AGENT_INSTRUCTIONS', policy)
-    monkeypatch.setattr(runner, 'RESULT_SCHEMA', schema)
-    monkeypatch.setattr(runner, 'prepare_document_inputs', lambda *a: SimpleNamespace(image_paths=(), manifest_path=job_dir / 'manifest.json'))
-    monkeypatch.setattr(source_identifiers, 'snapshot_sources', lambda *a: {})
-    monkeypatch.setattr(source_identifiers, 'save_catalog', lambda *a: None)
-    monkeypatch.setattr(source_identifiers, 'check_identifiers', lambda *a: {'issues': []})
-    monkeypatch.setattr(workbench_bootstrap, 'prepare_operator_inputs', lambda *a, **k: None)
-    monkeypatch.setattr(runner.OdooCredentials, 'from_file', lambda *a, **k: object())
-    native = Client()
-    if failed_refresh:
-        def failed(*args):
-            native.calls.append(('eisledger.accounting.workbench', 'settle', [], {}))
-            raise RuntimeError('Synthetic generator failure')
-        native.execute_kw = failed
-    monkeypatch.setattr(runner, 'OdooClient', lambda *a, **k: native)
-    monkeypatch.setattr(runner, '_final_validation_feedback', lambda *a: [])
-    monkeypatch.setattr(runner, '_validate_final_with_repair', lambda p: json.loads(p.read_text()))
-    def run(directory, workspace, prompt, builder, **options):
-        value = example_result(); value['status'] = 'bookkeeping_in_progress'
-        case = value['filing_preparations'][0]
-        case.update(state='needs_input', artifacts=[], checks=[], purpose='draft')
-        result_file = workspace / 'internal' / 'result.json'; result_file.parent.mkdir()
-        raw = json.dumps(value).encode(); result_file.write_bytes(raw)
-        final = directory / 'codex-final.json'
-        final.write_text(json.dumps({'schema_version': 1, 'result_path': 'internal/result.json', 'sha256': hashlib.sha256(raw).hexdigest()}))
-        assert not options['validation_feedback'](final)
-        assert not (directory / 'automatic-report-refresh.json').exists()
-        assert not list(workspace.glob('reports/**/*.pdf'))
-        return final
-    monkeypatch.setattr(codex_workflow, 'run_workflow', run)
-    result = runner._run_codex_job(example_job(), job_dir / 'job.json', workspace, {'company': 'Synthetic fixture'})
-    assert result['summary']['agent_runtime'] == 'codex-cli'
-    assert sum(call[1] == 'settle' for call in native.calls) == 1
-    refresh = json.loads((job_dir / 'automatic-report-refresh.json').read_text())
-    assert refresh['model_review_requested'] is False
-    assert refresh['state'] == ('partial' if failed_refresh else 'refreshed')
-    assert bool(list(workspace.glob('reports/**/*.pdf'))) is not failed_refresh
-    if not failed_refresh:
-        assert len(result['filing_preparations'][0]['artifacts']) == 2
-
-
 def test_refresh_preserves_external_observation_without_duplicate_draft_case(tmp_path):
     from eisledger.filing_preparation import validated_preparations
     client = Client()

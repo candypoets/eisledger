@@ -595,5 +595,8 @@ class _Payroll:
             self.note('info', item, f"{name}'s payslip for {month} was computed and finalized in Odoo.", source)
         elif row.get('payslip_id') and not issues:
             self.note('info', item, f"{name}'s payslip for {month} was computed in Odoo.", source)
+        client_issue_ids = [i['id'] for i in issues if i.get('category') == 'client_document'
+                            and isinstance(i.get('id'), int) and i['id'] > 0]
         return {'employee_id': employee_id, 'case_id': row.get('case_id'), 'outcome': row.get('outcome'),
-                'payslip_id': row.get('payslip_id'), 'issues': [i.get('code') for i in issues]}
+                'payslip_id': row.get('payslip_id'), 'issues': [i.get('code') for i in issues],
+                'client_issue_ids': client_issue_ids}

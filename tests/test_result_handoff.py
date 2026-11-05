@@ -3,7 +3,6 @@ import json
 from pathlib import Path
 import pytest
 from eisledger.result_handoff import resolve_handoff, ResultHandoff
-from eisledger.agent_runner import _codex_prompt, _codex_command
 
 
 def setup(tmp_path):
@@ -40,10 +39,3 @@ def test_symlink_result_is_rejected(tmp_path):
     outside=tmp_path/'outside.json';outside.write_bytes(content);source.symlink_to(outside)
     with pytest.raises(ValueError,match='Symlink'):
         resolve_handoff(final,workspace)
-
-
-def test_handoff_uses_same_complete_contract_with_small_final_message():
-    prompt=_codex_prompt({'tenant':{'id':'tnt_test'},'id':'job_test'},None,file_handoff=True)
-    assert 'schema_version=2' in prompt and 'only the schema_version=1 file handoff' in prompt
-    command=_codex_command(Path('/job/final.json'),Path('/workspace'),output_schema=Path('/job/handoff.schema.json'))
-    assert command[command.index('--output-schema')+1]=='/job/handoff.schema.json'

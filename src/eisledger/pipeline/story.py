@@ -14,6 +14,17 @@ STORY_IDS = ('company', 'documents', 'post', 'payroll', 'reconcile', 'close', 'r
 RESULT_KINDS = ('invoice', 'bank_statement', 'payroll', 'other')
 
 
+def source_text(source: Any) -> str:
+    """An observation's source as plain text: {"file", "page"} -> "file p.N"."""
+    if isinstance(source, dict):
+        file, page = source.get('file'), source.get('page')
+        if file and page:
+            return f'{file} p.{page}'
+        import json
+        return json.dumps(source, ensure_ascii=False, sort_keys=True)
+    return str(source or '')
+
+
 @dataclass(frozen=True)
 class Observation:
     story: str

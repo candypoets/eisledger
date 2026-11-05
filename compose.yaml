@@ -19,6 +19,11 @@ services:
       EISLEDGER_AGENT_NETWORK: ${EISLEDGER_ODOO_API_NETWORK:-eisledger-odoo-api}
       EISLEDGER_AGENT_EGRESS_NETWORK: ${EISLEDGER_AGENT_EGRESS_NETWORK:-eisledger-agent-egress}
       EISLEDGER_AGENT_TIMEOUT_SECONDS: ${EISLEDGER_AGENT_TIMEOUT_SECONDS:-1800}
+      # Whole staged job; empty = 4 x the per-session limit above.
+      EISLEDGER_PIPELINE_TIMEOUT_SECONDS: ${EISLEDGER_PIPELINE_TIMEOUT_SECONDS:-}
+      # Host path of the TypeSafe (Jev) key, mounted only into agent containers
+      # for the runner uid; empty = no Jev call.
+      EISLEDGER_JEV_KEY_FILE: ${EISLEDGER_JEV_KEY_FILE:-}
       EISLEDGER_HOST_CODEX_HOME: ${EISLEDGER_HOST_CODEX_HOME:-/srv/eisledger/codex}
       EISLEDGER_ODOO_PROVISIONER: ${EISLEDGER_ODOO_PROVISIONER:-mock}
       EISLEDGER_ODOO_URL: ${EISLEDGER_ODOO_URL:-http://odoo-app:8069}
@@ -90,6 +95,7 @@ services:
       EISLEDGER_ACCEPTANCE_PROFILE_ROOT: /data/control/acceptance-profiles
       EISLEDGER_HOST_DATA_ROOT: ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}
       EISLEDGER_HOST_CODEX_HOME: ${EISLEDGER_TEST_HOST_DATA_ROOT:-/srv/eisledger-test}/codex
+      EISLEDGER_JEV_KEY_FILE: ${EISLEDGER_TEST_JEV_KEY_FILE:-}
       EISLEDGER_MAIL_MODE: mock
       EISLEDGER_SIMULATION_MODE: "1"
       EISLEDGER_MAIL_AUTHENTICATION_MODE: synthetic

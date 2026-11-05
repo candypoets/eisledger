@@ -85,6 +85,19 @@ class OpenItems:
         return cls(items, moves)
 
 
+def draft_invoices(client) -> list[dict]:
+    """Draft invoices with a reference: Odoo cannot reconcile against them until posted."""
+    return client.execute_kw('account.move', 'search_read',
+        [[('state', '=', 'draft'), ('move_type', 'in', INVOICE_TYPES), ('ref', '!=', False)]],
+        {'fields': ['ref', 'name', 'partner_id'], 'order': 'id'})
+
+
+def drafts_named(line: dict, drafts: list[dict]) -> list[dict]:
+    """The draft invoices whose reference occurs whole in the bank label."""
+    label = str(line.get('payment_ref') or '')
+    return [move for move in drafts if reference_anchor(label, move.get('ref'))]
+
+
 def line_partner(client, line: dict) -> dict | None:
     """The line's partner, else the one partner owning the line's IBAN (OCA _retrieve_partner)."""
     if rid(line.get('partner_id')):

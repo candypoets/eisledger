@@ -18,8 +18,9 @@ class FakeOdoo:
     `rules` maps a line id to what eisledger_apply_reconcile_rules decides; the
     selected-items method reconciles the line unless `refuse_selected` names it."""
 
-    def __init__(self, lines, items=(), moves=(), banks=(), rules=None, refuse_selected=(), partial=()):
+    def __init__(self, lines, items=(), moves=(), banks=(), rules=None, refuse_selected=(), partial=(), drafts=()):
         self.lines = {line['id']: dict(line) for line in lines}
+        self.drafts = list(drafts)
         self.items, self.moves, self.banks = list(items), {m['id']: m for m in moves}, list(banks)
         self.rules = rules or {}
         self.refuse_selected, self.partial = set(refuse_selected), set(partial)
@@ -54,6 +55,8 @@ class FakeOdoo:
                         'partial': line_id in self.partial}
         if model == 'account.move.line' and method == 'search_read':
             return self.items[kwargs.get('offset', 0):kwargs.get('offset', 0) + kwargs['limit']]
+        if model == 'account.move' and method == 'search_read':   # draft invoices with a ref
+            return [dict(m) for m in self.drafts]
         if model == 'account.move' and method == 'read':
             return [self.moves[i] for i in args[0]]
         if model == 'res.partner.bank' and method == 'search_read':
@@ -232,6 +235,25 @@ def test_no_reference_no_partner_blocks_line_and_asks_client(tmp_path):
     [observation] = outcome.observations
     assert observation.audience == 'client' and 'Which invoice does it pay' in observation.text
     assert observation.item == 'bank.pdf p.1 line 1' and '-1171.0 EUR' in observation.text
+
+
+def test_line_naming_a_draft_invoice_is_not_a_client_question(tmp_path):
+    """Live run 1: the statement paid the invoice of the same mail, which post books
+    as a draft; Odoo cannot match a draft, so the client was asked which invoice it pays."""
+    drafts = [{'id': 5, 'ref': 'SYN-2026-0042', 'name': '/', 'partner_id': [20, 'Papeterie']},
+              {'id': 6, 'ref': 'SYN-2026-004', 'name': '/', 'partner_id': [21, 'Other']}]
+    client = FakeOdoo([line(1, 'SEPA transfer to Papeterie SYN-2026-0042', amount=-468.0),
+                       line(2, 'Account maintenance fee October', amount=-12.5, n=2)], drafts=drafts)
+    jev = FakeJev(lambda s, q: pytest.fail('no candidates: no Jev call'))
+    outcome = reconcile.run(context(tmp_path, client), jev=jev)
+    assert outcome.status == 'passes'
+    first, second = outcome.detail['lines']
+    assert first['status'] == 'unmatched_invoice_draft' and first['drafts'] == [5]
+    assert second['status'] == 'unmatched_no_candidates'
+    draft, fee = outcome.observations
+    assert draft.audience == 'info' and 'SYN-2026-0042' in draft.text and 'draft' in draft.text
+    assert fee.audience == 'client' and 'Which invoice does it pay' in fee.text
+    assert len([c for c in client.calls if c[:2] == ('account.move', 'search_read')]) == 1   # loaded once
 
 
 def test_without_jev_key_leftovers_are_review_observations(tmp_path, monkeypatch):

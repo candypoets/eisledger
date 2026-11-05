@@ -75,10 +75,8 @@ def test_luxembourg_addon_uses_community_payroll_without_a_prevalidation_gate() 
 def test_repository_policy_defines_agent_led_payroll() -> None:
     policy_paths = [
         ROOT / "AGENTS.md",
-        ROOT / "agent_context" / "AGENTS.md",
         ROOT / "product" / "PRD.md",
         ADDONS / "eisledger_lu_payroll" / "knowledge" / "payroll.md",
-        ROOT / "skills" / "odoo-accounting" / "SKILL.md",
         ADDONS / "eisledger_lu_payroll" / "knowledge" / "luxembourg-payroll.md",
     ]
     policy = " ".join(
@@ -87,8 +85,6 @@ def test_repository_policy_defines_agent_led_payroll() -> None:
     assert "primary accounting operator" in policy
     assert "administrator-equivalent access" in policy
     assert "every supported employee" in policy
-    assert "activation gate" in policy
-    assert "never a calculation gate" in policy
     assert "before external submission" in policy
     assert "blocker for one employee" in policy
 

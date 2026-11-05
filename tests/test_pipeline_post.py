@@ -56,6 +56,14 @@ class FakeOdoo:
                         {'id': self.next_id, 'statement_id': row['id'], **command[2]})
             rows.append(row)
             return row['id']
+        if model == 'account.journal' and method == 'set_bank_account':
+            self.next_id += 1
+            self.records.setdefault('res.partner.bank', []).append(
+                {'id': self.next_id, 'sanitized_acc_number': args[1]})
+            for row in rows:
+                if row['id'] in args[0]:
+                    row['bank_account_id'] = self.next_id
+            return None
         raise AssertionError(f'unexpected call {model}.{method}')
 
     def created(self, model):
@@ -228,6 +236,32 @@ def test_statement_without_matching_journal_asks_client(tmp_path):
     outcome = post.run(context(tmp_path, {'bank.pdf': statement(iban='LU99 0000 0000 0000 0000')}, client))
     (obs,) = outcome.observations
     assert obs.audience == 'client' and 'LU9900000000000000' in obs.text.replace(' ', '')
+    assert client.created('account.bank.statement') == []
+
+
+def test_first_statement_links_the_only_unlinked_bank_journal(tmp_path):
+    """A new tenant's bank journal has no bank account yet; the first statement sets it,
+    as Odoo's own statement import does, instead of asking the client."""
+    records = bank_records()
+    records['account.journal'] = [{'id': 9, 'name': 'Bank', 'type': 'bank', 'bank_account_id': False, 'currency_id': False}]
+    records['res.partner.bank'] = []
+    client = FakeOdoo(records)
+    outcome = post.run(context(tmp_path, {'bank.pdf': statement()}, client))
+    assert ('account.journal', 'set_bank_account', [[9], 'LU280019400644750000'], {}) in client.calls
+    assert outcome.detail['statements'][0]['state'] == 'ok'
+    assert len(client.created('account.bank.statement')) == 1
+    assert [o.audience for o in outcome.observations] == ['info', 'info']
+    assert 'had no bank account yet' in outcome.observations[0].text
+
+
+def test_statement_not_linked_when_several_journals_are_free(tmp_path):
+    records = bank_records()
+    records['account.journal'] = [{'id': 9, 'type': 'bank', 'bank_account_id': False, 'currency_id': False},
+                                  {'id': 10, 'type': 'bank', 'bank_account_id': False, 'currency_id': False}]
+    records['res.partner.bank'] = []
+    client = FakeOdoo(records)
+    outcome = post.run(context(tmp_path, {'bank.pdf': statement()}, client))
+    assert outcome.observations[0].audience == 'client'
     assert client.created('account.bank.statement') == []
 
 

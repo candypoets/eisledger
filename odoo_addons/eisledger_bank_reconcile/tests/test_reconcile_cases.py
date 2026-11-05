@@ -19,8 +19,10 @@ class TestReconcileStoryCases(AccountTestInvoicingCommon):
         super().setUpClass(chart_template_ref=chart_template_ref)
         cls.company = cls.company_data['company']
         cls.bank = cls.company_data['default_journal_bank']
-        # The shipped default rule belongs to base.main_company; give the test company the same rule.
-        cls.env.ref('eisledger_bank_reconcile.unique_reference_match').copy({'company_id': cls.company.id})
+        # Loading the test company's chart gave it the shipped default rule.
+        assert cls.env['ir.model.data'].search_count([
+            ('module', '=', 'eisledger_bank_reconcile'),
+            ('name', '=', f'unique_reference_match_{cls.company.id}')]) == 1
         cls.partner_bank = cls.env['res.partner.bank'].create({
             'acc_number': 'LU28 0019 4006 4475 0000', 'partner_id': cls.partner_a.id})
         cls.key = 0

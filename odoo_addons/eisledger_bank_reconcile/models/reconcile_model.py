@@ -1,6 +1,6 @@
 import re
 
-from odoo import models
+from odoo import api, models
 
 
 def reference_spans(text, references):
@@ -31,8 +31,53 @@ def reference_spans(text, references):
     return occurrences
 
 
+# The default exact-reference rule every company receives. Loading a chart of
+# accounts on a company without accounting deletes its reconcile models, so the
+# rule is (re)created after each chart load and by the install hook, never only
+# as static data bound to base.main_company.
+REFERENCE_RULE_XMLID_PREFIX = 'unique_reference_match'
+REFERENCE_RULE_VALUES = {
+    'name': 'Unique reference candidate (native rules)',
+    'rule_type': 'invoice_matching',
+    'auto_reconcile': True,
+    'unique_matching': True,
+    'match_partner': False,
+    'match_text_location_label': True,
+    'match_text_location_note': False,
+    'match_text_location_reference': True,
+    'past_months_limit': 0,
+    'match_same_currency': True,
+    'allow_payment_tolerance': False,
+}
+
+
 class ReconcileModel(models.Model):
     _inherit = 'account.reconcile.model'
+
+    @api.model
+    def _eisledger_ensure_reference_rule(self, companies):
+        """Create the default exact-reference rule for companies lacking it; idempotent."""
+        data = self.env['ir.model.data'].sudo()
+        rules = self.browse()
+        for company in companies:
+            existing = data.search([
+                ('module', '=', 'eisledger_bank_reconcile'),
+                ('model', '=', self._name),
+                ('name', '=like', REFERENCE_RULE_XMLID_PREFIX + '%'),
+            ]).mapped('res_id')
+            rule = self.sudo().with_context(active_test=False).search([
+                ('id', 'in', existing), ('company_id', '=', company.id)], limit=1)
+            if not rule:
+                rule = self.sudo().create(dict(REFERENCE_RULE_VALUES, company_id=company.id))
+                data.create({
+                    'module': 'eisledger_bank_reconcile',
+                    'name': f'{REFERENCE_RULE_XMLID_PREFIX}_{company.id}',
+                    'model': self._name,
+                    'res_id': rule.id,
+                    'noupdate': True,
+                })
+            rules |= rule
+        return rules
 
     def _get_invoice_matching_amls_candidates(self, st_line, partner):
         if not self.env.context.get('eisledger_exact_reference_matching'):
