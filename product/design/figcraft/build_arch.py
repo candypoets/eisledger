@@ -17,6 +17,7 @@ from fc import Doc, H, Vt, T
 from vault import FG, MUTED, BORDER, ACCENT as ACCENT_INK, DISP, MONO
 import arch_kit as K
 import arch_markdown
+import arch_odoo
 from arch_content import (OWNERS, FLOWS, EXTRA, TOOL_FAMILIES, TOOL_SRC, RECOMMENDED_SRC, USES, EXECUTABLES, FLAG_SOURCES,
                           GUIDED, AGENTS_MD, SKILL_BUDGET_SRC, DOC_BUDGET_SRC, EXC_LIFECYCLE,
                           EXCEPTION_IN_CODE, OWNER_IN_CODE)
@@ -242,6 +243,7 @@ comp_page = doc.page("Components", bg="#E7E5E0")
 flow_page = doc.page("Agent flow", bg="#E7E5E0")
 tools_page = doc.page("Tools", bg="#E7E5E0")
 skills_page = doc.page("Skills", bg="#E7E5E0")
+odoo_page = doc.page("Odoo", bg="#E7E5E0")
 cat_page = doc.page("Exception catalog", bg="#E7E5E0")
 
 AGENT_OWNERS = list(OWNERS)[:5]  # the real owner values; "odoo" and "orchestrator" are diagram-only groups
@@ -251,6 +253,7 @@ tool_mains = {e: K.tool_main(e) for e in K.EFFECTS}
 chip_mains = {e: K.chip_main(e) for e in K.EFFECTS}
 exe_mains = {k: K.executable_main(k) for k in K.EXE_KINDS}
 ins_mains = {d: K.instruction_main(d) for d in K.DELIVERY}
+module_mains = {o: K.module_main(o) for o in K.ORIGINS}
 call_mains = {e: K.call_main(e) for e in K.EFFECTS}
 spare = iter(K.SPARE_COLOURS)
 colours = {name: K.SKILL_COLOURS.get(name) or next(spare) for name in SKILLS}
@@ -267,7 +270,8 @@ rows = [(list(exc_mains.values()), K.EXC_W, 330 + DY), (list(step_mains.values()
         (list(tool_mains.values()), K.TOOL_W, 900 + DY),
         (list(chip_mains.values()) + [arrow], 220, 1260 + DY), (list(ref_mains.values()), K.SKILL_W, 1360 + DY),
         (list(skill_card_mains.values()), K.SKILL_CARD_W, 1560 + DY), (list(exe_mains.values()), K.EXE_W, 2400 + DY),
-        (list(ins_mains.values()), K.STEP_W, 3000 + DY), (list(call_mains.values()), K.STEP_W, 3400 + DY)]
+        (list(ins_mains.values()), K.STEP_W, 3000 + DY), (list(call_mains.values()), K.STEP_W, 3400 + DY),
+        (list(module_mains.values()), K.MODULE_W, 3600 + DY)]
 for mains, w, y in rows:
     x = 0
     for m in mains:
@@ -337,7 +341,7 @@ exception_panel = Vt(
     lc_label("BY OWNER"), Vt(*owner_rows, gap=0, name="owners"),
     lc_label("AN EXCEPTION CANNOT"), Vt(*cannot_rows, gap=10, name="cannot"),
     gap=20, pad=40, fill="#F6F5F1", stroke=BORDER, radius=10, w=1820, name="Exception lifecycle")
-doc.place(comp_page, exception_panel, 0, 3700 + DY)
+doc.place(comp_page, exception_panel, 0, 3950 + DY)
 
 lanes, flow_frames = {}, {}
 for flow in FLOWS:
@@ -402,6 +406,60 @@ for owner, (label, *_rest) in OWNERS.items():
 doc.place(cat_page, K.heading("Exception catalog", "Every exception in the flows and on the tools, grouped by owner. The "
                               "owner decides where it surfaces: client email, the Ledger's Review, or internal work.", w=cx), 0, 0)
 
+# ---- Odoo page: PCN and accounts, modules, the OCA patch
+img = arch_odoo.odoo_image_facts(Path.cwd() / "odoo-image-facts.json")
+MOD = arch_odoo.modules(REPO)
+M = arch_odoo.MAPPING
+
+
+def fact(text, src=None, w=520, image_src=None):
+    label = where(src) if src else image_src
+    kids = [T(text, 13, color=FG, w=w, lh=19, name="fact")]
+    if label:
+        kids.append(T(label, 10, font=MONO, color=MUTED, w=w, name="source"))
+    return Vt(*kids, gap=3, w=w, name="fact")
+
+
+def column(title, *kids, w=560, fill="#FFFFFE"):
+    return Vt(T(title, 18, font=DISP, color=FG, w=w - 48, lh=24, name="title"), *kids, gap=14, pad=24, w=w, fill=fill,
+              stroke=BORDER, radius=8, name=title)
+
+
+rel = lambda p: p.split("/odoo/addons/")[-1]
+standard = column(
+    f"Standard Odoo {img['version']} · l10n_lu",
+    fact(f"Chart template: {img['accounts']} accounts whose code is the PCN code. Example row: {img['sample']}",
+         image_src=f"{img['image']} · {rel(img['dir'])}/data/template/account.account-lu.csv:{img['sample_line']}", w=512),
+    fact(f"Codes are padded to six digits ({img['digits']}), so 61348 appears as 613480 in a company.",
+         image_src=f"{img['image']} · {rel(img['dir'])}/models/template_lu.py:{img['digits_line']}", w=512),
+    fact(f"{img['groups']} account groups by code prefix carry the PCN hierarchy.",
+         image_src=f"{img['image']} · {rel(img['dir'])}/data/template/account.group-lu.csv", w=512),
+    fact("An invoice line posts to the account id; the code carries the PCN meaning. This is the whole mapping in "
+         "standard Odoo: there is no separate PCN table.", w=512))
+eisl = column("Eisledger additions",
+              *[Vt(T(title.upper(), 10, font=MONO, color=FG, name="label", ls=6), fact(text, src, w=512), gap=4, name=title)
+                for title, text, src in M["eisledger"]])
+assessment = column("Assessment · 15 Oct 2026", *[T(t, 13, color=FG, w=512, lh=19, name="assessment") for t in M["assessment"]],
+                    fill="#F6F5F1")
+mod_rows = {o: H(gap=20, wrap=True, cgap=20, w=4 * (K.MODULE_W + 20), name=f"{o} modules") for o in K.ORIGINS}
+P = arch_odoo.PATCH
+patch = column(P["title"], *[fact(t, s, w=712) for t, s in P["facts"]],
+               Vt(T("ASSESSMENT", 10, font=MONO, color=FG, name="label", ls=6), T(P["assessment"], 13, color=FG, w=712, lh=19),
+                  gap=4, name="assessment"), w=760)
+counts = {o: sum(1 for m in MOD if m["origin"] == o) for o in K.ORIGINS}
+odoo_board = Vt(
+    K.heading("Odoo", "How Luxembourg's PCN meets Odoo accounts, and every addon in odoo_addons/. Repository facts cite "
+              "their lines; standard Odoo facts are read from the Odoo image at build time; assessments are labelled.",
+              w=1800),
+    T("PCN AND ODOO ACCOUNTS", 10, font=MONO, color=FG, name="label", ls=8),
+    T(M["lede"], 15, color=FG, w=1600, lh=22, name="lede"),
+    H(standard, eisl, assessment, gap=24, name="mapping"),
+    T(f"EISLEDGER MODULES · {counts['Eisledger']}", 10, font=MONO, color=FG, name="label", ls=8), mod_rows["Eisledger"],
+    T(f"OCA MODULES, VENDORED · {counts['OCA']}", 10, font=MONO, color=FG, name="label", ls=8), mod_rows["OCA"],
+    T("PATCHES AND CONFLICTS", 10, font=MONO, color=FG, name="label", ls=8), patch,
+    gap=24, name="Odoo board")
+doc.place(odoo_page, odoo_board, 0, 0)
+
 raw = Path.cwd() / "arch.raw.figcraft"
 doc.save(str(raw))
 relayout = json.load(open(str(raw) + ".relayout.json"))
@@ -461,6 +519,9 @@ variant_set(list(skill_card_mains.values()), "Skill",
             {"Description": ("description", "Description"), "Covers": ("covers", "eisledger-odoo: 0 of 0 commands"),
              "Files": ("files", "SKILL.md"), "Source": ("source", "skills/…:0")},
             slots=[("Tools", [chip_mains["Read"].id])])
+variant_set(list(module_mains.values()), "Module",
+            {"Name": ("name", "module_name"), "Purpose": ("purpose", "Purpose"), "Depends": ("depends", "depends: …"),
+             "Facts": ("facts", "Facts"), "Source": ("source", "odoo_addons/…/__manifest__.py")})
 variant_set([arrow], "Arrow", {"Label": ("label", "label")})
 
 
@@ -533,6 +594,15 @@ for name, sk in SKILLS.items():
         "Description": sk["description"], "Covers": sk["covers_text"], "Files": sk["files_text"], "Source": sk["where"]})
     for tool in taught[name]:
         place(chip_mains[TOOLS[tool]["effect"]], {"Command": tool}, slot_of=r["id"], slot="Tools")
+
+# ---- Odoo page modules
+for m in sorted(MOD, key=lambda m: -m["code"]):
+    core = f"extends {len(m['core'])} core models: " + ", ".join(m["core"]) if m["core"] else "extends no core model"
+    scope = "own tests/" if m["origin"] == "OCA" else "own tests/ + repo tests naming it"
+    facts = (f"{m['code']:,} lines of code · {m['tests']:,} lines of tests ({scope})\n{core}\n"
+             f"raw SQL {m['sql']} · sudo() {m['sudo']}")
+    place(module_mains[m["origin"]], {"Name": m["name"], "Purpose": m["purpose"], "Depends": "depends: " + ", ".join(m["depends"]),
+                                      "Facts": facts, "Source": m["manifest"]}, parent=mod_rows[m["origin"]].id)
 
 # ---- catalog
 for owner, items in by_owner.items():

@@ -58,6 +58,12 @@ edited, the difference is the work).
   files with how many commands each teaches and how many diagram steps cite it, and the
   commands it teaches. Below, every file of the skill in full (SKILL.md first), read from the
   repository at build time and rendered by `arch_markdown.py`.
+- Odoo: how Luxembourg's PCN meets Odoo accounts (standard `l10n_lu` versus Eisledger's
+  additions, with a labelled assessment), every addon under `odoo_addons/` as a Module card
+  (manifest purpose and dependencies; measured code, tests, core models extended, raw SQL,
+  `sudo`), and the local patch to the vendored OCA bank reconciliation. Built by `arch_odoo.py`;
+  standard Odoo facts are read from the Odoo docker image and cached as `odoo-image-facts.json`
+  in the build directory.
 - Exception catalog: every exception, grouped by owner.
 
 Content lives in `arch_content.py`, the visual kit in `arch_kit.py`.
@@ -74,4 +80,19 @@ instance is created.
 
 ```sh
 python3 /path/to/product/design/figcraft/build_arch.py   # from a scratch directory: arch.figcraft
+```
+
+### Staged pipeline (to-be)
+
+`build_pipeline.py` writes `pipeline.figcraft`: the to-be job design agreed on 16 Oct 2026
+(stages 0–5, each AI stage a Ralph loop, stage reports instead of exceptions). Content lives
+in `pipeline_content.py`; the Stage (by Kind), Observation (by Audience) and Handoff mains are
+in `arch_kit.py`. It is a proposal page, published only to the dev file "Eisledger
+architecture · dev": import it, move the three component sets to dev's Components page, delete
+the imported Components page. References to existing code are `(path, anchor)` pairs resolved
+at build time, and an observation code that exists today must be a literal of its cited file;
+everything new is marked as proposed.
+
+```sh
+python3 /path/to/product/design/figcraft/build_pipeline.py   # from a scratch directory: pipeline.figcraft
 ```

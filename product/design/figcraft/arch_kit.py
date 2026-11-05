@@ -203,6 +203,25 @@ def instruction_main(delivery):
         gap=4, pad=[8, 12, 10, 12], w=STEP_W - 24, fill=fill, stroke=ink, radius=6, name=f"Delivery={delivery}")
 
 
+MODULE_W = 360
+ORIGINS = {"Eisledger": (ACCENT, "#FFFFFE", "EISLEDGER MODULE"), "OCA": ("#3E5A78", "#F6F7F9", "OCA MODULE · VENDORED")}
+
+
+def module_main(origin):
+    """An Odoo addon under odoo_addons/: its manifest purpose and dependencies, and measured facts."""
+    ink, fill, label = ORIGINS[origin]
+    return Vt(
+        R(MODULE_W, 4, fill=ink, name="rail"),
+        Vt(_t(label, 9, MONO, "Medium", ink, name="origin", ls=6),
+           _t("module_name", 15, MONO, "Medium", FG, w=MODULE_W - 32, name="name"),
+           _t("Purpose", 13, SANS, "Regular", FG, w=MODULE_W - 32, name="purpose", lh=19),
+           _t("depends: …", 11, MONO, "Regular", MUTED, w=MODULE_W - 32, name="depends", lh=16),
+           _t("Facts", 12, SANS, "Regular", MUTED, w=MODULE_W - 32, name="facts", lh=18),
+           _t("odoo_addons/…/__manifest__.py", 10, MONO, "Regular", MUTED, w=MODULE_W - 32, name="source"),
+           gap=7, pad=[12, 16, 16, 16], w=MODULE_W, name="body"),
+        w=MODULE_W, fill=fill, stroke=BORDER, radius=6, clip=True, name=f"Origin={origin}")
+
+
 def arrow_main():
     return Vt(_t("label", 10, MONO, "Regular", MUTED, name="label", w=64),
               _t("⟶", 22, SANS, "Regular", FG, name="glyph"),
@@ -228,3 +247,66 @@ def _find(node, name):
         if f:
             return f
     return None
+
+
+# ---- staged pipeline (to-be): Stage by Kind, Observation by Audience, Handoff between stages
+STAGE_W, OBS_W = 380, 356
+STAGE_KINDS = {
+    "Ralph loop": ("#8A6420", "#FFFFFE", "RALPH LOOP · AI"),
+    "Code": ("#3E5A78", "#FFFFFE", "CODE · NO MODEL"),
+    "Code then Ralph loop": ("#2F6F6A", "#FFFFFE", "CODE, THEN RALPH LOOP"),
+    "Odoo modules": ("#6B4E8C", "#FFFFFE", "ODOO MODULES · CODE ONLY"),
+}
+AUDIENCES = {
+    "client": ("#8A6D2B", "#F7F1E3", "CLIENT · asked in the reply"),
+    "reviewer": ("#3E5A78", "#EAF0F5", "REVIEWER · staff only"),
+    "info": ("#625D56", "#F6F5F1", "INFO · summary line"),
+}
+STAGE_FIELDS = [("Reads", "reads", "READS"), ("Writes", "writes", "WRITES"), ("Done when", "done", "DONE WHEN")]
+
+
+def stage_main(kind):
+    """One stage of a job: what kind of actor runs it, its goal, its model, what it reads and writes, and when code
+    considers it done. The Observes slot holds the observations it can write."""
+    ink, fill, label = STAGE_KINDS[kind]
+    w = STAGE_W - 32
+    fields = [Vt(_t(head, 9, MONO, "Medium", MUTED, name=f"{layer} label", ls=6),
+                 _t(head.lower(), 12, SANS, "Regular", FG, w=w, name=layer, lh=17), gap=3, w=w, name=f"{layer} field")
+              for _, layer, head in STAGE_FIELDS]
+    return Vt(
+        R(STAGE_W, 6, fill=ink, name="rail"),
+        Vt(
+            H(_t(label, 10, MONO, "Medium", ink, name="kind", ls=6), name="head"),
+            _t("STAGE 0", 11, MONO, "Medium", MUTED, name="number", ls=4),
+            _t("Stage title", 22, DISP, "Regular", FG, w=w, name="title", lh=28),
+            _t("Goal", 13, SANS, "Regular", FG, w=w, name="goal", lh=19),
+            H(_t("MODEL", 9, MONO, "Medium", MUTED, name="model label", ls=6),
+              _t("model", 12, MONO, "Medium", ink, name="model"), gap=8, cross="center", name="model row"),
+            *fields,
+            _t("src/…:0", 10, MONO, "Regular", MUTED, w=w, name="source"),
+            Vt(_t("CAN OBSERVE", 10, MONO, "Medium", FG, name="observes label", ls=8),
+               Vt(name="Observes", gap=8, w=STAGE_W - 24), gap=8, pad=[10, 0, 0, 0], w=STAGE_W - 24,
+               stroke=BORDER, strokeSides=[1, 0, 0, 0], name="Observations section"),
+            gap=10, pad=[14, 12, 16, 16], w=STAGE_W, name="body"),
+        w=STAGE_W, fill=fill, stroke=ink, sw=1.5, radius=8, clip=True, name=f"Kind={kind}")
+
+
+def observation_main(audience):
+    """What a stage reports instead of raising an exception: who reads it, a code, the message, what it changes."""
+    ink, fill, label = AUDIENCES[audience]
+    w = OBS_W - 24
+    return Vt(
+        H(R(8, 8, fill=ink, radius=4, name="dot"), _t(label, 10, MONO, "Medium", ink, name="audience", ls=4),
+          gap=6, cross="center", name="head"),
+        _t("code", 12, MONO, "Medium", FG, w=w, name="code"),
+        _t("Message", 13, SANS, "Regular", FG, w=w, name="message", lh=18),
+        _t("What it changes", 11, SANS, "Regular", MUTED, w=w, name="effect", lh=16),
+        _t("proposed", 10, MONO, "Regular", MUTED, w=w, name="source"),
+        gap=5, pad=[10, 12, 12, 12], w=OBS_W, fill=fill, stroke=ink, radius=6, name=f"Audience={audience}")
+
+
+def handoff_main():
+    """What passes from one stage to the next: the state file it leaves on disk."""
+    return Vt(T("state.json", 10, font=MONO, color=MUTED, name="label", w=104, align="center", lh=14),
+              _t("⟶", 26, SANS, "Regular", FG, name="glyph"),
+              gap=4, w=104, pad=[150, 0, 0, 0], cross="center", name="Handoff")
