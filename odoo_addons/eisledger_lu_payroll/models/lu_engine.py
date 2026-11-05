@@ -25,6 +25,7 @@ from ..services.calculator import (
     CALCULATOR_SOURCE_SHA256,
     CALCULATOR_VERSION,
     calculate_payroll,
+    parameters_confirmed,
     parameters_for,
 )
 from ..services.fingerprints import canonical_digest, canonical_json
@@ -1426,16 +1427,22 @@ class HrPayslip(models.Model):
                     )
             elif self.lu_correction_kind == "reversal":
                 return self._lu_original_reversal_context()
+        # Only a contract that runs at the same time as this slip's contract
+        # is concurrent employment.  A closed predecessor (renewal) that ends
+        # before this contract starts is sequential; a mid-month change is
+        # then refused below as a starter/leaver period, for its own reason.
+        overlap_from = max(self.date_from, self.contract_id.date_start)
+        overlap_to = min(self.date_to, self.contract_id.date_end or self.date_to)
         concurrent_contract = self.env["hr.contract"].search(
             [
                 ("id", "!=", self.contract_id.id),
                 ("employee_id", "=", self.employee_id.id),
                 ("company_id", "=", self.company_id.id),
                 ("state", "in", ("open", "close")),
-                ("date_start", "<=", self.date_to),
+                ("date_start", "<=", overlap_to),
                 "|",
                 ("date_end", "=", False),
-                ("date_end", ">=", self.date_from),
+                ("date_end", ">=", overlap_from),
             ],
             limit=1,
         )
@@ -1790,6 +1797,24 @@ class HrPayslip(models.Model):
                 }
             )
 
+        if not parameters_confirmed(self.date_to):
+            month = self.date_to.strftime("%Y-%m")
+            add_issue(
+                "agent_action",
+                "statutory_parameters_unconfirmed",
+                "parameters unconfirmed for %s: the official CCSS / ACD "
+                "parameters for this month are not yet in the rule pack; this "
+                "draft uses the newest recorded parameters and must not be "
+                "finalized, declared or paid." % month,
+                affected_output="payslip_finalization",
+                required_fact_or_document=(
+                    "Official CCSS / ACD statutory parameters for %s added as a "
+                    "new effective-dated parameter record" % month
+                ),
+                client_safe_request=False,
+                legacy_bucket=agent,
+                blocks_finalization=True,
+            )
         minimum_status = self.contract_id.lu_minimum_wage_status
         minimum_status_confirmed = bool(
             self.contract_id.lu_minimum_wage_status_confirmed

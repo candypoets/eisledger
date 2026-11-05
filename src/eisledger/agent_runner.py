@@ -734,9 +734,61 @@ def _codex_command(
     return command
 
 
+def _pipeline_command(
+    final_path: Path, *, model: str, effort: str, workspace: Path, output_schema: Path
+) -> list[str]:
+    """One fresh staged-pipeline session; model and effort come from prd.json "runs"."""
+    return [
+        "codex", "exec", "--cd", str(workspace), "--color", "never",
+        "--model", model, "--skip-git-repo-check",
+        "--dangerously-bypass-approvals-and-sandbox", "--ignore-user-config", "--json",
+        "--output-schema", str(output_schema), "--output-last-message", str(final_path),
+        "-c", f'model_reasoning_effort="{effort}"', "-",
+    ]
+
+
+def _run_staged_job(
+    job: dict[str, Any], job_path: Path, workspace: Path, context: dict[str, Any] | None
+) -> dict[str, Any]:
+    """EISLEDGER_PIPELINE=staged: the prd.json loop replaces the single Codex session."""
+    from .pipeline.runner import run_pipeline
+    client = None
+    if context is not None:
+        credentials = OdooCredentials.from_file(
+            Path(os.environ.get("EISLEDGER_ODOO_SECRET", "/run/secrets/odoo.json")),
+            expected_tenant_id=job["tenant"]["id"], expected_database=job["tenant"]["odoo_database"],
+        )
+        client = OdooClient(credentials, timeout=120)
+    (job_path.parent / "codex-model.json").write_text(
+        json.dumps({"runner": "eisledger.pipeline", "models_from": "prd.json"}, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    try:
+        result = run_pipeline(
+            job_path.parent, workspace, job, client, _pipeline_command,
+            # Only the orchestrator-owned tenant flag enables synthetic evidence.
+            simulation_mode=job.get("tenant", {}).get("simulation_mode") is True,
+        )
+        result = _validate_codex_result(result)
+    except Exception as error:
+        from .job_recovery import preserve
+        try:
+            preserve(job_path.parent, workspace, job, client, error)
+        except Exception as recovery_error:
+            (job_path.parent / 'recovery-failure.json').write_text(json.dumps({
+                'state': 'recovery_required', 'error_type': type(recovery_error).__name__,
+                'accepted_result': False}) + '\n')
+        raise
+    result["summary"]["odoo_context"] = context
+    result["summary"]["agent_runtime"] = "codex-pipeline"
+    return result
+
+
 def _run_codex_job(
     job: dict[str, Any], job_path: Path, workspace: Path, context: dict[str, Any] | None
 ) -> dict[str, Any]:
+    if os.getenv("EISLEDGER_PIPELINE") == "staged":
+        return _run_staged_job(job, job_path, workspace, context)
     if not AGENT_INSTRUCTIONS.is_file() or not RESULT_SCHEMA.is_file():
         raise RuntimeError("Codex agent context is missing from the image")
     shutil.copyfile(AGENT_INSTRUCTIONS, workspace / "AGENTS.md")

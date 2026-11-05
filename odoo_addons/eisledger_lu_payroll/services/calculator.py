@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, NamedTuple
 
 
-CALCULATOR_VERSION = "2026.09.6"
+CALCULATOR_VERSION = "2026.11.1"
 CALCULATOR_SOURCE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 
 ZERO = Decimal("0")
@@ -213,7 +213,10 @@ _PARAMETERS = (
     ),
     StatutoryParameters(
         valid_from=date(2026, 6, 1),
-        valid_to=date(2026, 12, 31),
+        # The newest record is open-ended: a later month still computes as a
+        # draft, but past PARAMETERS_CONFIRMED_TO it carries a blocking issue
+        # until the CCSS / ACD publications for that month are added here.
+        valid_to=None,
         index_number=Decimal("992.24"),
         social_minimum_wage=Decimal("2771.33"),
         contributable_ceiling=Decimal("13856.63"),
@@ -240,6 +243,18 @@ _PARAMETERS = (
         },
     ),
 )
+
+
+# Last day for which every parameter record and tax table above has been
+# checked against the official CCSS / ACD / ITM publications.  Months after
+# this date are calculated with the newest (open-ended) record, as a draft
+# that must not be finalized, declared or paid on unverified law.
+PARAMETERS_CONFIRMED_TO = date(2026, 12, 31)
+
+
+def parameters_confirmed(value: date | str) -> bool:
+    """True when the official parameters are confirmed for this date."""
+    return _date(value) <= PARAMETERS_CONFIRMED_TO
 
 
 def parameters_for(value: date | str) -> StatutoryParameters:
@@ -453,7 +468,10 @@ def _annual_employee_tax_credits(
 ) -> dict[str, Decimal]:
     """Return annual CIS/CI-CO2 after the statutory whole-euro gross floor."""
 
-    if year not in (2025, 2026):
+    # 2026 is the newest credit record and stays open-ended, like the newest
+    # statutory parameter record; later years are drafts flagged by
+    # ``parameters_confirmed``.
+    if year < 2025:
         raise ValueError(f"No employee tax-credit parameters for {year}")
     annual = _floor_to(max(ZERO, _d(presumed_annual_gross)), ONE)
     if annual < Decimal("936") or annual >= Decimal("80000"):
@@ -1056,7 +1074,7 @@ def calculate_payroll(payload: Mapping[str, Any]) -> dict[str, Any]:
     if amvp:
         if tax_mode not in {"main", "main_rate"}:
             raise ValueError("AMVP may be applied only from a main tax card")
-        if effective_date.year != 2026:
+        if effective_date.year < 2026:
             raise ValueError("AMVP is available only from 2026")
         if amvp > Decimal("750"):
             raise ValueError("Monthly AMVP cannot exceed the tax-card maximum of EUR 750")
@@ -1261,5 +1279,7 @@ __all__ = [
     "minimum_monthly_wage",
     "monthly_withholding_tax",
     "nonperiodic_withholding_tax",
+    "PARAMETERS_CONFIRMED_TO",
+    "parameters_confirmed",
     "parameters_for",
 ]

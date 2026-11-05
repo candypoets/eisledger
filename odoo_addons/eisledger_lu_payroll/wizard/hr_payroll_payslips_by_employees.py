@@ -348,6 +348,16 @@ class HrPayslipEmployees(models.TransientModel):
                 )
             )
 
+        payslip = self._lu_create_draft_payslip(run, employee, request_key)
+        payslip.compute_sheet()
+        return payslip, "prepared"
+
+    def _lu_create_draft_payslip(self, run, employee, request_key):
+        """Create the deterministic batch payslip without calculating it.
+
+        Used by the batch itself and by ``record_period_inputs`` so evidenced
+        month inputs can be written before the first calculation.
+        """
         # Mirror payroll_account's batch-wizard context while calculating each
         # employee independently.
         payslip_model = self.env["hr.payslip"].with_context(
@@ -398,8 +408,7 @@ class HrPayslipEmployees(models.TransientModel):
         }
         payslip = payslip_model.create(values)
         payslip._compute_name()
-        payslip.compute_sheet()
-        return payslip, "prepared"
+        return payslip
 
     def _lu_failure_text(self, error):
         message = " ".join(str(error).split())

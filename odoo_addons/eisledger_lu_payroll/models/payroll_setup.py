@@ -1,10 +1,20 @@
 """Small RPC adapter over existing payroll identities, diagnostics and attempts."""
 import json
+from decimal import Decimal, InvalidOperation
 
-from odoo import api, fields, models
+from odoo import Command, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
 from .payroll_case import _ISSUE_CODE_RE
+
+
+def _lu_input_rules():
+    """Input code treatments, reserved result codes and the SHA-256 pattern.
+
+    Imported lazily: lu_engine imports this module.
+    """
+    from .lu_engine import LU_COMPONENT_TREATMENTS, LU_RESULT_RULES, SHA256_RE
+    return LU_COMPONENT_TREATMENTS, LU_RESULT_RULES, SHA256_RE
 
 
 class PayrollSetupError(ValidationError):
@@ -145,6 +155,104 @@ class PayrollSetup(models.Model):
                                 'this contract using the evidenced company journal; do not create another run.')
                                % (contract.id, contract.journal_id.id or False, self.journal_id.id))
         return None
+
+    def record_period_inputs(self, paid_hours=None, inputs=None):
+        """Write evidenced month inputs on this case's draft payslip; never calculate.
+
+        ``paid_hours`` (decimal string or number) goes to ``lu_paid_hours``.
+        Each input is ``{code, name?, amount?, hours?, evidence_reference,
+        evidence_sha256}`` with an amount copied as printed; the code's fixed
+        tax/social treatment comes from ``LU_COMPONENT_TREATMENTS``. A line
+        that cannot be written is returned as an issue; the other lines are
+        still written. The draft payslip is created (uncalculated) with the
+        batch's deterministic request key, so ``prepare_maximally`` resumes it.
+        """
+        treatments, reserved, sha256_re = _lu_input_rules()
+        self.ensure_one()
+        result = {'case_id': self.id, 'payslip_id': None, 'paid_hours': None,
+                  'written': [], 'issues': []}
+        try:
+            payslip = self._period_inputs_payslip()
+        except (UserError, ValidationError) as error:
+            result['issues'].append({'code': getattr(error, 'payroll_issue_code', 'period_inputs_payslip'),
+                                     'detail': str(error)})
+            return result
+        result['payslip_id'] = payslip.id
+        if paid_hours not in (None, ''):
+            hours = self._period_input_decimal(paid_hours)
+            if hours is None or hours < 0:
+                result['issues'].append({'code': 'paid_hours_invalid',
+                                         'detail': 'Paid hours %r are not a non-negative decimal.' % (paid_hours,)})
+            else:
+                payslip.write({'lu_paid_hours': float(hours)})
+                result['paid_hours'] = str(hours)
+        seen = set()
+        for item in inputs or []:
+            code = item.get('code') if isinstance(item, dict) else None
+            if not isinstance(code, str) or code not in treatments or code in reserved:
+                result['issues'].append({'code': 'input_code_unsupported', 'input_code': code,
+                                         'detail': 'Input code %r is not a Luxembourg pay-component code.' % (code,)})
+                continue
+            if code in seen:
+                result['issues'].append({'code': 'input_code_duplicate', 'input_code': code,
+                                         'detail': 'Input code %s is given twice for this payslip; '
+                                                   'a payslip holds one line per code.' % code})
+                continue
+            seen.add(code)
+            amount = self._period_input_decimal(item.get('amount', '0') or '0')
+            hours = self._period_input_decimal(item.get('hours', '0') or '0')
+            if amount is None or hours is None or amount < 0 or hours < 0:
+                result['issues'].append({'code': 'input_value_invalid', 'input_code': code,
+                                         'detail': 'Input %s has a non-decimal or negative amount or hours.' % code})
+                continue
+            digest = item.get('evidence_sha256') or False
+            if digest and not sha256_re.fullmatch(digest):
+                result['issues'].append({'code': 'input_evidence_invalid', 'input_code': code,
+                                         'detail': 'Input %s evidence digest is not a lowercase SHA-256.' % code})
+                continue
+            values = {'name': item.get('name') or code, 'amount': float(amount),
+                      'lu_component_hours': float(hours),
+                      'lu_evidence_reference': item.get('evidence_reference') or False,
+                      'lu_evidence_sha256': digest}
+            line = payslip.input_line_ids.filtered(lambda existing: existing.code == code)[:1]
+            if line:
+                line.write(values)
+            else:
+                payslip.write({'input_line_ids': [Command.create(
+                    dict(values, code=code, contract_id=payslip.contract_id.id))]})
+            result['written'].append(code)
+        return result
+
+    def _period_inputs_payslip(self):
+        """The case's mutable payslip, created uncalculated when absent."""
+        self.ensure_one()
+        run = self._validate_linked_run()
+        payslip = self.payslip_id
+        wizard = self.env['hr.payslip.employees']
+        if not payslip:
+            diagnostic = self._contract_setup_issue()
+            if diagnostic:
+                raise PayrollSetupError(diagnostic['code'], diagnostic['detail'])
+            key = wizard._lu_batch_request_key(run, self.employee_id)
+            payslip = wizard._lu_existing_payslip(run, key)
+            if not payslip:
+                payslip = wizard.create({'employee_ids': [Command.set(self.employee_id.ids)]}
+                                        )._lu_create_draft_payslip(run, self.employee_id, key)
+        self._assert_prepared_payslip(payslip)
+        if payslip.state not in ('draft', 'verify') or payslip.lu_history_locked:
+            raise PayrollSetupError('period_inputs_finalized',
+                                    'The payslip is finalized; month inputs change only through a correction.')
+        return payslip
+
+    @api.model
+    def _period_input_decimal(self, value):
+        if isinstance(value, bool):
+            return None
+        try:
+            number = Decimal(str(value).strip())
+        except (InvalidOperation, ValueError):
+            return None
+        return number if number.is_finite() else None
 
     def _prepare_current_payslip(self):
         diagnostic = self._contract_setup_issue()

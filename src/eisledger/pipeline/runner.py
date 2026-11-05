@@ -1,0 +1,467 @@
+"""The Ralph loop: plain code, no managing agent (design card "The loop").
+
+1 pick the next story (open, every need passed, tries below max_tries)
+2a a code story runs its handler directly · 2b a model story runs a fresh session
+3 the runner re-runs check (the same function the session ran):
+  pass → passes · fail → tries + 1 · "cannot" accepted → blocked
+4 write prd.json (status, tries), progress.json (the round + note.json), run.json
+5 repeat until every story passed or was blocked.
+
+A model/API error or crash reruns the story with tries unchanged. Accepted
+results are locked: code keeps a copy and a hash, and restores any change.
+"""
+from __future__ import annotations
+
+import hashlib
+import importlib
+import json
+import os
+import shutil
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+from . import prd as prd_file
+from . import prompt as prompts
+from .lists import load_lists, write_lists
+from .sessions import PrivateCodexHome, SessionCrash, run_session
+from .story import Observation, StoryContext, StoryOutcome
+
+CODE_STORIES = ('post', 'payroll', 'reconcile', 'close')
+MAX_CRASHES = 2           # reruns per story after a crash, tries unchanged
+LOCKED = '.locked'        # results/.locked/<name>: code's copy of each accepted result
+# What a blocked step means for the client, in plain words (no story names).
+PLAIN = {'company': 'confirming your company details',
+         'documents': 'reading the attached documents',
+         'post': 'recording the documents as draft entries',
+         'payroll': 'preparing the payroll',
+         'reconcile': 'matching the bank lines',
+         'close': 'updating the VAT and year-end drafts',
+         'reply': 'writing this reply'}
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _default_check(story_id: str, job_dir: Path, workspace: Path | None = None):
+    from .check import check_story   # company, documents, reply only
+    return check_story(story_id, job_dir, workspace=workspace)
+
+
+def _default_handler(story_id: str) -> Callable[[StoryContext], StoryOutcome]:
+    return importlib.import_module(f'eisledger.pipeline.stories.{story_id}').run
+
+
+def _field(report, name, default):
+    return report.get(name, default) if isinstance(report, dict) else getattr(report, name, default)
+
+
+def schema_path() -> Path:
+    return prompts.context_dir() / 'session-final.schema.json'
+
+
+def copy_attachments(job: dict[str, Any], workspace: Path, job_dir: Path) -> list[str]:
+    """Put each attachment in jobs/<id>/attachments/, the only folder a session reads."""
+    folder = job_dir / 'attachments'
+    folder.mkdir(exist_ok=True)
+    names = []
+    for attachment in (job.get('message') or {}).get('attachments', []):
+        stored = attachment.get('stored_path')
+        source = (workspace / stored).resolve() if stored else None
+        if source is None or workspace.resolve() not in source.parents or not source.is_file():
+            continue
+        name = Path(str(attachment.get('filename') or source.name)).name or source.name
+        stem, suffix, n = Path(name).stem, Path(name).suffix, 1
+        while name in names:
+            n += 1
+            name = f'{stem}-{n}{suffix}'
+        target = folder / name
+        if not target.exists():
+            shutil.copyfile(source, target)
+        names.append(name)
+    return names
+
+
+class Pipeline:
+    def __init__(self, job_dir: Path, workspace: Path, job: dict[str, Any], client,
+                 command_builder, *, simulation_mode: bool = False,
+                 check: Callable | None = None, handlers: dict[str, Callable] | None = None,
+                 use_private_home: bool = True):
+        self.job_dir, self.workspace, self.job, self.client = Path(job_dir), Path(workspace), job, client
+        self.command_builder = command_builder
+        self.simulation_mode = simulation_mode
+        self.check = check or _default_check
+        self.handlers = handlers or {}
+        self.use_private_home = use_private_home
+        self.results = self.job_dir / 'results'
+        self.home: PrivateCodexHome | None = None
+
+    # ---------- locked results ----------
+    def _result_path(self, name: str) -> Path:
+        path = self.results / name
+        return path if name.endswith('.json') and path.is_file() else self.results / f'{name}.json'
+
+    def lock(self, run: dict[str, Any], names: list[str]) -> list[str]:
+        locked = []
+        (self.results / LOCKED).mkdir(parents=True, exist_ok=True)
+        for name in names:
+            path = self._result_path(name)
+            if not path.is_file() or path.name in run['locked']:
+                continue
+            shutil.copyfile(path, self.results / LOCKED / path.name)
+            run['locked'][path.name] = _sha(path)
+            path.chmod(0o444)
+            locked.append(path.name)
+        return locked
+
+    def enforce_locks(self, run: dict[str, Any]) -> list[dict[str, str]]:
+        """Restore any locked result a session changed or removed; report each one."""
+        failures = []
+        for name, digest in run['locked'].items():
+            path, copy = self.results / name, self.results / LOCKED / name
+            if path.is_file() and _sha(path) == digest:
+                continue
+            if path.is_symlink() or path.exists():
+                path.unlink()
+            shutil.copyfile(copy, path)
+            path.chmod(0o444)
+            failures.append({'file': name, 'check': 'a locked accepted result was changed; restored'})
+        return failures
+
+    # ---------- observations ----------
+    def _observations_path(self) -> Path:
+        return self.job_dir / 'observations.json'
+
+    def load_observations(self) -> list[dict[str, str]]:
+        """observations.json: a list of Observation.as_json(); the reply check reads it."""
+        path = self._observations_path()
+        return json.loads(path.read_text()) if path.exists() else []
+
+    def save_observations(self, story_id: str, items: list[Observation]) -> None:
+        """Replace this story's observations, keeping every other story's."""
+        stored = [row for row in self.load_observations() if row.get('story') != story_id]
+        stored += [item.as_json() for item in items]
+        prd_file._atomic_write(self._observations_path(), stored)
+
+    def observations(self) -> list[Observation]:
+        return [Observation(**row) for row in self.load_observations()]
+
+    def _result_observations(self, story_id: str, names: list[str]) -> list[Observation]:
+        out = []
+        for name in names:
+            path = self._result_path(name)
+            try:
+                data = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                continue
+            item_default = data.get('attachment') or path.name[:-len('.json')]
+            for row in data.get('observations') or []:
+                if isinstance(row, dict) and row.get('audience') in ('client', 'info', 'review') and row.get('text'):
+                    out.append(Observation(story_id, row['audience'], str(row.get('item') or item_default),
+                                           str(row['text']), str(row.get('source') or '')))
+        return out
+
+    # ---------- the loop ----------
+    def company(self) -> dict[str, Any]:
+        path = self.results / 'company.json'
+        try:
+            return json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+
+    def attachments(self) -> list[str]:
+        return sorted(p.name for p in (self.job_dir / 'attachments').iterdir()) \
+            if (self.job_dir / 'attachments').is_dir() else []
+
+    def run(self) -> dict[str, Any]:
+        self.results.mkdir(parents=True, exist_ok=True)
+        copy_attachments(self.job, self.workspace, self.job_dir)
+        prd = prd_file.write_prd(self.job_dir, self.job)
+        write_lists(self.job_dir, self.job, self.client)
+        run = prd_file.load_run(self.job_dir)
+        run['state'] = 'running'
+        prd_file.save_run(self.job_dir, run)
+        started = time.monotonic()
+        budget = float(os.getenv('EISLEDGER_AGENT_TIMEOUT_SECONDS', '1800'))
+        if budget <= 0:
+            raise ValueError('Agent timeout must be positive')
+        try:
+            if self.use_private_home and any(
+                    s['status'] in prd_file.RETRYABLE and s['id'] in prd_file.MODEL_STORIES
+                    for s in prd['stories']):
+                with PrivateCodexHome(self.job_dir, simulation_mode=self.simulation_mode) as home:
+                    self.home = home
+                    self._loop(prd, run, started, budget)
+                    home.state = 'completed'
+            else:
+                self._loop(prd, run, started, budget)
+        except Exception as exc:
+            run['state'] = 'failed'
+            run['error_type'] = type(exc).__name__
+            prd_file.save_run(self.job_dir, run)
+            raise
+        finally:
+            self.home = None
+        run['state'] = 'finished'
+        prd_file.save_run(self.job_dir, run)
+        return build_result(self.job_dir, prd, run, self.observations())
+
+    def _loop(self, prd, run, started, budget) -> None:
+        while True:
+            for story_id, reason in prd_file.propagate_blocks(prd).items():
+                run['blocked'][story_id] = reason
+            prd_file.save_prd(self.job_dir, prd)
+            prd_file.save_run(self.job_dir, run)
+            item = prd_file.pick_next(prd)
+            if item is None:
+                if not prd_file.finished(prd):
+                    raise RuntimeError('Pipeline stalled with open stories it cannot start')
+                return
+            if time.monotonic() - started >= budget:
+                raise TimeoutError('Accounting workflow deadline exceeded')
+            run['round'] += 1
+            run['story'] = item['id']
+            prd_file.save_run(self.job_dir, run)
+            try:
+                if item['id'] in CODE_STORIES or (item['id'] == 'documents' and not self.attachments()):
+                    entry = self._code_round(prd, run, item)
+                else:
+                    entry = self._model_round(prd, run, item, started, budget)
+            except SessionCrash as exc:
+                crashes = run['crashes'].get(item['id'], 0) + 1
+                run['crashes'][item['id']] = crashes
+                prd_file.append_progress(self.job_dir, {
+                    'round': run['round'], 'story': item['id'], 'model': self._model_name(item),
+                    'accepted': [], 'failed': [], 'learned': [], 'next': '',
+                    'crash': str(exc)[:300]})
+                if crashes > MAX_CRASHES:
+                    raise RuntimeError(f'{item["id"]} story crashed {crashes} times') from exc
+                continue  # rerun, tries unchanged
+            prd_file.append_progress(self.job_dir, entry)
+
+    def _model_name(self, item) -> str:
+        profile = prd_file.run_profile(item)
+        return profile[0] if profile else 'code'
+
+    # ---------- 2a code story ----------
+    def _code_round(self, prd, run, item) -> dict[str, Any]:
+        story_id = item['id']
+        if story_id == 'documents':   # nothing to do passes at once
+            outcome = StoryOutcome('passes', reason='no attachments')
+        else:
+            handler = self.handlers.get(story_id)
+            if handler is None:
+                try:
+                    handler = _default_handler(story_id)
+                except (ImportError, AttributeError):
+                    handler = None
+            if handler is None:
+                outcome = StoryOutcome('blocked', reason='story handler is not installed',
+                                       observations=[Observation(story_id, 'review', story_id,
+                                                                 'This step has no installed handler.')])
+            else:
+                ctx = StoryContext(self.job_dir, self.workspace, self.job, self.client, self.company())
+                try:
+                    outcome = handler(ctx)
+                except Exception as exc:
+                    raise SessionCrash(f'{story_id} handler raised {type(exc).__name__}') from exc
+                if not isinstance(outcome, StoryOutcome) or outcome.status not in ('passes', 'failed', 'blocked'):
+                    raise SessionCrash(f'{story_id} handler returned no StoryOutcome')
+        prd_file.add_try(prd, story_id)
+        failed = []
+        if outcome.status == 'failed':
+            failed = [{'file': story_id, 'check': outcome.reason or 'check failed'}]
+            if item['tries'] >= item['max_tries']:
+                self._block(prd, run, story_id, outcome.reason or 'check failed')
+            else:
+                prd_file.set_status(prd, story_id, 'failed')
+        elif outcome.status == 'blocked':
+            self._block(prd, run, story_id, outcome.reason or 'blocked')
+        else:
+            prd_file.set_status(prd, story_id, 'passes')
+        self.save_observations(story_id, list(outcome.observations))
+        if outcome.detail:
+            details = self.job_dir / 'story-details.json'
+            stored = json.loads(details.read_text()) if details.exists() else {}
+            stored[story_id] = outcome.detail
+            prd_file._atomic_write(details, stored)
+        prd_file.save_prd(self.job_dir, prd)
+        prd_file.save_run(self.job_dir, run)
+        return {'round': run['round'], 'story': story_id, 'model': 'code', 'status': item['status'],
+                'accepted': [], 'failed': failed, 'learned': [], 'next': '',
+                **({'reason': outcome.reason} if outcome.reason else {})}
+
+    def _block(self, prd, run, story_id, reason) -> None:
+        prd_file.set_status(prd, story_id, 'blocked')
+        run['blocked'][story_id] = reason
+
+    # ---------- 2b model story ----------
+    def _reference_values(self, story_id: str) -> dict[str, str]:
+        if story_id == 'company':
+            try:
+                facts = prompts.odoo_company_facts(self.client)
+            except Exception:
+                facts = {}
+            return prompts.company_values(self.job, facts)
+        if story_id == 'documents':
+            return prompts.documents_values(self.job, self.company(), load_lists(self.job_dir),
+                                            self.attachments())
+        return prompts.reply_values(self.job, self.company(), self.reply_observations(), self.stopped())
+
+    def stopped(self) -> str:
+        prd = prd_file.load_prd(self.job_dir)
+        if prd_file.story(prd, 'company')['status'] != 'blocked':
+            return ''
+        reason = prd_file.load_run(self.job_dir)['blocked'].get('company', '')
+        return 'The job was stopped before any posting. Missing company facts: ' + (reason or 'see questions')
+
+    def reply_observations(self) -> list[Observation]:
+        """Client + info observations, and one info line per blocked step."""
+        prd = prd_file.load_prd(self.job_dir)
+        out = [o for o in self.observations() if o.audience in ('client', 'info')]
+        for item in prd['stories']:
+            if item['status'] == 'blocked' and item['id'] not in ('company', 'reply'):
+                out.append(Observation(item['id'], 'info', PLAIN[item['id']], 'not completed yet'))
+        return out
+
+    def _model_round(self, prd, run, item, started, budget) -> dict[str, Any]:
+        story_id = item['id']
+        model, effort = prd_file.run_profile(item)
+        footer = ''
+        if self.simulation_mode:
+            from ..codex_workflow import SIMULATION_PROMPT_FOOTER
+            footer = SIMULATION_PROMPT_FOOTER
+        text = prompts.build_prompt(prd, story_id, prd_file.load_progress(self.job_dir),
+                                    self._reference_values(story_id), footer=footer)
+        for note in (self.job_dir / 'note.json', self.results / 'note.json'):
+            note.unlink(missing_ok=True)
+        answer, session = run_session(
+            self.job_dir, self.home, self.command_builder, story_id=story_id, round_no=run['round'],
+            model=model, effort=effort, prompt=text, schema=schema_path(), started=started, budget=budget)
+        note = self._take_note()
+        restored = self.enforce_locks(run)
+        report = self.check(story_id, self.job_dir, self.workspace)
+        ok = bool(_field(report, 'ok', False))
+        accepted = [str(name) for name in _field(report, 'accepted', []) or []]
+        failures = [{'file': str(_field(row, 'file', '')), 'check': str(_field(row, 'check', ''))}
+                     for row in (_field(report, 'failures', []) or [])]
+        newly_locked = self.lock(run, accepted)
+        if story_id == 'documents':
+            self.save_observations('documents', self._result_observations(
+                'documents', sorted(run['locked'])))
+        elif story_id == 'company':
+            self.save_observations('company', self._result_observations('company', ['company.json']))
+        prd_file.add_try(prd, story_id)
+        cannot = answer['status'] == 'cannot' and bool(answer['reason'])
+        if story_id == 'company' and cannot:
+            self._block(prd, run, story_id, answer['reason'])
+        elif ok:
+            prd_file.set_status(prd, story_id, 'passes')
+            if story_id == 'company':
+                from .company_facts import apply as apply_company_facts
+                written = apply_company_facts(self.client, self.job_dir)
+                if written:
+                    self.save_observations('company', [*self._result_observations(
+                        'company', ['company.json']), *written])
+        elif cannot:
+            self._block(prd, run, story_id, answer['reason'])
+        elif item['tries'] >= item['max_tries']:
+            self._block(prd, run, story_id, 'check still failing after the last try')
+        else:
+            prd_file.set_status(prd, story_id, 'failed')
+        prd_file.save_prd(self.job_dir, prd)
+        prd_file.save_run(self.job_dir, run)
+        entry = {'round': run['round'], 'story': story_id, 'model': model.split('-')[-1],
+                 'status': item['status'], 'accepted': accepted, 'failed': failures,
+                 'learned': note.get('learned', []), 'next': note.get('next', ''),
+                 'answer': answer, **({'locked': newly_locked} if newly_locked else {}),
+                 **({'restored': restored} if restored else {})}
+        if session.get('usage'):
+            entry['usage'] = session['usage']
+        return entry
+
+    def _take_note(self) -> dict[str, Any]:
+        """Copy the session's note.json (learned, next) and remove it for the next session."""
+        for path in (self.results / 'note.json', self.job_dir / 'note.json'):
+            if not path.is_file():
+                continue
+            try:
+                data = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                data = {}
+            path.unlink()
+            if isinstance(data, dict):
+                learned = data.get('learned', [])
+                learned = [learned] if isinstance(learned, str) else learned
+                return {'learned': [str(x)[:500] for x in learned if isinstance(x, (str, int, float))][:20]
+                        if isinstance(learned, list) else [],
+                        'next': str(data.get('next') or '')[:1000]}
+        return {}
+
+
+# ---------- result mapping (contracts.AgentResult) ----------
+def _reply(job_dir: Path) -> dict[str, Any]:
+    from ..contracts import Reply
+    data = json.loads((job_dir / 'results' / 'reply.json').read_text(encoding='utf-8'))
+    reply = {'language': data.get('language'), 'subject': data.get('subject'), 'body': data.get('body')}
+    if reply['language'] not in ('en', 'fr', 'de', 'lb'):
+        reply['language'] = None
+    return Reply.model_validate(reply).model_dump()
+
+
+def build_result(job_dir: Path, prd: dict[str, Any], run: dict[str, Any],
+                 observations: list[Observation]) -> dict[str, Any]:
+    """Map the finished pipeline to the existing AgentResult so delivery is unchanged."""
+    job_dir = Path(job_dir)
+    if prd_file.story(prd, 'reply')['status'] != 'passes':
+        raise RuntimeError('The reply story did not pass; no client reply to deliver')
+    details_path = job_dir / 'story-details.json'
+    details = json.loads(details_path.read_text()) if details_path.exists() else {}
+    client = [o for o in observations if o.audience == 'client']
+    review = [o for o in observations if o.audience == 'review']
+    blocked = {item['id']: run['blocked'].get(item['id'], '') for item in prd['stories']
+               if item['status'] == 'blocked'}
+    risks = [f'needs_client_input: {o.item}: {o.text}' for o in client]
+    risks += [f'needs_review: {o.item}: {o.text}' for o in review]
+    risks += [f'needs_review: {story_id} story blocked: {reason}' for story_id, reason in blocked.items()]
+    if 'company' in blocked:
+        risks.insert(0, f'needs_client_input: company facts: {blocked["company"]}')
+    payroll = details.get('payroll') or {}
+    close = details.get('close') or {}
+    odoo_records = [row for story_id in ('post', 'payroll', 'reconcile', 'close')
+                    for row in (details.get(story_id) or {}).get('odoo_records', [])
+                    if isinstance(row, dict) and {'model', 'reference', 'action'} <= set(row)]
+    status = 'needs_client_input' if client or 'company' in blocked else 'bookkeeping_in_progress'
+    result = {
+        'schema_version': 2, 'status': status,
+        'filing_preparations': list(close.get('filing_preparations') or []),
+        'reply': _reply(job_dir),
+        'summary': {
+            'actions': [f'{o.item}: {o.text}'[:500] for o in observations if o.audience == 'info'],
+            'missing_information': [f'{o.item}: {o.text}'[:500] for o in client]
+                                   + ([blocked['company']] if 'company' in blocked else []),
+            'odoo_records': [{'model': str(r['model']), 'reference': str(r['reference']),
+                              'action': str(r['action'])} for r in odoo_records],
+            'risks': risks,
+            'payroll_case_ids': list(payroll.get('payroll_case_ids') or []),
+            'payroll_client_document_issues': list(payroll.get('payroll_client_document_issues') or []),
+            'payroll_review_packages': list(payroll.get('payroll_review_packages') or []),
+            'odoo_context': {},
+        },
+    }
+    from ..contracts import AgentResult
+    AgentResult.model_validate(result)
+    return result
+
+
+def run_pipeline(job_dir: Path, workspace: Path, job: dict[str, Any], client, command_builder,
+                 *, simulation_mode: bool = False, check: Callable | None = None,
+                 handlers: dict[str, Callable] | None = None, use_private_home: bool = True) -> dict[str, Any]:
+    """Run the staged pipeline for one job; returns an AgentResult-shaped dict.
+
+    command_builder(final_path, *, model, effort, workspace, output_schema) -> argv
+    for one fresh `codex exec` session. check / handlers are injectable for tests.
+    """
+    return Pipeline(job_dir, workspace, job, client, command_builder, simulation_mode=simulation_mode,
+                    check=check, handlers=handlers, use_private_home=use_private_home).run()

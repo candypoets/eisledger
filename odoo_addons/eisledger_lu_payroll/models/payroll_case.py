@@ -753,7 +753,9 @@ class LuxembourgPayrollCase(models.Model):
                 "agent_action",
                 "unsupported_partial_period",
                 "payslip_calculation",
-                "Implement and run the evidenced daily-withholding and partial-period calculation",
+                "Official ACD daily withholding table (partial-period tax scale) "
+                "added to the statutory parameters; without it starter, leaver "
+                "and partial-month payslips are not calculated",
                 _(
                     "Payroll preparation for this partial period is still in progress; "
                     "no additional document has been requested at this stage."

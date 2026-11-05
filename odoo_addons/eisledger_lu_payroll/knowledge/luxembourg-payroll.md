@@ -322,9 +322,13 @@ Retain every calculation digest, accounting move, PDF and correction artifact.
 ## Fail-closed boundary
 
 - Calculation is rejected for a non-calendar or partial month, a mid-month starter or
-  leaver, an overlapping concurrent contract for the employee and company, a pay date
-  outside the effective rule pack, a non-EUR Luxembourg company, or an input whose
+  leaver, a contract running at the same time as another contract of the employee, a pay
+  date before the first parameter record, a non-EUR Luxembourg company, or an input whose
   statutory classification is unresolved.
+- A month after the last confirmed parameter date (`PARAMETERS_CONFIRMED_TO`) is
+  calculated with the newest, open-ended parameter record as a draft carrying the
+  blocking `statutory_parameters_unconfirmed` issue; it is never finalized, declared or
+  paid until the official record for that month is added.
 - A calculation may be retained as a draft but cannot be finalized when minimum-wage
   classification evidence or prior immutable YTD is missing, a notice indemnity lacks its
   represented-month allocation, annual ordinary semi-net is missing for non-periodic

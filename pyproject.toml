@@ -31,6 +31,8 @@ eisledger-statec-import = "eisledger.company_research:main"
 eisledger-agent = "eisledger.agent_runner:main"
 eisledger-odoo = "eisledger.odoo_cli:main"
 eisledger-odoo-upgrade = "eisledger.odoo_upgrade:main"
+check = "eisledger.pipeline.check:main"
+pcn = "eisledger.pipeline.pcn:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/eisledger"]

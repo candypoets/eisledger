@@ -1453,6 +1453,70 @@ class TestLuxembourgPayrollPreparationCase(TransactionCase):
         self.assertEqual(case.payslip_id.move_id.state, 'posted')
         self.assertEqual(original.issue_ids.category, 'client_document')
 
+    def test_pipeline_inputs_are_written_before_the_first_calculation(self):
+        employee, _contract = self._employee('pipeline-inputs')
+        model = self.env['eisledger.lu.payroll.case']
+        setup = model.ensure_period_cases('2025-01-01', '2025-01-31', '<pipeline-inputs@test>')
+        case = model.browse(setup['cases'][0]['case_id'])
+        digest = hashlib.sha256(b'timesheet').hexdigest()
+
+        result = case.record_period_inputs(paid_hours='173', inputs=[
+            {'code': 'LU_GRATUITY', 'amount': '100.00', 'name': 'Bonus',
+             'evidence_reference': 'inbox/abc/01_timesheet.pdf p.1', 'evidence_sha256': digest},
+            {'code': 'LU_NET', 'amount': '1'},
+        ])
+
+        slip = self.env['hr.payslip'].browse(result['payslip_id'])
+        self.assertEqual(slip.state, 'draft')
+        self.assertFalse(slip.lu_statutory_result)
+        self.assertFalse(case.attempt_ids)
+        self.assertEqual(result['written'], ['LU_GRATUITY'])
+        self.assertEqual(result['issues'][0]['code'], 'input_code_unsupported')
+        line = slip.input_line_ids.filtered(lambda item: item.code == 'LU_GRATUITY')
+        self.assertEqual((line.amount, line.lu_evidence_sha256), (100.0, digest))
+        self.assertEqual(slip.lu_paid_hours, 173.0)
+        # A rerun rewrites the same line rather than adding a duplicate code.
+        case.record_period_inputs(inputs=[{'code': 'LU_GRATUITY', 'amount': '100.00',
+                                           'evidence_reference': 'x', 'evidence_sha256': digest}])
+        self.assertEqual(len(slip.input_line_ids.filtered(lambda item: item.code == 'LU_GRATUITY')), 1)
+
+        case.prepare_maximally()
+        self.assertEqual(case.payslip_id, slip)
+        self.assertTrue(slip.lu_statutory_result)
+
+    def test_month_past_confirmed_parameters_is_a_held_draft(self):
+        employee, _contract = self._employee('pipeline-2027')
+        case = self._case('pipeline-2027', employee, date_from='2027-01-01', date_to='2027-01-31')
+
+        case.prepare_maximally()
+
+        self.assertTrue(case.payslip_id)
+        self.assertNotEqual(case.payslip_id.state, 'done')
+        self.assertFalse(case.payslip_id.move_id)
+        issue = case.latest_attempt_id.issue_ids.filtered(
+            lambda item: item.code == 'statutory_parameters_unconfirmed')
+        self.assertEqual(issue.category, 'agent_action')
+        self.assertTrue(issue.blocks_finalization)
+        self.assertIn('2027-01', issue.technical_details)
+        self.assertIn('parameters unconfirmed for 2027-01', case.payslip_id.lu_finalization_blockers)
+
+    def test_closed_predecessor_is_sequential_not_concurrent(self):
+        employee, contract = self._employee('pipeline-renewal')
+        contract.write({'date_end': '2025-01-14'})
+        contract.copy({'name': 'Renewal pipeline', 'date_start': '2025-01-15', 'date_end': False,
+                       'state': 'open'})
+        case = self._case('pipeline-renewal', employee)
+
+        case.prepare_maximally()
+
+        # The refusal names the missing daily withholding table, not concurrency.
+        codes = case.latest_attempt_id.issue_ids.mapped('code')
+        self.assertIn('unsupported_partial_period', codes)
+        self.assertNotIn('concurrent_employment_aggregation', codes)
+        issue = case.latest_attempt_id.issue_ids.filtered(
+            lambda item: item.code == 'unsupported_partial_period')
+        self.assertIn('ACD daily withholding table', issue.required_fact_or_document)
+
 
 def employee_number(value):
     """Stable five-digit test suffix without depending on Python hash randomisation."""

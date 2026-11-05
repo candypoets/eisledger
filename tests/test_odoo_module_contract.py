@@ -86,3 +86,16 @@ def test_images_bake_the_addons_and_never_mount_host_copies():
     assert '/mnt/extra-addons' not in compose and 'ODOO_HOST_ADDONS' not in compose
     assert '--addons-path=/opt/eisledger-addons,' in compose
     assert "'--db-filter=^acct_tnt_[a-f0-9]{20}$$'" in compose
+
+
+def test_bank_reconciliation_modules_are_managed_in_dependency_order():
+    modules = managed_modules()
+    reconcile = ['account_statement_base', 'account_reconcile_model_oca',
+                 'account_reconcile_oca', 'eisledger_bank_reconcile']
+    assert all(module in modules for module in reconcile)
+    # Every repository dependency of a managed module is listed before it.
+    for position, module in enumerate(modules):
+        for dependency in manifest(module).get('depends', []):
+            if dependency in modules:
+                assert modules.index(dependency) < position, (dependency, module)
+    assert manifest('eisledger_bank_reconcile')['depends'] == ['account_reconcile_oca', 'eisledger_currency_rates']

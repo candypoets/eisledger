@@ -1,0 +1,400 @@
+"""Results format: the shape of results/<attachment>.json, company.json and reply.json.
+
+Structural validation only (types, enums, required fields, decimal strings, dates,
+file + page citations). The rules that need the job's lists (PCN leaves, TAXES,
+POSTED, CONTRACTS, INPUT_CODES, page counts) are in check.py. Every function
+returns plain messages, one per problem, worded for the session to fix.
+
+results/<attachment>.json
+  {"attachment", "kind": invoice|bank_statement|payroll|other, "work": {...},
+   "observations": [{"audience": client|info|review, "item", "text", "source": "file p.N"}]}
+results/company.json
+  {"name"|"rcs"|"vat"|"vat_regime"|"fiscal_year"|"managers"|"company_size":
+       {"value", "evidence": "<STATEC filing id>" | "<file> p.N"},
+   "cannot": {fact: {"reason", "looked": [where]}},
+   "conflicts": [{"fact", "values": [{"value", "evidence"}, ...]}],
+   "observations": [...]}
+results/reply.json
+  {"language": en|fr|de|lb, "subject", "body"}
+"""
+from __future__ import annotations
+
+import re
+from datetime import date
+from typing import Any
+
+from .story import RESULT_KINDS
+
+AUDIENCES = ('client', 'info', 'review')
+DIRECTIONS = ('purchase', 'sale')
+OTHER_REASONS = ('irrelevant', 'duplicate', 'unreadable')
+REPLY_LANGUAGES = ('en', 'fr', 'de', 'lb')
+# The facts the company story establishes. vat_regime is the VAT filing regime
+# (res.company.l10n_lu_vat_filing_regime); fiscal year and size feed close.
+COMPANY_FACTS = ('name', 'rcs', 'vat', 'vat_regime', 'fiscal_year', 'managers', 'company_size')
+VAT_REGIMES = ('annual', 'quarterly', 'monthly')
+NEW_PERSON_FIELDS = ('name', 'date_start', 'hours_per_month', 'wage', 'scheme', 'minimum_wage_status')
+# A value may also cite the mail body (it is context for every attachment), as page 1.
+MAIL_SOURCE = 'mail'
+
+DECIMAL = re.compile(r'-?\d+(\.\d+)?')
+SOURCE_TEXT = re.compile(r'^(?P<file>.+?)\s+p\.?\s*(?P<page>\d+)$')
+
+
+def is_decimal(value: Any) -> bool:
+    """A decimal string: digits, optional sign and point; no thousands separator or currency."""
+    return isinstance(value, str) and DECIMAL.fullmatch(value) is not None
+
+
+def iso_date(value: Any) -> date | None:
+    if not isinstance(value, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def parse_source(value: Any) -> tuple[str, int] | None:
+    """{"file", "page"} or "file p.N" → (file, page)."""
+    if isinstance(value, dict):
+        file, page = value.get('file'), value.get('page')
+        if _text(file) and isinstance(page, int) and not isinstance(page, bool):
+            return file, page
+        return None
+    if isinstance(value, str):
+        match = SOURCE_TEXT.match(value.strip())
+        if match:
+            return match['file'], int(match['page'])
+    return None
+
+
+class Collector:
+    """Gathers messages and every (where, file, page) citation for check.py to verify."""
+
+    def __init__(self) -> None:
+        self.problems: list[str] = []
+        self.citations: list[tuple[str, str, int]] = []
+
+    def fail(self, message: str) -> None:
+        self.problems.append(message)
+
+    def cite(self, where: str, value: Any) -> None:
+        parsed = parse_source(value)
+        if parsed is None:
+            self.fail(f'{where}: source must be {{"file", "page"}} (or "file p.N"), got {value!r}')
+        else:
+            self.citations.append((where, *parsed))
+
+    def decimal(self, where: str, value: Any) -> None:
+        if not is_decimal(value):
+            self.fail(f'{where}: {value!r} is not a decimal string as printed (digits, optional - and .; no thousands separator, no currency)')
+
+    def date(self, where: str, value: Any) -> date | None:
+        parsed = iso_date(value)
+        if parsed is None:
+            self.fail(f'{where}: {value!r} is not a date YYYY-MM-DD')
+        return parsed
+
+    def text(self, where: str, value: Any) -> None:
+        if not _text(value):
+            self.fail(f'{where}: missing')
+
+
+def validate_observations(c: Collector, observations: Any, *, require_source: bool = True) -> None:
+    if not isinstance(observations, list):
+        c.fail('observations: must be a list')
+        return
+    for i, obs in enumerate(observations):
+        where = f'observations[{i}]'
+        if not isinstance(obs, dict):
+            c.fail(f'{where}: must be an object')
+            continue
+        if obs.get('audience') not in AUDIENCES:
+            c.fail(f'{where}.audience: {obs.get("audience")!r} is not one of {", ".join(AUDIENCES)}')
+        c.text(f'{where}.item', obs.get('item'))
+        c.text(f'{where}.text', obs.get('text'))
+        if require_source or obs.get('source'):
+            c.cite(f'{where}.source', obs.get('source'))
+
+
+def _invoice(c: Collector, work: dict[str, Any]) -> None:
+    if work.get('direction') not in DIRECTIONS:
+        c.fail(f'direction: {work.get("direction")!r} is not purchase or sale')
+    c.text('number', work.get('number'))
+    c.date('date', work.get('date'))
+    partner = work.get('partner')
+    if not isinstance(partner, dict) or not _text(partner.get('name')):
+        c.fail('partner.name: missing')
+    if not isinstance(work.get('currency'), str) or not re.fullmatch(r'[A-Z]{3}', work['currency']):
+        c.fail(f'currency: {work.get("currency")!r} is not an ISO code like EUR')
+    c.decimal('total', work.get('total'))
+    c.cite('source', work.get('source'))
+    lines = work.get('lines')
+    if not isinstance(lines, list) or not lines:
+        c.fail('lines: at least one line')
+        return
+    for i, line in enumerate(lines, start=1):
+        where = f'line {i}'
+        if not isinstance(line, dict):
+            c.fail(f'{where}: must be an object')
+            continue
+        c.text(f'{where}: description', line.get('description'))
+        if not isinstance(line.get('pcn'), str) or not line['pcn'].isdigit():
+            c.fail(f'{where}: pcn {line.get("pcn")!r} is not a PCN code')
+        if line.get('tax_id') in (None, '') or isinstance(line.get('tax_id'), bool):
+            c.fail(f'{where}: tax_id missing (a tax id from TAXES)')
+        c.decimal(f'{where}: amount', line.get('amount'))
+        c.cite(f'{where}', line.get('source'))
+
+
+def _bank(c: Collector, work: dict[str, Any]) -> None:
+    if not isinstance(work.get('currency'), str) or not re.fullmatch(r'[A-Z]{3}', work['currency']):
+        c.fail(f'currency: {work.get("currency")!r} is not an ISO code like EUR')
+    if 'iban' in work and not _text(work['iban']):
+        c.fail('iban: empty; leave it out when not printed')
+    pages = work.get('pages')
+    if not isinstance(pages, list) or not pages:
+        c.fail('pages: at least one page with opening, closing and lines')
+        return
+    seen = set()
+    for i, page in enumerate(pages):
+        if not isinstance(page, dict):
+            c.fail(f'pages[{i}]: must be an object')
+            continue
+        number = page.get('page')
+        if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+            c.fail(f'pages[{i}].page: {number!r} is not a page number')
+            continue
+        where = f'page {number}'
+        if number in seen:
+            c.fail(f'{where}: listed twice')
+        seen.add(number)
+        c.decimal(f'{where}: opening', page.get('opening'))
+        c.decimal(f'{where}: closing', page.get('closing'))
+        lines = page.get('lines')
+        if not isinstance(lines, list):
+            c.fail(f'{where}: lines must be a list')
+            continue
+        for j, line in enumerate(lines, start=1):
+            if not isinstance(line, dict):
+                c.fail(f'{where} line {j}: must be an object')
+                continue
+            c.date(f'{where} line {j}: date', line.get('date'))
+            c.decimal(f'{where} line {j}: amount', line.get('amount'))
+            c.text(f'{where} line {j}: label', line.get('label'))
+
+
+def _month_bounds(month: Any) -> tuple[date, date] | None:
+    if not isinstance(month, str) or not re.fullmatch(r'\d{4}-\d{2}', month):
+        return None
+    year, mon = int(month[:4]), int(month[5:])
+    if not 1 <= mon <= 12:
+        return None
+    first = date(year, mon, 1)
+    last = date(year + (mon == 12), mon % 12 + 1, 1).toordinal() - 1
+    return first, date.fromordinal(last)
+
+
+def _payroll(c: Collector, work: dict[str, Any]) -> None:
+    bounds = _month_bounds(work.get('month'))
+    if bounds is None:
+        c.fail(f'month: {work.get("month")!r} is not YYYY-MM')
+    people = work.get('people')
+    if not isinstance(people, list) or not people:
+        c.fail('people: at least one person')
+        return
+    for i, person in enumerate(people, start=1):
+        if not isinstance(person, dict):
+            c.fail(f'person {i}: must be an object')
+            continue
+        known, new = person.get('employee_id'), person.get('new')
+        label = (f'employee {known}' if known not in (None, '')
+                 else f'new {new.get("name")}' if isinstance(new, dict) and _text(new.get('name')) else f'person {i}')
+        if (known in (None, '')) == (new is None):
+            c.fail(f'{label}: give either employee_id (from CONTRACTS) or new, not both or neither')
+        if new is not None:
+            if not isinstance(new, dict):
+                c.fail(f'{label}: new must be an object')
+            else:
+                cannot = {**(person.get('cannot') or {}), **(new.get('cannot') or {})}
+                for name in NEW_PERSON_FIELDS:
+                    value = new.get(name)
+                    if value in (None, ''):
+                        if not _text(cannot.get(name)):
+                            c.fail(f'{label}: {name} missing; give it, or cannot with the reason')
+                    elif name == 'date_start':
+                        c.date(f'{label}: date_start', value)
+                    elif name in ('hours_per_month', 'wage'):
+                        c.decimal(f'{label}: {name}', value)
+                    else:
+                        c.text(f'{label}: {name}', value)
+                for name in ('ccss_matricule', 'tax_card'):
+                    if name in new and not _text(new[name]) and not isinstance(new[name], dict):
+                        c.fail(f'{label}: {name} empty; leave it out when not shown')
+        if 'paid_hours' in person:
+            c.decimal(f'{label}: paid_hours', person['paid_hours'])
+        absences = person.get('absences', [])
+        if not isinstance(absences, list):
+            c.fail(f'{label}: absences must be a list')
+            absences = []
+        for j, absence in enumerate(absences, start=1):
+            where = f'{label} absence {j}'
+            if not isinstance(absence, dict):
+                c.fail(f'{where}: must be an object')
+                continue
+            c.text(f'{where}: kind', absence.get('kind'))
+            first = c.date(f'{where}: first_day', absence.get('first_day'))
+            last = c.date(f'{where}: last_day', absence.get('last_day'))
+            if first and last and first > last:
+                c.fail(f'{where}: first_day {first} is after last_day {last}')
+            if bounds:
+                for day in (first, last):
+                    if day and not bounds[0] <= day <= bounds[1]:
+                        c.fail(f'{where}: {day} is outside {work["month"]}')
+            c.cite(where, absence.get('source'))
+        if absences and 'paid_hours' not in person:
+            c.fail(f'{label}: paid_hours missing; give them when there is any absence')
+        inputs = person.get('inputs', [])
+        if not isinstance(inputs, list):
+            c.fail(f'{label}: inputs must be a list')
+            inputs = []
+        for j, item in enumerate(inputs, start=1):
+            where = f'{label} input {j}'
+            if not isinstance(item, dict):
+                c.fail(f'{where}: must be an object')
+                continue
+            c.text(f'{where}: code', item.get('code'))
+            if 'hours' not in item and 'amount' not in item:
+                c.fail(f'{where}: hours or an amount as printed')
+            for key in ('hours', 'amount'):
+                if key in item:
+                    c.decimal(f'{where}: {key}', item[key])
+            c.cite(where, item.get('source'))
+        change = person.get('contract_change')
+        if change is not None:
+            if not isinstance(change, dict):
+                c.fail(f'{label}: contract_change must be an object')
+            else:
+                given = [k for k in ('date_start', 'date_end', 'renewal_date') if k in change]
+                if not given:
+                    c.fail(f'{label}: contract_change needs a start, end or renewal date')
+                for key in given:
+                    c.date(f'{label}: contract_change {key}', change[key])
+                if 'parallel' in change and not isinstance(change['parallel'], bool):
+                    c.fail(f'{label}: contract_change parallel must be true or false')
+                c.cite(f'{label}: contract_change', change.get('source'))
+
+
+def _other(c: Collector, work: dict[str, Any]) -> None:
+    reason = work.get('reason')
+    if reason not in OTHER_REASONS:
+        c.fail(f'reason: {reason!r} is not one of {", ".join(OTHER_REASONS)}')
+    if reason == 'duplicate' and not _text(work.get('duplicate_of')):
+        c.fail('duplicate_of: a duplicate names its POSTED match')
+
+
+KIND_VALIDATORS = {'invoice': _invoice, 'bank_statement': _bank, 'payroll': _payroll, 'other': _other}
+
+
+def validate_document(data: Any, attachment: str) -> Collector:
+    """Structure of results/<attachment>.json."""
+    c = Collector()
+    if not isinstance(data, dict):
+        c.fail('not a JSON object in the results format')
+        return c
+    if data.get('attachment') != attachment:
+        c.fail(f'attachment: {data.get("attachment")!r} must be {attachment!r}')
+    kind = data.get('kind')
+    if kind not in RESULT_KINDS:
+        c.fail(f'kind: {kind!r} is not one of {", ".join(RESULT_KINDS)}')
+        return c
+    work = data.get('work')
+    if not isinstance(work, dict):
+        c.fail('work: must be an object')
+    else:
+        KIND_VALIDATORS[kind](c, work)
+    validate_observations(c, data.get('observations', []))
+    return c
+
+
+def validate_company(data: Any) -> Collector:
+    c = Collector()
+    if not isinstance(data, dict):
+        c.fail('not a JSON object')
+        return c
+    cannot = data.get('cannot', {})
+    conflicts = data.get('conflicts', [])
+    if not isinstance(cannot, dict):
+        c.fail('cannot: must be an object {fact: {"reason", "looked"}}')
+        cannot = {}
+    if not isinstance(conflicts, list):
+        c.fail('conflicts: must be a list')
+        conflicts = []
+    conflicted = set()
+    for i, conflict in enumerate(conflicts):
+        values = conflict.get('values') if isinstance(conflict, dict) else None
+        fact = conflict.get('fact') if isinstance(conflict, dict) else None
+        if fact not in COMPANY_FACTS:
+            c.fail(f'conflicts[{i}].fact: {fact!r} is not one of {", ".join(COMPANY_FACTS)}')
+            continue
+        conflicted.add(fact)
+        if not isinstance(values, list) or len(values) < 2:
+            c.fail(f'conflicts {fact}: list every disagreeing value, at least two')
+            continue
+        for j, value in enumerate(values):
+            if not isinstance(value, dict) or value.get('value') in (None, '', []):
+                c.fail(f'conflicts {fact} value {j + 1}: missing value')
+            else:
+                _evidence(c, f'conflicts {fact} value {j + 1}', value.get('evidence'))
+    for fact in COMPANY_FACTS:
+        entry = data.get(fact)
+        if fact in cannot:
+            why = cannot[fact]
+            if not isinstance(why, dict) or not _text(why.get('reason')) or not why.get('looked'):
+                c.fail(f'cannot {fact}: give the reason and where you looked')
+            if entry is not None:
+                c.fail(f'{fact}: both a value and cannot')
+            continue
+        if fact in conflicted:
+            if entry is not None:
+                c.fail(f'{fact}: sources disagree; list them in conflicts and choose none')
+            continue
+        if not isinstance(entry, dict) or entry.get('value') in (None, '', []):
+            c.fail(f'{fact}: missing; give a value with evidence, list a conflict, or cannot with where you looked')
+            continue
+        if fact == 'vat_regime' and entry['value'] not in VAT_REGIMES:
+            c.fail(f'vat_regime: {entry["value"]!r} is not one of {", ".join(VAT_REGIMES)}')
+        if fact == 'managers' and not (isinstance(entry['value'], list) and all(_text(v) for v in entry['value'])):
+            c.fail('managers: value must be a list of names')
+        _evidence(c, fact, entry.get('evidence'))
+    validate_observations(c, data.get('observations', []), require_source=False)
+    return c
+
+
+def _evidence(c: Collector, where: str, evidence: Any) -> None:
+    """A STATEC filing id, or a file + page (which check.py verifies)."""
+    if not _text(evidence) and not isinstance(evidence, dict):
+        c.fail(f'{where}: evidence missing (a STATEC filing id, or file + page)')
+        return
+    parsed = parse_source(evidence)
+    if parsed is not None:
+        c.citations.append((where, *parsed))
+    elif isinstance(evidence, dict):
+        c.fail(f'{where}: evidence must be {{"file", "page"}} or a STATEC filing id')
+
+
+def validate_reply(data: Any) -> Collector:
+    c = Collector()
+    if not isinstance(data, dict):
+        c.fail('not a JSON object')
+        return c
+    if data.get('language') not in REPLY_LANGUAGES:
+        c.fail(f'language: {data.get("language")!r} is not one of {", ".join(REPLY_LANGUAGES)}')
+    c.text('subject', data.get('subject'))
+    c.text('body', data.get('body'))
+    return c

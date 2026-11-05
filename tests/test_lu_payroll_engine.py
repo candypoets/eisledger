@@ -191,8 +191,39 @@ def test_parameters_are_effective_dated_at_the_may_2025_index_change(
 
     with pytest.raises(ValueError, match="parameters"):
         calculator.parameters_for("2024-12-31")
-    with pytest.raises(ValueError, match="parameters"):
-        calculator.parameters_for("2027-01-01")
+
+
+def test_newest_parameters_are_open_ended_but_unconfirmed_after_2026(
+    calculator: ModuleType,
+) -> None:
+    newest = calculator.parameters_for("2026-12-31")
+    later = calculator.parameters_for("2027-01-31")
+
+    # The newest record carries forward unchanged; only confirmation differs.
+    assert later is newest
+    assert newest.valid_to is None
+    assert newest.payload()["valid_to"] is None
+    assert (newest.index, newest.social_minimum_wage) == (D("992.24"), D("2771.33"))
+    assert calculator.PARAMETERS_CONFIRMED_TO.isoformat() == "2026-12-31"
+    assert calculator.parameters_confirmed("2026-12-31")
+    assert not calculator.parameters_confirmed("2027-01-01")
+
+
+def test_a_month_after_the_confirmed_date_still_computes_a_draft(
+    calculator: ModuleType,
+) -> None:
+    december = calculator.calculate_payroll(
+        _payload([_component("3500.00")], payroll_date="2026-12-31", cis=True, co2=True)
+    )
+    january = calculator.calculate_payroll(
+        _payload([_component("3500.00")], payroll_date="2027-01-31", cis=True, co2=True)
+    )
+
+    assert january["amounts"] == december["amounts"]
+    assert january["parameters"] == december["parameters"]
+    assert calculator.employee_tax_credits(D("3500.00"), 2027) == (
+        calculator.employee_tax_credits(D("3500.00"), 2026)
+    )
 
 
 @pytest.mark.parametrize(

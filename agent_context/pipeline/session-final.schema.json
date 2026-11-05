@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pipeline session final answer",
+  "description": "done: the story's work is written under results/ and check passes. cannot: an acceptance criterion cannot be met from the evidence; reason says why and where you looked.",
+  "type": "object",
+  "properties": {
+    "status": {"type": "string", "enum": ["done", "cannot"]},
+    "reason": {"type": "string", "description": "Empty when done. For cannot: the missing fact or document, and where you looked."}
+  },
+  "required": ["status", "reason"],
+  "additionalProperties": false
+}

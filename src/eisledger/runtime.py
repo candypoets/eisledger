@@ -70,6 +70,9 @@ class DockerAgentRuntime:
                 "EISLEDGER_COMPANY_RESEARCH_URL", "http://company-research:8080"
             ),
         }
+        # Orchestrator-owned runner choice; never read from job or mail content.
+        if os.getenv("EISLEDGER_PIPELINE") == "staged":
+            environment["EISLEDGER_PIPELINE"] = "staged"
         if self.engine == "codex":
             model, reasoning = profile_for_job(job_path)
             if reasoning is not None:

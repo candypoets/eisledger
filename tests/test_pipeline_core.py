@@ -1,0 +1,495 @@
+"""Staged pipeline core: prd.json, the loop, sessions, prompts, lists, result mapping.
+
+A fake command builder runs a small Python script instead of codex: it plays one
+scripted session per call (writes files, a final answer, CLI events). check and
+the code-story handlers are stubbed; no Odoo, no Codex.
+"""
+import json
+import re
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from eisledger.contracts import AgentResult
+from eisledger.pipeline import prd as prd_file
+from eisledger.pipeline import prompt as prompts
+from eisledger.pipeline.lists import LIST_NAMES, leaf_of_account, write_lists
+from eisledger.pipeline.runner import run_pipeline
+from eisledger.pipeline.story import Observation, StoryOutcome
+
+FAKE_CODEX = r'''
+import json, os, sys, uuid
+from pathlib import Path
+final, scenario = Path(sys.argv[1]), Path(sys.argv[2])
+story = os.environ['EISLEDGER_PIPELINE_STORY']
+job = Path(os.environ['EISLEDGER_JOB_DIR'])
+counter = scenario.with_suffix('.calls')
+calls = json.loads(counter.read_text()) if counter.exists() else []
+index = sum(1 for c in calls if c['story'] == story)
+prompt = sys.stdin.read()
+calls.append({'story': story, 'argv': sys.argv[3:], 'prompt': prompt,
+              'path': os.environ['PATH'].split(os.pathsep)[0],
+              'odoo_secret': 'EISLEDGER_ODOO_SECRET' in os.environ})
+counter.write_text(json.dumps(calls))
+plays = json.loads(scenario.read_text())[story]
+play = plays[min(index, len(plays) - 1)]
+print(json.dumps({'type': 'thread.started', 'thread_id': str(uuid.uuid4())}))
+for rel, content in play.get('files', {}).items():
+    path = job / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        path.chmod(0o644)
+    path.write_text(content if isinstance(content, str) else json.dumps(content))
+if play.get('turn_failed'):
+    print(json.dumps({'type': 'turn.failed', 'error': {'message': 'boom'}}))
+if 'final' in play:
+    final.write_text(json.dumps(play['final']))
+sys.exit(play.get('exit', 0))
+'''
+
+DONE = {'status': 'done', 'reason': ''}
+COMPANY = {'facts': {'name': {'value': 'Acme Sarl', 'evidence': 'statec 1'}}, 'conflicts': [],
+           'observations': []}
+REPLY = {'language': 'en', 'subject': 'Re: March', 'body': 'Hello, we recorded March.'}
+
+
+def invoice(name, observations=()):
+    return {'attachment': name, 'kind': 'invoice', 'work': {}, 'observations': list(observations)}
+
+
+class World:
+    def __init__(self, tmp_path, scenario, attachments=('weber.pdf', 'bank.pdf')):
+        self.tmp = tmp_path
+        self.workspace = tmp_path / 'workspace'
+        (self.workspace / 'inbox').mkdir(parents=True)
+        self.job_dir = tmp_path / 'job'
+        self.job_dir.mkdir()
+        files = []
+        for name in attachments:
+            (self.workspace / 'inbox' / name).write_bytes(b'%PDF-1.4 ' + name.encode())
+            files.append({'filename': name, 'stored_path': f'inbox/{name}'})
+        self.job = {'id': 'job_1', 'tenant': {'id': 't1', 'legal_name': 'Acme', 'reply_language': 'en'},
+                    'preparation_context': {'current_date': '2026-04-02'},
+                    'message': {'external_message_id': '<m1@x>', 'subject': 'March',
+                                'body': 'Here is March. {taxes} stays literal.', 'attachments': files}}
+        (self.job_dir / 'job.json').write_text(json.dumps(self.job))
+        self.scenario = tmp_path / 'scenario.json'
+        self.scenario.write_text(json.dumps(scenario))
+        self.script = tmp_path / 'fake_codex.py'
+        self.script.write_text(FAKE_CODEX)
+        self.checks = []
+        self.handled = []
+
+    def command(self, final, *, model, effort, workspace, output_schema):
+        assert workspace == self.job_dir and Path(output_schema).is_file()
+        return [sys.executable, str(self.script), str(final), str(self.scenario), model, effort]
+
+    def calls(self):
+        path = self.scenario.with_suffix('.calls')
+        return json.loads(path.read_text()) if path.exists() else []
+
+    def check(self, story_id, job_dir, workspace=None):
+        assert workspace == self.workspace
+        """Stub check: a result passes when it holds "good": true (company/reply: exists)."""
+        self.checks.append(story_id)
+        results = job_dir / 'results'
+        if story_id == 'company':
+            ok = (results / 'company.json').is_file()
+            return SimpleNamespace(ok=ok, accepted=['company.json'] if ok else [],
+                                   failures=[] if ok else [{'file': 'company.json', 'check': 'missing'}])
+        if story_id == 'reply':
+            ok = (results / 'reply.json').is_file()
+            return SimpleNamespace(ok=ok, accepted=['reply.json'] if ok else [],
+                                   failures=[] if ok else [{'file': 'reply.json', 'check': 'missing'}])
+        accepted, failures = [], []
+        for name in sorted(p.name for p in (job_dir / 'attachments').iterdir()):
+            path = results / f'{name}.json'
+            data = json.loads(path.read_text()) if path.is_file() else {}
+            if data.get('good'):
+                accepted.append(name)
+            else:
+                failures.append({'file': name, 'check': 'page 2: opening + lines != closing'})
+        return SimpleNamespace(ok=not failures, accepted=accepted, failures=failures)
+
+    def handler(self, story_id, outcome=None):
+        def run(ctx):
+            self.handled.append(story_id)
+            assert ctx.job_dir == self.job_dir and ctx.company.get('facts')
+            return outcome or StoryOutcome('passes', [Observation(story_id, 'info', story_id, 'done')])
+        return run
+
+    def run(self, handlers=None, **kwargs):
+        handlers = handlers or {}
+        all_handlers = {s: handlers.get(s) or self.handler(s) for s in ('post', 'payroll', 'reconcile', 'close')}
+        return run_pipeline(self.job_dir, self.workspace, self.job, None, self.command,
+                            check=self.check, handlers=all_handlers, use_private_home=False, **kwargs)
+
+    def prd(self):
+        return {s['id']: s for s in prd_file.load_prd(self.job_dir)['stories']}
+
+    def progress(self):
+        return prd_file.load_progress(self.job_dir)
+
+
+def good(name, **extra):
+    return {**invoice(name), 'good': True, **extra}
+
+
+@pytest.fixture(autouse=True)
+def _timeout(monkeypatch):
+    monkeypatch.setenv('EISLEDGER_AGENT_TIMEOUT_SECONDS', '120')
+
+
+# ---------- prd.json ----------
+def test_template_is_the_card_and_only_status_and_tries_change(tmp_path):
+    job = {'id': 'j-8f3a', 'message': {'external_message_id': '<message-id>'}}
+    prd = prd_file.write_prd(tmp_path, job)
+    assert prd['job'] == 'j-8f3a' and prd['mail'] == '<message-id>'
+    stories = {s['id']: s for s in prd['stories']}
+    assert list(stories) == ['company', 'documents', 'post', 'payroll', 'reconcile', 'close', 'reply']
+    assert {k: (s['runs'], s['needs'], s['max_tries']) for k, s in stories.items()} == {
+        'company': ('luna · high', [], 2), 'documents': ('sol · medium', ['company'], 3),
+        'post': ('code', ['documents'], 1), 'payroll': ('code', ['documents'], 1),
+        'reconcile': ('code + jev', ['post'], 1), 'close': ('odoo', ['reconcile', 'payroll'], 1),
+        'reply': ('sol · medium', ['*'], 3)}
+    assert all(s['tries'] == 0 and s['status'] == 'open' for s in stories.values())
+    assert len(stories['documents']['acceptance']) == 8
+    assert prd_file.run_profile(stories['company']) == ('gpt-5.6-luna', 'high')
+    assert prd_file.run_profile(stories['reply']) == ('gpt-6.1-sol', 'medium')
+    assert prd_file.run_profile(stories['post']) is None
+    # Written once: a second write keeps the existing file (resume).
+    prd_file.set_status(prd, 'company', 'passes')
+    prd_file.add_try(prd, 'company')
+    prd_file.save_prd(tmp_path, prd)
+    assert prd_file.write_prd(tmp_path, job)['stories'][0]['status'] == 'passes'
+    prd['stories'][0]['goal'] = 'changed'
+    with pytest.raises(ValueError):
+        prd_file.save_prd(tmp_path, prd)
+
+
+def test_pick_next_follows_needs_and_tries(tmp_path):
+    prd = prd_file.build_prd({'id': 'j', 'message': {}})
+    assert prd_file.pick_next(prd)['id'] == 'company'
+    prd_file.set_status(prd, 'company', 'passes')
+    assert prd_file.pick_next(prd)['id'] == 'documents'
+    prd_file.set_status(prd, 'documents', 'failed')
+    prd_file.story(prd, 'documents')['tries'] = 3
+    assert prd_file.pick_next(prd) is None   # no tries left; nothing else is ready
+    assert prd_file.propagate_blocks(prd) == {
+        'documents': 'no tries left (3 of 3)', 'post': 'needs documents, which is blocked',
+        'payroll': 'needs documents, which is blocked', 'reconcile': 'needs post, which is blocked',
+        'close': 'needs reconcile, payroll, which is blocked'}
+    assert prd_file.pick_next(prd)['id'] == 'reply'   # '*' waits for every other story to end
+    prd2 = prd_file.build_prd({'id': 'j', 'message': {}})
+    for s in ('company', 'documents', 'post'):
+        prd_file.set_status(prd2, s, 'passes')
+    assert [prd_file.pick_next(prd2)['id']] == ['payroll']
+    prd_file.set_status(prd2, 'payroll', 'passes')
+    assert prd_file.pick_next(prd2)['id'] == 'reconcile'
+    prd_file.set_status(prd2, 'reconcile', 'passes')
+    assert prd_file.pick_next(prd2)['id'] == 'close'
+    assert not prd_file.ready(prd2, prd_file.story(prd2, 'reply'))
+
+
+# ---------- the loop ----------
+def test_happy_path_runs_every_story_and_maps_to_agent_result(tmp_path):
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY,
+                               'note.json': {'learned': ['RCS B1 on STATEC'], 'next': ''}}, 'final': DONE}],
+        'documents': [{'files': {'results/weber.pdf.json': good('weber.pdf', observations=[
+                           {'audience': 'client', 'item': 'weber.pdf', 'text': 'Which car?', 'source': 'weber.pdf p.1'}]),
+                                 'results/bank.pdf.json': good('bank.pdf')}, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    result = world.run()
+    AgentResult.model_validate(result)
+    assert result['reply'] == REPLY
+    assert result['status'] == 'needs_client_input'
+    assert 'needs_client_input: weber.pdf: Which car?' in result['summary']['risks']
+    assert {s: v['status'] for s, v in world.prd().items()} == dict.fromkeys(world.prd(), 'passes')
+    assert world.handled == ['post', 'payroll', 'reconcile', 'close']
+    calls = world.calls()
+    assert [c['story'] for c in calls] == ['company', 'documents', 'reply']
+    assert calls[0]['argv'] == ['gpt-5.6-luna', 'high'] and calls[1]['argv'] == ['gpt-6.1-sol', 'medium']
+    # session tools on PATH: check and pcn, plus eisledger-company only for company
+    assert sorted(p.name for p in Path(calls[0]['path']).iterdir()) == ['check', 'eisledger-company', 'pcn']
+    assert sorted(p.name for p in Path(calls[1]['path']).iterdir()) == ['check', 'pcn']
+    assert not any(c['odoo_secret'] for c in calls)
+    # the reply prompt carries the client question and the info lines
+    assert 'Which car?' in calls[2]['prompt'] and '- post: done' in calls[2]['prompt']
+    progress = world.progress()
+    assert [e['story'] for e in progress] == ['company', 'documents', 'post', 'payroll', 'reconcile', 'close', 'reply']
+    assert progress[0]['learned'] == ['RCS B1 on STATEC'] and progress[0]['model'] == 'luna'
+    assert progress[1]['accepted'] == ['bank.pdf', 'weber.pdf']
+    run = prd_file.load_run(world.job_dir)
+    assert run['state'] == 'finished' and run['round'] == 7
+    assert not (world.job_dir / 'note.json').exists()
+    stored = json.loads((world.job_dir / 'observations.json').read_text())
+    assert isinstance(stored, list) and {'story': 'post', 'audience': 'info', 'item': 'post',
+                                         'text': 'done', 'source': ''} in stored
+
+
+def test_company_blocked_only_reply_runs_and_asks(tmp_path):
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': {'facts': {'vat_regime': {'cannot': 'STATEC, mail'}}}},
+                     'final': {'status': 'cannot', 'reason': 'VAT regime found nowhere (STATEC, mail, attachments)'}}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    result = world.run()
+    prd = world.prd()
+    assert prd['company']['status'] == 'blocked' and prd['reply']['status'] == 'passes'
+    assert all(prd[s]['status'] == 'blocked' and prd[s]['tries'] == 0
+               for s in ('documents', 'post', 'payroll', 'reconcile', 'close'))
+    run = prd_file.load_run(world.job_dir)
+    assert run['blocked']['post'].startswith('company blocked')
+    assert [c['story'] for c in world.calls()] == ['company', 'reply']
+    assert 'VAT regime found nowhere' in world.calls()[1]['prompt']
+    assert world.handled == []
+    AgentResult.model_validate(result)
+    assert result['status'] == 'needs_client_input'
+    assert any('VAT regime found nowhere' in m for m in result['summary']['missing_information'])
+
+
+def test_failed_check_retries_then_blocks_and_reply_still_runs(tmp_path):
+    bad = {'results/weber.pdf.json': invoice('weber.pdf'), 'results/bank.pdf.json': invoice('bank.pdf')}
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [{'files': bad, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    result = world.run()
+    prd = world.prd()
+    assert prd['documents']['status'] == 'blocked' and prd['documents']['tries'] == 3
+    assert [c['story'] for c in world.calls()].count('documents') == 3
+    assert all(prd[s]['status'] == 'blocked' for s in ('post', 'payroll', 'reconcile', 'close'))
+    failed = [e for e in world.progress() if e['story'] == 'documents']
+    assert failed[0]['failed'][0] == {'file': 'bank.pdf', 'check': 'page 2: opening + lines != closing'}
+    # the second documents session is told why the first failed, through progress.json
+    second_prompt = [c for c in world.calls() if c['story'] == 'documents'][1]['prompt']
+    assert 'opening + lines != closing' in second_prompt
+    assert 'reading the attached documents: not completed yet' in world.calls()[-1]['prompt']
+    AgentResult.model_validate(result)
+    assert result['status'] == 'bookkeeping_in_progress'
+    assert any(r.startswith('needs_review: documents story blocked') for r in result['summary']['risks'])
+
+
+def test_cannot_with_reason_blocks_at_once(tmp_path):
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [{'files': {}, 'final': {'status': 'cannot', 'reason': 'bank.pdf is password protected'}}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    world.run()
+    prd = world.prd()
+    assert prd['documents']['status'] == 'blocked' and prd['documents']['tries'] == 1
+    assert prd_file.load_run(world.job_dir)['blocked']['documents'] == 'bank.pdf is password protected'
+
+
+def test_crash_reruns_with_tries_unchanged(tmp_path):
+    world = World(tmp_path, {
+        'company': [{'files': {}, 'exit': 1},
+                    {'files': {}, 'turn_failed': True, 'final': DONE},
+                    {'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [{'files': {'results/weber.pdf.json': good('weber.pdf'),
+                                 'results/bank.pdf.json': good('bank.pdf')}, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}}, {'files': {}, 'final': DONE}]})
+    world.run()
+    prd = world.prd()
+    assert prd['company']['tries'] == 1 and prd['company']['status'] == 'passes'
+    assert prd['reply']['tries'] == 1
+    crashes = [e for e in world.progress() if 'crash' in e]
+    assert [e['story'] for e in crashes] == ['company', 'company', 'reply']
+    assert prd_file.load_run(world.job_dir)['crashes'] == {'company': 2, 'reply': 1}
+
+
+def test_repeated_crash_fails_the_job(tmp_path):
+    world = World(tmp_path, {'company': [{'files': {}, 'exit': 3}]})
+    with pytest.raises(RuntimeError, match='crashed 3 times'):
+        world.run()
+    assert prd_file.load_run(world.job_dir)['state'] == 'failed'
+    assert world.prd()['company']['tries'] == 0
+
+
+def test_code_story_crash_reruns_and_failure_blocks(tmp_path):
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [{'files': {'results/weber.pdf.json': good('weber.pdf'),
+                                 'results/bank.pdf.json': good('bank.pdf')}, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    attempts = []
+
+    def flaky(ctx):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise ConnectionError('odoo down')
+        return StoryOutcome('failed', [Observation('post', 'review', 'weber.pdf', 'total differs')],
+                            reason='weber.pdf total differs')
+    world.run(handlers={'post': flaky})
+    prd = world.prd()
+    assert len(attempts) == 2 and prd['post']['tries'] == 1 and prd['post']['status'] == 'blocked'
+    assert prd['reconcile']['status'] == 'blocked' and prd['payroll']['status'] == 'passes'
+    assert prd['close']['status'] == 'blocked'
+
+
+def test_accepted_results_are_locked(tmp_path):
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [
+            {'files': {'results/weber.pdf.json': good('weber.pdf'),
+                       'results/bank.pdf.json': invoice('bank.pdf')}, 'final': DONE},
+            {'files': {'results/weber.pdf.json': {**good('weber.pdf'), 'work': {'tampered': True}},
+                       'results/bank.pdf.json': good('bank.pdf')},
+             'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    world.run()
+    weber = json.loads((world.job_dir / 'results/weber.pdf.json').read_text())
+    assert weber['work'] == {}
+    docs = [e for e in world.progress() if e['story'] == 'documents']
+    assert docs[0]['accepted'] == ['weber.pdf'] and docs[0]['locked'] == ['weber.pdf.json']
+    assert docs[1]['restored'] == [{'file': 'weber.pdf.json',
+                                    'check': 'a locked accepted result was changed; restored'}]
+    assert world.prd()['documents']['status'] == 'passes' and world.prd()['documents']['tries'] == 2
+    run = prd_file.load_run(world.job_dir)
+    assert set(run['locked']) == {'company.json', 'weber.pdf.json', 'bank.pdf.json', 'reply.json'}
+
+
+def test_documents_without_attachments_passes_at_once(tmp_path):
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]}, attachments=())
+    world.run()
+    assert [c['story'] for c in world.calls()] == ['company', 'reply']
+    assert world.prd()['documents']['status'] == 'passes'
+
+
+def test_simulation_footer_and_lists_written(tmp_path):
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [{'files': {'results/weber.pdf.json': good('weber.pdf'),
+                                 'results/bank.pdf.json': good('bank.pdf')}, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    world.run(simulation_mode=True)
+    assert 'TEST / SIMULATION MODE' in world.calls()[0]['prompt']
+    for name in LIST_NAMES:
+        assert (world.job_dir / 'lists' / f'{name}.json').is_file()
+    assert sorted(p.name for p in (world.job_dir / 'attachments').iterdir()) == ['bank.pdf', 'weber.pdf']
+
+
+# ---------- prompts ----------
+@pytest.mark.parametrize('story_id', ['company', 'documents', 'reply'])
+def test_prompt_fills_every_field(tmp_path, story_id):
+    world = World(tmp_path, {})
+    prd = prd_file.write_prd(world.job_dir, world.job)
+    write_lists(world.job_dir, world.job, None)
+    from eisledger.pipeline.runner import Pipeline
+    pipeline = Pipeline(world.job_dir, world.workspace, world.job, None, world.command)
+    values = pipeline._reference_values(story_id)
+    text = prompts.build_prompt(prd, story_id, [{'round': 1, 'story': 'company'}], values)
+    body = text.replace(world.job['message']['body'], '')
+    assert not re.findall(r'\{[a-z_]+\}', body)
+    assert text.startswith('You work on one accounting job for one Luxembourg company.')
+    assert f'You work on one story of this job: {story_id}.' in text
+    assert f'check {story_id}' in text
+    assert '{taxes} stays literal' in text   # client text is never expanded
+    assert '"round": 1' in text
+
+
+def test_fill_rejects_an_unknown_field():
+    with pytest.raises(KeyError, match='nope'):
+        prompts.fill('a {nope} b', {})
+
+
+def test_reply_values_stopped_and_language(tmp_path):
+    job = {'tenant': {'reply_language': 'fr', 'legal_name': 'Acme'}, 'message': {'subject': 'S', 'body': 'B'}}
+    values = prompts.reply_values(job, {}, [Observation('documents', 'client', 'bank.pdf', 'page 3?'),
+                                            Observation('post', 'info', 'weber.pdf', 'draft created')], 'stopped!')
+    assert values['language'] == 'French' and values['company_name'] == 'Acme'
+    assert values['questions'] == '- bank.pdf: page 3?' and values['info'] == '- weber.pdf: draft created'
+    assert values['stopped'] == 'stopped!'
+
+
+# ---------- lists ----------
+def test_lists_mock_mode_are_empty_but_pcn_leaves_are_read(tmp_path):
+    values = write_lists(tmp_path, {'preparation_context': {'current_date': '2026-03-01'}}, None)
+    assert values['pcn_leaves']['year'] == 2026
+    codes = {row['code'] for row in values['pcn_leaves']['leaves']}
+    assert codes and '10' not in codes and '101' in codes and '142' not in codes
+    for name in ('taxes', 'posted', 'contracts', 'input_codes', 'accounts', 'history'):
+        assert json.loads((tmp_path / 'lists' / f'{name}.json').read_text()) == []
+
+
+def test_lists_from_a_fake_odoo_client(tmp_path):
+    class Client:
+        def execute_kw(self, model, method, args, kwargs=None):
+            if model == 'account.tax':
+                return [{'id': 23, 'name': '17% S', 'type_tax_use': 'sale', 'description': False}]
+            if model == 'account.move':
+                return [{'id': 5, 'name': 'BILL/1', 'ref': '2026-114', 'move_type': 'in_invoice',
+                         'partner_id': [7, 'Garage Weber'], 'invoice_date': '2026-03-02'}]
+            if model == 'hr.contract':
+                raise RuntimeError('payroll not installed')
+            if model == 'hr.rule.input':
+                return [{'code': 'LU_OVERTIME_BASE', 'name': 'Overtime'}, {'code': 'LU_GRATUITY', 'name': 'G'}]
+            if model == 'account.move.line':
+                return [{'partner_id': [7, 'Garage Weber'], 'account_id': [3, '612230']}] * 4
+            if model == 'account.account' and method == 'fields_get':
+                return {'code': {}}
+            if model == 'account.account' and method == 'search_read':
+                return [{'id': 3, 'code': '612230'}, {'id': 4, 'code': '401000'}]
+            if model == 'account.account':
+                return [{'id': 3, 'code': '612230'}]
+            if model == 'res.partner':
+                return [{'id': 7, 'vat': 'LU1'}]
+            raise AssertionError(model)
+    values = write_lists(tmp_path, {}, Client())
+    assert values['taxes'][0]['id'] == 23 and values['posted'][0]['ref'] == '2026-114'
+    assert values['contracts'] == []
+    assert values['input_codes'] == [{'code': 'LU_OVERTIME_BASE', 'name': 'Overtime', 'time': True},
+                                     {'code': 'LU_GRATUITY', 'name': 'G', 'time': False}]
+    assert values['history'] == [{'partner': 'Garage Weber', 'partner_id': 7, 'vat': 'LU1',
+                                  'leaves': {'61223': 4}}]
+    assert json.loads((tmp_path / 'lists/errors.json').read_text()) == [
+        {'list': 'contracts', 'error': 'RuntimeError'}]
+    assert values['accounts'] == [{'code': '612230', 'pcn_leaf': '61223'}, {'code': '401000', 'pcn_leaf': '401'}]
+    assert leaf_of_account('612230', None) == '61223' and leaf_of_account('612230', '61221') == '61221'
+
+
+# ---------- agent_runner integration ----------
+def test_flag_off_keeps_the_single_session_path(tmp_path, monkeypatch):
+    from eisledger import agent_runner
+    monkeypatch.delenv('EISLEDGER_PIPELINE', raising=False)
+    monkeypatch.setattr(agent_runner, 'AGENT_INSTRUCTIONS', tmp_path / 'missing.md')
+    monkeypatch.setattr(agent_runner, '_run_staged_job', lambda *a: pytest.fail('staged path used'))
+    with pytest.raises(RuntimeError, match='Codex agent context is missing'):
+        agent_runner._run_codex_job({'id': 'j'}, tmp_path / 'job.json', tmp_path, None)
+
+
+def test_flag_on_runs_the_staged_pipeline_and_preserves_on_failure(tmp_path, monkeypatch):
+    from eisledger import agent_runner
+    from eisledger.pipeline import runner
+    monkeypatch.setenv('EISLEDGER_PIPELINE', 'staged')
+    seen = {}
+
+    def fake_pipeline(job_dir, workspace, job, client, command_builder, *, simulation_mode):
+        seen.update(job_dir=job_dir, client=client, simulation=simulation_mode,
+                    command=command_builder(Path('/f.json'), model='gpt-5.6-luna', effort='high',
+                                            workspace=job_dir, output_schema=Path('/s.json')))
+        return {'schema_version': 2, 'status': 'bookkeeping_in_progress', 'filing_preparations': [],
+                'reply': REPLY, 'summary': {'actions': [], 'missing_information': [], 'odoo_records': [],
+                                            'risks': [], 'payroll_case_ids': [],
+                                            'payroll_client_document_issues': [],
+                                            'payroll_review_packages': [], 'odoo_context': {}}}
+    monkeypatch.setattr(runner, 'run_pipeline', fake_pipeline)
+    job = {'id': 'j', 'tenant': {'id': 't', 'simulation_mode': True}}
+    result = agent_runner._run_codex_job(job, tmp_path / 'job.json', tmp_path, None)
+    assert result['summary']['agent_runtime'] == 'codex-pipeline'
+    assert seen['simulation'] is True and seen['client'] is None and seen['job_dir'] == tmp_path
+    command = seen['command']
+    assert 'resume' not in command and command[command.index('--model') + 1] == 'gpt-5.6-luna'
+    assert 'model_reasoning_effort="high"' in command and command[command.index('--cd') + 1] == str(tmp_path)
+
+    preserved = []
+    monkeypatch.setattr(runner, 'run_pipeline', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('x')))
+    import eisledger.job_recovery as recovery
+    monkeypatch.setattr(recovery, 'preserve', lambda *a: preserved.append(a))
+    with pytest.raises(RuntimeError, match='x'):
+        agent_runner._run_codex_job(job, tmp_path / 'job.json', tmp_path, None)
+    assert len(preserved) == 1
