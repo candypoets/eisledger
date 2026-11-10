@@ -105,6 +105,8 @@ def case_mails(case: str) -> tuple[str, list[dict[str, Any]]]:
                 files.append((filename, content))
             mails.append({'key': stage['key'], 'subject': f'2025 records · {stage["key"].replace("_", " ")}',
                           'text': stage['text'], 'files': files})
+            for reply in CLIENT_REPLIES.get(case, {}).get(stage['key'], []):
+                mails.append({**reply, 'files': []})
         return str(manifest['company']), mails
     if kind == 'journey':
         import base64
@@ -122,6 +124,20 @@ def case_mails(case: str) -> tuple[str, list[dict[str, Any]]]:
                                        'files': [('papeterie-invoice-SYN-2026-0042.pdf', live.invoice_pdf()),
                                                  ('bank-statement-2026-10.pdf', live.statement_pdf())]}]
     raise SystemExit(f'unknown case {case!r}: use pack:<scenario>, journey:<name> or synthetic:live')
+
+
+# Faked client answers, added to the frozen packs (which stay untouched): the mail the
+# client sends after Eisledger's reply asked for company facts. Values match the pack's
+# own company.pdf where it has them; the manager and size are fictional, like the pack.
+CLIENT_REPLIES: dict[str, dict[str, list[dict[str, str]]]] = {
+    'pack:payroll': {'quarter_1': [{
+        'key': 'reply_company_facts', 'subject': 'Re: 2025 records · quarter 1',
+        'text': 'Hello,\n\nHere are the company details you asked for:\n'
+                '- RCS number: B990003\n- VAT number: LU10000053\n'
+                '- VAT returns: quarterly\n- Financial year: 1 January to 31 December\n'
+                '- Manager: Claire Aulne (gérante)\n- Company size: small\n\n'
+                'Best regards,\nClaire Aulne\nStudio Aulne S.à r.l.'}]},
+}
 
 
 def content_type(filename: str) -> str:

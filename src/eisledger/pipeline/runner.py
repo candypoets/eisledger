@@ -397,16 +397,17 @@ class Pipeline:
             self.save_observations('company', self._result_observations('company', ['company.json']))
         prd_file.add_try(prd, story_id)
         cannot = answer['status'] == 'cannot' and bool(answer['reason'])
-        if story_id == 'company' and cannot:
-            self._block(prd, run, story_id, answer['reason'])
-        elif ok:
+        if ok:
+            # A checked company.json passes even when the session answered cannot: each
+            # fact it could not find is a question to the client, and the rest of the
+            # job goes on (AGENTS.md: complete all unaffected work).
             prd_file.set_status(prd, story_id, 'passes')
             if story_id == 'company':
                 from .company_facts import apply as apply_company_facts
+                from .company_facts import client_questions
                 written = apply_company_facts(self.client, self.job_dir)
-                if written:
-                    self.save_observations('company', [*self._result_observations(
-                        'company', ['company.json']), *written])
+                self.save_observations('company', [*self._result_observations(
+                    'company', ['company.json']), *client_questions(self.job_dir), *written])
         elif cannot:
             self._block(prd, run, story_id, answer['reason'])
         elif item['tries'] >= item['max_tries']:

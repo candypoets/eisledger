@@ -1,4 +1,5 @@
-"""Write the company story's checked VAT filing regime into Odoo (Close page, section 4).
+"""Write the company story's checked VAT filing regime into Odoo (Close page, section 4),
+and turn every fact it could not establish into a question to the client.
 
 Deterministic orchestration: the value and its evidence come from results/company.json,
 already accepted by check. Odoo keeps an established regime; a different evidenced
@@ -42,3 +43,37 @@ def apply(client, job_dir: Path) -> list[Observation]:
                                                 {'l10n_lu_vat_filing_regime': wanted}])
     return [Observation('company', 'info', 'VAT filing regime',
                         f'Recorded the VAT filing regime as {fact["value"]}.', evidence)]
+
+
+# What the client is asked for, per fact of results.COMPANY_FACTS.
+ASK = {'name': 'the legal name of the company',
+       'rcs': 'the RCS number (an RCS extract shows it)',
+       'vat': 'the VAT number (the VAT registration certificate shows it)',
+       'vat_regime': 'how often VAT returns are filed: monthly, quarterly or annual',
+       'fiscal_year': 'the first and last day of the financial year',
+       'managers': 'the names of the managers',
+       'company_size': 'the company size: micro, small, medium or large'}
+LABEL = {'name': 'legal name', 'rcs': 'RCS number', 'vat': 'VAT number', 'vat_regime': 'VAT filing frequency',
+         'fiscal_year': 'financial year', 'managers': 'managers', 'company_size': 'company size'}
+
+
+def client_questions(job_dir: Path) -> list[Observation]:
+    """One client question per fact answered cannot, and per fact whose sources disagree.
+    The rest of the job does not wait for the answer."""
+    path = Path(job_dir) / 'results' / 'company.json'
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return []
+    out = []
+    for fact in ASK:
+        if fact in (data.get('cannot') or {}):
+            out.append(Observation('company', 'client', LABEL[fact], f'Please send {ASK[fact]}.',
+                                   'results/company.json cannot'))
+    for conflict in data.get('conflicts') or []:
+        fact = conflict.get('fact') if isinstance(conflict, dict) else None
+        if fact in ASK:
+            out.append(Observation('company', 'client', LABEL[fact],
+                                   f'Your documents disagree on {ASK[fact]}: please confirm the right one.',
+                                   'results/company.json conflicts'))
+    return out

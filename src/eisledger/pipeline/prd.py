@@ -173,7 +173,9 @@ def ready(prd: dict[str, Any], item: dict[str, Any]) -> bool:
 def propagate_blocks(prd: dict[str, Any]) -> dict[str, str]:
     """Block every story that can no longer run; returns {story: reason} for new blocks.
 
-    company blocked → every story except reply is blocked; reply runs and asks the client.
+    company blocked (its result never passed the check) → every story except reply is
+    blocked; reply runs and asks the client. A checked result with facts answered cannot
+    passes: those facts are client questions and the job goes on (runner._model_round).
     """
     reasons: dict[str, str] = {}
     company_blocked = story(prd, 'company')['status'] == 'blocked'

@@ -132,6 +132,10 @@ class World:
     def progress(self):
         return prd_file.load_progress(self.job_dir)
 
+    def observations(self):
+        path = self.job_dir / 'observations.json'
+        return [SimpleNamespace(**row) for row in json.loads(path.read_text())] if path.exists() else []
+
 
 def good(name, **extra):
     return {**invoice(name), 'good': True, **extra}
@@ -275,10 +279,38 @@ def test_result_lists_the_odoo_records_code_stories_wrote(tmp_path):
         {'model': 'account.bank.statement.line', 'reference': '11 · bank.pdf p.1 line 1', 'action': 'reconciled jev'}]
 
 
-def test_company_blocked_only_reply_runs_and_asks(tmp_path):
+def test_missing_company_facts_are_asked_and_the_job_goes_on(tmp_path):
+    company = {'facts': {'name': {'value': 'Acme Sarl', 'evidence': 'statec 1'}},
+               'cannot': {'rcs': {'reason': 'not in STATEC', 'looked': 'STATEC, mail'},
+                          'managers': {'reason': 'no company papers', 'looked': 'mail, attachments'}},
+               'conflicts': [{'fact': 'vat', 'values': [{'value': 'LU1', 'evidence': 'a.pdf p.1'},
+                                                        {'value': 'LU2', 'evidence': 'b.pdf p.1'}]}],
+               'observations': []}
     world = World(tmp_path, {
-        'company': [{'files': {'results/company.json': {'facts': {'vat_regime': {'cannot': 'STATEC, mail'}}}},
-                     'final': {'status': 'cannot', 'reason': 'VAT regime found nowhere (STATEC, mail, attachments)'}}],
+        'company': [{'files': {'results/company.json': company},
+                     'final': {'status': 'cannot', 'reason': 'RCS number and managers found nowhere'}}],
+        'documents': [{'files': {'results/weber.pdf.json': good('weber.pdf'),
+                                 'results/bank.pdf.json': good('bank.pdf')}, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    result = world.run()
+    prd = world.prd()
+    assert all(prd[s]['status'] == 'passes' for s in prd)
+    assert world.handled == ['post', 'payroll', 'reconcile', 'close']
+    asked = [(o.item, o.text) for o in world.observations() if o.story == 'company' and o.audience == 'client']
+    assert asked == [('RCS number', 'Please send the RCS number (an RCS extract shows it).'),
+                     ('managers', 'Please send the names of the managers.'),
+                     ('VAT number', 'Your documents disagree on the VAT number (the VAT registration '
+                                    'certificate shows it): please confirm the right one.')]
+    reply_prompt = world.calls()[-1]['prompt']
+    assert 'Please send the RCS number' in reply_prompt and 'stopped before any posting' not in reply_prompt
+    assert result['status'] == 'needs_client_input'
+
+
+def test_company_blocked_only_reply_runs_and_asks(tmp_path):
+    # no company.json that passes the check: the job stops before any posting
+    world = World(tmp_path, {
+        'company': [{'files': {}, 'final': {'status': 'cannot',
+                                            'reason': 'VAT regime found nowhere (STATEC, mail, attachments)'}}],
         'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
     result = world.run()
     prd = world.prd()
