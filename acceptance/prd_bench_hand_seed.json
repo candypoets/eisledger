@@ -1,0 +1,38 @@
+{
+ "note": "Hand-written results for the synthetic mail of scripts/pipeline_live_check.py, copied from its two PDFs. Used only to seed the Odoo benches when no model session can run. Every amount is as printed.",
+ "company.json": {
+  "facts": {
+   "name": {"value": "Moselle Synthetic Trading S.à r.l.", "evidence": {"file": "mail", "page": 1}},
+   "rcs": {"value": "B999017", "evidence": {"file": "mail", "page": 1}},
+   "vat": {"value": "LU99901781", "evidence": {"file": "mail", "page": 1}},
+   "vat_regime": {"value": "quarterly", "evidence": {"file": "mail", "page": 1}},
+   "fiscal_year": {"value": "01-01 to 12-31", "evidence": {"file": "mail", "page": 1}},
+   "managers": {"value": ["Anna Testmann"], "evidence": {"file": "mail", "page": 1}},
+   "company_size": {"value": "small", "evidence": {"file": "mail", "page": 1}}
+  },
+  "cannot": {},
+  "conflicts": []
+ },
+ "papeterie-invoice-SYN-2026-0042.pdf.json": {
+  "attachment": "papeterie-invoice-SYN-2026-0042.pdf", "kind": "invoice",
+  "work": {"direction": "purchase", "number": "SYN-2026-0042", "date": "2026-10-06",
+   "partner": {"name": "Papeterie Synthetique S.à r.l.", "vat": "LU88804402"}, "currency": "EUR", "total": "468.00",
+   "lines": [
+    {"description": "A4 copy paper, box of 5 reams", "pcn": "61851", "tax_id": 27, "amount": "250.00",
+     "source": {"file": "papeterie-invoice-SYN-2026-0042.pdf", "page": 1}},
+    {"description": "Printer toner cartridge, black", "pcn": "61851", "tax_id": 27, "amount": "150.00",
+     "source": {"file": "papeterie-invoice-SYN-2026-0042.pdf", "page": 1}}],
+   "source": {"file": "papeterie-invoice-SYN-2026-0042.pdf", "page": 1}},
+  "observations": [{"audience": "info", "item": "papeterie-invoice-SYN-2026-0042.pdf",
+   "text": "Purchase invoice SYN-2026-0042 from Papeterie Synthetique of 468.00 EUR",
+   "source": "papeterie-invoice-SYN-2026-0042.pdf p.1"}]
+ },
+ "bank-statement-2026-10.pdf.json": {
+  "attachment": "bank-statement-2026-10.pdf", "kind": "bank_statement",
+  "work": {"iban": "LU199990000123456789", "currency": "EUR", "pages": [
+   {"page": 1, "opening": "5000.00", "closing": "4519.50", "lines": [
+    {"date": "2026-10-20", "amount": "-468.00", "label": "SEPA transfer to Papeterie Synthetique S.à r.l. SYN-2026-0042"},
+    {"date": "2026-10-31", "amount": "-12.50", "label": "Account maintenance fee October"}]}]},
+  "observations": []
+ }
+}

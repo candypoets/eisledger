@@ -538,3 +538,42 @@ def test_payroll_references_come_from_the_payroll_story_detail():
     assert payroll_case_ids(detail) == [5, 7]
     assert payroll_client_issues(detail) == [{'case_id': 7, 'issue_id': 31}, {'case_id': 7, 'issue_id': 32}]
     assert payroll_case_ids({}) == [] and payroll_client_issues({'months': []}) == []
+
+
+def test_stop_after_runs_one_story_at_a_time_and_resumes_to_the_same_end(tmp_path):
+    """Bench mode: run.json "stop_after" ends the loop after that story; a rerun continues."""
+    from eisledger.pipeline.runner import StoppedAfterStory
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [{'files': {'results/weber.pdf.json': good('weber.pdf'),
+                                 'results/bank.pdf.json': good('bank.pdf')}, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+
+    def stop_after(story):
+        run = prd_file.load_run(world.job_dir)
+        run['stop_after'] = story
+        prd_file.save_run(world.job_dir, run)
+
+    stop_after('documents')
+    with pytest.raises(StoppedAfterStory) as stop:
+        world.run()
+    assert (stop.value.story_id, stop.value.status) == ('documents', 'passes')
+    assert {s: v['status'] for s, v in world.prd().items()} == {
+        'company': 'passes', 'documents': 'passes', 'post': 'open', 'payroll': 'open',
+        'reconcile': 'open', 'close': 'open', 'reply': 'open'}
+    assert world.handled == [] and prd_file.load_run(world.job_dir)['state'] == 'stopped'
+
+    stop_after('post')
+    with pytest.raises(StoppedAfterStory):
+        world.run()
+    assert world.handled == ['post'] and [c['story'] for c in world.calls()] == ['company', 'documents']
+
+    stop_after('reply')   # the last story: the run finishes normally
+    result = world.run()
+    AgentResult.model_validate(result)
+    assert world.handled == ['post', 'payroll', 'reconcile', 'close']
+    assert prd_file.load_run(world.job_dir)['state'] == 'finished'
+
+    stop_after('nonsense')
+    with pytest.raises(ValueError, match='names no story'):
+        world.run()

@@ -11,6 +11,10 @@ A model/API error or crash reruns the story with tries unchanged. Accepted
 results are locked: code keeps a copy and a hash, and restores any change.
 Each session has its own deadline (EISLEDGER_AGENT_TIMEOUT_SECONDS) inside the
 job's (EISLEDGER_PIPELINE_TIMEOUT_SECONDS, limits.py).
+
+Bench mode: run.json "stop_after": "<story>" ends the loop as soon as that story
+has passed or was blocked, and run() raises StoppedAfterStory instead of building
+a result. Only the runner can write run.json; the orchestrator never sets it.
 """
 from __future__ import annotations
 
@@ -40,6 +44,14 @@ PLAIN = {'company': 'confirming your company details',
          'reconcile': 'matching the bank lines',
          'close': 'updating the VAT and year-end drafts',
          'reply': 'writing this reply'}
+
+
+class StoppedAfterStory(Exception):
+    """run.json asked the loop to stop after this story (a bench, never a client job)."""
+
+    def __init__(self, story_id: str, status: str):
+        super().__init__(f'stopped after {story_id} ({status})')
+        self.story_id, self.status = story_id, status
 
 
 def _sha(path: Path) -> str:
@@ -98,6 +110,7 @@ class Pipeline:
         self.use_private_home = use_private_home
         self.results = self.job_dir / 'results'
         self.home: PrivateCodexHome | None = None
+        self.stop_after: str | None = None
 
     # ---------- locked results ----------
     def _result_path(self, name: str) -> Path:
@@ -195,6 +208,10 @@ class Pipeline:
         prd = prd_file.write_prd(self.job_dir, self.job)
         write_lists(self.job_dir, self.job, self.client)
         run = prd_file.load_run(self.job_dir)
+        stop_after = run.get('stop_after')
+        if stop_after is not None and stop_after not in prd_file.STORY_IDS:
+            raise ValueError(f'run.json stop_after names no story: {stop_after!r}')
+        self.stop_after = stop_after
         run['state'] = 'running'
         prd_file.save_run(self.job_dir, run)
         started = time.monotonic()
@@ -217,6 +234,10 @@ class Pipeline:
             raise
         finally:
             self.home = None
+        if stop_after and not prd_file.finished(prd):
+            run['state'] = 'stopped'
+            prd_file.save_run(self.job_dir, run)
+            raise StoppedAfterStory(stop_after, prd_file.story(prd, stop_after)['status'])
         run['state'] = 'finished'
         prd_file.save_run(self.job_dir, run)
         return build_result(self.job_dir, prd, run, self.observations())
@@ -227,6 +248,8 @@ class Pipeline:
                 run['blocked'][story_id] = reason
             prd_file.save_prd(self.job_dir, prd)
             prd_file.save_run(self.job_dir, run)
+            if self.stop_after and prd_file.story(prd, self.stop_after)['status'] in prd_file.TERMINAL:
+                return
             item = prd_file.pick_next(prd)
             if item is None:
                 if not prd_file.finished(prd):

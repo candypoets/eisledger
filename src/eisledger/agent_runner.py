@@ -596,7 +596,7 @@ def _run_codex_job(
     job: dict[str, Any], job_path: Path, workspace: Path, context: dict[str, Any] | None
 ) -> dict[str, Any]:
     """The staged pipeline: one fixed prd.json loop of code and model stories."""
-    from .pipeline.runner import run_pipeline
+    from .pipeline.runner import StoppedAfterStory, run_pipeline
     client = None
     if context is not None:
         credentials = OdooCredentials.from_file(
@@ -615,6 +615,8 @@ def _run_codex_job(
             simulation_mode=job.get("tenant", {}).get("simulation_mode") is True,
         )
         result = _validate_codex_result(result)
+    except StoppedAfterStory:
+        raise   # a bench stop is not a failure: nothing to recover
     except Exception as error:
         from .job_recovery import preserve
         try:
@@ -696,7 +698,13 @@ def main() -> None:
     # another uid that cannot read the Odoo secret or the Jev key.
     from .pipeline.isolation import enter_runner
     enter_runner()
-    run_job(args.job)
+    from .pipeline.runner import StoppedAfterStory
+    try:
+        run_job(args.job)
+    except StoppedAfterStory as stop:
+        # Bench mode (run.json "stop_after"): no result.json, the job folder is the output.
+        (args.job.parent / "bench-stop.json").write_text(
+            json.dumps({"story": stop.story_id, "status": stop.status}) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
