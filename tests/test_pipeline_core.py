@@ -258,7 +258,7 @@ def test_observations_belong_to_their_story_and_are_session_readable(tmp_path):
 def test_result_lists_the_odoo_records_code_stories_wrote(tmp_path):
     """Live run 2: summary.odoo_records was empty though post created a draft and a statement."""
     post = StoryOutcome('passes', detail={
-        'invoices': [{'attachment': 'weber.pdf', 'number': 'W-1', 'move_id': 4, 'created': True, 'state': 'ok'},
+        'invoices': [{'attachment': 'weber.pdf', 'number': 'W-1', 'move_id': 4, 'created': True, 'state': 'posted'},
                      {'attachment': 'x.pdf', 'number': 'X', 'state': 'observation'}],
         'statements': [{'attachment': 'bank.pdf', 'pages': [{'page': 1, 'state': 'imported', 'statement_id': 9},
                                                             {'page': 2, 'state': 'no_movements'}]}],
@@ -274,7 +274,7 @@ def test_result_lists_the_odoo_records_code_stories_wrote(tmp_path):
     result = world.run(handlers={'post': world.handler('post', post), 'reconcile': world.handler('reconcile', reconcile)})
     assert result['summary']['odoo_records'] == [
         {'model': 'account.account', 'reference': '603500 (PCN 6035)', 'action': 'created'},
-        {'model': 'account.move', 'reference': '4 · W-1', 'action': 'created draft'},
+        {'model': 'account.move', 'reference': '4 · W-1', 'action': 'created and confirmed'},
         {'model': 'account.bank.statement', 'reference': '9 · bank.pdf p.1', 'action': 'imported'},
         {'model': 'account.bank.statement.line', 'reference': '11 · bank.pdf p.1 line 1', 'action': 'reconciled jev'}]
 

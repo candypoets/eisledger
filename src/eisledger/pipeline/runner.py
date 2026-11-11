@@ -466,8 +466,11 @@ def story_records(details: dict[str, Any]) -> list[dict[str, str]]:
         if isinstance(invoice, dict) and invoice.get('move_id'):
             rows.append({'model': 'account.move',
                          'reference': f'{invoice["move_id"]} · {invoice.get("number") or ""}'.strip(' ·'),
-                         'action': ('created draft' if invoice.get('created') else 'kept draft')
-                                   if invoice.get('state') in ('ok', 'total_mismatch') else str(invoice.get('state'))})
+                         'action': ('created and confirmed' if invoice.get('created') else 'confirmed')
+                                   if invoice.get('state') == 'posted'
+                                   else ('created draft' if invoice.get('created') else 'kept draft')
+                                   if invoice.get('state') in ('total_mismatch', 'confirm_refused')
+                                   else str(invoice.get('state'))})
     for statement in post.get('statements') or []:
         for page in (statement.get('pages') or []) if isinstance(statement, dict) else []:
             if isinstance(page, dict) and page.get('statement_id'):

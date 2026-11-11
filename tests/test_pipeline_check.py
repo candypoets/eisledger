@@ -301,6 +301,14 @@ def test_bank_line_needs_sign_date_and_label(job):
     assert len([p for p in found if p.startswith('page 1 line 1')]) == 3
 
 
+def test_bank_account_number_only_without_an_iban(job):
+    assert_fails(job, edited(BANK, lambda d: d['work'].update(account_number='SIM-EUR')),
+                 'account_number: only when the statement prints no IBAN')
+    own = edited(BANK, lambda d: (d['work'].pop('iban'), d['work'].update(account_number='SIM-EUR')))
+    write(job, 'bank-march.pdf', own)
+    assert problems(job, 'documents', 'bank-march.pdf') == []
+
+
 def _bank_line(data, page=1, index=1):
     return data['work']['pages'][page]['lines'][index]
 

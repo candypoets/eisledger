@@ -57,8 +57,10 @@ TEMPLATE: list[dict[str, Any]] = [
          'check <attachment> passes for every attachment']},
     {'id': 'post', 'runs': 'code', 'needs': ['documents'], 'max_tries': 1,
      'acceptance': [
-         "every invoice is an Odoo draft whose total equals the document's, or an observation",
-         'every statement is imported, or an observation']},
+         "every invoice whose Odoo total equals the document's is confirmed in Odoo; any other is a draft "
+         'with an observation',
+         'every statement is imported into the bank journal of its printed account number, created when '
+         'missing, or is an observation']},
     {'id': 'payroll', 'runs': 'code', 'needs': ['documents'], 'max_tries': 1,
      'acceptance': [
          'every person a payroll result names as new has an employee + contract in Odoo, or an issue',

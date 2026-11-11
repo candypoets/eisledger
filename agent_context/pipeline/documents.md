@@ -25,7 +25,10 @@ partner can bill different things. Never a heading.
   likely, with the observation tax_uncertain.
 - amounts and totals exactly as printed. Add nothing up.
 bank statement: every line (date, label, amount with its sign) and
-the opening and closing balance printed on each page. Every line also
+the opening and closing balance printed on each page. Also the number
+the bank prints for this account, exactly as printed: iban when it is
+an IBAN, else account_number (the bank's own number). It names the
+account at the bank; it is never a PCN account. Every line also
 gets a nature, what the movement is, read from its label:
   invoice_payment  a customer pays us, or we pay a supplier's invoice
   bank_fee         the bank's own charge (account fee, card fee)

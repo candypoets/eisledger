@@ -1,9 +1,12 @@
 """post · code · Odoo JSON-RPC (odoo.py:92).
 
-Invoices -> Odoo draft account.move; Odoo computes every total. Code only compares
-Odoo's amount_total with the printed total as numbers (same_number, no rounding).
+Invoices -> Odoo account.move; Odoo computes every total. Code only compares Odoo's
+amount_total with the printed total as numbers (same_number, no rounding): when they
+are equal Odoo confirms the invoice (action_post), else it stays a draft for review.
 Bank statements -> account.bank.statement with lines keyed by eisledger_import_key,
-unique per journal (eisledger_bank_reconcile bank_statement_line.py:14-19).
+unique per journal (eisledger_bank_reconcile bank_statement_line.py:14-19). The bank
+journal is found by the number the bank prints (IBAN or its own number), else created;
+the client is never asked for a journal.
 Matching is left to the reconcile story (eisledger_defer_rules).
 
 Idempotent: an invoice is found again by move type + partner + ref (the printed
@@ -90,8 +93,21 @@ def _invoice(ctx, accounts, attachment, work):
     row = {'attachment': attachment, 'number': number, 'move_id': move_id, 'created': created,
            'odoo_total': read['amount_total'], 'printed_total': work.get('total')}
     if same_number(read['amount_total'], work.get('total')):
-        return {**row, 'state': 'ok'}, [Observation(STORY, 'info', item,
-            'Booked as a draft in Odoo; Odoo\'s total equals the printed total.', f'account.move {move_id}')]
+        # Odoo's total is the printed one: Odoo confirms the invoice, so reconcile can
+        # match its payment and close counts it. Nothing is confirmed on a mismatch.
+        if read.get('state') == 'draft':
+            try:
+                client.execute_kw('account.move', 'action_post', [[move_id]])
+                confirmed = client.execute_kw('account.move', 'read', [[move_id], ['state']])[0].get('state') == 'posted'
+                refusal = '' if confirmed else 'the invoice is still a draft'
+            except RuntimeError as error:
+                confirmed, refusal = False, str(error)[:500]
+            if not confirmed:
+                return {**row, 'state': 'confirm_refused'}, [Observation(STORY, 'review', item,
+                    'Odoo\'s total equals the printed total, but Odoo did not confirm the invoice '
+                    f'({refusal}); it is kept as a draft.', f'account.move {move_id} · {where}')]
+        return {**row, 'state': 'posted'}, [Observation(STORY, 'info', item,
+            'Booked and confirmed in Odoo; Odoo\'s total equals the printed total.', f'account.move {move_id}')]
     return {**row, 'state': 'total_mismatch'}, [Observation(STORY, 'review', item,
         f'Odoo computes a total of {read["amount_total"]} but the document prints {work.get("total")}; '
         'the draft is kept unposted for review.', f'account.move {move_id} · {where}')]
@@ -172,20 +188,25 @@ def _attach(ctx, attachment, move_id):
 
 def _statement(ctx, attachment, work):
     client = ctx.client
-    iban = ''.join(str(work.get('iban') or '').split()).upper()
-    item = f'{attachment} · bank statement' + (f' {iban}' if iban else '')
-    linked = None
+    # The number the bank prints for this account: an IBAN, else the bank's own number.
+    # It names the account at the bank, never a ledger (PCN) account.
+    printed = str(work.get('iban') or work.get('account_number') or '').strip()
+    number = _sanitized(printed)
+    item = f'{attachment} · bank statement' + (f' {printed}' if printed else '')
+    linked = created = None
     try:
-        journal = _journal(client, iban) if iban else None
-        if journal is None and iban:
-            journal, linked = _link_unused_journal(client, iban)
+        journal, why = _bank_journal(client, number)
+        if journal is None and not why:
+            journal, linked = _link_unused_journal(client, number) if number else (None, None)
+        if journal is None and not why:
+            journal = _create_journal(client, printed, str(work.get('currency') or '').strip().upper())
+            created = journal.get('name') or str(journal['id'])
     except RuntimeError as error:
         return {'attachment': attachment, 'state': 'observation'}, [
-            Observation(STORY, 'review', item, 'Odoo could not be searched for the bank journal: ' + str(error)[:500], attachment)]
+            Observation(STORY, 'review', item, 'Odoo could not find or create the bank journal: ' + str(error)[:500], attachment)]
     if journal is None:
-        text = (f'No bank account in our books matches IBAN {iban}; please confirm which account this statement belongs to.'
-                if iban else 'The statement shows no IBAN; please tell us which bank account it belongs to.')
-        return {'attachment': attachment, 'state': 'observation'}, [Observation(STORY, 'client', item, text, attachment)]
+        # Never a client question: which of several journals a statement belongs to is ours to settle.
+        return {'attachment': attachment, 'state': 'observation'}, [Observation(STORY, 'review', item, why, attachment)]
     currency = str(work.get('currency') or '').strip().upper()
     journal_currency = (journal.get('currency_id') or [None, None])[1] or _company_currency(client)
     if currency and journal_currency and currency != journal_currency:
@@ -231,35 +252,74 @@ def _statement(ctx, attachment, work):
             pages.append({'page': page.get('page'), 'state': 'observation'})
             found.append(Observation(STORY, 'review', where, text, where))
     if linked:
-        found.insert(0, Observation(STORY, 'info', item, f'Bank account {iban} was set on the Odoo bank journal '
+        found.insert(0, Observation(STORY, 'info', item, f'Bank account {printed} was set on the Odoo bank journal '
                                     f'{linked}, which had no bank account yet.', f'account.journal {journal["id"]}'))
     if not any(o.audience != 'info' for o in found):
         found.append(Observation(STORY, 'info', item, 'Statement imported into Odoo.', f'account.journal {journal["id"]}'))
+    if created:
+        found.insert(0, Observation(STORY, 'review', item, 'Odoo had no bank journal for '
+                                    + (f'bank account {printed}' if printed else 'this statement')
+                                    + f'; the bank journal "{created}" was created.', f'account.journal {journal["id"]}'))
     return {'attachment': attachment, 'journal_id': journal['id'], 'pages': pages,
             'state': 'observation' if any(p['state'] == 'observation' for p in pages) else 'ok'}, found
 
 
-def _journal(client, iban):
-    banks = client.execute_kw('res.partner.bank', 'search', [[('sanitized_acc_number', '=', iban)]])
-    if not banks:
-        return None
-    journals = client.execute_kw('account.journal', 'search_read',
-        [[('type', '=', 'bank'), ('bank_account_id', 'in', banks)]], {'fields': ['currency_id'], 'order': 'id'})
-    return journals[0] if len(journals) == 1 else None
+def _sanitized(number):
+    """res.partner.bank.sanitized_acc_number: no spaces or separators, upper case."""
+    return ''.join(ch for ch in str(number or '') if ch.isalnum()).upper()
 
 
-def _link_unused_journal(client, iban):
-    """No journal holds this IBAN: like Odoo's statement import on a journal without a
+JOURNAL_FIELDS = ['name', 'currency_id', 'bank_account_id']
+
+
+def _bank_journal(client, number):
+    """(journal, '') when one is found; (None, why) when the choice is not ours to make;
+    (None, '') when none exists yet and one may be linked or created."""
+    if number:
+        banks = client.execute_kw('res.partner.bank', 'search', [[('sanitized_acc_number', '=', number)]])
+        journals = client.execute_kw('account.journal', 'search_read',
+            [[('type', '=', 'bank'), ('bank_account_id', 'in', banks)]], {'fields': JOURNAL_FIELDS, 'order': 'id'}) if banks else []
+        if len(journals) > 1:
+            return None, 'More than one Odoo bank journal holds this bank account; nothing was imported.'
+        return (journals[0], '') if journals else (None, '')
+    # The statement prints no number: the company's only bank journal is the one.
+    journals = client.execute_kw('account.journal', 'search_read', [[('type', '=', 'bank')]],
+                                 {'fields': JOURNAL_FIELDS, 'order': 'id'})
+    if len(journals) > 1:
+        return None, ('The statement prints no account number and Odoo has several bank journals; '
+                      'nothing was imported.')
+    return (journals[0], '') if journals else (None, '')
+
+
+def _link_unused_journal(client, number):
+    """No journal holds this number: like Odoo's statement import on a journal without a
     bank account (account.journal.set_bank_account), give it to the company's only
     bank journal that has none. Returns (journal, its name) or (None, None)."""
     journals = client.execute_kw('account.journal', 'search_read',
         [[('type', '=', 'bank'), ('bank_account_id', '=', False)]],
-        {'fields': ['name', 'currency_id'], 'order': 'id'})
+        {'fields': JOURNAL_FIELDS, 'order': 'id'})
     if len(journals) != 1:
         return None, None
-    client.execute_kw('account.journal', 'set_bank_account', [[journals[0]['id']], iban])
-    journal = _journal(client, iban)
+    client.execute_kw('account.journal', 'set_bank_account', [[journals[0]['id']], number])
+    journal, _ = _bank_journal(client, number)
     return (journal, journals[0].get('name') or str(journals[0]['id'])) if journal else (None, None)
+
+
+def _create_journal(client, printed, currency):
+    """A bank journal for an account Odoo does not know yet, as payroll creates its
+    journal when missing (stories/payroll.py). Only the name, the type and the printed
+    number are sent; Odoo gives the journal its code and its own ledger account
+    (eisledger_bank_reconcile tests/test_post_bank_journal.py)."""
+    values = {'name': f'Bank {printed}' if printed else 'Bank', 'type': 'bank'}
+    if printed:
+        values['bank_acc_number'] = printed
+    if currency and currency != _company_currency(client):
+        found = client.execute_kw('res.currency', 'search', [[('name', '=', currency)]],
+                                  {'context': {'active_test': False}})
+        if len(found) == 1:
+            values['currency_id'] = found[0]
+    journal_id = int(client.execute_kw('account.journal', 'create', [values]))
+    return client.execute_kw('account.journal', 'read', [[journal_id], JOURNAL_FIELDS])[0]
 
 
 def _company_currency(client):

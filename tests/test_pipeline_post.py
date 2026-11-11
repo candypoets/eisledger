@@ -49,6 +49,11 @@ class FakeOdoo:
             row = {'id': self.next_id, **args[0]}
             if model == 'account.move':
                 row.update(state='draft', amount_total=self.totals.get(row['ref'], 0.0))
+            if model == 'account.journal' and row.get('bank_acc_number'):
+                self.next_id += 1
+                self.records.setdefault('res.partner.bank', []).append({'id': self.next_id,
+                    'sanitized_acc_number': ''.join(c for c in row['bank_acc_number'] if c.isalnum()).upper()})
+                row['bank_account_id'] = self.next_id
             if model == 'account.bank.statement':
                 for command in row.get('line_ids', []):
                     self.next_id += 1
@@ -56,6 +61,11 @@ class FakeOdoo:
                         {'id': self.next_id, 'statement_id': row['id'], **command[2]})
             rows.append(row)
             return row['id']
+        if model == 'account.move' and method == 'action_post':
+            for row in rows:
+                if row['id'] in args[0]:
+                    row['state'] = 'posted'
+            return False
         if model == 'account.journal' and method == 'set_bank_account':
             self.next_id += 1
             self.records.setdefault('res.partner.bank', []).append(
@@ -143,12 +153,13 @@ def test_mock_mode_and_no_results_pass(tmp_path):
     assert outcome.status == 'passes' and outcome.observations == []
 
 
-def test_equal_total_is_ok_with_attachment(tmp_path):
+def test_equal_total_is_confirmed_with_attachment(tmp_path):
     client = FakeOdoo(base_records(), totals={'W-114': 119.0})
     ctx = context(tmp_path, {'weber.pdf': invoice()}, client, [('weber.pdf', b'%PDF-1')])
     outcome = post.run(ctx)
     assert outcome.status == 'passes'
-    assert outcome.detail['invoices'][0]['state'] == 'ok'
+    assert outcome.detail['invoices'][0]['state'] == 'posted'
+    assert client.records['account.move'][0]['state'] == 'posted'      # Odoo confirmed it
     (move,) = client.created('account.move')
     values = move[2][0]
     assert values['move_type'] == 'in_invoice' and values['partner_id'] == 7 and values['ref'] == 'W-114'
@@ -157,6 +168,24 @@ def test_equal_total_is_ok_with_attachment(tmp_path):
     assert 'amount_total' not in values
     assert client.created('ir.attachment')[0][2][0]['res_model'] == 'account.move'
     assert [o.audience for o in outcome.observations] == ['info']
+    assert 'confirmed' in outcome.observations[0].text
+
+
+def test_odoo_refusing_to_confirm_keeps_the_draft_for_review(tmp_path):
+    client = FakeOdoo(base_records(), totals={'W-114': 119.0}, refuse={('account.move', 'action_post'): 'lock date'})
+    outcome = post.run(context(tmp_path, {'weber.pdf': invoice()}, client))
+    assert outcome.detail['invoices'][0]['state'] == 'confirm_refused'
+    (obs,) = outcome.observations
+    assert obs.audience == 'review' and 'lock date' in obs.text
+    assert client.records['account.move'][0]['state'] == 'draft'
+
+
+def test_an_earlier_equal_draft_is_confirmed_on_the_next_run(tmp_path):
+    client = FakeOdoo(base_records(**{'account.move': [{'id': 50, 'move_type': 'in_invoice', 'partner_id': 7,
+        'ref': 'W-114', 'state': 'draft', 'amount_total': 119.0}]}))
+    outcome = post.run(context(tmp_path, {'weber.pdf': invoice()}, client))
+    row = outcome.detail['invoices'][0]
+    assert (row['state'], row['created']) == ('posted', False) and client.created('account.move') == []
 
 
 def test_unequal_total_keeps_draft_with_review_observation(tmp_path):
@@ -166,6 +195,7 @@ def test_unequal_total_keeps_draft_with_review_observation(tmp_path):
     (obs,) = outcome.observations
     assert obs.audience == 'review' and '119.00' in obs.text
     assert client.records['account.move'][0]['state'] == 'draft'
+    assert not [c for c in client.calls if c[1] == 'action_post']
 
 
 def test_rerun_does_not_duplicate_move_or_attachment(tmp_path):
@@ -175,7 +205,8 @@ def test_rerun_does_not_duplicate_move_or_attachment(tmp_path):
     again = post.run(ctx)
     assert len(client.created('account.move')) == 1
     assert len(client.created('ir.attachment')) == 1
-    assert again.detail['invoices'][0]['state'] == 'ok' and again.detail['invoices'][0]['created'] is False
+    # The first run confirmed it; the second finds the posted number and books nothing.
+    assert again.detail['invoices'][0]['state'] == 'already_posted'
 
 
 def test_posted_number_is_not_duplicated(tmp_path):
@@ -231,12 +262,63 @@ def test_statement_imported_once_with_import_keys(tmp_path):
     assert len(client.created('account.bank.statement')) == 1      # rerun: already imported
 
 
-def test_statement_without_matching_journal_asks_client(tmp_path):
-    client = FakeOdoo(bank_records())
+def test_statement_for_an_unknown_account_gets_a_new_bank_journal(tmp_path):
+    client = FakeOdoo(bank_records())   # the only journal already holds another account
     outcome = post.run(context(tmp_path, {'bank.pdf': statement(iban='LU99 0000 0000 0000 0000')}, client))
+    (created,) = client.created('account.journal')
+    assert created[2][0] == {'name': 'Bank LU99 0000 0000 0000 0000', 'type': 'bank',
+                             'bank_acc_number': 'LU99 0000 0000 0000 0000'}   # code and ledger account: Odoo's
+    journal_id = client.records['account.journal'][-1]['id']
+    lines = [c[2] for c in client.created('account.bank.statement')[0][2][0]['line_ids']]
+    assert {line['journal_id'] for line in lines} == {journal_id}
+    assert [o.audience for o in outcome.observations] == ['review', 'info']     # never the client
+    assert 'was created' in outcome.observations[0].text
+
+
+def test_statement_with_the_banks_own_number_is_imported(tmp_path):
+    """The pack's statements print "Account: SIM-EUR" and no IBAN."""
+    result = statement()
+    del result['work']['iban']
+    result['work']['account_number'] = 'SIM-EUR'
+    client = FakeOdoo(bank_records())
+    ctx = context(tmp_path, {'bank.pdf': result}, client)
+    post.run(ctx)
+    assert client.created('account.journal')[0][2][0]['bank_acc_number'] == 'SIM-EUR'
+    post.run(ctx)                                             # found again by the sanitized number
+    assert len(client.created('account.journal')) == 1 and len(client.created('account.bank.statement')) == 1
+
+
+def test_statement_without_a_number_uses_the_only_bank_journal(tmp_path):
+    result = statement()
+    del result['work']['iban']
+    client = FakeOdoo(bank_records())
+    outcome = post.run(context(tmp_path, {'bank.pdf': result}, client))
+    assert client.created('account.journal') == []
+    assert outcome.detail['statements'][0]['journal_id'] == 9
+
+
+def test_statement_without_a_number_and_no_journal_creates_one(tmp_path):
+    result = statement()
+    del result['work']['iban']
+    records = bank_records()
+    records['account.journal'], records['res.partner.bank'] = [], []
+    client = FakeOdoo(records)
+    outcome = post.run(context(tmp_path, {'bank.pdf': result}, client))
+    assert client.created('account.journal')[0][2][0] == {'name': 'Bank', 'type': 'bank'}
+    assert len(client.created('account.bank.statement')) == 1
+    assert outcome.observations[0].audience == 'review'
+
+
+def test_statement_without_a_number_and_several_journals_is_review_not_a_question(tmp_path):
+    result = statement()
+    del result['work']['iban']
+    records = bank_records()
+    records['account.journal'].append({'id': 10, 'type': 'bank', 'bank_account_id': False, 'currency_id': False})
+    client = FakeOdoo(records)
+    outcome = post.run(context(tmp_path, {'bank.pdf': result}, client))
     (obs,) = outcome.observations
-    assert obs.audience == 'client' and 'LU9900000000000000' in obs.text.replace(' ', '')
-    assert client.created('account.bank.statement') == []
+    assert obs.audience == 'review' and 'several bank journals' in obs.text
+    assert client.created('account.bank.statement') == [] and client.created('account.journal') == []
 
 
 def test_first_statement_links_the_only_unlinked_bank_journal(tmp_path):
@@ -254,15 +336,15 @@ def test_first_statement_links_the_only_unlinked_bank_journal(tmp_path):
     assert 'had no bank account yet' in outcome.observations[0].text
 
 
-def test_statement_not_linked_when_several_journals_are_free(tmp_path):
+def test_statement_gets_its_own_journal_when_several_are_free(tmp_path):
     records = bank_records()
     records['account.journal'] = [{'id': 9, 'type': 'bank', 'bank_account_id': False, 'currency_id': False},
                                   {'id': 10, 'type': 'bank', 'bank_account_id': False, 'currency_id': False}]
     records['res.partner.bank'] = []
     client = FakeOdoo(records)
     outcome = post.run(context(tmp_path, {'bank.pdf': statement()}, client))
-    assert outcome.observations[0].audience == 'client'
-    assert client.created('account.bank.statement') == []
+    assert len(client.created('account.journal')) == 1 and len(client.created('account.bank.statement')) == 1
+    assert 'client' not in [o.audience for o in outcome.observations]
 
 
 def test_statement_currency_coverage_refusal_is_review(tmp_path):

@@ -170,6 +170,10 @@ def _bank(c: Collector, work: dict[str, Any]) -> None:
         c.fail(f'currency: {work.get("currency")!r} is not an ISO code like EUR')
     if 'iban' in work and not _text(work['iban']):
         c.fail('iban: empty; leave it out when not printed')
+    if 'account_number' in work and not _text(work['account_number']):
+        c.fail('account_number: empty; leave it out when not printed')
+    if _text(work.get('iban')) and 'account_number' in work:
+        c.fail('account_number: only when the statement prints no IBAN')
     pages = work.get('pages')
     if not isinstance(pages, list) or not pages:
         c.fail('pages: at least one page with opening, closing and lines')
