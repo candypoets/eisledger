@@ -89,8 +89,8 @@ def invoice(number='W-114', total='119.00', pcn='61223', vat='LU12345678', direc
 def statement(iban='LU28 0019 4006 4475 0000', currency='EUR'):
     return {'attachment': 'bank.pdf', 'kind': 'bank_statement', 'observations': [], 'work': {
         'iban': iban, 'currency': currency, 'pages': [{'page': 1, 'opening': '10.00', 'closing': '5.00', 'lines': [
-            {'date': '2026-03-02', 'amount': '-7.00', 'label': 'Card', 'counterparty': 'Shop'},
-            {'date': '2026-03-03', 'amount': '2.00', 'label': 'Refund'}]}, {'page': 2, 'lines': []}]}}
+            {'date': '2026-03-02', 'amount': '-7.00', 'label': 'Card', 'counterparty': 'Shop', 'nature': 'unknown'},
+            {'date': '2026-03-03', 'amount': '2.00', 'label': 'Refund', 'nature': 'unknown'}]}, {'page': 2, 'lines': []}]}}
 
 
 def context(tmp_path, results, client, attachments=()):

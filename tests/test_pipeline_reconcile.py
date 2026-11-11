@@ -362,3 +362,139 @@ def test_key_file_must_be_private(tmp_path):
     link.symlink_to(key)
     assert load_key({'EISLEDGER_JEV_KEY_FILE': str(link)})[0] is None
     assert 'abc' not in repr(Jev('abc'))
+
+
+# ---------------------------------------------------------------- lines that pay no invoice
+
+ACCOUNTS = [
+    {'id': 610, 'code': '613330', 'name': 'Bank charges', 'account_type': 'expense', 'lu_pcn_code': False,
+     'lu_default_pcn_code': False, 'deprecated': False},
+    {'id': 471, 'code': '471400', 'name': 'Staff', 'account_type': 'liability_current', 'lu_pcn_code': False,
+     'lu_default_pcn_code': False, 'deprecated': False},
+    {'id': 462, 'code': '462100', 'name': 'CCSS', 'account_type': 'liability_current', 'lu_pcn_code': False,
+     'lu_default_pcn_code': False, 'deprecated': False},
+]
+
+
+class NatureOdoo(FakeOdoo):
+    """FakeOdoo plus what the nature paths call: accounts, open debts, other bank lines,
+    and the two addon methods that book a line without an invoice."""
+
+    def __init__(self, lines, debts=(), other_lines=(), refuse_book=False, **more):
+        super().__init__(lines, **more)
+        self.debts, self.other_lines, self.refuse_book = list(debts), list(other_lines), refuse_book
+        self.kwargs = []
+
+    def execute_kw(self, model, method, args, kwargs=None):
+        self.kwargs.append((method, kwargs or {}))
+        if model == 'account.account' and method == 'search_read':
+            self.calls.append((model, method, args))
+            return [dict(a) for a in ACCOUNTS]
+        if model == 'res.company' and method == 'search_read':
+            raise RuntimeError('Invalid field lu_net_salary_payable_account_id')   # payroll addon absent
+        if model == 'account.move.line' and method == 'search_read' and any(c[0] == 'account_id' for c in args[0]):
+            wanted = next(c[2] for c in args[0] if c[0] == 'account_id')
+            return [dict(d) for d in self.debts if d['account_id'][0] in wanted]
+        if model == 'account.bank.statement.line':
+            if method == 'search_read' and any(c[0] == 'journal_id.type' for c in args[0]):
+                return [dict(l) for l in self.other_lines]
+            if method == 'eisledger_book_counterpart':
+                self.calls.append((model, method, args))
+                if self.refuse_book:
+                    return {'status': 'unresolved', 'reason': 'counterpart_account_incompatible'}
+                self.lines[args[0][0]]['is_reconciled'] = True
+                return {'status': 'booked_counterpart', 'is_reconciled': True, 'account_id': args[1], 'move_id': 77}
+            if method == 'eisledger_reconcile_transfer':
+                self.calls.append((model, method, args))
+                self.lines[args[0][0]]['is_reconciled'] = True
+                return {'status': 'reconciled_transfer', 'is_reconciled': True, 'other_line_id': args[1]}
+        return super().execute_kw(model, method, args, kwargs)
+
+
+def nature_context(tmp_path, client, natures):
+    """natures: one dict per statement line on page 1, in order (nature, optional pcn)."""
+    ctx = context(tmp_path, client)
+    (ctx.job_dir / 'results' / 'bank.pdf.json').write_text(json.dumps({
+        'attachment': 'bank.pdf', 'kind': 'bank_statement', 'observations': [],
+        'work': {'currency': 'EUR', 'pages': [{'page': 1, 'opening': '0', 'closing': '0', 'lines': [
+            {'date': '2026-03-14', 'amount': '-1.00', 'label': 'x', **n} for n in natures]}]}}))
+    return ctx
+
+
+def debt(item_id, account, residual=-2911.47, name='Net salary March', partner=(30, 'Léa Weber')):
+    return {'id': item_id, 'move_id': [item_id * 10, f'PAY/2026/{item_id}'], 'partner_id': list(partner),
+            'account_id': list(account), 'currency_id': EUR, 'amount_residual': residual,
+            'amount_residual_currency': residual, 'date_maturity': False, 'name': name, 'date': '2026-03-25'}
+
+
+def pick(key, confidence=.9):
+    return FakeJev(lambda s, q: {'match': {'type': 'choice', 'choice': key, 'confidence': confidence,
+                                           'probabilities': {k: 0 for k in q['match']['criteria']}}})
+
+
+def test_bank_fee_is_booked_whole_by_odoo_and_listed_for_review(tmp_path):
+    client = NatureOdoo([line(1, 'Account maintenance fee October', amount=-12.5)])
+    outcome = reconcile.run(nature_context(tmp_path, client, [{'nature': 'bank_fee', 'pcn': '61333'}]), jev=None)
+    assert outcome.detail['lines'][0]['status'] == 'booked_bank_fee'
+    assert client.called('eisledger_book_counterpart')[0][2] == [[1], 610]   # the account on leaf 61333
+    assert [(o.audience, 'bank fee' in o.text, 'invoice' in o.text.replace('no invoice', '')) for o in outcome.observations] \
+        == [('review', True, False)]
+    assert not (tmp_path / 'job/results/match-input/1.json').exists()   # nothing is asked of Jev
+
+
+def test_fee_odoo_refuses_is_left_unmatched_for_review(tmp_path):
+    client = NatureOdoo([line(1, 'Interest', amount=-3.0)], refuse_book=True)
+    outcome = reconcile.run(nature_context(tmp_path, client, [{'nature': 'interest', 'pcn': '61333'}]), jev=None)
+    row = outcome.detail['lines'][0]
+    assert (row['status'], row['reason']) == ('blocked', 'counterpart_account_incompatible')
+    assert [o.audience for o in outcome.observations] == ['review']
+
+
+def test_unknown_line_asks_what_it_is_for_without_invoice_wording(tmp_path):
+    client = NatureOdoo([line(1, 'REF 88213', amount=-40.0)])
+    outcome = reconcile.run(nature_context(tmp_path, client, [{'nature': 'unknown'}]), jev=None)
+    assert outcome.detail['lines'][0]['status'] == 'unmatched_unknown'
+    (question,) = outcome.observations
+    assert question.audience == 'client' and question.text.endswith('What is this movement for?')
+    assert 'invoice' not in question.text
+
+
+def test_salary_line_is_matched_to_an_open_salary_payable(tmp_path):
+    client = NatureOdoo([line(1, 'SALAIRE MARS WEBER', amount=-2911.47)],
+                        debts=[debt(5, (471, '471400 Staff')), debt(6, (462, '462100 CCSS'), name='CCSS March')])
+    jev = pick('id_5')
+    outcome = reconcile.run(nature_context(tmp_path, client, [{'nature': 'salary'}]), jev=jev)
+    assert outcome.detail['lines'][0]['status'] == 'reconciled_jev'
+    assert client.called('eisledger_reconcile_selected')[0][2] == [[1], [5]]
+    assert ('eisledger_reconcile_selected', {'account_ids': [471]}) in client.kwargs
+    state, questions = jev.asked[0]
+    assert set(questions['match']['criteria']) == {'NONE', 'AMBIGUOUS', 'id_5'}   # the CCSS debt is not a salary
+    assert state['nature'] == 'salary' and 'invoice' not in questions['match']['instructions'].lower()
+    assert 'salary payable PAY/2026/5' in outcome.observations[0].text
+
+
+def test_tax_line_without_an_open_debt_is_review_not_a_client_question(tmp_path):
+    client = NatureOdoo([line(1, 'CCSS 03/2026', amount=-800.0)])
+    outcome = reconcile.run(nature_context(tmp_path, client, [{'nature': 'tax_social'}]), jev=pick('NONE'))
+    assert outcome.detail['lines'][0]['status'] == 'unmatched_no_open_tax_social'
+    assert [o.audience for o in outcome.observations] == ['review']
+
+
+def test_own_transfer_reconciles_both_lines_once(tmp_path):
+    out, back = line(1, 'TRANSFER TO SAVINGS', amount=-500.0, n=1), line(2, 'FROM CURRENT', amount=500.0, n=2)
+    other = {'id': 2, 'date': '2026-03-14', 'amount': 500.0, 'payment_ref': 'FROM CURRENT', 'currency_id': EUR,
+             'foreign_currency_id': False, 'journal_id': [8, 'Savings']}
+    client = NatureOdoo([out, back], other_lines=[other])
+    outcome = reconcile.run(nature_context(tmp_path, client, [{'nature': 'own_transfer'}] * 2), jev=pick('id_2'))
+    assert [r['status'] for r in outcome.detail['lines']] == ['reconciled_jev', 'reconciled_transfer']
+    assert [c[2] for c in client.called('eisledger_reconcile_transfer')] == [[[1], 2]]
+
+
+def test_a_pick_below_the_bar_is_not_applied(tmp_path):
+    items, moves = build([invoice(1, '2026114'), invoice(2, '2026131')])
+    client = FakeOdoo([line(1, 'VIR GARAGE WEBER', partner=[20, 'Garage Weber Sarl'])], items, moves)
+    outcome = reconcile.run(context(tmp_path, client), jev=pick('id_1', confidence=.79))
+    row = outcome.detail['lines'][0]
+    assert row['status'] == 'unmatched_jev_ambiguous' and row['jev']['selected'] == []
+    assert not client.called('eisledger_reconcile_selected')
+    assert [o.audience for o in outcome.observations] == ['client']

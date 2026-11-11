@@ -25,7 +25,17 @@ partner can bill different things. Never a heading.
   likely, with the observation tax_uncertain.
 - amounts and totals exactly as printed. Add nothing up.
 bank statement: every line (date, label, amount with its sign) and
-the opening and closing balance printed on each page.
+the opening and closing balance printed on each page. Every line also
+gets a nature, what the movement is, read from its label:
+  invoice_payment  a customer pays us, or we pay a supplier's invoice
+  bank_fee         the bank's own charge (account fee, card fee)
+  interest         interest paid or received on the account
+  salary           net pay to an employee
+  tax_social       a payment to a tax office or to social security
+  own_transfer     between two accounts of this company
+  unknown          the label does not say; the client will be asked
+bank_fee and interest lines also get a pcn leaf, found like an
+invoice line's (bank charges are usually 61333). No pcn on the others.
 payroll: month only as the client states it, on the document or in
 the mail; a contract start date is not a payroll month. A document
 that only sets up a new person (contract, tax card) has no month.

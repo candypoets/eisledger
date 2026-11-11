@@ -41,7 +41,9 @@ TEMPLATE: list[dict[str, Any]] = [
          'payroll or other',
          "invoice: every line has a PCN leaf of the year's chart and a tax id from TAXES; "
          'amounts copied as printed',
-         'bank_statement: every line with its sign; opening + lines = closing on every page',
+         'bank_statement: every line with its sign and its nature (invoice_payment, bank_fee, interest, '
+         'salary, tax_social, own_transfer or unknown); a bank_fee or interest line also has a PCN leaf; '
+         'opening + lines = closing on every page',
          'payroll: a PCN leaf of the year\'s chart for each of the six payroll accounts; the month only '
          'as the client states it, none for a document that only sets up a new person',
          'payroll, per known person and month: paid hours if any absence; each absence with kind, '
@@ -66,7 +68,8 @@ TEMPLATE: list[dict[str, Any]] = [
     {'id': 'reconcile', 'runs': 'code + jev', 'needs': ['post'], 'max_tries': 1,
      'acceptance': [
          "Odoo's automatic matching ran",
-         "every leftover bank line has Jev's candidate applied, or is unmatched"]},
+         "every leftover bank line has Jev's candidate applied, is a fee or interest booked by Odoo "
+         "on its leaf, or is unmatched"]},
     {'id': 'close', 'runs': 'odoo', 'needs': ['reconcile', 'payroll'], 'max_tries': 1,
      'acceptance': [
          'VAT and year-end drafts regenerated for the periods concerned; every gap is an observation']},

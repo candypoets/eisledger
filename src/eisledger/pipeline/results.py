@@ -28,6 +28,10 @@ from .story import RESULT_KINDS
 AUDIENCES = ('client', 'info', 'review')
 DIRECTIONS = ('purchase', 'sale')
 OTHER_REASONS = ('irrelevant', 'duplicate', 'unreadable')
+# What a bank statement line is. Only invoice_payment is matched to an invoice; a fee or
+# interest line is booked whole on its PCN leaf; unknown is asked to the client.
+BANK_NATURES = ('invoice_payment', 'bank_fee', 'interest', 'salary', 'tax_social', 'own_transfer', 'unknown')
+BANK_LEAF_NATURES = ('bank_fee', 'interest')
 REPLY_LANGUAGES = ('en', 'fr', 'de', 'lb')
 # The facts the company story establishes. vat_regime is the VAT filing regime
 # (res.company.l10n_lu_vat_filing_regime); fiscal year and size feed close.
@@ -196,6 +200,13 @@ def _bank(c: Collector, work: dict[str, Any]) -> None:
             c.date(f'{where} line {j}: date', line.get('date'))
             c.decimal(f'{where} line {j}: amount', line.get('amount'))
             c.text(f'{where} line {j}: label', line.get('label'))
+            nature = line.get('nature')
+            if nature not in BANK_NATURES:
+                c.fail(f'{where} line {j}: nature {nature!r} is not one of {", ".join(BANK_NATURES)}')
+            elif nature in BANK_LEAF_NATURES and (not isinstance(line.get('pcn'), str) or not line['pcn'].isdigit()):
+                c.fail(f'{where} line {j}: a {nature} line needs a pcn leaf')
+            elif nature not in BANK_LEAF_NATURES and 'pcn' in line:
+                c.fail(f'{where} line {j}: pcn is only for bank_fee and interest lines')
 
 
 def _month_bounds(month: Any) -> tuple[date, date] | None:

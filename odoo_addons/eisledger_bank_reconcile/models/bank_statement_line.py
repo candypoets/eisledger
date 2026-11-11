@@ -8,6 +8,10 @@ class SettlementBreakdownMismatch(Exception):
     pass
 
 
+class TransferNotSettled(Exception):
+    pass
+
+
 class BankStatementLine(models.Model):
     _inherit = 'account.bank.statement.line'
 
@@ -244,7 +248,110 @@ class BankStatementLine(models.Model):
             results.append(dict(audit, **line._eisledger_apply_match(match)))
         return results
 
-    def eisledger_reconcile_selected(self, item_id, allow_cross_currency=False, settlement_fee=None, settlement_allocation=None):
+    def _eisledger_item_account_eligible(self, item, account_ids):
+        account = item.account_id
+        if account_ids is None:
+            return account.account_type in ('asset_receivable', 'liability_payable')
+        return (account.id in account_ids and account.reconcile
+                and account.account_type in ('liability_payable', 'liability_current'))
+
+    def _eisledger_book_whole_line(self, account, label):
+        """Reassign the entire suspense line to `account` through OCA's manual-line
+        path and reconcile. No amount is set: OCA keeps the line's own amounts.
+
+        Returns None when booked, or the result dict explaining why it was not.
+        """
+        self.ensure_one()
+        liquidity, suspense, other = self._seek_for_lines()
+        if other or len(suspense) != 1:
+            return {'status': 'needs_review', 'reason': 'existing_non_suspense_allocation'}
+        data = []
+        auxiliary_id = 1
+        for line in liquidity:
+            auxiliary_id, lines = self._get_reconcile_line(
+                line, 'liquidity', move=True, reconcile_auxiliary_id=auxiliary_id,
+            )
+            data.extend(lines)
+        self.reconcile_data_info = self._recompute_suspense_line(data, auxiliary_id, self.manual_reference)
+        planned = [line for line in self.reconcile_data_info.get('data', [])
+                   if line.get('kind') == 'suspense']
+        if len(planned) != 1:
+            return {'status': 'needs_review', 'reason': 'existing_non_suspense_allocation'}
+        self.manual_reference = planned[0]['reference']
+        self._process_manual_reconcile_from_line(planned[0])
+        self.manual_account_id = account
+        self.manual_name = label or self.payment_ref
+        self._onchange_manual_reconcile_vals()
+        if not self.reconcile_data_info.get('can_reconcile'):
+            raise UserError('Native plan for the whole-line counterpart is incomplete; transaction rolled back.')
+        self.reconcile_bank_line()
+        self.invalidate_recordset()
+        return None
+
+    def eisledger_book_counterpart(self, account_id, label=None):
+        """Book a fee or interest line entirely to one expense/income account."""
+        self.ensure_one()
+        self._eisledger_lock()
+        if self.is_reconciled:
+            return {'status': 'already_reconciled', 'is_reconciled': True}
+        account = self.env['account.account'].browse(
+            account_id if isinstance(account_id, int) and not isinstance(account_id, bool) else []).exists()
+        expected = 'expense' if self.amount < 0 else 'income' if self.amount > 0 else None
+        if (len(account) != 1 or account.company_id != self.company_id or account.deprecated
+                or not expected or not (account.account_type or '').startswith(expected)):
+            return {'status': 'unresolved', 'reason': 'counterpart_account_incompatible'}
+        refusal = self._eisledger_book_whole_line(account, label)
+        if refusal:
+            return refusal
+        if not self.is_reconciled:
+            raise UserError('Counterpart booking did not reconcile; transaction rolled back.')
+        return {'status': 'booked_counterpart', 'is_reconciled': True,
+                'account_id': account.id, 'move_id': self.move_id.id}
+
+    def eisledger_reconcile_transfer(self, other_line_id):
+        """Reconcile a transfer between two own bank accounts through the
+        company's transfer account; Odoo's reconciliation decides whether the
+        two movements settle each other."""
+        self.ensure_one()
+        other = self.browse(
+            other_line_id if isinstance(other_line_id, int) and not isinstance(other_line_id, bool) else []).exists()
+        if len(other) != 1 or other == self:
+            return {'status': 'unresolved', 'reason': 'transfer_lines_incompatible'}
+        (self | other)._eisledger_lock()
+        if self.is_reconciled or other.is_reconciled:
+            return {'status': 'unresolved', 'reason': 'transfer_line_no_longer_open'}
+        if (self.company_id != other.company_id or self.journal_id == other.journal_id
+                or (self.amount < 0) == (other.amount < 0)
+                or (self.foreign_currency_id or self.currency_id)
+                != (other.foreign_currency_id or other.currency_id)):
+            return {'status': 'unresolved', 'reason': 'transfer_lines_incompatible'}
+        account = self.company_id.transfer_account_id
+        if not account or account.deprecated or not account.reconcile:
+            return {'status': 'unresolved', 'reason': 'transfer_account_missing'}
+        refusal = None
+        try:
+            with self.env.cr.savepoint():
+                for line in (self, other):
+                    refusal = line._eisledger_book_whole_line(account, None)
+                    if refusal:
+                        raise TransferNotSettled()
+                items = (self.move_id | other.move_id).line_ids.filtered(
+                    lambda item: item.account_id == account)
+                if len(items) != 2:
+                    raise TransferNotSettled()
+                items.reconcile()
+                items.invalidate_recordset()
+                (self | other).invalidate_recordset()
+                if (not self.is_reconciled or not other.is_reconciled
+                        or any(not item.reconciled for item in items)):
+                    raise TransferNotSettled()
+        except TransferNotSettled:
+            (self | other).invalidate_recordset()
+            return refusal or {'status': 'unresolved', 'reason': 'transfer_amounts_differ'}
+        return {'status': 'reconciled_transfer', 'is_reconciled': True, 'other_line_id': other.id}
+
+    def eisledger_reconcile_selected(self, item_id, allow_cross_currency=False, settlement_fee=None,
+                                     settlement_allocation=None, account_ids=None):
         """Apply evidence-selected items together; Odoo computes all amounts."""
         self.ensure_one()
         self._eisledger_lock()
@@ -253,13 +360,20 @@ class BankStatementLine(models.Model):
         ids = item_id if isinstance(item_id, list) else [item_id]
         if not ids or len(ids) != len(set(ids)) or len(ids) > 50:
             return {'status': 'unresolved', 'reason': 'invalid_selected_items'}
+        if account_ids is not None:
+            # A liability settled by the bank line (tax, social security, wages):
+            # the caller names the accounts it established; exactly one open item.
+            if len(ids) != 1:
+                return {'status': 'unresolved', 'reason': 'invalid_selected_items'}
+            if settlement_fee or settlement_allocation:
+                return {'status': 'unresolved', 'reason': 'fee_settlement_scope_unsupported'}
         items = self.env['account.move.line'].browse(ids).exists()
         self._eisledger_lock_items(items)
         currency = self.foreign_currency_id or self.currency_id
         if (len(items) != len(ids) or any(
                 item.company_id != self.company_id
                 or item.parent_state != 'posted' or item.reconciled
-                or item.account_id.account_type not in ('asset_receivable', 'liability_payable')
+                or not self._eisledger_item_account_eligible(item, account_ids)
                 or (item.currency_id != currency and not allow_cross_currency)
                 or (item.amount_residual < 0) != (self.amount < 0)
                 for item in items)):

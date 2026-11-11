@@ -168,6 +168,85 @@ def candidates(line: dict, open_items: OpenItems, partner: dict | None) -> tuple
     return found, excluded
 
 
+# Where an open debt of each nature sits: the payroll accounts set on the company, and
+# the accounts placed on these PCN leaves (4714 staff · 461 tax debts · 462 social security).
+NATURE_COMPANY_FIELDS = {'salary': ('lu_net_salary_payable_account_id',),
+                         'tax_social': ('lu_withholding_payable_account_id', 'lu_social_security_payable_account_id')}
+NATURE_LEAF_PREFIXES = {'salary': ('4714',), 'tax_social': ('461', '462')}
+LIABILITY_ITEM_FIELDS = [*ITEM_FIELDS, 'name', 'date']
+
+
+def nature_accounts(client, nature: str, accounts: list[dict]) -> dict[int, str]:
+    """{account id: display code} of the accounts an open salary or tax/social debt sits on.
+
+    `accounts` are the tenant's accounts as AccountMap reads them. The payroll
+    fields exist only when the payroll addon is installed; without it the PCN
+    leaves alone decide.
+    """
+    from .accounts import effective_code
+    found: dict[int, str] = {}
+    prefixes = NATURE_LEAF_PREFIXES.get(nature, ())
+    for account in accounts:
+        if not account.get('deprecated') and effective_code(account).startswith(prefixes) and prefixes:
+            found[int(account['id'])] = str(account.get('code') or '')
+    try:
+        rows = client.execute_kw('res.company', 'search_read', [[]],
+                                 {'fields': list(NATURE_COMPANY_FIELDS.get(nature, ())), 'limit': 2})
+    except RuntimeError:
+        rows = []
+    if len(rows) == 1:
+        for name in NATURE_COMPANY_FIELDS.get(nature, ()):
+            if rid(rows[0].get(name)):
+                found[rid(rows[0][name])] = _name(rows[0][name]) or ''
+    return found
+
+
+def liability_candidates(client, line: dict, account_ids: list[int]) -> list[dict]:
+    """Open items on the given accounts, in the line's currency and direction, one candidate each."""
+    if not account_ids:
+        return []
+    items = client.execute_kw('account.move.line', 'search_read',
+        [[('parent_state', '=', 'posted'), ('reconciled', '=', False), ('account_id', 'in', sorted(account_ids)),
+          ('amount_residual', '!=', 0)]],
+        {'fields': LIABILITY_ITEM_FIELDS, 'limit': MAX_CANDIDATES + 1, 'offset': 0, 'order': 'date, id'})
+    currency = line_currency(line)
+    direction = outbound(line.get('amount') or 0)
+    found = []
+    for item in items:
+        if rid(item.get('currency_id')) != currency or outbound(item['amount_residual']) != direction:
+            continue
+        found.append({
+            'key': f'id_{item["id"]}', 'item_ids': [item['id']], 'move_id': rid(item.get('move_id')),
+            'invoice': _name(item.get('move_id')) or str(item['id']), 'name': item.get('name') or None,
+            'partner': _name(item.get('partner_id')), 'partner_id': rid(item.get('partner_id')) or None,
+            'move_type': 'entry', 'invoice_date': item.get('date') or None,
+            'date_maturity': item.get('date_maturity') or None,
+            'residual': _text(item.get('amount_residual_currency')
+                              if rid(item.get('currency_id')) and item.get('amount_residual_currency') not in (None, False)
+                              else item.get('amount_residual')),
+            'currency': _name(item.get('currency_id')),
+            'reasons': [{'reason': 'open_item_on_account', 'account': _name(item.get('account_id'))}]})
+    return found
+
+
+def transfer_candidates(client, line: dict) -> list[dict]:
+    """Open lines on the company's other bank journals, same currency, opposite direction."""
+    rows = client.execute_kw('account.bank.statement.line', 'search_read',
+        [[('is_reconciled', '=', False), ('id', '!=', line['id']), ('journal_id', '!=', rid(line.get('journal_id'))),
+          ('journal_id.type', 'in', ['bank', 'cash'])]],
+        {'fields': ['date', 'amount', 'payment_ref', 'currency_id', 'foreign_currency_id', 'journal_id'],
+         'limit': MAX_CANDIDATES + 1, 'order': 'date, id'})
+    currency = line_currency(line)
+    direction = outbound(line.get('amount') or 0)
+    return [{'key': f'id_{row["id"]}', 'line_id': row['id'], 'invoice': f'{_name(row.get("journal_id"))} {row.get("date")}',
+             'name': row.get('payment_ref') or None, 'partner': None, 'partner_id': None, 'move_type': 'bank_line',
+             'invoice_date': row.get('date') or None, 'date_maturity': None,
+             'residual': _text(row.get('amount')), 'currency': _name(row.get('foreign_currency_id')) or _name(row.get('currency_id')),
+             'reasons': [{'reason': 'open_line_on_other_bank_journal', 'journal': _name(row.get('journal_id'))}]}
+            for row in rows
+            if line_currency(row) == currency and outbound(row.get('amount') or 0) != direction]
+
+
 def referenced(candidate: dict) -> bool:
     return any(r['reason'] == 'reference_in_label' for r in candidate['reasons'])
 

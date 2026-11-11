@@ -39,10 +39,11 @@ BANK = {
     'attachment': 'bank-march.pdf', 'kind': 'bank_statement',
     'work': {'iban': 'LU280019400644750000', 'currency': 'EUR', 'pages': [
         {'page': 1, 'opening': '10000.00', 'closing': '12400.00',
-         'lines': [{'date': '2026-03-03', 'amount': '2400.00', 'label': 'Client payment'}]},
+         'lines': [{'date': '2026-03-03', 'amount': '2400.00', 'label': 'Client payment', 'nature': 'invoice_payment'}]},
         {'page': 2, 'opening': '12400.00', 'closing': '9184.20',
-         'lines': [{'date': '2026-03-14', 'amount': '-1171.00', 'label': 'VIR GARAGE WEBER FACT 2026114'},
-                   {'date': '2026-03-28', 'amount': '-2044.80', 'label': 'Salaries'}]}]},
+         'lines': [{'date': '2026-03-14', 'amount': '-1171.00', 'label': 'VIR GARAGE WEBER FACT 2026114',
+                    'nature': 'invoice_payment'},
+                   {'date': '2026-03-28', 'amount': '-2044.80', 'label': 'Salaries', 'nature': 'salary'}]}]},
     'observations': [],
 }
 PAYROLL = {
@@ -63,7 +64,7 @@ PAYROLL = {
 }
 OTHER = {'attachment': 'flyer.pdf', 'kind': 'other', 'work': {'reason': 'irrelevant'}, 'observations': []}
 LISTS = {
-    'pcn_leaves': {'year': 2026, 'leaves': ['61223', '61221', '70210', '6211', '6231', '4711', '4612', '4621', '4718']},
+    'pcn_leaves': {'year': 2026, 'leaves': ['61223', '61221', '70210', '6211', '6231', '4711', '4612', '4621', '4718', '61333', '7552']},
     'taxes': [{'id': 23, 'name': '17% purchase', 'type_tax_use': 'purchase'},
               {'id': 24, 'name': '17% sale', 'type_tax_use': 'sale'}],
     'posted': [{'number': '2026-099', 'partner': 'Garage Weber Sàrl'}, 'INV/2026/0001'],
@@ -298,6 +299,35 @@ def test_bank_line_needs_sign_date_and_label(job):
     write(job, 'bank-march.pdf', data)
     found = problems(job, 'documents', 'bank-march.pdf')
     assert len([p for p in found if p.startswith('page 1 line 1')]) == 3
+
+
+def _bank_line(data, page=1, index=1):
+    return data['work']['pages'][page]['lines'][index]
+
+
+def test_bank_line_needs_a_nature(job):
+    assert_fails(job, edited(BANK, lambda d: _bank_line(d).pop('nature')), 'page 2 line 2: nature None is not one of')
+    assert_fails(job, edited(BANK, lambda d: _bank_line(d).update(nature='fee')), "page 2 line 2: nature 'fee' is not one of")
+
+
+def test_bank_fee_and_interest_need_a_postable_leaf(job):
+    fee = lambda **more: edited(BANK, lambda d: _bank_line(d).update(nature='bank_fee', label='Account fee', **more))
+    assert_fails(job, fee(), 'page 2 line 2: a bank_fee line needs a pcn leaf')
+    assert_fails(job, fee(pcn='6133'), 'page 2 line 2: pcn 6133 is not a postable leaf')
+    write(job, 'bank-march.pdf', fee(pcn='61333'))
+    assert problems(job, 'documents', 'bank-march.pdf') == []
+    write(job, 'bank-march.pdf', edited(BANK, lambda d: _bank_line(d, 0, 0).update(nature='interest', pcn='7552')))
+    assert [p for p in problems(job, 'documents', 'bank-march.pdf') if 'bank_fee' in p] == []
+
+
+def test_bank_fee_is_money_out(job):
+    assert_fails(job, edited(BANK, lambda d: _bank_line(d, 0, 0).update(nature='bank_fee', pcn='61333')),
+                 'page 1 line 1: a bank_fee is money out')
+
+
+def test_bank_pcn_only_on_fee_and_interest(job):
+    assert_fails(job, edited(BANK, lambda d: _bank_line(d).update(pcn='61333')),
+                 'page 2 line 2: pcn is only for bank_fee and interest lines')
 
 
 # ---- payroll -------------------------------------------------------------------

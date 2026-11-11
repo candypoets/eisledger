@@ -244,6 +244,7 @@ def _invoice_rules(job: Job, work: dict[str, Any]) -> list[str]:
 
 def _bank_rules(job: Job, name: str, work: dict[str, Any]) -> list[str]:
     problems = []
+    leaves = job.pcn_leaves()
     count = job.pages(name)
     if count is None:
         problems.append(f'cannot count the pages of {name}')
@@ -254,6 +255,17 @@ def _bank_rules(job: Job, name: str, work: dict[str, Any]) -> list[str]:
         if count is not None and number > count:
             problems.append(f'page {number}: {name} has {count} page{"s" * (count != 1)}')
         lines = page.get('lines') if isinstance(page.get('lines'), list) else []
+        for j, line in enumerate(lines, start=1):
+            if not isinstance(line, dict) or line.get('nature') not in fmt.BANK_LEAF_NATURES:
+                continue
+            pcn = str(line.get('pcn', ''))
+            if pcn.isdigit() and pcn not in leaves:
+                problems.append(f'page {number} line {j}: pcn {pcn} is not a postable leaf of the year\'s chart'
+                                + (f' (descend with pcn {pcn[:-1] or pcn})'
+                                   if any(leaf.startswith(pcn) and leaf != pcn for leaf in leaves) else ''))
+            # A sign comparison on the printed amount, not arithmetic: a fee is money out.
+            if line.get('nature') == 'bank_fee' and fmt.is_decimal(line.get('amount')) and not str(line['amount']).startswith('-'):
+                problems.append(f'page {number} line {j}: a bank_fee is money out; this amount is not negative')
         amounts = [line.get('amount') for line in lines if isinstance(line, dict)]
         if not (fmt.is_decimal(page.get('opening')) and fmt.is_decimal(page.get('closing'))
                 and all(fmt.is_decimal(a) for a in amounts)):
