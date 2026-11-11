@@ -54,6 +54,7 @@ class TestLuxembourgPayrollSecurityHardening(TransactionCase):
                 "company_id": cls.company.id,
                 "date_start": fields.Date.to_date("2026-01-01"),
                 "wage": 3000.0,
+                "lu_standard_monthly_hours": 173.0,
                 "struct_id": cls.structure.id,
             }
         )

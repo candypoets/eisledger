@@ -919,7 +919,7 @@ class HrPayslip(models.Model):
 
     def _lu_effective_hours(self):
         self.ensure_one()
-        contract_hours = Decimal(str(self.contract_id.lu_standard_monthly_hours or 173))
+        contract_hours = Decimal(str(self.contract_id.lu_standard_monthly_hours))
         explicit_full_time = Decimal(str(self.lu_theoretical_hours or 0))
         calendar_full_time = self._lu_calendar_hours(
             self.company_id.resource_calendar_id

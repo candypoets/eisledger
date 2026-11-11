@@ -64,6 +64,9 @@ appropriate classified payslip component.
    email/archive projection whose typed fact exactly matches the value.
    Configure the payroll journal plus gross, employer-cost, net-payable,
    wage-tax-payable, social-payable, and (when needed) benefit-clearing accounts.
+   In the staged pipeline the payroll story does this: it creates the journal
+   when there is none and fills each empty account from the PCN leaf the
+   documents story gives on every payroll result.
 3. Record the employee CCSS matricule, legal family/given names, evidenced tax
    residence, and identity-evidence reference/digest.
 4. On the contract, choose the employment and minimum-wage classifications,

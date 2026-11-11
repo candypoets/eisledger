@@ -47,20 +47,23 @@ BANK = {
 }
 PAYROLL = {
     'attachment': 'timesheet-march.xlsx', 'kind': 'payroll',
-    'work': {'month': '2026-03', 'people': [
+    'work': {'month': '2026-03', 'accounts': {
+        'gross_salary_expense': '6211', 'employer_contribution_expense': '6231', 'net_salary_payable': '4711',
+        'wage_withholding_payable': '4612', 'social_security_payable': '4621', 'benefit_clearing': '4718'},
+        'people': [
         {'employee_id': 7, 'paid_hours': '160.00',
          'absences': [{'kind': 'sick', 'first_day': '2026-03-09', 'last_day': '2026-03-10',
                        'source': {'file': 'timesheet-march.xlsx', 'page': 1}}],
          'inputs': [{'code': 'LU_OVERTIME_BASE', 'hours': '10', 'source': {'file': 'mail', 'page': 1}},
                     {'code': 'LU_BENEFIT', 'amount': '50.00', 'source': {'file': 'timesheet-march.xlsx', 'page': 1}}]},
         {'new': {'name': 'Ana Silva', 'date_start': '2026-03-16', 'hours_per_month': '173.33', 'wage': '2800.00',
-                 'scheme': 'full_time', 'cannot': {'minimum_wage_status': 'not shown on the timesheet'}},
+                 'scheme': 'standard', 'cannot': {'minimum_wage_status': 'not shown on the timesheet'}},
          'contract_change': {'date_end': '2026-09-15', 'source': {'file': 'timesheet-march.xlsx', 'page': 1}}}]},
     'observations': [],
 }
 OTHER = {'attachment': 'flyer.pdf', 'kind': 'other', 'work': {'reason': 'irrelevant'}, 'observations': []}
 LISTS = {
-    'pcn_leaves': {'year': 2026, 'leaves': ['61223', '61221', '70210']},
+    'pcn_leaves': {'year': 2026, 'leaves': ['61223', '61221', '70210', '6211', '6231', '4711', '4612', '4621', '4718']},
     'taxes': [{'id': 23, 'name': '17% purchase', 'type_tax_use': 'purchase'},
               {'id': 24, 'name': '17% sale', 'type_tax_use': 'sale'}],
     'posted': [{'number': '2026-099', 'partner': 'Garage Weber Sàrl'}, 'INV/2026/0001'],
@@ -369,6 +372,51 @@ def test_payroll_contract_change_needs_date_and_source(job):
     found = problems(job, 'documents', data['attachment'])
     assert any('needs a start, end or renewal date' in p for p in found)
     assert any('contract_change: source must be' in p for p in found)
+
+
+def test_payroll_needs_a_leaf_for_each_of_the_six_accounts(job):
+    assert_fails(job, edited(PAYROLL, lambda d: d['work'].pop('accounts')), 'accounts: missing')
+    assert_fails(job, edited(PAYROLL, lambda d: d['work']['accounts'].pop('benefit_clearing')),
+                 'accounts.benefit_clearing: None is not a PCN code')
+    assert_fails(job, edited(PAYROLL, lambda d: d['work']['accounts'].update(net_salary_payable='6211')),
+                 'accounts.net_salary_payable: pcn 6211 is not in class 4')
+    assert_fails(job, edited(PAYROLL, lambda d: d['work']['accounts'].update(net_salary_payable='471')),
+                 "accounts.net_salary_payable: pcn 471 is not a postable leaf of the year's chart (descend with pcn 471)")
+
+
+def test_payroll_reuses_the_accounts_the_company_already_has(job):
+    (job / 'lists' / 'payroll_accounts.json').write_text(json.dumps({'net_salary_payable': '4712'}))
+    assert_fails(job, PAYROLL, 'accounts.net_salary_payable: this company already uses 4712; reuse it')
+    data = edited(PAYROLL, lambda d: d['work']['accounts'].update(net_salary_payable='4712'))
+    write(job, data['attachment'], data)
+    assert check_story('documents', job, data['attachment']).ok   # not in the year's leaves, yet in use
+
+
+def test_payroll_hours_per_week_or_per_month_as_printed(job):
+    def weekly(d):
+        new = _person(d, 1)['new']
+        new.pop('hours_per_month')
+        new['hours_per_week'] = '40'
+    data = edited(PAYROLL, weekly)
+    write(job, data['attachment'], data)
+    assert check_story('documents', job, data['attachment']).ok
+    assert_fails(job, edited(PAYROLL, lambda d: _person(d, 1)['new'].pop('hours_per_month')),
+                 'new Ana Silva: hours missing; give hours_per_month or hours_per_week as printed')
+
+
+def test_payroll_scheme_is_one_odoo_knows(job):
+    assert_fails(job, edited(PAYROLL, lambda d: _person(d, 1)['new'].update(scheme='full_time')),
+                 "new Ana Silva: scheme 'full_time' is not one of standard")
+
+
+def test_payroll_a_contract_alone_states_no_month(job):
+    def contract_only(d):
+        d['work'].pop('month')
+        d['work']['people'] = [{'new': dict(_person(d, 1)['new'])}]
+    data = edited(PAYROLL, contract_only)
+    write(job, data['attachment'], data)
+    assert check_story('documents', job, data['attachment']).ok
+    assert_fails(job, edited(PAYROLL, lambda d: d['work'].pop('month')), 'month: missing; give the month the client states')
 
 
 def test_payroll_month_and_identity(job):

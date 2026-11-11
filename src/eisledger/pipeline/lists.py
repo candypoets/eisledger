@@ -23,7 +23,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-LIST_NAMES = ('pcn_leaves', 'taxes', 'posted', 'contracts', 'input_codes', 'accounts', 'history')
+LIST_NAMES = ('pcn_leaves', 'taxes', 'posted', 'contracts', 'input_codes', 'accounts', 'history',
+              'payroll_accounts')
 FORMS = Path(__file__).resolve().parents[3] / 'odoo_addons/l10n_lu_ecdf_base/resources/forms'
 _INSTALLED_FORMS = Path('/opt/eisledger/odoo_addons/l10n_lu_ecdf_base/resources/forms')
 INVOICE_TYPES = ['in_invoice', 'in_refund', 'out_invoice', 'out_refund']
@@ -166,8 +167,37 @@ def _history(client) -> list[dict[str, Any]]:
             for partner, counter in sorted(counts.items(), key=lambda item: names[item[0]])]
 
 
+# kind -> res.company field (eisledger_lu_payroll res_company.py).
+PAYROLL_ACCOUNT_FIELDS = {
+    'gross_salary_expense': 'lu_salary_expense_account_id',
+    'employer_contribution_expense': 'lu_employer_contribution_expense_account_id',
+    'net_salary_payable': 'lu_net_salary_payable_account_id',
+    'wage_withholding_payable': 'lu_withholding_payable_account_id',
+    'social_security_payable': 'lu_social_security_payable_account_id',
+    'benefit_clearing': 'lu_benefit_clearing_account_id',
+}
+
+
+def _payroll_accounts(client) -> dict[str, str]:
+    """kind -> the PCN leaf of the payroll account the company already has (set ones only)."""
+    rows = client.execute_kw('res.company', 'search_read', [[]],
+                             {'fields': list(PAYROLL_ACCOUNT_FIELDS.values()), 'limit': 1})
+    company = rows[0] if rows else {}
+    ids = {kind: _id(company.get(field)) for kind, field in PAYROLL_ACCOUNT_FIELDS.items()}
+    wanted = sorted({i for i in ids.values() if i is not None})
+    if not wanted:
+        return {}
+    fields = ['code']
+    if 'lu_pcn_code' in client.execute_kw('account.account', 'fields_get', [], {'attributes': ['type']}):
+        fields.append('lu_pcn_code')
+    leaves = {row['id']: leaf_of_account(row.get('code'), row.get('lu_pcn_code'))
+              for row in client.execute_kw('account.account', 'read', [wanted], {'fields': fields})}
+    return {kind: leaves[i] for kind, i in ids.items() if i is not None and leaves.get(i)}
+
+
 READERS = {'taxes': _taxes, 'posted': _posted, 'contracts': _contracts,
-           'input_codes': _input_codes, 'accounts': _accounts, 'history': _history}
+           'input_codes': _input_codes, 'accounts': _accounts, 'history': _history,
+           'payroll_accounts': _payroll_accounts}
 
 
 def write_lists(job_dir: Path, job: dict[str, Any], client=None) -> dict[str, Any]:
@@ -185,7 +215,7 @@ def write_lists(job_dir: Path, job: dict[str, Any], client=None) -> dict[str, An
         values['pcn_leaves'] = {'year': None, 'leaves': []}
         errors.append({'list': 'pcn_leaves', 'error': type(exc).__name__})
     for name, reader in READERS.items():
-        values[name] = []
+        values[name] = {} if name == 'payroll_accounts' else []
         if client is None:
             continue
         try:

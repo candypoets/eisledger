@@ -42,11 +42,14 @@ TEMPLATE: list[dict[str, Any]] = [
          "invoice: every line has a PCN leaf of the year's chart and a tax id from TAXES; "
          'amounts copied as printed',
          'bank_statement: every line with its sign; opening + lines = closing on every page',
+         'payroll: a PCN leaf of the year\'s chart for each of the six payroll accounts; the month only '
+         'as the client states it, none for a document that only sets up a new person',
          'payroll, per known person and month: paid hours if any absence; each absence with kind, '
          'first and last day; each input line as a code from INPUT_CODES with hours or an amount '
          'as printed; each with file + page',
-         'payroll, a person not in CONTRACTS: name, start date, hours per month, wage, scheme, '
-         'minimum-wage status, or cannot for each missing one; CCSS number and tax card when shown',
+         'payroll, a person not in CONTRACTS: name, start date, hours per month or per week as printed, '
+         'wage, scheme, minimum-wage status, or cannot for each missing one; CCSS number and tax card '
+         'when shown',
          'payroll, a contract change: start, end or renewal date with file + page',
          'other: why (irrelevant, a duplicate of a POSTED document, unreadable)',
          'check <attachment> passes for every attachment']},

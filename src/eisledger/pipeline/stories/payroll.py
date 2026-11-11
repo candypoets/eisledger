@@ -1,8 +1,12 @@
 """payroll · code · Odoo JSON-RPC (design: FigCraft "Payroll story · proposal", sections 4-7).
 
-From the documents results of kind payroll, per month:
-  0  new people -> hr.employee + hr.contract, each fact with its file + page and SHA-256;
-     a missing wage / hours / start date leaves the contract out and asks the client
+From the documents results of kind payroll:
+  setup  the payroll journal is created when there is none; the six payroll accounts are
+     filled from the PCN leaves every payroll result carries (accounts.py leaf -> account)
+  0  new people, one per name across the attachments (contract + tax card) -> hr.employee +
+     hr.contract, each fact with its file + page and SHA-256. Every input is stated or the
+     person is left out and the client is asked: nothing is guessed or defaulted
+and per month the client states (a contract start date opens no month):
   1  contracts: an older contract overlapping a newer one is closed the day before the
      newer one starts (date_end + chatter evidence); documents showing both jobs in
      parallel keep it an issue; a documented end date is written
@@ -26,21 +30,34 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from ..accounts import AccountMap, LeafUnmapped, leaf_labels
+from ..lists import PAYROLL_ACCOUNT_FIELDS
+from ..results import SCHEMES
 from ..story import Observation, StoryContext, StoryOutcome
 
 STORY = 'payroll'
 CASE = 'eisledger.lu.payroll.case'
 CCSS_RE = re.compile(r'^[0-9]{13}$')
 MONTH_RE = re.compile(r'^(\d{4})-(\d{2})$')
-SCHEMES = ('standard', 'apprentice', 'student_holiday', 'student_term', 'occasional',
-           'pensioner', 'foreign_exempt')
 MINIMUM_WAGE_STATUSES = ('not_applicable', 'adult_unqualified', 'adult_qualified',
                          'youth_17_18', 'youth_15_17')
 # Facts without which Odoo has no contract to compute on (hr_contract.py, lu_engine.py).
-CONTRACT_FACTS = ('date_start', 'wage', 'hours_per_month')
-FACT_LABELS = {'date_start': 'start date', 'wage': 'monthly wage', 'hours_per_month': 'hours per month',
+CONTRACT_FACTS = ('date_start', 'wage', 'hours', 'scheme')
+HOURS_FIELDS = {'hours_per_month': 'lu_standard_monthly_hours', 'hours_per_week': 'lu_standard_weekly_hours'}
+FACT_LABELS = {'date_start': 'start date', 'wage': 'monthly wage', 'hours': 'working hours (per week or per month)',
                'scheme': 'employment scheme', 'minimum_wage_status': 'minimum-wage status',
                'name': 'name', 'ccss_matricule': 'social-security (CCSS) number', 'tax_card': 'tax card'}
+# What Odoo accepts for each payroll account (res_company.py account_requirements); a new
+# account takes the first kind.
+ACCOUNT_KINDS = {
+    'gross_salary_expense': ('gross salary expense', ('expense', 'expense_direct_cost')),
+    'employer_contribution_expense': ('employer contribution expense', ('expense', 'expense_direct_cost')),
+    'net_salary_payable': ('net salary payable', ('liability_current', 'liability_payable')),
+    'wage_withholding_payable': ('wage withholding payable', ('liability_current', 'liability_payable')),
+    'social_security_payable': ('social-security payable', ('liability_current', 'liability_payable')),
+    'benefit_clearing': ('benefit clearing', ('liability_current', 'liability_payable', 'asset_current')),
+}
+PAYROLL_JOURNAL = {'name': 'Payroll', 'code': 'PAY', 'type': 'general'}
 # Client explanations for issues that hold a slip without asking anything (info audience).
 EXPLAINED = {
     'unsupported_partial_period': (
@@ -62,14 +79,17 @@ MISSING_PARAMETER = {
 def run(ctx: StoryContext) -> StoryOutcome:
     if ctx.client is None:
         return StoryOutcome('passes', reason='mock mode: no Odoo', detail={'months': []})
-    months = _months(ctx.results('payroll'))
-    if not months:
+    results = ctx.results('payroll')
+    months = _months(results)
+    if not results:
         return StoryOutcome('passes', reason='no payroll results: nothing to do', detail={'months': []})
     message_id = _source_message_id(ctx)
     if not message_id:
         return StoryOutcome('blocked', reason='the job has no source Message-ID for the payroll cases')
     payroll = _Payroll(ctx, message_id)
     try:
+        payroll.setup(results)
+        payroll.new_people(results)
         for month in sorted(months):
             payroll.month(month, months[month])
     except Exception as error:  # an Odoo/transport failure: retry the story
@@ -94,13 +114,17 @@ def _months(results: dict[str, dict[str, Any]]) -> dict[str, list[tuple[str, dic
         work = result.get('work') or {}
         month = work.get('month')
         if not isinstance(month, str) or not _period(month):
-            continue
+            continue   # a contract or tax card: it sets up a person and opens no month
         attachment = result.get('attachment') or name
         bucket = out.setdefault(month, [])
         for person in work.get('people') or []:
             if isinstance(person, dict):
                 bucket.append((attachment, person))
     return out
+
+
+def _person_key(name: Any) -> str:
+    return ' '.join(str(name or '').casefold().split())
 
 
 def _period(month: str) -> tuple[date, date] | None:
@@ -208,6 +232,7 @@ class _Payroll:
         self.uncovered: list[str] = []
         self._company: dict[str, Any] | None = None
         self._names: dict[int, str] = {}
+        self.people: dict[str, int | None] = {}   # new person (by name) -> employee id, None when left out
 
     # ------------------------------------------------------------ helpers
 
@@ -223,7 +248,8 @@ class _Payroll:
     def company(self) -> dict[str, Any]:
         if self._company is None:
             rows = self.call('res.company', 'search_read', [[]],
-                             {'fields': ['lu_payroll_journal_id', 'resource_calendar_id'], 'limit': 1})
+                             {'fields': ['lu_payroll_journal_id', 'resource_calendar_id',
+                                         *PAYROLL_ACCOUNT_FIELDS.values()], 'limit': 1})
             company = rows[0] if rows else {}
             structures = self.call('hr.payroll.structure', 'search',
                                    [[('code', '=', 'LU_MONTHLY'), ('company_id', '=', company.get('id'))]],
@@ -247,6 +273,61 @@ class _Payroll:
                          {'fields': ['name', 'employee_id', 'date_start', 'date_end', 'state'],
                           'order': 'employee_id, date_start, id', 'context': {'active_test': False}})
 
+    # ------------------------------------------------------------ setup
+
+    def setup(self, results: dict[str, dict[str, Any]]) -> None:
+        """The payroll journal when there is none; each empty payroll account from the results' PCN leaf."""
+        company = self.company()
+        if not company.get('id'):
+            return
+        if not _id(company.get('lu_payroll_journal_id')):
+            domain = [('type', '=', 'general'), ('code', '=', PAYROLL_JOURNAL['code']),
+                      ('company_id', '=', company['id'])]
+            found = self.call('account.journal', 'search', [domain], {'limit': 1})
+            journal_id = found[0] if found else self.call(
+                'account.journal', 'create', [dict(PAYROLL_JOURNAL, company_id=company['id'])])
+            self.call('res.company', 'write', [[company['id']], {'lu_payroll_journal_id': journal_id}])
+            company['lu_payroll_journal_id'] = journal_id
+            self.note('review', 'payroll setup', 'The company had no payroll journal; a miscellaneous journal '
+                      f'"{PAYROLL_JOURNAL["name"]}" ({PAYROLL_JOURNAL["code"]}) was '
+                      + ('linked.' if found else 'created.'), 'Odoo res.company')
+        picks: dict[str, dict[str, str]] = {}
+        for name, result in results.items():
+            accounts = (result.get('work') or {}).get('accounts')
+            for kind, leaf in (accounts.items() if isinstance(accounts, dict) else []):
+                if kind in ACCOUNT_KINDS and isinstance(leaf, str) and leaf.strip():
+                    picks.setdefault(kind, {}).setdefault(leaf.strip(), result.get('attachment') or name)
+        account_map = AccountMap(self.client, leaf_labels(Path(self.ctx.job_dir)))
+        for kind, (label, kinds) in ACCOUNT_KINDS.items():
+            field = PAYROLL_ACCOUNT_FIELDS[kind]
+            if _id(company.get(field)):
+                continue   # already set: an earlier document's account stays
+            leaves = picks.get(kind) or {}
+            item = f'payroll setup · {label}'
+            if not leaves:
+                self.note('review', item, f'No payroll result names a PCN leaf for the {label} account; it '
+                          'stays empty and payslips stay drafts.', 'documents results')
+                continue
+            if len(leaves) > 1:
+                self.note('review', item, f'The payroll results name different PCN leaves for the {label} '
+                          f'account ({", ".join(sorted(leaves))}); none was chosen.', ', '.join(leaves.values()))
+                continue
+            (leaf, attachment), = leaves.items()
+            try:
+                account_id = account_map.account_for(leaf, kinds[0])
+            except LeafUnmapped as error:
+                self.note('review', item, f'{error}; the {label} account stays empty.', attachment)
+                continue
+            current = self.call('account.account', 'read', [[account_id], ['account_type']])
+            if current and current[0].get('account_type') not in kinds:
+                self.note('review', item, f'The account on PCN leaf {leaf} is of kind '
+                          f'{current[0].get("account_type")}, which Odoo does not accept as the {label} '
+                          'account; it stays empty.', attachment)
+                continue
+            self.call('res.company', 'write', [[company['id']], {field: account_id}])
+            company[field] = account_id
+            self.note('review', item, f'The {label} account was set to the account on PCN leaf {leaf}.', attachment)
+
     # ------------------------------------------------------------ one month
 
     def month(self, month: str, people: list[tuple[str, dict[str, Any]]]) -> None:
@@ -256,7 +337,8 @@ class _Payroll:
         for attachment, person in people:
             employee_id = _id(person.get('employee_id'))
             if employee_id is None and isinstance(person.get('new'), dict):
-                employee_id = self.new_person(month, attachment, person)
+                # Created (or left out, with its question) once for the whole mail, in new_people.
+                employee_id = self.people.get(_person_key(person['new'].get('name')))
                 if employee_id is not None:
                     new_ids.append(employee_id)
             elif employee_id is None:
@@ -311,14 +393,47 @@ class _Payroll:
 
     # ------------------------------------------------------------ new people
 
-    def new_person(self, month: str, attachment: str, person: dict[str, Any]) -> int | None:
-        new = person['new']
-        cannot = new.get('cannot') if isinstance(new.get('cannot'), dict) else {}
-        source = person.get('source') or new.get('source') or {'file': attachment}
+    def new_people(self, results: dict[str, dict[str, Any]]) -> None:
+        """One person per name across the mail's attachments (contract + tax card + timesheet)."""
+        merged: dict[str, dict[str, Any]] = {}
+        for name, result in results.items():
+            work = result.get('work') or {}
+            attachment = result.get('attachment') or name
+            month = work.get('month') if isinstance(work.get('month'), str) and _period(work['month']) else None
+            for person in work.get('people') or []:
+                new = person.get('new') if isinstance(person, dict) else None
+                if not isinstance(new, dict) or _id(person.get('employee_id')) is not None:
+                    continue
+                key = _person_key(new.get('name')) or f'unnamed in {attachment}'
+                entry = merged.setdefault(key, {'facts': {}, 'cannot': {}, 'conflicts': {}, 'month': None,
+                                                'attachment': attachment, 'source': None})
+                if month and (entry['month'] is None or month < entry['month']):
+                    entry['month'] = month
+                source = person.get('source') or new.get('source') or {'file': attachment}
+                for fact, value in new.items():
+                    if fact in ('cannot', 'source') or value in (None, ''):
+                        continue
+                    text = value if isinstance(value, dict) else str(value).strip()
+                    if fact not in entry['facts']:
+                        entry['facts'][fact] = text
+                        if fact in ('date_start', 'wage') or entry['source'] is None:
+                            # The contract is the evidence of the person; else the first document.
+                            entry['attachment'], entry['source'] = attachment, source
+                    elif (entry['facts'][fact] != text and not isinstance(text, dict)
+                          and (_decimal(text) is None or _decimal(text) != _decimal(entry['facts'][fact]))):
+                        entry['conflicts'].setdefault(fact, {entry['facts'][fact]}).add(text)
+                for fact, reason in {**(person.get('cannot') or {}), **(new.get('cannot') or {})}.items():
+                    entry['cannot'].setdefault(fact, reason)
+        for key, entry in merged.items():
+            self.people[key] = self.new_person(entry)
+
+    def new_person(self, entry: dict[str, Any]) -> int | None:
+        new, cannot, attachment = entry['facts'], entry['cannot'], entry['attachment']
+        source = entry['source'] or {'file': attachment}
         where = self.evidence.where(attachment, source)
         evidence = self.evidence.of(attachment, source)
         name = str(new.get('name') or '').strip()
-        item = f'{name or "new person"} · {month}'
+        item = ' · '.join(part for part in (name or 'new person', entry['month']) if part)
         if not name:
             self.note('client', item, 'Please send the full name of the new employee shown in this payroll '
                       'document' + (f' ({cannot["name"]})' if cannot.get('name') else '') + '.', where)
@@ -337,6 +452,9 @@ class _Payroll:
         employee_id = self.find_employee(name, ccss, item, where)
         if employee_id is False:
             return None
+        # Every input stated, or nothing is written for this person and the client is asked.
+        if employee_id is None and not self.stated(item, name, new, cannot, entry['conflicts'], where):
+            return None
         if employee_id is None:
             values: dict[str, Any] = {'name': name, 'lu_identity_evidence_reference': reference,
                                       'lu_identity_evidence_sha256': digest}
@@ -350,8 +468,40 @@ class _Payroll:
                 self.call('hr.employee', 'write', [[employee_id], {'lu_ccss_matricule': ccss}])
         self._names[employee_id] = name
         # No CCSS number: Odoo's employee_ccss_matricule_missing issue asks (only DECSAL waits).
-        self.new_contract(item, employee_id, new, cannot, reference, digest, where)
+        if self.stated(item, name, new, cannot, entry['conflicts'], where):
+            self.new_contract(item, employee_id, new, reference, digest, where)
         return employee_id
+
+    def stated(self, item: str, name: str, new: dict[str, Any], cannot: dict[str, Any],
+               conflicts: dict[str, set[str]], where: str) -> bool:
+        """True when every fact a contract needs is stated once and readable; else the client is asked."""
+        missing = []
+        for fact in CONTRACT_FACTS:
+            if fact == 'hours':
+                given = [new[key] for key in HOURS_FIELDS if new.get(key) not in (None, '')]
+                ok = bool(given) and all((_decimal(value) or 0) > 0 for value in given)
+            elif fact == 'date_start':
+                ok = _date(new.get(fact)) is not None
+            elif fact == 'wage':
+                ok = (_decimal(new.get(fact)) or 0) > 0
+            else:
+                ok = new.get(fact) in SCHEMES
+            if not ok:
+                missing.append(fact)
+        disagreeing = sorted(fact for fact in conflicts if fact in (*CONTRACT_FACTS, *HOURS_FIELDS))
+        if disagreeing:
+            self.note('client', item, f'The documents give different values for {name}: '
+                      + '; '.join(f'{FACT_LABELS.get(fact, fact.replace("_", " "))} '
+                                  f'{" or ".join(sorted(conflicts[fact]))}' for fact in disagreeing)
+                      + '. Please tell us which is right.', where)
+        if missing:
+            reasons = {**cannot, 'hours': cannot.get('hours') or cannot.get('hours_per_month')
+                       or cannot.get('hours_per_week')}
+            asked = ', '.join(FACT_LABELS[fact] + (f' ({reasons[fact]})' if reasons.get(fact) else '')
+                              for fact in missing)
+            self.note('client', item, f'To prepare the payslip of {name}, please send the employment contract '
+                      f'showing the {asked}.', where)
+        return not missing and not disagreeing
 
     def find_employee(self, name: str, ccss: str, item: str, where: str) -> int | None | bool:
         """The existing employee id, None for none, False when ambiguous."""
@@ -367,24 +517,11 @@ class _Payroll:
             return False
         return ids[0] if ids else None
 
-    def new_contract(self, item: str, employee_id: int, new: dict[str, Any], cannot: dict[str, Any],
+    def new_contract(self, item: str, employee_id: int, new: dict[str, Any],
                      reference: str, digest: str, where: str) -> int | None:
+        """Called only when stated() holds: every value below is the printed one."""
         name = self._names.get(employee_id, item)
-        missing = [fact for fact in CONTRACT_FACTS if new.get(fact) in (None, '')]
         date_start = _date(new.get('date_start'))
-        wage, hours = _decimal(new.get('wage')), _decimal(new.get('hours_per_month'))
-        if 'date_start' not in missing and date_start is None:
-            missing.append('date_start')
-        if 'wage' not in missing and (wage is None or wage <= 0):
-            missing.append('wage')
-        if 'hours_per_month' not in missing and (hours is None or hours <= 0):
-            missing.append('hours_per_month')
-        if missing:
-            asked = ', '.join(FACT_LABELS[fact] + (f' ({cannot[fact]})' if cannot.get(fact) else '')
-                              for fact in missing)
-            self.note('client', item, f'To prepare the payslip of {name}, please send the employment contract '
-                      f'showing the {asked}.', where)
-            return None
         existing = self.call('hr.contract', 'search_read',
                              [[('employee_id', '=', employee_id), ('date_start', '=', date_start.isoformat())]],
                              {'fields': ['id'], 'limit': 1, 'context': {'active_test': False}})
@@ -395,21 +532,15 @@ class _Payroll:
             self.note('review', item, 'The company has no single LU_MONTHLY payroll structure or no payroll '
                       'journal; the contract was not created.', 'Odoo res.company')
             return None
-        scheme = new.get('scheme') or 'standard'
-        if scheme not in SCHEMES:
-            self.note('review', item, f'The employment scheme {scheme!r} is not a Luxembourg scheme in Odoo; the '
-                      'contract was entered as standard.', where)
-            scheme = 'standard'
-        if not new.get('scheme'):
-            self.note('client', item, f'Please confirm the employment scheme of {name} (standard, apprentice, '
-                      'student, occasional, pensioner).', where)
         status = new.get('minimum_wage_status')
         values: dict[str, Any] = {
             'name': f'{name} · from {date_start.isoformat()}', 'employee_id': employee_id,
             'date_start': date_start.isoformat(), 'wage': str(new['wage']).strip(),
-            'lu_standard_monthly_hours': str(new['hours_per_month']).strip(), 'state': 'open',
+            'state': 'open',
             'struct_id': company['structure_id'], 'journal_id': _id(company.get('lu_payroll_journal_id')),
-            'lu_employment_scheme': scheme,
+            'lu_employment_scheme': new['scheme'],
+            # Hours exactly as printed, per month, per week or both; Odoo fills the other one.
+            **{field: str(new[key]).strip() for key, field in HOURS_FIELDS.items() if new.get(key) not in (None, '')},
             'lu_payroll_evidence_reference': reference, 'lu_payroll_evidence_sha256': digest,
         }
         if _id(company.get('resource_calendar_id')):
@@ -422,6 +553,12 @@ class _Payroll:
         contract_id = self.call('hr.contract', 'create', [values])
         self.call('hr.contract', 'message_post', [[contract_id]],
                   {'body': f'Created by the payroll story from {reference} (SHA-256 {digest}).'})
+        if len([key for key in HOURS_FIELDS if new.get(key) not in (None, '')]) == 2:
+            row = self.call('hr.contract', 'read', [[contract_id], ['lu_hours_disagree']])
+            if row and row[0].get('lu_hours_disagree'):
+                self.note('client', item, f'The contract of {name} prints {new["hours_per_week"]} hours a week and '
+                          f'{new["hours_per_month"]} hours a month, which do not correspond. Please tell us '
+                          'which is right.', where)
         self.note('info', item, f'An employment contract for {name} from {date_start.isoformat()} was entered '
                   'from the payroll documents.', where)
         return contract_id

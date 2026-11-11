@@ -78,14 +78,15 @@ class AccountMap:
                 {'fields': ACCOUNT_FIELDS, 'context': {'active_test': False}}))
         return self._accounts
 
-    def account_for(self, leaf: str) -> int:
+    def account_for(self, leaf: str, account_type: str | None = None) -> int:
+        """account_type: the kind of a new account when the caller knows it (payroll's six)."""
         leaf = str(leaf or '').strip()
         if not leaf.isdigit():
             raise LeafUnmapped(f'PCN leaf {leaf!r} is not a chart code')
         placed = placed_on_leaf(self.accounts(), leaf)
         if placed:
             return int(placed[0]['id'])
-        account_type = ACCOUNT_TYPE_BY_CLASS.get(leaf[0])
+        account_type = account_type or ACCOUNT_TYPE_BY_CLASS.get(leaf[0])
         if not account_type:
             raise LeafUnmapped(f'PCN leaf {leaf} has no account and its class is not one an invoice line opens')
         code = free_code(self.accounts(), leaf)

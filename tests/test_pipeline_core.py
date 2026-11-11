@@ -159,7 +159,7 @@ def test_template_is_the_card_and_only_status_and_tries_change(tmp_path):
         'reconcile': ('code + jev', ['post'], 1), 'close': ('odoo', ['reconcile', 'payroll'], 1),
         'reply': ('sol · medium', ['*'], 3)}
     assert all(s['tries'] == 0 and s['status'] == 'open' for s in stories.values())
-    assert len(stories['documents']['acceptance']) == 8
+    assert len(stories['documents']['acceptance']) == 9
     assert prd_file.run_profile(stories['company']) == ('gpt-5.6-luna', 'high')
     assert prd_file.run_profile(stories['reply']) == ('gpt-6.1-sol', 'medium')
     assert prd_file.run_profile(stories['post']) is None
@@ -515,6 +515,9 @@ def test_lists_from_a_fake_odoo_client(tmp_path):
                 return [{'id': 3, 'code': '612230'}]
             if model == 'res.partner':
                 return [{'id': 7, 'vat': 'LU1'}]
+            if model == 'res.company':
+                return [{'id': 1, 'lu_salary_expense_account_id': [3, '612230'],
+                         'lu_net_salary_payable_account_id': False}]
             raise AssertionError(model)
     values = write_lists(tmp_path, {}, Client())
     assert values['taxes'][0]['id'] == 23 and values['posted'][0]['ref'] == '2026-114'
@@ -523,6 +526,7 @@ def test_lists_from_a_fake_odoo_client(tmp_path):
                                      {'code': 'LU_GRATUITY', 'name': 'G', 'time': False}]
     assert values['history'] == [{'partner': 'Garage Weber', 'partner_id': 7, 'vat': 'LU1',
                                   'leaves': {'61223': 4}}]
+    assert values['payroll_accounts'] == {'gross_salary_expense': '61223'}
     assert json.loads((tmp_path / 'lists/errors.json').read_text()) == [
         {'list': 'contracts', 'error': 'RuntimeError'}]
     assert values['accounts'] == [{'code': '612230', 'pcn_leaf': '61223'}, {'code': '401000', 'pcn_leaf': '401'}]

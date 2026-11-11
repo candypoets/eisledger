@@ -54,7 +54,11 @@ def _match(record: dict[str, Any], domain: list[Any]) -> bool:
 
 class FakeOdoo:
     def __init__(self):
-        self.tables: dict[str, dict[int, dict[str, Any]]] = {'hr.employee': {}, 'hr.contract': {}}
+        self.tables: dict[str, dict[int, dict[str, Any]]] = {
+            'hr.employee': {}, 'hr.contract': {}, 'account.journal': {}, 'account.account': {}}
+        # A company whose payroll setup is complete; tests of the setup empty it.
+        self.company = {'id': 1, 'lu_payroll_journal_id': [5, 'Payroll'], 'resource_calendar_id': [2, 'Std'],
+                        **{field: [50 + i, 'account'] for i, field in enumerate(payroll.PAYROLL_ACCOUNT_FIELDS.values())}}
         self.next_id = 100
         self.calls: list[tuple[str, str, Any, Any]] = []
         self.messages: list[tuple[int, str]] = []
@@ -73,7 +77,10 @@ class FakeOdoo:
         kwargs = kwargs or {}
         self.calls.append((model, method, args, kwargs))
         if model == 'res.company':
-            return [{'id': 1, 'lu_payroll_journal_id': [5, 'Payroll'], 'resource_calendar_id': [2, 'Std']}]
+            if method == 'write':
+                self.company.update(args[1])
+                return True
+            return [dict(self.company)]
         if model == 'hr.payroll.structure':
             return [3]
         if model == 'eisledger.lu.payroll.case':
@@ -146,10 +153,12 @@ def setup(tmp_path):
         {'filename': 'timesheet.pdf', 'stored_path': 'inbox/abc/01_timesheet.pdf', 'sha256': digest}]}}
     odoo = FakeOdoo()
 
-    def context(people, month='2026-08', client=odoo):
-        (job_dir / 'results' / 'timesheet.pdf.json').write_text(json.dumps(
-            {'attachment': 'timesheet.pdf', 'kind': 'payroll', 'work': {'month': month, 'people': people},
-             'observations': []}))
+    def context(people, month='2026-08', client=odoo, accounts=None, more=None):
+        works = {'timesheet.pdf': {'month': month, 'people': people, 'accounts': accounts or {}}, **(more or {})}
+        for name, work in works.items():
+            (job_dir / 'results' / f'{name}.json').write_text(json.dumps(
+                {'attachment': 'timesheet.pdf', 'kind': 'payroll',
+                 'work': {k: v for k, v in work.items() if v is not None}, 'observations': []}))
         return StoryContext(job_dir=job_dir, workspace=workspace, job=job, client=client)
 
     return NS(odoo=odoo, context=context, digest=digest, job_dir=job_dir)
@@ -249,14 +258,15 @@ def test_new_employee_and_contract_are_created_with_evidence(setup):
     assert outcome.status == again.status == 'passes'
 
 
-def test_new_employee_missing_wage_is_a_client_question_not_a_refusal(setup):
+def test_new_person_with_a_missing_input_is_asked_and_nothing_is_written(setup):
     odoo = setup.odoo
     person = {'new': {'name': 'Ana Silva', 'date_start': '2026-08-01', 'hours_per_month': '173',
                       'scheme': 'standard', 'cannot': {'wage': 'not on the timesheet'}}, 'inputs': []}
 
     outcome = payroll.run(setup.context([person]))
 
-    assert len(odoo.tables['hr.employee']) == 1 and not odoo.tables['hr.contract']
+    assert outcome.status == 'passes'   # an early exit for that person, not a blocked story
+    assert not odoo.tables['hr.employee'] and not odoo.tables['hr.contract']
     client = _texts(outcome, 'client')
     assert any('monthly wage (not on the timesheet)' in t for t in client)
 
@@ -269,7 +279,127 @@ def test_a_person_named_by_two_attachments_is_asked_once(setup):
 
     asked = [t for t in _texts(outcome, 'client') if 'monthly wage (not on the timesheet)' in t]
     assert len(asked) == 1
-    assert len(setup.odoo.tables['hr.employee']) == 1
+
+
+ANA = {'name': 'Ana Silva', 'date_start': '2026-08-01', 'hours_per_month': '173', 'wage': '3200.00',
+       'scheme': 'standard', 'minimum_wage_status': 'adult_qualified'}
+
+
+@pytest.mark.parametrize('scheme', [None, 'full_time'])
+def test_a_missing_or_unknown_scheme_is_asked_never_entered_as_standard(setup, scheme):
+    new = {**ANA, 'scheme': scheme}
+    outcome = payroll.run(setup.context([{'new': new, 'inputs': []}]))
+    assert not setup.odoo.tables['hr.employee'] and not setup.odoo.tables['hr.contract']
+    assert any('employment scheme' in t for t in _texts(outcome, 'client'))
+
+
+def test_weekly_hours_go_to_odoo_as_printed_and_the_story_converts_nothing(setup):
+    new = {k: v for k, v in ANA.items() if k != 'hours_per_month'} | {'hours_per_week': '40'}
+    outcome = payroll.run(setup.context([{'new': new, 'inputs': []}]))
+    contract = next(iter(setup.odoo.tables['hr.contract'].values()))
+    assert contract['lu_standard_weekly_hours'] == '40' and 'lu_standard_monthly_hours' not in contract
+    assert not _texts(outcome, 'client')
+
+
+def test_hours_printed_both_ways_that_odoo_finds_disagreeing_are_asked(setup):
+    odoo = setup.odoo
+    create = odoo.add
+    odoo.add = lambda model, **values: create(model, **values, **(
+        {'lu_hours_disagree': True} if model == 'hr.contract' else {}))
+    outcome = payroll.run(setup.context([{'new': {**ANA, 'hours_per_week': '20'}, 'inputs': []}]))
+    contract = next(iter(odoo.tables['hr.contract'].values()))
+    assert (contract['lu_standard_weekly_hours'], contract['lu_standard_monthly_hours']) == ('20', '173')
+    assert any('20 hours a week and 173 hours a month' in t for t in _texts(outcome, 'client'))
+
+
+def test_a_contract_sets_up_the_person_and_opens_no_month(setup):
+    odoo = setup.odoo
+    outcome = payroll.run(setup.context([{'new': ANA}], month=None))
+    assert outcome.status == 'passes' and outcome.detail == {'months': []}
+    assert len(odoo.tables['hr.employee']) == 1 and len(odoo.tables['hr.contract']) == 1
+    assert not [call for call in odoo.calls if call[0] == payroll.CASE]
+
+
+def test_one_person_is_merged_across_contract_and_tax_card(setup):
+    odoo = setup.odoo
+    card = {'new': {'name': 'ana  SILVA', 'ccss_matricule': '1990010112345', 'tax_card': 'class 1',
+                    'cannot': {'wage': 'a tax card', 'hours': 'a tax card', 'date_start': 'a tax card',
+                               'scheme': 'a tax card', 'minimum_wage_status': 'a tax card'}}}
+    outcome = payroll.run(setup.context([{'new': ANA}], month=None,
+                                        more={'tax-card.pdf': {'people': [card], 'accounts': {}}}))
+    assert len(odoo.tables['hr.employee']) == 1 and len(odoo.tables['hr.contract']) == 1
+    assert next(iter(odoo.tables['hr.employee'].values()))['lu_ccss_matricule'] == '1990010112345'
+    assert not _texts(outcome, 'client')
+
+
+def test_the_same_figure_printed_two_ways_is_not_a_disagreement(setup):
+    outcome = payroll.run(setup.context([{'new': ANA}], month=None, more={
+        'copy.pdf': {'people': [{'new': {**ANA, 'wage': '3200', 'hours_per_month': '173.0'}}], 'accounts': {}}}))
+    assert len(setup.odoo.tables['hr.contract']) == 1 and not _texts(outcome, 'client')
+
+
+def test_two_documents_disagreeing_on_a_fact_are_asked_and_none_is_chosen(setup):
+    odoo = setup.odoo
+    outcome = payroll.run(setup.context([{'new': ANA}], month=None, more={
+        'amendment.pdf': {'people': [{'new': {**ANA, 'wage': '3400.00'}}], 'accounts': {}}}))
+    assert not odoo.tables['hr.employee'] and not odoo.tables['hr.contract']
+    assert any('monthly wage 3200.00 or 3400.00' in t for t in _texts(outcome, 'client'))
+
+
+# ---------------------------------------------------------------- setup: journal + six accounts
+
+LEAVES = {'gross_salary_expense': '6211', 'employer_contribution_expense': '6231', 'net_salary_payable': '4711',
+          'wage_withholding_payable': '4612', 'social_security_payable': '4621', 'benefit_clearing': '4718'}
+
+
+def _empty_setup(odoo):
+    odoo.company.update(lu_payroll_journal_id=False, **{f: False for f in payroll.PAYROLL_ACCOUNT_FIELDS.values()})
+    for leaf, kind in [('6211', 'expense'), ('6231', 'expense'), ('4711', 'liability_current'),
+                       ('4612', 'liability_current'), ('4621', 'liability_payable')]:
+        odoo.add('account.account', code=leaf + '00', name=leaf, account_type=kind, deprecated=False,
+                 lu_pcn_code=False, lu_default_pcn_code=False)
+
+
+def test_the_journal_is_created_and_the_six_accounts_filled_from_the_results(setup):
+    odoo = setup.odoo
+    _empty_setup(odoo)
+    luc = odoo.add('hr.employee', name='Luc')
+    _contract(odoo, luc)
+
+    outcome = payroll.run(setup.context([{'employee_id': luc, 'inputs': []}], accounts=LEAVES))
+
+    assert outcome.status == 'passes'
+    journal = odoo.tables['account.journal'][odoo.company['lu_payroll_journal_id']]
+    assert (journal['type'], journal['code'], journal['company_id']) == ('general', 'PAY', 1)
+    by_code = {a['code']: a for a in odoo.tables['account.account'].values()}
+    for kind, field in payroll.PAYROLL_ACCOUNT_FIELDS.items():
+        assert odoo.tables['account.account'][odoo.company[field]]['code'].startswith(LEAVES[kind])
+    # The one leaf without an account gets one, of a kind Odoo accepts for it.
+    assert by_code['471800']['account_type'] == 'liability_current'
+    # A second run changes nothing that is set.
+    before = dict(odoo.company)
+    payroll.run(setup.context([{'employee_id': luc, 'inputs': []}], accounts={**LEAVES, 'net_salary_payable': '4712'}))
+    assert odoo.company == before
+
+
+def test_results_naming_different_leaves_choose_none(setup):
+    odoo = setup.odoo
+    _empty_setup(odoo)
+    outcome = payroll.run(setup.context([{'new': ANA}], month=None, accounts=LEAVES, more={
+        'other.pdf': {'people': [{'new': ANA}], 'accounts': {**LEAVES, 'net_salary_payable': '4712'}}}))
+    assert odoo.company['lu_net_salary_payable_account_id'] is False
+    assert odoo.company['lu_salary_expense_account_id']
+    assert any('different PCN leaves for the net salary payable' in t for t in _texts(outcome, 'review'))
+
+
+def test_an_account_of_a_kind_odoo_refuses_is_not_set(setup):
+    odoo = setup.odoo
+    _empty_setup(odoo)
+    odoo.add('account.account', code='621900', name='x', account_type='asset_current', deprecated=False,
+             lu_pcn_code=False, lu_default_pcn_code=False)
+    outcome = payroll.run(setup.context([{'new': ANA}], month=None, accounts={**LEAVES, 'gross_salary_expense': '6219'}))
+    assert odoo.company['lu_salary_expense_account_id'] is False
+    assert any('does not accept as the gross salary expense' in t for t in _texts(outcome, 'review'))
 
 
 def test_unknown_minimum_wage_status_still_gets_a_draft_contract(setup):

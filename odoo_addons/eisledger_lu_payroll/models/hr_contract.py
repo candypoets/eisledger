@@ -4,6 +4,11 @@ from odoo import _, api, fields, models
 from odoo.exceptions import ValidationError
 
 
+# Full time in Luxembourg: 40 hours a week is 173 hours a month.
+FULL_TIME_WEEKLY_HOURS = 40.0
+FULL_TIME_MONTHLY_HOURS = 173.0
+
+
 class HrContract(models.Model):
     _inherit = "hr.contract"
 
@@ -77,13 +82,26 @@ class HrContract(models.Model):
     lu_dependency_applicable = fields.Boolean(
         string="Dependency contribution", default=True, tracking=True
     )
+    # No default: a contract's hours are stated, per month or per week, never assumed.
     lu_standard_monthly_hours = fields.Float(
         string="Standard monthly hours",
         digits=(16, 4),
-        required=True,
-        default=173.0,
         tracking=True,
         help="Normal monthly hours used for hourly conversions and minimum-wage checks.",
+    )
+    lu_standard_weekly_hours = fields.Float(
+        string="Standard weekly hours",
+        digits=(16, 4),
+        tracking=True,
+        help=(
+            "Weekly hours as the contract prints them. Full time is 40 hours a week, "
+            "173 hours a month; the one not stated is filled from the other."
+        ),
+    )
+    lu_hours_disagree = fields.Boolean(
+        string="Weekly and monthly hours disagree",
+        compute="_compute_lu_hours_disagree",
+        help="Both are stated and do not correspond at 40 hours a week = 173 hours a month.",
     )
     lu_wage_indexed = fields.Boolean(
         string="Wage is index-linked",
@@ -113,6 +131,59 @@ class HrContract(models.Model):
         copy=False,
         tracking=True,
     )
+
+    @api.depends("lu_standard_monthly_hours", "lu_standard_weekly_hours")
+    def _compute_lu_hours_disagree(self):
+        for contract in self:
+            weekly, monthly = contract.lu_standard_weekly_hours, contract.lu_standard_monthly_hours
+            contract.lu_hours_disagree = bool(
+                weekly > 0
+                and monthly > 0
+                and abs(self._lu_monthly_from_weekly(weekly) - monthly) > 0.01
+            )
+
+    @api.model
+    def _lu_monthly_from_weekly(self, weekly):
+        return round(weekly * FULL_TIME_MONTHLY_HOURS / FULL_TIME_WEEKLY_HOURS, 4)
+
+    @api.model
+    def _lu_weekly_from_monthly(self, monthly):
+        return round(monthly * FULL_TIME_WEEKLY_HOURS / FULL_TIME_MONTHLY_HOURS, 4)
+
+    @api.model
+    def _lu_fill_hours(self, vals):
+        """Fill the hours not stated from the ones stated; both stated are kept as printed."""
+        weekly = float(vals.get("lu_standard_weekly_hours") or 0)
+        monthly = float(vals.get("lu_standard_monthly_hours") or 0)
+        if weekly > 0 and monthly <= 0:
+            vals["lu_standard_monthly_hours"] = self._lu_monthly_from_weekly(weekly)
+        elif monthly > 0 and weekly <= 0:
+            vals["lu_standard_weekly_hours"] = self._lu_weekly_from_monthly(monthly)
+        return vals
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            self._lu_fill_hours(vals)
+            if float(vals.get("lu_standard_monthly_hours") or 0) <= 0:
+                raise ValidationError(
+                    _("State the contract's working hours, per month or per week; none is assumed.")
+                )
+        return super().create(vals_list)
+
+    def write(self, vals):
+        stated = {"lu_standard_monthly_hours", "lu_standard_weekly_hours"} & set(vals)
+        if len(stated) == 1:
+            # One of the two is restated: the other follows it.
+            vals = dict(vals)
+            vals.pop(
+                "lu_standard_weekly_hours"
+                if "lu_standard_monthly_hours" in stated
+                else "lu_standard_monthly_hours",
+                None,
+            )
+            self._lu_fill_hours(vals)
+        return super().write(vals)
 
     @api.constrains(
         "lu_standard_monthly_hours",

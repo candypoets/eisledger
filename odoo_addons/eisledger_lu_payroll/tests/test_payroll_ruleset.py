@@ -1,5 +1,5 @@
 from odoo import fields
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase
 
 
@@ -54,6 +54,7 @@ class TestLuxembourgPayrollKnowledge(TransactionCase):
                 "employee_id": employee.id,
                 "date_start": fields.Date.to_date("2026-01-01"),
                 "wage": 3000.0,
+                "lu_standard_monthly_hours": 173.0,
                 "struct_id": self.structure.id,
             }
         )
@@ -70,6 +71,37 @@ class TestLuxembourgPayrollKnowledge(TransactionCase):
         if ruleset:
             values["lu_ruleset_id"] = ruleset.id
         return self.env["hr.payslip"].create(values)
+
+    def _contract(self, **hours):
+        employee = self.env["hr.employee"].create({"name": "Hours Employee"})
+        return self.env["hr.contract"].create(
+            {
+                "name": "Hours contract",
+                "employee_id": employee.id,
+                "date_start": fields.Date.to_date("2026-01-01"),
+                "wage": 3000.0,
+                "struct_id": self.structure.id,
+                **hours,
+            }
+        )
+
+    def test_contract_hours_are_stated_per_week_or_per_month_never_assumed(self):
+        with self.assertRaises(ValidationError):
+            self._contract()
+        weekly = self._contract(lu_standard_weekly_hours=20)
+        self.assertEqual(weekly.lu_standard_monthly_hours, 86.5)
+        monthly = self._contract(lu_standard_monthly_hours=173)
+        self.assertEqual(monthly.lu_standard_weekly_hours, 40)
+        self.assertFalse(weekly.lu_hours_disagree or monthly.lu_hours_disagree)
+        monthly.write({"lu_standard_weekly_hours": 20})
+        self.assertEqual(monthly.lu_standard_monthly_hours, 86.5)
+
+    def test_contract_printing_both_hours_that_disagree_is_flagged_not_changed(self):
+        contract = self._contract(lu_standard_weekly_hours=20, lu_standard_monthly_hours=173)
+        self.assertEqual(
+            (contract.lu_standard_weekly_hours, contract.lu_standard_monthly_hours), (20, 173)
+        )
+        self.assertTrue(contract.lu_hours_disagree)
 
     def test_knowledge_version_records_optional_source_snapshot(self):
         with self.assertRaises(UserError):

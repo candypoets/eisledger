@@ -109,6 +109,8 @@ def documents_values(job: dict[str, Any], company: dict[str, Any], lists: dict[s
             'history': _history_lines(lists.get('history', [])),
             'contracts': _compact(lists.get('contracts', [])),
             'input_codes': _compact([row.get('code') for row in lists.get('input_codes', [])]),
+            'payroll_accounts': _compact(lists.get('payroll_accounts') or {}) if lists.get('payroll_accounts')
+                                else '(none set yet)',
             'taxes': _compact(lists.get('taxes', [])),
             'posted': _compact(lists.get('posted', [])),
             'attachments': _compact(attachments) if attachments else '(none)'}

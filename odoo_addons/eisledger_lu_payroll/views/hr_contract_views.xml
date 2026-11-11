@@ -13,6 +13,7 @@
                 <field name="lu_minimum_wage_status" />
                 <field name="lu_minimum_wage_status_confirmed" />
                 <field name="lu_standard_monthly_hours" />
+                <field name="lu_standard_weekly_hours" />
                 <field name="lu_wage_indexed" />
                 <field name="lu_reference_index" invisible="not lu_wage_indexed" required="lu_wage_indexed" />
                 <field name="lu_payroll_evidence_reference" />

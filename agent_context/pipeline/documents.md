@@ -26,14 +26,26 @@ partner can bill different things. Never a heading.
 - amounts and totals exactly as printed. Add nothing up.
 bank statement: every line (date, label, amount with its sign) and
 the opening and closing balance printed on each page.
-payroll: for each person in {contracts}, only what differs from the
-contract, each with file + page: paid hours when there was any
-absence; absences (kind, first, last day); input lines, a code from
+payroll: month only as the client states it, on the document or in
+the mail; a contract start date is not a payroll month. A document
+that only sets up a new person (contract, tax card) has no month.
+For each person in {contracts}, only what differs from the contract,
+each with file + page: paid hours when there was any absence;
+absences (kind, first, last day); input lines, a code from
 {input_codes} with hours or an amount as printed; a start, end or
 renewal date (parallel: true only when the documents show both jobs
-running at once). A person not in {contracts}: name, start date, hours
-per month, wage, scheme, minimum-wage status (cannot for a missing
-one), CCSS number and tax card when shown. Never compute a salary.
+running at once). A person not in {contracts}: name, start date,
+wage, hours as printed (hours_per_month, hours_per_week, both when
+both are printed; convert nothing), scheme (standard, apprentice,
+student_holiday, student_term, occasional, pensioner,
+foreign_exempt), minimum-wage status (cannot for a missing one), CCSS number and tax card when shown.
+Never compute a salary, never fill a gap with a usual value.
+- accounts, on every payroll result: a pcn leaf for each of the six
+  lines a payslip writes: gross_salary_expense and
+  employer_contribution_expense (class 6); net_salary_payable,
+  wage_withholding_payable, social_security_payable and
+  benefit_clearing (class 4). Already used by this company:
+  {payroll_accounts}; reuse those, descend pcn for the others.
 other: irrelevant, or a duplicate of a document in {posted}.
 
 TAXES  {taxes}      POSTED  {posted}

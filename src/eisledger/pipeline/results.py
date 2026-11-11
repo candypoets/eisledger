@@ -33,7 +33,16 @@ REPLY_LANGUAGES = ('en', 'fr', 'de', 'lb')
 # (res.company.l10n_lu_vat_filing_regime); fiscal year and size feed close.
 COMPANY_FACTS = ('name', 'rcs', 'vat', 'vat_regime', 'fiscal_year', 'managers', 'company_size')
 VAT_REGIMES = ('annual', 'quarterly', 'monthly')
-NEW_PERSON_FIELDS = ('name', 'date_start', 'hours_per_month', 'wage', 'scheme', 'minimum_wage_status')
+# "hours" stands for the contract's hours as printed: hours_per_month, hours_per_week or both.
+NEW_PERSON_FIELDS = ('name', 'date_start', 'hours', 'wage', 'scheme', 'minimum_wage_status')
+HOURS_FIELDS = ('hours_per_month', 'hours_per_week')
+# hr_contract.py lu_employment_scheme: a scheme outside this list would have to be guessed.
+SCHEMES = ('standard', 'apprentice', 'student_holiday', 'student_term', 'occasional', 'pensioner', 'foreign_exempt')
+# The six lines one finished payslip writes into the books (res_company.py lu_*_account_id);
+# every payroll result names a PCN leaf for each, as an invoice line does.
+PAYROLL_ACCOUNT_KINDS = ('gross_salary_expense', 'employer_contribution_expense', 'net_salary_payable',
+                         'wage_withholding_payable', 'social_security_payable', 'benefit_clearing')
+MONTHLY_KEYS = ('paid_hours', 'absences', 'inputs', 'contract_change')
 # A value may also cite the mail body (it is context for every attachment), as page 1.
 MAIL_SOURCE = 'mail'
 
@@ -201,10 +210,26 @@ def _month_bounds(month: Any) -> tuple[date, date] | None:
 
 
 def _payroll(c: Collector, work: dict[str, Any]) -> None:
-    bounds = _month_bounds(work.get('month'))
-    if bounds is None:
-        c.fail(f'month: {work.get("month")!r} is not YYYY-MM')
     people = work.get('people')
+    bounds = _month_bounds(work.get('month'))
+    if work.get('month') in (None, ''):
+        # A contract or tax card sets up a person; it states no payroll month.
+        if any(isinstance(p, dict) and (not isinstance(p.get('new'), dict) or any(p.get(k) for k in MONTHLY_KEYS))
+               for p in (people if isinstance(people, list) else [])):
+            c.fail('month: missing; give the month the client states on the document or in the mail. Leave it '
+                   'out only when the document sets up a new person and nothing else (a contract start date '
+                   'is not a payroll month)')
+    elif bounds is None:
+        c.fail(f'month: {work.get("month")!r} is not YYYY-MM')
+    accounts = work.get('accounts')
+    if not isinstance(accounts, dict):
+        c.fail('accounts: missing; give a PCN leaf for each of ' + ', '.join(PAYROLL_ACCOUNT_KINDS))
+    else:
+        for kind in PAYROLL_ACCOUNT_KINDS:
+            if not isinstance(accounts.get(kind), str) or not accounts[kind].isdigit():
+                c.fail(f'accounts.{kind}: {accounts.get(kind)!r} is not a PCN code')
+        for kind in sorted(set(accounts) - set(PAYROLL_ACCOUNT_KINDS)):
+            c.fail(f'accounts.{kind}: not one of the six payroll accounts')
     if not isinstance(people, list) or not people:
         c.fail('people: at least one person')
         return
@@ -222,15 +247,27 @@ def _payroll(c: Collector, work: dict[str, Any]) -> None:
                 c.fail(f'{label}: new must be an object')
             else:
                 cannot = {**(person.get('cannot') or {}), **(new.get('cannot') or {})}
+                for name in HOURS_FIELDS:
+                    if new.get(name) not in (None, ''):
+                        c.decimal(f'{label}: {name}', new[name])
                 for name in NEW_PERSON_FIELDS:
+                    if name == 'hours':
+                        if (all(new.get(key) in (None, '') for key in HOURS_FIELDS)
+                                and not any(_text(cannot.get(key)) for key in ('hours', *HOURS_FIELDS))):
+                            c.fail(f'{label}: hours missing; give hours_per_month or hours_per_week as printed '
+                                   '(both when both are printed), or cannot with the reason')
+                        continue
                     value = new.get(name)
                     if value in (None, ''):
                         if not _text(cannot.get(name)):
                             c.fail(f'{label}: {name} missing; give it, or cannot with the reason')
                     elif name == 'date_start':
                         c.date(f'{label}: date_start', value)
-                    elif name in ('hours_per_month', 'wage'):
+                    elif name == 'wage':
                         c.decimal(f'{label}: {name}', value)
+                    elif name == 'scheme' and value not in SCHEMES:
+                        c.fail(f'{label}: scheme {value!r} is not one of {", ".join(SCHEMES)}; give one, or '
+                               'cannot with the reason')
                     else:
                         c.text(f'{label}: {name}', value)
                 for name in ('ccss_matricule', 'tax_card'):

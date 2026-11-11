@@ -276,6 +276,7 @@ def _payroll_rules(job: Job, work: dict[str, Any]) -> list[str]:
     codes = job.input_codes()
     if codes is None:
         problems.append('lists/input_codes.json is missing: INPUT_CODES were not supplied to this job')
+    problems += _payroll_account_rules(job, work.get('accounts'))
     for i, person in enumerate(work.get('people') or [], start=1):
         if not isinstance(person, dict):
             continue
@@ -298,6 +299,34 @@ def _payroll_rules(job: Job, work: dict[str, Any]) -> list[str]:
                     problems.append(f'{label} input {j}: {code} is a time code; give hours > 0')
             elif 'amount' not in item:
                 problems.append(f'{label} input {j}: {code} needs an amount as printed')
+    return problems
+
+
+# PCN class of each payroll account: costs are class 6, what is owed is class 4
+# (res_company.py account_requirements allows only those account kinds).
+PAYROLL_ACCOUNT_CLASS = {'gross_salary_expense': '6', 'employer_contribution_expense': '6',
+                         'net_salary_payable': '4', 'wage_withholding_payable': '4',
+                         'social_security_payable': '4', 'benefit_clearing': '4'}
+
+
+def _payroll_account_rules(job: Job, accounts: Any) -> list[str]:
+    if not isinstance(accounts, dict):
+        return []
+    problems = []
+    leaves = job.pcn_leaves()
+    used = job.list('payroll_accounts')
+    used = used if isinstance(used, dict) else {}
+    for kind, pcn_class in PAYROLL_ACCOUNT_CLASS.items():
+        pcn = accounts.get(kind)
+        if not isinstance(pcn, str) or not pcn.isdigit():
+            continue
+        if used.get(kind) and pcn != str(used[kind]):
+            problems.append(f'accounts.{kind}: this company already uses {used[kind]}; reuse it')
+        elif not pcn.startswith(pcn_class):
+            problems.append(f'accounts.{kind}: pcn {pcn} is not in class {pcn_class} (descend with pcn {pcn_class})')
+        elif pcn not in leaves and not used.get(kind):
+            problems.append(f'accounts.{kind}: pcn {pcn} is not a postable leaf of the year\'s chart'
+                            + (f' (descend with pcn {pcn})' if any(leaf.startswith(pcn) for leaf in leaves) else ''))
     return problems
 
 
