@@ -215,6 +215,9 @@ class _Payroll:
         return self.client.execute_kw(model, method, args, kwargs or {})
 
     def note(self, audience: str, item: str, text: str, source: str = '') -> None:
+        # The same person can come from two attachments (contract and tax card): say it once.
+        if any((o.audience, o.item, o.text) == (audience, item, text) for o in self.observations):
+            return
         self.observations.append(Observation(STORY, audience, item, text, source))  # type: ignore[arg-type]
 
     def company(self) -> dict[str, Any]:

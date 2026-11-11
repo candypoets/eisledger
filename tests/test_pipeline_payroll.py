@@ -261,6 +261,17 @@ def test_new_employee_missing_wage_is_a_client_question_not_a_refusal(setup):
     assert any('monthly wage (not on the timesheet)' in t for t in client)
 
 
+def test_a_person_named_by_two_attachments_is_asked_once(setup):
+    person = {'new': {'name': 'Ana Silva', 'date_start': '2026-08-01', 'hours_per_month': '173',
+                      'scheme': 'standard', 'cannot': {'wage': 'not on the timesheet'}}, 'inputs': []}
+
+    outcome = payroll.run(setup.context([person, dict(person)]))
+
+    asked = [t for t in _texts(outcome, 'client') if 'monthly wage (not on the timesheet)' in t]
+    assert len(asked) == 1
+    assert len(setup.odoo.tables['hr.employee']) == 1
+
+
 def test_unknown_minimum_wage_status_still_gets_a_draft_contract(setup):
     odoo = setup.odoo
     person = {'new': {'name': 'Ana', 'date_start': '2026-08-01', 'hours_per_month': '173', 'wage': '3200.00',
