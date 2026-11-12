@@ -39,6 +39,9 @@ TIME_CODES = frozenset({'LU_OVERTIME_BASE', 'LU_OVERTIME_PREMIUM', 'LU_SUNDAY_PR
 INTERNAL_NAMES = re.compile(
     r'\b(luna|sol|codex|jev|prd|prd\.json|progress\.json|note\.json|stor(?:y|ies)|needs_review|needs_client_input)\b',
     re.IGNORECASE)
+# A question title a model story made up as a label (missing_contract_details): not an
+# item the client can recognise, and the reply prompt forbids quoting it.
+LABEL_ITEM = re.compile(r'[a-z0-9]+(?:_[a-z0-9]+)+')
 DATE_TEXT = re.compile(r'\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b')
 CURRENCY = r'(?:€|EUR|USD|\$|£|GBP|CHF)'
 FIGURE = re.compile(
@@ -493,7 +496,7 @@ def check_reply(job: Job) -> list[str]:
     body = _norm(data['body'])
     for obs in client_observations(job):
         item = obs.get('item')
-        if item and _norm(item) not in body:
+        if item and not LABEL_ITEM.fullmatch(str(item).strip()) and _norm(item) not in body:
             problems.append(f'client question on {item!r} is not in the body (name its exact item)')
     return problems
 

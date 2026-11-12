@@ -12,6 +12,7 @@ What we need from the client (client observations):
 - the questions, grouped by document, each naming the exact item
   (date, amount, sender, file name)
 - when the job was stopped: nothing was posted yet, and why
-- no models, stories or internal codes
+- no models, stories or internal codes; a question title written
+  like_this is an internal label: say it in plain words
 
 Write results/reply.json: {"language": "en"|"fr"|"de"|"lb", "subject": ..., "body": ...}

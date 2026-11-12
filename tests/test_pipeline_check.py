@@ -614,6 +614,17 @@ def test_reply_names_every_client_item(job):
     assert any("client question on 'timesheet-march.xlsx'" in p for p in problems(job, 'reply'))
 
 
+def test_reply_need_not_quote_an_internal_label(job):
+    """Bench run 3, mail 5: documents titled a question missing_contract_details. The
+    prompt forbids internal codes, so the reply must pass without quoting the label."""
+    (job / 'observations.json').write_text(json.dumps([{
+        'story': 'documents', 'audience': 'client', 'item': 'missing_contract_details',
+        'text': 'Lea Schmit is not in the supplied contracts.'}]))
+    write(job, 'reply', edited(REPLY, lambda d: d.update(
+        body='Hello, please send the employment contract of Lea Schmit. Kind regards')))
+    assert check_story('reply', job).ok, problems(job, 'reply')
+
+
 # ---- CLI -----------------------------------------------------------------------
 
 def test_cli_ok_and_story_listing(job, monkeypatch, capsys):
