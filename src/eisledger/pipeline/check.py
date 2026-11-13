@@ -27,7 +27,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable
 
-from . import brief
+from . import brief, papers
 from . import results as fmt
 from .pcn import job_directory, job_year, postable_leaves
 from .story import STORY_IDS
@@ -123,6 +123,11 @@ class Job:
             name = Path(str(item.get('filename') or item.get('stored_path') or '')).name
             if name:
                 self.attachments.setdefault(name, self.workspace / str(item.get('stored_path') or name))
+        # A zip is not a paper; each file the runner unpacked from it is (papers.unpack).
+        for name in papers.archives(self.dir):
+            self.attachments.pop(name, None)
+        for name in papers.members(self.dir):
+            self.attachments.setdefault(name, self.dir / 'attachments' / name)
         self._lists: dict[str, Any] = {}
 
     def pages(self, name: str) -> int | None:
@@ -372,7 +377,7 @@ def check_document(job: Job, name: str) -> list[str]:
     collector = fmt.validate_document(data, name)
     problems = list(collector.problems)
     problems += _citations(job, collector)
-    if isinstance(data, dict) and isinstance(data.get('work'), dict):
+    if isinstance(data, dict) and isinstance(data.get('work'), dict) and not papers.is_set_aside(data):
         work, kind = data['work'], data.get('kind')
         if kind == 'invoice':
             problems += _invoice_rules(job, work)
@@ -550,6 +555,10 @@ def check_story(story_id: str, job_dir: Path | str, attachment: str | None = Non
         files = {'company.json': check_company(job)}
     else:
         files = {'reply.json': check_reply(job)}
+    if story_id == 'documents' and attachment is None:
+        for name in stray_results(job):
+            files[name] = [f'results/{name} is not the result of a paper of this mail: only results/<paper>.json '
+                           'belong in results/; move working files to work/']
     report = CheckReport(ok=True)
     for name, problems in files.items():
         if problems:
@@ -560,9 +569,22 @@ def check_story(story_id: str, job_dir: Path | str, attachment: str | None = Non
     return report
 
 
+RESULT_FILES = ('company.json', 'reply.json', 'note.json')
+
+
+def stray_results(job: Job) -> list[str]:
+    """JSON files in results/ that are no paper's result: a session's working files."""
+    folder = job.dir / 'results'
+    if not folder.is_dir():
+        return []
+    return sorted(path.name for path in folder.glob('*.json')
+                  if path.name not in RESULT_FILES and path.name[:-len('.json')] not in job.attachments)
+
+
 def files_checked(story_id: str, job_dir: Path | str, attachment: str | None = None) -> list[str]:
     if story_id == 'documents':
-        return [attachment] if attachment else list(Job(Path(job_dir)).attachments)
+        job = Job(Path(job_dir))
+        return [attachment] if attachment else [*job.attachments, *stray_results(job)]
     return [f'{story_id}.json']
 
 

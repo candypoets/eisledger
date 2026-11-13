@@ -164,8 +164,8 @@ def test_job_folder_layout_shares_only_session_folders(tmp_path, active):
     job = world.job_dir
     shared = {path for path, uid, gid in active.chown if gid == isolation.SESSION_GID and uid == -1}
     rounds = {p for p in (job / 'sessions').iterdir()}
-    assert shared == {job / 'results', job / 'attachments', *rounds}
-    for path in (job / 'results', job / 'attachments', *rounds):
+    assert shared == {job / 'results', job / 'attachments', job / 'work', *rounds}
+    for path in (job / 'results', job / 'attachments', job / 'work', *rounds):
         assert _mode(path) == 0o3775          # setgid + sticky
     # Not shared, not group/other writable: job folder files, lists, tools, locked copies.
     for path in (job, job / 'prd.json', job / 'progress.json', job / 'run.json', job / 'lists',

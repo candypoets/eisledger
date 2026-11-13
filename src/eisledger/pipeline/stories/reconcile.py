@@ -290,6 +290,8 @@ def _job_lines(ctx: StoryContext) -> list[dict]:
             where = key[len(source) + 1:].split(':')   # ['p1', 'l3']
             entry = read.get((where[0][1:], where[1][1:])) if len(where) == 2 else None
             line = dict(line, nature=(entry or {}).get('nature'), pcn=(entry or {}).get('pcn'))
+            if line['nature'] in BANK_LEAF_NATURES and not line['pcn']:
+                line['nature'] = 'unknown'   # "pcn_cannot": no account could be chosen; the client is asked
             label = (f'{attachment} p.{where[0][1:]} line {where[1][1:]}'
                      if len(where) == 2 and where[0][:1] == 'p' and where[1][:1] == 'l' else attachment)
             out.append(dict(line, item=label))

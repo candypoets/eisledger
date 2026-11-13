@@ -327,37 +327,88 @@ def test_company_blocked_only_reply_runs_and_asks(tmp_path):
     assert any('VAT regime found nowhere' in m for m in result['summary']['missing_information'])
 
 
-def test_failed_check_retries_then_blocks_and_reply_still_runs(tmp_path):
-    bad = {'results/weber.pdf.json': invoice('weber.pdf'), 'results/bank.pdf.json': invoice('bank.pdf')}
+def test_a_paper_still_failing_after_the_last_try_is_set_aside_and_the_rest_goes_on(tmp_path):
+    files = {'results/weber.pdf.json': good('weber.pdf'), 'results/bank.pdf.json': invoice('bank.pdf')}
     world = World(tmp_path, {
         'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
-        'documents': [{'files': bad, 'final': DONE}],
+        'documents': [{'files': files, 'final': DONE}],
         'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
-    result = world.run()
+    seen = {}
+    def post(ctx):
+        seen['results'] = sorted(ctx.results())
+        return StoryOutcome('passes', [])
+    result = world.run(handlers={'post': post})
     prd = world.prd()
-    assert prd['documents']['status'] == 'blocked' and prd['documents']['tries'] == 3
+    assert prd['documents']['status'] == 'passes' and prd['documents']['tries'] == 3
     assert [c['story'] for c in world.calls()].count('documents') == 3
-    assert all(prd[s]['status'] == 'blocked' for s in ('post', 'payroll', 'reconcile', 'close'))
+    assert all(prd[s]['status'] == 'passes' for s in ('post', 'payroll', 'reconcile', 'close', 'reply'))
+    assert seen['results'] == ['weber.pdf']          # the paper set aside is never handed on
     failed = [e for e in world.progress() if e['story'] == 'documents']
     assert failed[0]['failed'][0] == {'file': 'bank.pdf', 'check': 'page 2: opening + lines != closing'}
     # the second documents session is told why the first failed, through progress.json
     second_prompt = [c for c in world.calls() if c['story'] == 'documents'][1]['prompt']
     assert 'opening + lines != closing' in second_prompt
-    assert 'reading the attached documents: not completed yet' in world.calls()[-1]['prompt']
+    aside = json.loads((world.job_dir / 'results' / 'bank.pdf.json').read_text())
+    assert aside['cannot']['set_aside_by'] == 'code'
+    assert (world.job_dir / 'work' / 'rejected-bank.pdf.json').is_file()
+    lines = [o for o in world.observations() if o.story == 'documents' and o.audience == 'review']
+    assert len(lines) == 1 and lines[0].item == 'bank.pdf' and 'opening + lines != closing' in lines[0].text
     AgentResult.model_validate(result)
-    assert result['status'] == 'bookkeeping_in_progress'
-    assert any(r.startswith('needs_review: documents story blocked') for r in result['summary']['risks'])
 
 
-def test_cannot_with_reason_blocks_at_once(tmp_path):
+def test_cannot_is_a_failed_try_for_documents_not_a_stop(tmp_path):
     world = World(tmp_path, {
         'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
-        'documents': [{'files': {}, 'final': {'status': 'cannot', 'reason': 'bank.pdf is password protected'}}],
+        'documents': [{'files': {'results/weber.pdf.json': good('weber.pdf')},
+                       'final': {'status': 'cannot', 'reason': 'bank.pdf is password protected'}}],
         'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
     world.run()
     prd = world.prd()
-    assert prd['documents']['status'] == 'blocked' and prd['documents']['tries'] == 1
-    assert prd_file.load_run(world.job_dir)['blocked']['documents'] == 'bank.pdf is password protected'
+    assert prd['documents']['status'] == 'passes' and prd['documents']['tries'] == 3
+    assert 'documents' not in prd_file.load_run(world.job_dir)['blocked']
+    assert prd['post']['status'] == 'passes'
+
+
+def test_a_stray_file_in_results_crashes_nothing_and_is_never_read(tmp_path):
+    files = {'results/weber.pdf.json': good('weber.pdf'), 'results/bank.pdf.json': good('bank.pdf'),
+             'results/member_checks.json': [{'a': 1}], 'results/extra.pdf.json': good('extra.pdf')}
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [{'files': files, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    seen = {}
+    def post(ctx):
+        seen['results'] = sorted(ctx.results())
+        return StoryOutcome('passes', [])
+    world.run(handlers={'post': post})
+    assert world.prd()['post']['status'] == 'passes'
+    assert seen['results'] == ['bank.pdf', 'weber.pdf']   # only locked, accepted results
+
+
+def test_a_zip_is_unpacked_by_code_and_each_file_inside_is_a_paper(tmp_path):
+    import io, zipfile
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [{'files': {'results/pack__2025__a.pdf.json': good('pack__2025__a.pdf'),
+                                 'results/pack__b.pdf.json': good('pack__b.pdf')}, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]}, attachments=('pack.zip',))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        archive.writestr('2025/a.pdf', b'%PDF-1.4 a')
+        archive.writestr('b.pdf', b'%PDF-1.4 b')
+        archive.writestr('../escape.pdf', b'%PDF-1.4 c')
+        archive.writestr('__MACOSX/._b.pdf', b'x')
+    (world.workspace / 'inbox' / 'pack.zip').write_bytes(buffer.getvalue())
+    world.run()
+    names = sorted(p.name for p in (world.job_dir / 'attachments').iterdir())
+    assert names == ['pack__2025__a.pdf', 'pack__b.pdf', 'pack__escape.pdf']    # flat names, nothing outside
+    assert (world.job_dir / 'archives' / 'pack.zip').is_file()
+    manifest = json.loads((world.job_dir / 'attachments.json').read_text())
+    assert [row['member'] for row in manifest['papers']] == ['2025/a.pdf', 'b.pdf', '../escape.pdf']
+    assert all(len(row['sha256']) == 64 and row['parent'] == 'pack.zip' for row in manifest['papers'])
+    assert 'pack__2025__a.pdf' in [c for c in world.calls() if c['story'] == 'documents'][0]['prompt']
+    # pack__escape.pdf got no result: after the last try code sets it aside and the mail goes on
+    assert world.prd()['documents']['status'] == 'passes' and world.prd()['post']['status'] == 'passes'
 
 
 def test_crash_reruns_with_tries_unchanged(tmp_path):

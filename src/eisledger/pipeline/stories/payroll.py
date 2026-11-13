@@ -213,6 +213,8 @@ class _Evidence:
         self.ctx = ctx
         self.rows = list((ctx.job.get('message') or {}).get('attachments') or [])
         self.cache: dict[str, tuple[str, str] | None] = {}
+        from .. import papers
+        self.members = papers.members(Path(ctx.job_dir))   # files the runner unpacked from a zip
 
     def of(self, attachment: str, source: Any = None) -> tuple[str, str] | None:
         file = attachment
@@ -277,6 +279,16 @@ class _Evidence:
             if name in (row.get('filename'), stored, Path(stored).name) and row.get('sha256'):
                 found = (stored or name, str(row['sha256']))
                 break
+        member = self.members.get(name)
+        if found is None and member is not None:
+            # A file inside an attached zip: the stored zip, the place inside it, and the
+            # file's own fingerprint, checked against the runner's copy.
+            copy = Path(self.ctx.job_dir) / 'attachments' / name
+            parent = next((str(row.get('stored_path') or row.get('filename')) for row in self.rows
+                           if member.get('parent') in (row.get('filename'), Path(str(row.get('stored_path') or '')).name)),
+                          str(member.get('parent')))
+            if copy.is_file() and hashlib.sha256(copy.read_bytes()).hexdigest() == member.get('sha256'):
+                found = (f'{parent}!{member.get("member")}', str(member['sha256']))
         if found is None:
             for candidate in (root / name, Path(self.ctx.job_dir) / name):
                 resolved = candidate.resolve()

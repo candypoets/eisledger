@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from . import isolation, limits
+from . import isolation, limits, papers
 from . import prd as prd_file
 from . import prompt as prompts
 from . import brief
@@ -209,13 +209,14 @@ class Pipeline:
         """The session may add files only to results/ and attachments/ (plus its own
         sessions/<round>/ and CODEX_HOME). The job folder itself, prd.json,
         progress.json, run.json, lists/, .tools/ and results/.locked/ stay runner-only."""
-        for folder in (self.results, self.job_dir / 'attachments'):
+        for folder in (self.results, self.job_dir / 'attachments', self.job_dir / 'work'):
             folder.mkdir(parents=True, exist_ok=True)
             isolation.share_dir(folder)
 
     def run(self) -> dict[str, Any]:
         self.share_folders()
         copy_attachments(self.job, self.workspace, self.job_dir)
+        papers.unpack(self.job_dir)   # each file inside a zip becomes a paper of its own
         prd = prd_file.write_prd(self.job_dir, self.job)
         write_lists(self.job_dir, self.job, self.client)
         run = prd_file.load_run(self.job_dir)
@@ -410,8 +411,7 @@ class Pipeline:
         newly_locked = self.lock(run, accepted)
         if story_id == 'documents':
             # Only attachment results: company.json's observations are the company story's.
-            self.save_observations('documents', self._result_observations(
-                'documents', sorted(name for name in run['locked'] if name not in ('company.json', 'reply.json'))))
+            self._save_document_observations(run)
         elif story_id == 'company':
             self.save_observations('company', self._result_observations('company', ['company.json']))
         prd_file.add_try(prd, story_id)
@@ -436,6 +436,16 @@ class Pipeline:
                 self._send_reply_anyway(prd, failures, answer['reason'] if cannot else '')
             else:
                 prd_file.set_status(prd, story_id, 'failed')
+        elif story_id == 'documents':
+            # One paper never stops the mail. "cannot" is a failed try; after the last one
+            # code sets aside each paper still failing and the accepted ones go on.
+            if item['tries'] < item['max_tries']:
+                prd_file.set_status(prd, story_id, 'failed')
+            elif self._set_aside_failing(run, failures):
+                self._save_document_observations(run)
+                prd_file.set_status(prd, story_id, 'passes')
+            else:
+                self._block(prd, run, story_id, answer['reason'] if cannot else 'check still failing after the last try')
         elif cannot:
             self._block(prd, run, story_id, answer['reason'])
         elif item['tries'] >= item['max_tries']:
@@ -452,6 +462,51 @@ class Pipeline:
         if session.get('usage'):
             entry['usage'] = session['usage']
         return entry
+
+    # ---------- one paper never stops the mail ----------
+    def _save_document_observations(self, run: dict[str, Any]) -> None:
+        # Only paper results: company.json's observations are the company story's.
+        rows = self._result_observations(
+            'documents', sorted(name for name in run['locked'] if name not in ('company.json', 'reply.json')))
+        for row in papers.failed(self.job_dir):
+            what = f'{row.get("member")} inside {row.get("parent")}' if row.get('member') else str(row.get('parent'))
+            rows.append(Observation('documents', 'review', what,
+                                    f'This file could not be unpacked ({row.get("reason")}); nothing of it was booked.',
+                                    str(row.get('parent') or '')))
+        self.save_observations('documents', rows)
+
+    def _set_aside_failing(self, run: dict[str, Any], failures: list[dict[str, str]]) -> bool:
+        """After the last try: each paper whose result still fails its check is set aside by
+        code, with the failing check lines as a review line. A session's stray working
+        files are moved out of results/. False when there is no paper to set aside."""
+        known = set(self.attachments())
+        by_file: dict[str, list[str]] = {}
+        for row in failures:
+            by_file.setdefault(row['file'], []).append(row['check'])
+        done = False
+        for name, checks in by_file.items():
+            path = self.results / (name if name.endswith('.json') and name not in known else f'{name}.json')
+            if name not in known:   # a stray working file
+                if path.is_file() and not path.is_symlink():
+                    (self.job_dir / 'work').mkdir(exist_ok=True)
+                    shutil.move(str(path), str(self.job_dir / 'work' / path.name))
+                continue
+            if path.name in run['locked']:
+                continue
+            if path.is_file() and not path.is_symlink():
+                (self.job_dir / 'work').mkdir(exist_ok=True)
+                shutil.move(str(path), str(self.job_dir / 'work' / f'rejected-{path.name}'))
+            text = ('This paper was set aside and nothing of it was booked: its result still failed the check '
+                    'after the last try. ' + ' · '.join(' '.join(check.split()) for check in checks))[:900]
+            result = {'attachment': name, 'kind': 'other',
+                      'cannot': {'reason': 'the result did not pass its check after the last try',
+                                 'looked': [name], 'set_aside_by': 'code'},
+                      'observations': [{'audience': 'review', 'item': name, 'text': text,
+                                        'source': {'file': name, 'page': 1}}]}
+            path.write_text(json.dumps(result, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+            self.lock(run, [name])
+            done = True
+        return done or bool(run['locked'])
 
     # ---------- the reply is always sent ----------
     def _send_reply_anyway(self, prd, failures: list[dict[str, str]], reason: str = '') -> None:

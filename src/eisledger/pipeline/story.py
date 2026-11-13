@@ -67,13 +67,27 @@ class StoryContext:
         return self.job_dir / 'results'
 
     def results(self, kind: str | None = None) -> dict[str, dict[str, Any]]:
+        """The accepted results only. With a run.json, that is exactly the results the runner
+        locked after their check; a paper set aside ("cannot") is never returned, and any
+        other file a session left in results/ is ignored whatever it holds."""
         import json
         out = {}
+        try:
+            locked = set((json.loads((self.job_dir / 'run.json').read_text()).get('locked') or {}))
+        except (OSError, ValueError, AttributeError):
+            locked = set()
         if self.results_dir.is_dir():
             for path in sorted(self.results_dir.glob('*.json')):
                 if path.name == 'company.json' or path.parent.name == 'match-input':
                     continue
-                data = json.loads(path.read_text())
+                if locked and path.name not in locked:
+                    continue
+                try:
+                    data = json.loads(path.read_text())
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(data, dict) or ('attachment' in data and isinstance(data.get('cannot'), dict)):
+                    continue
                 if kind is None or data.get('kind') == kind:
                     out[path.name[:-len('.json')]] = data
         return out

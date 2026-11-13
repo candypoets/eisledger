@@ -222,8 +222,11 @@ def _bank(c: Collector, work: dict[str, Any]) -> None:
             nature = line.get('nature')
             if nature not in BANK_NATURES:
                 c.fail(f'{where} line {j}: nature {nature!r} is not one of {", ".join(BANK_NATURES)}')
+            elif nature in BANK_LEAF_NATURES and 'pcn' not in line and _text(line.get('pcn_cannot')):
+                pass   # the account cannot be chosen from the evidence: the line stays open, the statement is imported
             elif nature in BANK_LEAF_NATURES and (not isinstance(line.get('pcn'), str) or not line['pcn'].isdigit()):
-                c.fail(f'{where} line {j}: a {nature} line needs a pcn leaf')
+                c.fail(f'{where} line {j}: a {nature} line needs a pcn leaf, or "pcn_cannot": "<why no leaf can be '
+                       'chosen>" with a client observation')
             elif nature not in BANK_LEAF_NATURES and 'pcn' in line:
                 c.fail(f'{where} line {j}: pcn is only for bank_fee and interest lines')
 
@@ -449,6 +452,15 @@ def validate_document(data: Any, attachment: str) -> Collector:
     if kind not in RESULT_KINDS:
         c.fail(f'kind: {kind!r} is not one of {", ".join(RESULT_KINDS)}')
         return c
+    if 'cannot' in data:
+        # The paper is set aside: nothing of it is booked, the other papers go on.
+        _set_aside(c, data.get('cannot'))
+        observations = data.get('observations', [])
+        validate_observations(c, observations, subject=True)
+        if not any(isinstance(o, dict) and o.get('audience') in ('client', 'review')
+                   for o in (observations if isinstance(observations, list) else [])):
+            c.fail('cannot: a paper set aside needs one client or review observation saying what is missing')
+        return c
     work = data.get('work')
     if not isinstance(work, dict):
         c.fail('work: must be an object')
@@ -456,6 +468,16 @@ def validate_document(data: Any, attachment: str) -> Collector:
         KIND_VALIDATORS[kind](c, work)
     validate_observations(c, data.get('observations', []), subject=True)
     return c
+
+
+def _set_aside(c: Collector, cannot: Any) -> None:
+    if not isinstance(cannot, dict):
+        c.fail('cannot: must be an object {"reason", "looked": [...]}; it sets the whole paper aside')
+        return
+    c.text('cannot.reason', cannot.get('reason'))
+    looked = cannot.get('looked')
+    if not isinstance(looked, list) or not looked or not all(_text(item) for item in looked):
+        c.fail('cannot.looked: list where you looked (file and page)')
 
 
 def validate_company(data: Any) -> Collector:

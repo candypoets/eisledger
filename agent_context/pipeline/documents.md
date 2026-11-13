@@ -87,6 +87,21 @@ Never compute a salary, never fill a gap with a usual value.
   {payroll_accounts}; reuse those, descend pcn for the others.
 other: irrelevant, or a duplicate of a document in {posted}.
 
+A paper that cannot be done is set aside, and the other papers go on.
+When a fact its check requires is not printed (a statement without
+opening or closing balance, an invoice without currency or amount, a
+payroll paper without its month, a tax that TAXES does not hold), do
+not guess and do not stop: write for that paper
+{"attachment", "kind", "cannot": {"reason", "looked": ["file p.N"]},
+"observations": [...]} with no "work", and one observation saying
+what is missing: client when the client can send it, review when it
+is ours to settle (a tax missing from TAXES is ours). Nothing of that
+paper is booked. Use it only when the whole paper is unusable.
+One bank line whose account cannot be chosen (a loan interest whose
+lender is not identified) does not set the statement aside: leave
+"pcn" out of that line, add "pcn_cannot": "<why>" and a client
+observation; the statement is imported and that line stays open.
+
 observations: {"audience": "client"|"info"|"review", "item", "text",
 "source"}. An info observation only says what was done. Something the
 paper does not give is never info: client when the client can send
@@ -101,3 +116,7 @@ other.
 TAXES  {taxes}      POSTED  {posted}
 
 Files: attachments are in attachments/: {attachments}
+A zip is already unpacked: each file that was inside it is listed
+above as <zip>__<path inside>, a paper like any other with its own
+result. Never unpack anything yourself. results/ holds only
+results/<paper>.json and note.json; anything else there fails check.
