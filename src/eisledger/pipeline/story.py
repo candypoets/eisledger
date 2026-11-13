@@ -32,10 +32,15 @@ class Observation:
     item: str          # the exact item: an attachment, a person, a bank line, a period
     text: str          # plain words; never a figure Odoo did not produce
     source: str = ''   # file + page, Odoo record, or code location
+    about: str = ''    # a client question's subject: a person (name or printed reference) or a file
+    fact: str = ''     # what is asked about it, one of results.CLIENT_FACTS
 
     def as_json(self) -> dict[str, str]:
-        return {'story': self.story, 'audience': self.audience, 'item': self.item,
-                'text': self.text, 'source': self.source}
+        row = {'story': self.story, 'audience': self.audience, 'item': self.item,
+               'text': self.text, 'source': self.source}
+        if self.about or self.fact:
+            row.update(about=self.about, fact=self.fact)
+        return row
 
 
 @dataclass

@@ -288,6 +288,8 @@ def _payroll_rules(job: Job, work: dict[str, Any]) -> list[str]:
         problems.append('lists/contracts.json is missing: CONTRACTS were not supplied to this job')
     known_ids = {str(c.get('employee_id')) for c in contracts}
     known_names = {_norm(c.get('name')): c.get('employee_id') for c in contracts if c.get('name')}
+    known_refs = {_norm(c.get('reference')): c.get('employee_id') for c in contracts if c.get('reference')}
+    drafts = {str(c.get('employee_id')) for c in contracts if c.get('status') == 'draft'}
     codes = job.input_codes()
     if codes is None:
         problems.append('lists/input_codes.json is missing: INPUT_CODES were not supplied to this job')
@@ -302,6 +304,12 @@ def _payroll_rules(job: Job, work: dict[str, Any]) -> list[str]:
             problems.append(f'{label}: not in CONTRACTS; a person without a contract is new')
         if isinstance(new, dict) and _norm(new.get('name', '')) in known_names:
             problems.append(f'{label}: is in CONTRACTS as employee_id {known_names[_norm(new["name"])]}')
+        reference = person.get('reference') or (new.get('reference') if isinstance(new, dict) else None)
+        if known in (None, '') and reference and _norm(reference) in known_refs:
+            problems.append(f'{label}: reference {reference} is in CONTRACTS as employee_id '
+                            f'{known_refs[_norm(reference)]}; give that employee_id, this is not a new person')
+        if person.get('facts') is not None and known not in (None, '') and str(known) not in drafts:
+            problems.append(f'{label}: facts are only for a person whose contract in CONTRACTS is a draft')
         for j, item in enumerate(person.get('inputs') or [], start=1):
             if not isinstance(item, dict) or codes is None:
                 continue

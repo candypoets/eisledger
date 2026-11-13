@@ -179,7 +179,8 @@ class Pipeline:
             for row in data.get('observations') or []:
                 if isinstance(row, dict) and row.get('audience') in ('client', 'info', 'review') and row.get('text'):
                     out.append(Observation(story_id, row['audience'], str(row.get('item') or item_default),
-                                           str(row['text']), source_text(row.get('source'))))
+                                           str(row['text']), source_text(row.get('source')),
+                                           str(row.get('about') or ''), str(row.get('fact') or '')))
         return out
 
     # ---------- the loop ----------

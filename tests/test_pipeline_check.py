@@ -652,3 +652,67 @@ def test_cli_errors(job, monkeypatch, capsys):
     assert 'code story' in capsys.readouterr().err
     assert check.main(['company']) == 1
     assert capsys.readouterr().out.splitlines() == ['FAIL company.json', '  results/company.json is missing']
+
+
+# ---- reply findings on the documents story (map: "Documents story · proposal · reply findings") ----
+
+def _with_contracts(job, rows):
+    (job / 'lists' / 'contracts.json').write_text(json.dumps(rows))
+
+
+def test_payroll_a_printed_reference_names_a_known_person(job):
+    _with_contracts(job, [{'employee_id': 7, 'name': 'Luc Hoffmann', 'reference': 'EMP-A', 'contract_id': 11,
+                           'date_start': '2024-01-01', 'status': 'open'}])
+    def by_reference(d):
+        d['work']['people'][1] = {'reference': 'emp-a', 'new': {'cannot': {
+            name: 'only the reference is printed' for name in ('name', 'date_start', 'hours', 'wage', 'scheme',
+                                                                 'minimum_wage_status')}}}
+    assert_fails(job, edited(PAYROLL, by_reference),
+                 'reference emp-a is in CONTRACTS as employee_id 7; give that employee_id')
+    data = edited(PAYROLL, lambda d: (d['work']['people'].pop(1), _person(d).update(reference='EMP-A')))
+    write(job, data['attachment'], data)
+    assert check_story('documents', job, data['attachment']).ok
+
+
+def test_client_observation_names_its_subject_and_fact(job):
+    question = {'audience': 'client', 'item': 'EMP-C', 'text': 'Which employee is EMP-C?',
+                'source': {'file': 'timesheet-march.xlsx', 'page': 1}}
+    assert_fails(job, edited(PAYROLL, lambda d: d['observations'].append(dict(question))), 'about: missing')
+    assert_fails(job, edited(PAYROLL, lambda d: d['observations'].append(dict(question, about='EMP-C', fact='who'))),
+                 "fact: 'who' is not one of name")
+    data = edited(PAYROLL, lambda d: d['observations'].append(dict(question, about='EMP-C', fact='name')))
+    write(job, data['attachment'], data)
+    assert check_story('documents', job, data['attachment']).ok
+    # info and review lines need neither
+    data = edited(PAYROLL, lambda d: d['observations'].append(dict(question, audience='info')))
+    write(job, data['attachment'], data)
+    assert check_story('documents', job, data['attachment']).ok
+
+
+def test_payroll_a_later_month_is_announced(job):
+    source = {'file': 'timesheet-march.xlsx', 'page': 1}
+    data = edited(PAYROLL, lambda d: d['work'].update(announced=[
+        {'about': 'Luc Hoffmann', 'when': 'August', 'what': '10 days of paid leave', 'source': source}]))
+    write(job, data['attachment'], data)
+    assert check_story('documents', job, data['attachment']).ok
+    assert_fails(job, edited(PAYROLL, lambda d: d['work'].update(announced=[{'about': 'Luc Hoffmann', 'source': source}])),
+                 'announced 1: when: missing')
+
+
+def test_payroll_a_draft_person_is_completed_not_new(job):
+    _with_contracts(job, [{'employee_id': 7, 'name': 'Luc Hoffmann', 'contract_id': 11, 'date_start': '2024-01-01',
+                           'status': 'open'},
+                          {'employee_id': 9, 'name': 'Lea Schmit', 'reference': 'EMP-C', 'contract_id': 12,
+                           'date_start': '2026-03-01', 'status': 'draft', 'missing': ['scheme', 'minimum_wage_status']}])
+    source = {'file': 'timesheet-march.xlsx', 'page': 1}
+    def completes(d):
+        d['work'].pop('month')
+        d['work']['people'] = [{'employee_id': 9, 'reference': 'EMP-C',
+                                'facts': {'scheme': 'standard', 'tax_card': {'tax_class': '1'}, 'source': source}}]
+    data = edited(PAYROLL, completes)
+    write(job, data['attachment'], data)
+    assert check_story('documents', job, data['attachment']).ok
+    assert_fails(job, edited(data, lambda d: d['work']['people'][0]['facts'].update(scheme='full_time')),
+                 "facts.scheme 'full_time' is not one of standard")
+    assert_fails(job, edited(data, lambda d: d['work']['people'][0].update(employee_id=7)),
+                 'employee 7: facts are only for a person whose contract in CONTRACTS is a draft')

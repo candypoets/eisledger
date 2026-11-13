@@ -40,6 +40,12 @@ VAT_REGIMES = ('annual', 'quarterly', 'monthly')
 # "hours" stands for the contract's hours as printed: hours_per_month, hours_per_week or both.
 NEW_PERSON_FIELDS = ('name', 'date_start', 'hours', 'wage', 'scheme', 'minimum_wage_status')
 HOURS_FIELDS = ('hours_per_month', 'hours_per_week')
+# What a later document may state of a person whose contract is still a draft (CONTRACTS status draft).
+DRAFT_FACTS = ('date_start', 'wage', *HOURS_FIELDS, 'scheme', 'minimum_wage_status', 'ccss_matricule', 'tax_card')
+# A client observation names its subject ("about") and the fact asked, so the same question
+# written by several files can be told apart from a different one.
+CLIENT_FACTS = ('name', 'date_start', 'hours', 'wage', 'scheme', 'minimum_wage_status', 'tax_card', 'ccss_number',
+                'absence', 'paid_hours', 'input', 'contract_change', 'month', 'document', 'amount', 'tax', 'other')
 # hr_contract.py lu_employment_scheme: a scheme outside this list would have to be guessed.
 SCHEMES = ('standard', 'apprentice', 'student_holiday', 'student_term', 'occasional', 'pensioner', 'foreign_exempt')
 # The six lines one finished payslip writes into the books (res_company.py lu_*_account_id);
@@ -118,7 +124,8 @@ class Collector:
             self.fail(f'{where}: missing')
 
 
-def validate_observations(c: Collector, observations: Any, *, require_source: bool = True) -> None:
+def validate_observations(c: Collector, observations: Any, *, require_source: bool = True,
+                          subject: bool = False) -> None:
     if not isinstance(observations, list):
         c.fail('observations: must be a list')
         return
@@ -133,6 +140,12 @@ def validate_observations(c: Collector, observations: Any, *, require_source: bo
         c.text(f'{where}.text', obs.get('text'))
         if require_source or obs.get('source'):
             c.cite(f'{where}.source', obs.get('source'))
+        if subject and obs.get('audience') == 'client':
+            if not _text(obs.get('about')):
+                c.fail(f'{where}.about: missing; a client observation names what it is about: the person '
+                       '(name as in CONTRACTS, else the name or reference printed), else the file')
+            if obs.get('fact') not in CLIENT_FACTS:
+                c.fail(f'{where}.fact: {obs.get("fact")!r} is not one of {", ".join(CLIENT_FACTS)}')
 
 
 def _invoice(c: Collector, work: dict[str, Any]) -> None:
@@ -229,11 +242,12 @@ def _payroll(c: Collector, work: dict[str, Any]) -> None:
     bounds = _month_bounds(work.get('month'))
     if work.get('month') in (None, ''):
         # A contract or tax card sets up a person; it states no payroll month.
-        if any(isinstance(p, dict) and (not isinstance(p.get('new'), dict) or any(p.get(k) for k in MONTHLY_KEYS))
+        if any(isinstance(p, dict) and (not (isinstance(p.get('new'), dict) or isinstance(p.get('facts'), dict))
+                                        or any(p.get(k) for k in MONTHLY_KEYS))
                for p in (people if isinstance(people, list) else [])):
             c.fail('month: missing; give the month the client states on the document or in the mail. Leave it '
-                   'out only when the document sets up a new person and nothing else (a contract start date '
-                   'is not a payroll month)')
+                   'out only when the document sets up a new person, or completes a draft one, and nothing '
+                   'else (a contract start date is not a payroll month)')
     elif bounds is None:
         c.fail(f'month: {work.get("month")!r} is not YYYY-MM')
     accounts = work.get('accounts')
@@ -245,6 +259,18 @@ def _payroll(c: Collector, work: dict[str, Any]) -> None:
                 c.fail(f'accounts.{kind}: {accounts.get(kind)!r} is not a PCN code')
         for kind in sorted(set(accounts) - set(PAYROLL_ACCOUNT_KINDS)):
             c.fail(f'accounts.{kind}: not one of the six payroll accounts')
+    announced = work.get('announced', [])
+    if not isinstance(announced, list):
+        c.fail('announced: must be a list')
+        announced = []
+    for j, item in enumerate(announced, start=1):
+        where = f'announced {j}'
+        if not isinstance(item, dict):
+            c.fail(f'{where}: must be an object')
+            continue
+        for key in ('about', 'when', 'what'):
+            c.text(f'{where}: {key}', item.get(key))
+        c.cite(where, item.get('source'))
     if not isinstance(people, list) or not people:
         c.fail('people: at least one person')
         return
@@ -288,6 +314,30 @@ def _payroll(c: Collector, work: dict[str, Any]) -> None:
                 for name in ('ccss_matricule', 'tax_card'):
                     if name in new and not _text(new[name]) and not isinstance(new[name], dict):
                         c.fail(f'{label}: {name} empty; leave it out when not shown')
+        if 'reference' in person and not _text(person['reference']):
+            c.fail(f'{label}: reference empty; leave it out when the document prints none')
+        facts = person.get('facts')
+        if facts is not None:
+            if not isinstance(facts, dict) or not facts:
+                c.fail(f'{label}: facts must be an object with what this document states')
+            elif new is not None:
+                c.fail(f'{label}: facts are for a draft contract in CONTRACTS; a new person states them under new')
+            else:
+                for name in sorted(set(facts) - set(DRAFT_FACTS) - {'source'}):
+                    c.fail(f'{label}: facts.{name} is not one of {", ".join(DRAFT_FACTS)}')
+                for name in DRAFT_FACTS:
+                    value = facts.get(name)
+                    if name not in facts:
+                        continue
+                    if value in (None, ''):
+                        c.fail(f'{label}: facts.{name} empty; leave out what the document does not state')
+                    elif name == 'date_start':
+                        c.date(f'{label}: facts.date_start', value)
+                    elif name in ('wage', *HOURS_FIELDS):
+                        c.decimal(f'{label}: facts.{name}', value)
+                    elif name == 'scheme' and value not in SCHEMES:
+                        c.fail(f'{label}: facts.scheme {value!r} is not one of {", ".join(SCHEMES)}')
+                c.cite(f'{label}: facts', facts.get('source') or person.get('source'))
         if 'paid_hours' in person:
             c.decimal(f'{label}: paid_hours', person['paid_hours'])
         absences = person.get('absences', [])
@@ -370,7 +420,7 @@ def validate_document(data: Any, attachment: str) -> Collector:
         c.fail('work: must be an object')
     else:
         KIND_VALIDATORS[kind](c, work)
-    validate_observations(c, data.get('observations', []))
+    validate_observations(c, data.get('observations', []), subject=True)
     return c
 
 

@@ -8,7 +8,8 @@ is produced.
 pcn_leaves.json   {"year", "leaves": [{"code", "label"}]}   postable leaves of the year's chart
 taxes.json        [{"id", "name", "type_tax_use", "description"}]
 posted.json       [{"id", "name", "ref", "move_type", "partner", "date"}]
-contracts.json    [{"employee_id", "name", "contract_id", "contract", "date_start", "date_end"}]
+contracts.json    [{"employee_id", "name", "reference", "contract_id", "contract", "date_start", "date_end",
+                    "status": "open"|"draft", "missing": [fact] (drafts only)}]
 input_codes.json  [{"code", "name", "time"}]
 accounts.json     [{"code", "pcn_leaf"}]   this company's accounts and the leaf each sits on
 history.json      [{"partner", "partner_id", "vat", "leaves": {"<leaf>": count}}]
@@ -94,14 +95,45 @@ def _posted(client) -> list[dict[str, Any]]:
              'date': row.get('invoice_date') or None} for row in rows]
 
 
+# hr.employee field holding the reference a contract prints for the person ("EMP-A"). The
+# payroll story writes it; until Odoo has the field the column is empty.
+EMPLOYEE_REFERENCE_FIELD = 'lu_employee_reference'
+# What a draft contract may still miss: fact -> the hr.contract fields that state it.
+DRAFT_CONTRACT_FIELDS = {'wage': ('wage',),
+                         'hours': ('lu_standard_monthly_hours', 'lu_standard_weekly_hours'),
+                         'scheme': ('lu_employment_scheme',),
+                         'minimum_wage_status': ('lu_minimum_wage_status',)}
+
+
 def _contracts(client) -> list[dict[str, Any]]:
-    rows = client.execute_kw('hr.contract', 'search_read', [[('state', '=', 'open')]],
-                             {'fields': ['name', 'employee_id', 'date_start', 'date_end'],
+    """Open contracts, and drafts with the facts each still misses (read, never judged here)."""
+    available = client.execute_kw('hr.contract', 'fields_get', [], {'attributes': ['type']})
+    extra = sorted({name for names in DRAFT_CONTRACT_FIELDS.values() for name in names if name in available})
+    rows = client.execute_kw('hr.contract', 'search_read', [[('state', 'in', ['draft', 'open'])]],
+                             {'fields': ['name', 'employee_id', 'date_start', 'date_end', 'state', *extra],
                               'order': 'employee_id, date_start'})
-    return [{'employee_id': _id(row.get('employee_id')), 'name': _name(row.get('employee_id')),
-             'contract_id': row['id'], 'contract': row.get('name') or None,
-             'date_start': row.get('date_start') or None, 'date_end': row.get('date_end') or None}
-            for row in rows]
+    references: dict[int, str] = {}
+    employee_ids = sorted({_id(row.get('employee_id')) for row in rows} - {None})
+    if employee_ids and EMPLOYEE_REFERENCE_FIELD in client.execute_kw(
+            'hr.employee', 'fields_get', [], {'attributes': ['type']}):
+        for employee in client.execute_kw('hr.employee', 'read', [employee_ids],
+                                          {'fields': [EMPLOYEE_REFERENCE_FIELD]}):
+            if employee.get(EMPLOYEE_REFERENCE_FIELD):
+                references[employee['id']] = str(employee[EMPLOYEE_REFERENCE_FIELD])
+    out = []
+    for row in rows:
+        employee_id = _id(row.get('employee_id'))
+        item = {'employee_id': employee_id, 'name': _name(row.get('employee_id')),
+                'reference': references.get(employee_id),
+                'contract_id': row['id'], 'contract': row.get('name') or None,
+                'date_start': row.get('date_start') or None, 'date_end': row.get('date_end') or None,
+                'status': row.get('state') or 'open'}
+        if item['status'] == 'draft':
+            item['missing'] = [fact for fact, names in DRAFT_CONTRACT_FIELDS.items()
+                               if not any(row.get(name) not in (None, False, '', 0, 0.0, 'unknown')
+                                          for name in names)]
+        out.append(item)
+    return out
 
 
 def _input_codes(client) -> list[dict[str, Any]]:
