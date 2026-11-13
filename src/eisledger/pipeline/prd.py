@@ -78,9 +78,11 @@ TEMPLATE: list[dict[str, Any]] = [
     {'id': 'reply', 'runs': 'sol · medium', 'needs': ['*'], 'max_tries': 3,
      'goal': "Write the reply to the client's email.",
      'acceptance': [
-         "language, subject and body; written in the client's language",
-         'covers every client observation and every blocked story, each naming its exact item',
-         'no figure that is not in the info lines or the client questions; no model, story or internal code named']},
+         "language, subject and body; the whole mail written in the client's language, as few requests as possible",
+         'requests: the question numbers behind each numbered request; left_out: the numbers kept out of the '
+         'mail; every numbered question is in exactly one of them',
+         'no figure that is not in the info lines or the numbered questions; no label, code, tool, step or '
+         'internal name']},
 ]
 assert tuple(story['id'] for story in TEMPLATE) == STORY_IDS
 

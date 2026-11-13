@@ -1,0 +1,31 @@
+{
+ "note": "Mail 2 with the questions the fixed stories raise: 1 managers \u00b7 2 company size \u00b7 3 the two employer notices. One request or two for the company facts, one for the notices.",
+ "accepted": [
+  {
+   "requests": [
+    [
+     3
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ]
+   ],
+   "left_out": []
+  },
+  {
+   "requests": [
+    [
+     3
+    ],
+    [
+     1,
+     2
+    ]
+   ],
+   "left_out": []
+  }
+ ]
+}

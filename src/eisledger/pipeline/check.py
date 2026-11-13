@@ -27,6 +27,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable
 
+from . import brief
 from . import results as fmt
 from .pcn import job_directory, job_year, postable_leaves
 from .story import STORY_IDS
@@ -39,6 +40,8 @@ TIME_CODES = frozenset({'LU_OVERTIME_BASE', 'LU_OVERTIME_PREMIUM', 'LU_SUNDAY_PR
 INTERNAL_NAMES = re.compile(
     r'\b(luna|sol|codex|jev|prd|prd\.json|progress\.json|note\.json|stor(?:y|ies)|needs_review|needs_client_input)\b',
     re.IGNORECASE)
+# Our tools: a client reply does not name them.
+REPLY_TOOLS = re.compile(r'\bodoo\b', re.IGNORECASE)
 # A question title a model story made up as a label (missing_contract_details): not an
 # item the client can recognise, and the reply prompt forbids quoting it.
 LABEL_ITEM = re.compile(r'[a-z0-9]+(?:_[a-z0-9]+)+')
@@ -489,24 +492,45 @@ def check_reply(job: Job) -> list[str]:
     if expected in fmt.REPLY_LANGUAGES and data['language'] != expected:
         problems.append(f'language: the client writes {expected}; the reply is {data["language"]}')
     text = f'{data["subject"]}\n{data["body"]}'
-    for match in sorted({m.group(0).lower() for m in INTERNAL_NAMES.finditer(text)}):
-        problems.append(f'names {match!r}: no model, story or internal code in a client reply')
+    questions = reply_brief(job)
+    for match in sorted({m.group(0).lower() for m in INTERNAL_NAMES.finditer(text)}
+                        | {m.group(0).lower() for m in REPLY_TOOLS.finditer(text)}):
+        problems.append(f'names {match!r}: no model, story, tool or internal code in a client reply')
+    for label in sorted({str(q.get('item') or '').strip() for q in questions}):
+        if LABEL_ITEM.fullmatch(label) and re.search(rf'(?<![\w-]){re.escape(label)}(?![\w-])', text):
+            problems.append(f'label {label!r}: an internal label; say it in plain words')
     # Figures the reply may quote: Odoo's and the documents', as the info lines and
-    # the client questions (which must name their exact amount) state them.
-    sources = info_observations(job) + [f'{o.get("item", "")} {o.get("text", "")}'
-                                        for o in client_observations(job)]
+    # the numbered questions state them.
+    sources = info_observations(job) + [f'{q.get("item", "")} {q.get("text", "")}' for q in questions]
     figures = [f for line in sources for f in _figures(line)]
     digits = {_digits(f) for f in figures}
     values = {v for v in map(_value, figures) if v is not None}
     for figure in dict.fromkeys(_figures(text)):
         if not _allowed(figure, digits, values):
-            problems.append(f'figure {figure!r} is not in the info lines; only figures from the info lines and client questions may be quoted')
-    body = _norm(data['body'])
-    for obs in client_observations(job):
-        item = obs.get('item')
-        if item and not LABEL_ITEM.fullmatch(str(item).strip()) and _norm(item) not in body:
-            problems.append(f'client question on {item!r} is not in the body (name its exact item)')
+            problems.append(f'figure {figure!r} is not in the info lines; only figures from the info lines and the numbered questions may be quoted')
+    # Every question is behind exactly one request of the mail, or kept out of it on purpose.
+    known = {q['n'] for q in questions}
+    given = [n for group in data['requests'] for n in group] + list(data['left_out'])
+    for n in sorted(set(given) - known):
+        problems.append(f'question {n} does not exist; the numbered questions are '
+                        + (f'1 to {max(known)}' if known else 'none'))
+    for n in sorted(n for n in set(given) & known if given.count(n) > 1):
+        problems.append(f'question {n} is given more than once; one request, or left_out')
+    for n in sorted(known - set(given)):
+        problems.append(f'question {n} is behind no request and not in left_out')
     return problems
+
+
+def reply_brief(job: Job) -> list[dict[str, Any]]:
+    """The numbered questions the reply session was given (brief.json), else rebuilt the same way."""
+    stored = brief.load(job.dir)
+    if stored is not None:
+        return stored
+    try:
+        rows = _read_json(job.dir / 'observations.json')
+    except (OSError, ValueError):
+        rows = []
+    return brief.build([row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else [])
 
 
 # ---- entry points ----------------------------------------------------------------

@@ -1,0 +1,29 @@
+{
+ "note": "1 RCS \u00b7 2 VAT number \u00b7 3 VAT frequency \u00b7 4 financial year \u00b7 5 managers \u00b7 6 size \u00b7 7 who are EMP-A and EMP-B \u00b7 8 leave in August and December \u00b7 9 change from 1 September \u00b7 10-12 \"new person\" per register. Three requests: who the two people are; the RCS extract and VAT certificate; three company facts to confirm. The later months stay out.",
+ "accepted": [
+  {
+   "requests": [
+    [
+     7,
+     10,
+     11,
+     12
+    ],
+    [
+     1,
+     2,
+     5
+    ],
+    [
+     3,
+     4,
+     6
+    ]
+   ],
+   "left_out": [
+    8,
+    9
+   ]
+  }
+ ]
+}

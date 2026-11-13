@@ -1,0 +1,43 @@
+{
+ "note": "1 RCS \u00b7 2 VAT number \u00b7 3 VAT frequency \u00b7 4 financial year \u00b7 5 managers \u00b7 6 size \u00b7 7 and 8 Lea Schmit contract. Three requests: her contract; RCS extract and VAT certificate; three company facts. The managers may sit with the RCS extract or with the facts to confirm.",
+ "accepted": [
+  {
+   "requests": [
+    [
+     7,
+     8
+    ],
+    [
+     1,
+     2,
+     5
+    ],
+    [
+     3,
+     4,
+     6
+    ]
+   ],
+   "left_out": []
+  },
+  {
+   "requests": [
+    [
+     7,
+     8
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     3,
+     4,
+     5,
+     6
+    ]
+   ],
+   "left_out": []
+  }
+ ]
+}

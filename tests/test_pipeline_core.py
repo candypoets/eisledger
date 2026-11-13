@@ -479,7 +479,7 @@ def test_reply_values_stopped_and_language(tmp_path):
     values = prompts.reply_values(job, {}, [Observation('documents', 'client', 'bank.pdf', 'page 3?'),
                                             Observation('post', 'info', 'weber.pdf', 'draft created')], 'stopped!')
     assert values['language'] == 'French' and values['company_name'] == 'Acme'
-    assert values['questions'] == '- bank.pdf: page 3?' and values['info'] == '- weber.pdf: draft created'
+    assert values['questions'] == '1. bank.pdf: page 3?' and values['info'] == '- weber.pdf: draft created'
     assert values['stopped'] == 'stopped!'
 
 
@@ -613,3 +613,69 @@ def test_stop_after_runs_one_story_at_a_time_and_resumes_to_the_same_end(tmp_pat
     stop_after('nonsense')
     with pytest.raises(ValueError, match='names no story'):
         world.run()
+
+
+# ---------- the reply is always sent (map: "Proposal · a reply the client can act on", change D) ----------
+QUESTION = {'audience': 'client', 'item': 'weber.pdf', 'text': 'Which car?', 'source': 'weber.pdf p.1'}
+
+
+def _reply_world(tmp_path, reply_plays):
+    return World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [{'files': {'results/weber.pdf.json': good('weber.pdf', observations=[QUESTION]),
+                                 'results/bank.pdf.json': good('bank.pdf')}, 'final': DONE}],
+        'reply': reply_plays})
+
+
+def test_a_reply_whose_check_still_fails_is_sent_and_flagged_for_staff(tmp_path, monkeypatch):
+    world = _reply_world(tmp_path, [{'files': {'results/reply.json': REPLY}, 'final': DONE}])
+    check = world.check
+
+    def failing(story_id, job_dir, workspace=None):
+        if story_id == 'reply':
+            return SimpleNamespace(ok=False, accepted=[], failures=[
+                {'file': 'reply.json', 'check': 'question 1 is behind no request and not in left_out'}])
+        return check(story_id, job_dir, workspace)
+
+    monkeypatch.setattr(world, 'check', failing)
+    result = world.run()
+    AgentResult.model_validate(result)
+    assert result['reply'] == REPLY
+    prd = world.prd()
+    assert prd['reply']['status'] == 'passes' and prd['reply']['tries'] == 3
+    assert ('needs_review: client reply: The reply was sent although its check still failed: question 1 is '
+            'behind no request and not in left_out') in result['summary']['risks']
+    brief = json.loads((world.job_dir / 'brief.json').read_text())
+    assert [(q['n'], q['text'], q['files']) for q in brief] == [(1, 'Which car?', ['weber.pdf'])]
+    assert '1. weber.pdf: Which car? (weber.pdf)' in world.calls()[-1]['prompt']
+
+
+def test_a_reply_session_answering_cannot_is_a_failed_try_not_a_stop(tmp_path):
+    world = _reply_world(tmp_path, [{'files': {}, 'final': {'status': 'cannot', 'reason': 'too many questions'}},
+                                    {'files': {'results/reply.json': REPLY}, 'final': DONE}])
+    result = world.run()
+    assert result['reply'] == REPLY
+    assert world.prd()['reply']['status'] == 'passes' and world.prd()['reply']['tries'] == 2
+    assert 'reply' not in prd_file.load_run(world.job_dir)['blocked']
+
+
+def test_no_readable_reply_at_all_and_code_writes_the_fixed_mail(tmp_path):
+    world = _reply_world(tmp_path, [{'files': {}, 'final': {'status': 'cannot', 'reason': 'model outage'}}])
+    result = world.run()
+    AgentResult.model_validate(result)
+    assert result['reply']['subject'] == 'Re: March' and result['reply']['language'] == 'en'
+    assert result['reply']['body'] == (
+        'Hello,\n\nWe have received your message and its documents. We are still working on them and will '
+        'write to you again.\n\nTo go on, we need the following from you:\n\n'
+        '1. weber.pdf: Which car? (weber.pdf)\n\nKind regards')
+    risks = result['summary']['risks']
+    assert any('No readable reply was written' in r for r in risks)
+    assert any('could not finish: model outage' in r for r in risks)
+
+
+def test_a_question_left_out_of_the_mail_becomes_a_line_for_staff(tmp_path):
+    reply = dict(REPLY, requests=[], left_out=[1])
+    world = _reply_world(tmp_path, [{'files': {'results/reply.json': reply}, 'final': DONE}])
+    result = world.run()
+    assert ('needs_review: question not sent to the client: Kept out of the client mail (another period than '
+            'the one the client sent): 1. weber.pdf: Which car? (weber.pdf)') in result['summary']['risks']

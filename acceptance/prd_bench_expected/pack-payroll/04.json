@@ -1,0 +1,55 @@
+{
+ "note": "1 RCS \u00b7 2 VAT number \u00b7 3 managers \u00b7 4 size \u00b7 5 Lea Schmit scheme, minimum-wage status, tax card \u00b7 6 who are EMP-A and EMP-B \u00b7 7 leave in August and December \u00b7 8 Lea Schmit contract showing the scheme \u00b7 9-11 \"new person\" per register. Four requests: who the two people are; Lea Schmit; RCS extract and VAT certificate; company size. The later months stay out. The managers may sit with the RCS extract or with the company size.",
+ "accepted": [
+  {
+   "requests": [
+    [
+     6,
+     9,
+     10,
+     11
+    ],
+    [
+     5,
+     8
+    ],
+    [
+     1,
+     2,
+     3
+    ],
+    [
+     4
+    ]
+   ],
+   "left_out": [
+    7
+   ]
+  },
+  {
+   "requests": [
+    [
+     6,
+     9,
+     10,
+     11
+    ],
+    [
+     5,
+     8
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     3,
+     4
+    ]
+   ],
+   "left_out": [
+    7
+   ]
+  }
+ ]
+}

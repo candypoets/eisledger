@@ -83,7 +83,7 @@ COMPANY = {
     'cannot': {'fiscal_year': {'reason': 'not in any source', 'looked': ['STATEC', 'mail body', 'attachments']}},
     'conflicts': [],
 }
-REPLY = {'language': 'en', 'subject': 'Your March accounting',
+REPLY = {'language': 'en', 'requests': [], 'left_out': [], 'subject': 'Your March accounting',
          'body': 'Hello,\n\nWe recorded the invoice from Garage Weber (1,171.00 EUR).\n\n'
                  'Please send the contract for timesheet-march.xlsx.\n\nKind regards'}
 
@@ -544,22 +544,56 @@ def test_company_vat_regime_and_managers_shape(job):
 
 # ---- reply ---------------------------------------------------------------------
 
-def _client_question(job):
-    data = edited(PAYROLL, lambda d: d['observations'].append(
-        {'audience': 'client', 'item': 'timesheet-march.xlsx', 'text': 'Contract missing', 'source': 'timesheet-march.xlsx p.1'}))
-    write(job, 'timesheet-march.xlsx', data)
+def _client_question(job, **more):
+    (job / 'observations.json').write_text(json.dumps([dict(
+        {'story': 'documents', 'audience': 'client', 'item': 'timesheet-march.xlsx', 'text': 'Contract missing',
+         'source': 'timesheet-march.xlsx p.1'}, **more)]))
 
 
 def test_reply_passes(job):
     _client_question(job)
-    write(job, 'reply', REPLY)
+    write(job, 'reply', edited(REPLY, lambda d: d.update(requests=[[1]])))
     assert check_story('reply', job).ok, problems(job, 'reply')
 
 
 def test_reply_fields(job):
     write(job, 'reply', {'language': 'it', 'subject': '', 'body': ''})
     found = problems(job, 'reply')
-    assert len(found) == 3 and "language: 'it'" in found[0]
+    assert len(found) == 5 and "language: 'it'" in found[0]
+    assert any(p.startswith('requests:') for p in found) and any(p.startswith('left_out:') for p in found)
+
+
+def test_reply_every_question_is_behind_one_request_or_left_out(job):
+    rows = [{'story': 'documents', 'audience': 'client', 'item': f'q{i}', 'text': f'Question {i}?'} for i in (1, 2, 3)]
+    (job / 'observations.json').write_text(json.dumps(rows))
+    write(job, 'reply', edited(REPLY, lambda d: d.update(requests=[[1, 2]], left_out=[3])))
+    assert check_story('reply', job).ok, problems(job, 'reply')
+    write(job, 'reply', edited(REPLY, lambda d: d.update(requests=[[1, 1], [4]], left_out=[])))
+    found = problems(job, 'reply')
+    assert 'question 4 does not exist; the numbered questions are 1 to 3' in found
+    assert 'question 1 is given more than once; one request, or left_out' in found
+    assert 'question 2 is behind no request and not in left_out' in found
+    assert 'question 3 is behind no request and not in left_out' in found
+
+
+def test_reply_brief_merges_one_question_asked_by_several_files(job):
+    from eisledger.pipeline import brief
+    same = {'story': 'documents', 'audience': 'client', 'about': 'EMP-C', 'fact': 'name'}
+    rows = [dict(same, item='employee_identity', text='Who is EMP-C?', source='payroll-01.pdf p.1'),
+            dict(same, item='Employee references', text='Please identify EMP-C.', source='payroll-02.pdf p.1'),
+            {'story': 'company', 'audience': 'client', 'item': 'managers', 'text': 'Please send the names of the managers.',
+             'source': 'results/company.json cannot'},
+            {'story': 'company', 'audience': 'client', 'item': 'managers', 'text': 'Please send the names of the managers.'},
+            {'story': 'post', 'audience': 'info', 'item': 'x', 'text': 'Booked.'}]
+    questions = brief.build(rows)
+    assert [(q['n'], q['files']) for q in questions] == [(1, ['payroll-01.pdf', 'payroll-02.pdf']),
+                                                          (2, [])]
+    assert brief.lines(questions) == ('1. Who is EMP-C? (payroll-01.pdf, payroll-02.pdf)\n'
+                                      '2. Please send the names of the managers.')
+    # what the session was given wins over a rebuild
+    brief.save(job, questions[:1])
+    write(job, 'reply', edited(REPLY, lambda d: d.update(requests=[[1]])))
+    assert check_story('reply', job).ok, problems(job, 'reply')
 
 
 def test_reply_language_is_the_clients(job):
@@ -588,9 +622,9 @@ def test_reply_may_quote_a_client_questions_amount(job):
         'story': 'reconcile', 'audience': 'client', 'item': item,
         'text': 'Your bank statement shows a movement on 2026-03-20 of -468.0 EUR. Which invoice does it pay?'}]))
     body = f'Hello,\n\n{item}: the payment of 468.00 EUR on 20 March - which invoice does it pay?\n\nKind regards'
-    write(job, 'reply', edited(REPLY, lambda d: d.update(body=body)))
+    write(job, 'reply', edited(REPLY, lambda d: d.update(body=body, requests=[[1]])))
     assert check_story('reply', job).ok, problems(job, 'reply')
-    write(job, 'reply', edited(REPLY, lambda d: d.update(body=body.replace('468.00', '486.00'))))
+    write(job, 'reply', edited(REPLY, lambda d: d.update(body=body.replace('468.00', '486.00'), requests=[[1]])))
     assert any("'486.00 EUR' is not in the info lines" in p for p in problems(job, 'reply'))
 
 
@@ -605,13 +639,18 @@ def test_figure_values(figure, value):
 @pytest.mark.parametrize('name', ['Luna', 'sol', 'Codex', 'JEV', 'prd.json', 'the documents story'])
 def test_reply_names_no_model_or_story(job, name):
     write(job, 'reply', edited(REPLY, lambda d: d.update(subject=f'Done by {name}')))
-    assert any('no model, story or internal code' in p for p in problems(job, 'reply'))
+    assert any('no model, story, tool or internal code' in p for p in problems(job, 'reply'))
 
 
-def test_reply_names_every_client_item(job):
+def test_reply_names_no_tool(job):
+    write(job, 'reply', edited(REPLY, lambda d: d.update(body='Hello, your invoices are booked in Odoo.')))
+    assert any("names 'odoo'" in p for p in problems(job, 'reply'))
+
+
+def test_reply_need_not_name_the_item_of_a_question(job):
     _client_question(job)
-    write(job, 'reply', edited(REPLY, lambda d: d.update(body='Hello, please send the contract.')))
-    assert any("client question on 'timesheet-march.xlsx'" in p for p in problems(job, 'reply'))
+    write(job, 'reply', edited(REPLY, lambda d: d.update(body='Hello, please send the contract.', requests=[[1]])))
+    assert check_story('reply', job).ok, problems(job, 'reply')
 
 
 def test_reply_need_not_quote_an_internal_label(job):
@@ -621,8 +660,11 @@ def test_reply_need_not_quote_an_internal_label(job):
         'story': 'documents', 'audience': 'client', 'item': 'missing_contract_details',
         'text': 'Lea Schmit is not in the supplied contracts.'}]))
     write(job, 'reply', edited(REPLY, lambda d: d.update(
-        body='Hello, please send the employment contract of Lea Schmit. Kind regards')))
+        body='Hello, please send the employment contract of Lea Schmit. Kind regards', requests=[[1]])))
     assert check_story('reply', job).ok, problems(job, 'reply')
+    write(job, 'reply', edited(REPLY, lambda d: d.update(
+        body='Hello, about missing_contract_details: please send the contract.', requests=[[1]])))
+    assert "label 'missing_contract_details': an internal label; say it in plain words" in problems(job, 'reply')
 
 
 # ---- CLI -----------------------------------------------------------------------

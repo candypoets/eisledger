@@ -1,0 +1,25 @@
+{
+ "note": "1 managers \u00b7 2 company size. Two things to tell us; one request or two.",
+ "accepted": [
+  {
+   "requests": [
+    [
+     1
+    ],
+    [
+     2
+    ]
+   ],
+   "left_out": []
+  },
+  {
+   "requests": [
+    [
+     1,
+     2
+    ]
+   ],
+   "left_out": []
+  }
+ ]
+}

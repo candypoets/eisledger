@@ -29,6 +29,8 @@ def template(name: str) -> str:
     return (context_dir() / name).read_text(encoding='utf-8').rstrip('\n')
 
 
+from . import brief  # noqa: E402
+
 def fill(text: str, values: dict[str, str]) -> str:
     """Replace every {field}; an unknown field is an error, never left for the model."""
     missing = sorted({name for name in FIELD.findall(text) if name not in values})
@@ -132,7 +134,8 @@ def reply_values(job: dict[str, Any], company: dict[str, Any], observations: lis
             'company_name': str(name or tenant.get('legal_name') or '(unknown)'),
             'request': _compact({'subject': message.get('subject') or '', 'body': mail_body(job)}),
             'info': _lines([o for o in observations if o.audience == 'info']),
-            'questions': _lines([o for o in observations if o.audience == 'client']),
+            # One numbered line per question (brief.py); the runner writes the same list to brief.json.
+            'questions': brief.lines(brief.build(observations)),
             'stopped': stopped}
 
 

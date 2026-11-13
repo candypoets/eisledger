@@ -29,12 +29,22 @@ from typing import Any, Callable
 from . import isolation, limits
 from . import prd as prd_file
 from . import prompt as prompts
+from . import brief
 from .lists import load_lists, write_lists
 from .sessions import PrivateCodexHome, SessionCrash, run_session
 from .story import Observation, StoryContext, StoryOutcome, source_text
 
 CODE_STORIES = ('post', 'payroll', 'reconcile', 'close')
 MAX_CRASHES = 2           # reruns per story after a crash, tries unchanged
+# The only mail code writes, when the model wrote none: (opening, before the questions, closing).
+FALLBACK_REPLY = {
+    'en': ('Hello,\n\nWe have received your message and its documents. We are still working on them and will '
+           'write to you again.', 'To go on, we need the following from you:', 'Kind regards'),
+    'fr': ('Bonjour,\n\nNous avons bien reçu votre message et ses documents. Nous y travaillons encore et vous '
+           'écrirons à nouveau.', 'Pour continuer, nous avons besoin de ceci :', 'Cordialement'),
+    'de': ('Guten Tag,\n\nwir haben Ihre Nachricht und die Unterlagen erhalten. Wir arbeiten noch daran und melden '
+           'uns wieder.', 'Um fortzufahren, benötigen wir Folgendes von Ihnen:', 'Mit freundlichen Grüßen'),
+}
 LOCKED = '.locked'        # results/.locked/<name>: code's copy of each accepted result
 # What a blocked step means for the client, in plain words (no story names).
 PLAIN = {'company': 'confirming your company details',
@@ -273,6 +283,11 @@ class Pipeline:
                     'round': run['round'], 'story': item['id'], 'model': self._model_name(item),
                     'accepted': [], 'failed': [], 'learned': [], 'next': '',
                     'crash': str(exc)[:300]})
+                if crashes > MAX_CRASHES and item['id'] == 'reply':
+                    # The model is out: the client still gets a mail (the reply never fails).
+                    self._send_reply_anyway(prd, [], f'the session crashed {crashes} times')
+                    prd_file.save_prd(self.job_dir, prd)
+                    continue
                 if crashes > MAX_CRASHES:
                     raise RuntimeError(f'{item["id"]} story crashed {crashes} times') from exc
                 continue  # rerun, tries unchanged
@@ -345,7 +360,10 @@ class Pipeline:
         if story_id == 'documents':
             return prompts.documents_values(self.job, self.company(), load_lists(self.job_dir),
                                             self.attachments())
-        return prompts.reply_values(self.job, self.company(), self.reply_observations(), self.stopped())
+        observations = self.reply_observations()
+        # The numbered questions the session answers by number; `check reply` reads the same file.
+        brief.save(self.job_dir, brief.build(observations))
+        return prompts.reply_values(self.job, self.company(), observations, self.stopped())
 
     def stopped(self) -> str:
         prd = prd_file.load_prd(self.job_dir)
@@ -409,6 +427,15 @@ class Pipeline:
                 written = apply_company_facts(self.client, self.job_dir)
                 self.save_observations('company', [*self._result_observations(
                     'company', ['company.json']), *client_questions(self.job_dir), *written])
+            elif story_id == 'reply':
+                self.save_observations('reply', self._left_out_lines())
+        elif story_id == 'reply':
+            # No check stops a mail. "cannot" is a failed try; after the last one the mail
+            # goes out as written and what still failed is filed for staff.
+            if item['tries'] >= item['max_tries']:
+                self._send_reply_anyway(prd, failures, answer['reason'] if cannot else '')
+            else:
+                prd_file.set_status(prd, story_id, 'failed')
         elif cannot:
             self._block(prd, run, story_id, answer['reason'])
         elif item['tries'] >= item['max_tries']:
@@ -425,6 +452,61 @@ class Pipeline:
         if session.get('usage'):
             entry['usage'] = session['usage']
         return entry
+
+    # ---------- the reply is always sent ----------
+    def _send_reply_anyway(self, prd, failures: list[dict[str, str]], reason: str = '') -> None:
+        """The last reply goes out although its check still fails; each failure is a line for staff.
+        Only with no readable reply at all does code write one: fixed sentences and the questions as recorded."""
+        flagged = [Observation('reply', 'review', 'client reply',
+                               f'The reply was sent although its check still failed: {row["check"]}'[:600],
+                               'results/reply.json') for row in failures[:12]]
+        if reason:
+            flagged.append(Observation('reply', 'review', 'client reply',
+                                       f'The reply session answered that it could not finish: {reason}'[:600],
+                                       'results/reply.json'))
+        if not self._reply_is_sendable():
+            self._write_fallback_reply()
+            flagged.insert(0, Observation('reply', 'review', 'client reply',
+                                          'No readable reply was written; the client received the standard '
+                                          'sentences and the open questions as recorded. Please follow up.',
+                                          'results/reply.json'))
+        self.save_observations('reply', [*flagged, *self._left_out_lines()])
+        prd_file.set_status(prd, 'reply', 'passes')
+
+    def _left_out_lines(self) -> list[Observation]:
+        """A question the reply kept out of the mail is not lost: it becomes a line for staff."""
+        try:
+            data = json.loads((self.results / 'reply.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return []
+        left = data.get('left_out') if isinstance(data, dict) else None
+        numbers = {n for n in left if isinstance(n, int)} if isinstance(left, list) else set()
+        return [Observation('reply', 'review', 'question not sent to the client',
+                            f'Kept out of the client mail (another period than the one the client sent): '
+                            f'{brief.line(question)}'[:600], 'results/reply.json')
+                for question in brief.load(self.job_dir) or [] if question['n'] in numbers]
+
+    def _reply_is_sendable(self) -> bool:
+        try:
+            data = json.loads((self.results / 'reply.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return False
+        return (isinstance(data, dict) and isinstance(data.get('subject'), str) and data['subject'].strip() != ''
+                and isinstance(data.get('body'), str) and data['body'].strip() != '')
+
+    def _write_fallback_reply(self) -> None:
+        questions = brief.build(self.reply_observations())
+        language = str((self.job.get('tenant') or {}).get('reply_language') or '').lower()
+        opening, asking, closing = FALLBACK_REPLY.get(language, FALLBACK_REPLY['en'])
+        subject = str((self.job.get('message') or {}).get('subject') or '').strip()
+        body = opening + ('\n\n' + asking + '\n\n' + '\n'.join(brief.line(q) for q in questions) if questions else '')
+        reply = {'language': language if language in FALLBACK_REPLY else 'en',
+                 'subject': subject if subject.lower().startswith('re:') else f'Re: {subject}'.strip(),
+                 'body': body + '\n\n' + closing,
+                 'requests': [[q['n']] for q in questions], 'left_out': []}
+        self.results.mkdir(parents=True, exist_ok=True)
+        path = self.results / 'reply.json'
+        path.write_text(json.dumps(reply, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
 
     def _take_note(self) -> dict[str, Any]:
         """Copy the session's note.json (learned, next) and remove it for the next session."""

@@ -542,4 +542,13 @@ def validate_reply(data: Any) -> Collector:
         c.fail(f'language: {data.get("language")!r} is not one of {", ".join(REPLY_LANGUAGES)}')
     c.text('subject', data.get('subject'))
     c.text('body', data.get('body'))
+    # The question numbers behind each numbered request of the mail, and those kept out of it.
+    requests, left_out = data.get('requests'), data.get('left_out')
+    number = lambda value: isinstance(value, int) and not isinstance(value, bool) and value > 0  # noqa: E731
+    if not isinstance(requests, list) or not all(
+            isinstance(group, list) and group and all(number(n) for n in group) for group in requests):
+        c.fail('requests: a list with, for each numbered request of the mail, the list of question numbers '
+               'behind it, e.g. [[1,2],[3]]; [] when the mail asks nothing')
+    if not isinstance(left_out, list) or not all(number(n) for n in left_out):
+        c.fail('left_out: the list of question numbers kept out of the mail; [] when none')
     return c

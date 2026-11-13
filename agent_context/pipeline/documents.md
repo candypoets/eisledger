@@ -88,7 +88,9 @@ Never compute a salary, never fill a gap with a usual value.
 other: irrelevant, or a duplicate of a document in {posted}.
 
 observations: {"audience": "client"|"info"|"review", "item", "text",
-"source"}. A client observation is a question; it also names what it
+"source"}. An info observation only says what was done. Something the
+paper does not give is never info: client when the client can send
+it, review when we must decide. A client observation is a question; it also names what it
 is about, so one question raised by several files is sent once:
 "about" = the person (name as in {contracts}, else the name or
 reference printed), else the file; "fact" = name, date_start, hours,
