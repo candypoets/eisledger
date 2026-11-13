@@ -53,6 +53,8 @@ SCHEMES = ('standard', 'apprentice', 'student_holiday', 'student_term', 'occasio
 PAYROLL_ACCOUNT_KINDS = ('gross_salary_expense', 'employer_contribution_expense', 'net_salary_payable',
                          'wage_withholding_payable', 'social_security_payable', 'benefit_clearing')
 MONTHLY_KEYS = ('paid_hours', 'absences', 'inputs', 'contract_change')
+# An employer notice (accident-insurance factor, Mutualité des employeurs class): who issued it.
+NOTICE_AUTHORITIES = ('aaa', 'mutualite', 'ccss')
 # A value may also cite the mail body (it is context for every attachment), as page 1.
 MAIL_SOURCE = 'mail'
 
@@ -240,6 +242,30 @@ def _month_bounds(month: Any) -> tuple[date, date] | None:
 def _payroll(c: Collector, work: dict[str, Any]) -> None:
     people = work.get('people')
     bounds = _month_bounds(work.get('month'))
+    notice = work.get('employer_notice')
+    if notice is not None:
+        if not isinstance(notice, dict):
+            c.fail('employer_notice: must be an object')
+            notice = None
+        else:
+            if notice.get('authority') not in NOTICE_AUTHORITIES:
+                c.fail(f'employer_notice.authority: {notice.get("authority")!r} is not one of '
+                       f'{", ".join(NOTICE_AUTHORITIES)}')
+            if notice.get('accident_factor') in (None, '') and notice.get('mde_class') in (None, ''):
+                c.fail('employer_notice: give accident_factor or mde_class as printed')
+            if notice.get('accident_factor') not in (None, ''):
+                c.decimal('employer_notice.accident_factor', notice['accident_factor'])
+            if 'mde_class' in notice and not _text(str(notice.get('mde_class') or '')):
+                c.fail('employer_notice.mde_class: empty; leave it out when the notice prints none')
+            for key in ('issued_date', 'effective_from'):
+                if notice.get(key) not in (None, ''):
+                    c.date(f'employer_notice.{key}', notice[key])
+            c.cite('employer_notice', notice.get('source'))
+    notice_only = notice is not None and not people
+    if notice_only:
+        if work.get('month') not in (None, ''):
+            c.fail('month: an employer notice alone states no payroll month')
+        return
     if work.get('month') in (None, ''):
         # A contract or tax card sets up a person; it states no payroll month.
         if any(isinstance(p, dict) and (not (isinstance(p.get('new'), dict) or isinstance(p.get('facts'), dict))
@@ -281,13 +307,19 @@ def _payroll(c: Collector, work: dict[str, Any]) -> None:
         known, new = person.get('employee_id'), person.get('new')
         label = (f'employee {known}' if known not in (None, '')
                  else f'new {new.get("name")}' if isinstance(new, dict) and _text(new.get('name')) else f'person {i}')
-        if (known in (None, '')) == (new is None):
-            c.fail(f'{label}: give either employee_id (from CONTRACTS) or new, not both or neither')
+        if known not in (None, '') and new is not None:
+            c.fail(f'{label}: give either employee_id (from CONTRACTS) or new, not both')
+        elif known in (None, '') and new is None and not _text(person.get('reference')):
+            c.fail(f'{label}: give employee_id (from CONTRACTS), new (a person with a printed name), or the '
+                   'printed reference alone')
         if new is not None:
             if not isinstance(new, dict):
                 c.fail(f'{label}: new must be an object')
             else:
                 cannot = {**(person.get('cannot') or {}), **(new.get('cannot') or {})}
+                if not _text(new.get('name')):
+                    c.fail(f'{label}: name missing; only a printed name makes a new person. A person printed '
+                           'by reference only: give {"reference": ...} alone, without new')
                 for name in HOURS_FIELDS:
                     if new.get(name) not in (None, ''):
                         c.decimal(f'{label}: {name}', new[name])
@@ -299,6 +331,8 @@ def _payroll(c: Collector, work: dict[str, Any]) -> None:
                                    '(both when both are printed), or cannot with the reason')
                         continue
                     value = new.get(name)
+                    if name == 'name':
+                        continue
                     if value in (None, ''):
                         if not _text(cannot.get(name)):
                             c.fail(f'{label}: {name} missing; give it, or cannot with the reason')

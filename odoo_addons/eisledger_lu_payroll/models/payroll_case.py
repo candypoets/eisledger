@@ -776,6 +776,18 @@ class LuxembourgPayrollCase(models.Model):
                 detail,
                 blocks_finalization=True,
             )
+        if getattr(error, "payroll_issue_code", None) == "employer_notice_missing":
+            return self._issue_values(
+                "client_document",
+                "employer_notice_missing",
+                "payslip_calculation",
+                "Authority notices stating the accident-insurance factor and the "
+                "Mutualité des employeurs class",
+                detail,
+                detail,
+                required_document_type="accident_factor_notice",
+                blocks_finalization=True,
+            )
         return self._issue_values(
             "agent_action",
             getattr(error, "payroll_issue_code", "calculation_follow_up"),

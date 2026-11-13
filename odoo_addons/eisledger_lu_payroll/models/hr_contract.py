@@ -23,7 +23,8 @@ class HrContract(models.Model):
             ("foreign_exempt", "Foreign social-security exemption"),
         ],
         string="Luxembourg employment scheme",
-        required=True,
+        # A draft may be kept with the scheme not stated yet (written as False, never
+        # assumed); a running contract always has one (_check_lu_running_contract_scheme).
         default="standard",
         tracking=True,
     )
@@ -131,6 +132,14 @@ class HrContract(models.Model):
         copy=False,
         tracking=True,
     )
+
+    @api.constrains("state", "lu_employment_scheme")
+    def _check_lu_running_contract_scheme(self):
+        for contract in self:
+            if contract.state in ("open", "close") and not contract.lu_employment_scheme:
+                raise ValidationError(
+                    _("State the employment scheme before the contract runs; none is assumed.")
+                )
 
     @api.depends("lu_standard_monthly_hours", "lu_standard_weekly_hours")
     def _compute_lu_hours_disagree(self):

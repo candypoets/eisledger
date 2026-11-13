@@ -9,6 +9,7 @@
                 <page string="Luxembourg Payroll" name="lu_payroll" groups="payroll.group_payroll_manager">
                     <group>
                         <field name="lu_ccss_matricule" />
+                        <field name="lu_employee_reference" />
                         <field name="lu_family_name" />
                         <field name="lu_given_names" />
                         <field name="lu_tax_residence_country_id" />

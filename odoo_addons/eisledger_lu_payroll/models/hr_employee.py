@@ -20,6 +20,17 @@ class HrEmployee(models.Model):
         groups="payroll.group_payroll_user",
         help="The employee's 13-digit Luxembourg social-security identification number.",
     )
+    lu_employee_reference = fields.Char(
+        string="Employer's employee reference",
+        copy=False,
+        index=True,
+        tracking=True,
+        help=(
+            "The reference the employment contract prints for this person (for "
+            "example EMP-A). Pay registers that name people by reference only are "
+            "matched on it; it is never guessed."
+        ),
+    )
     lu_tax_card_ids = fields.One2many(
         "eisledger.lu.tax.card",
         "employee_id",

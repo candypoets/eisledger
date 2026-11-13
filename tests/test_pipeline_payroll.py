@@ -58,6 +58,8 @@ class FakeOdoo:
             'hr.employee': {}, 'hr.contract': {}, 'account.journal': {}, 'account.account': {}}
         # A company whose payroll setup is complete; tests of the setup empty it.
         self.company = {'id': 1, 'lu_payroll_journal_id': [5, 'Payroll'], 'resource_calendar_id': [2, 'Std'],
+                        'lu_accident_factor': 1.0, 'lu_accident_factor_document_id': [7, 'AAA notice'],
+                        'lu_mde_class': '1', 'lu_mde_class_document_id': [8, 'MDE notice'],
                         **{field: [50 + i, 'account'] for i, field in enumerate(payroll.PAYROLL_ACCOUNT_FIELDS.values())}}
         self.next_id = 100
         self.calls: list[tuple[str, str, Any, Any]] = []
@@ -85,6 +87,10 @@ class FakeOdoo:
             return [3]
         if model == 'eisledger.lu.payroll.case':
             return getattr(self, 'case_' + method)(args, kwargs)
+        if model == 'eisledger.authority.document':
+            return getattr(self, 'evidence_' + method)(args, kwargs)
+        if method == 'fields_get':
+            return {'lu_employee_reference': {}} if model == 'hr.employee' else {}
         table = self.tables[model]
         if method == 'create':
             return self.add(model, **args[0])
@@ -107,6 +113,19 @@ class FakeOdoo:
             self.messages.append((args[0][0], kwargs['body']))
             return 1
         raise AssertionError((model, method))
+
+    # authority evidence (eisledger_authority_evidence authority_document.py)
+    def evidence_ingest_document(self, args, kwargs):
+        self.ingested = args[0]
+        return 77
+
+    def evidence_record_and_apply(self, args, kwargs):
+        ids, model, values, record_ids = args
+        if getattr(self, 'refuse_notice', False):
+            raise RuntimeError('The accident-insurance factor must be an authority-issued value')
+        assert (ids, model, record_ids) == ([77], 'res.company', [1])
+        self.company.update(values)
+        return {'model': model, 'ids': record_ids, 'evidence_ids': ids, 'operation': 'write'}
 
     # the payroll case adapter (payroll_setup.py / payroll_case.py)
     def case_ensure_period_cases(self, args, kwargs):
@@ -258,17 +277,36 @@ def test_new_employee_and_contract_are_created_with_evidence(setup):
     assert outcome.status == again.status == 'passes'
 
 
-def test_new_person_with_a_missing_input_is_asked_and_nothing_is_written(setup):
+def test_new_person_with_a_missing_fact_is_kept_as_a_draft_and_only_the_gap_is_asked(setup):
     odoo = setup.odoo
-    person = {'new': {'name': 'Ana Silva', 'date_start': '2026-08-01', 'hours_per_month': '173',
+    person = {'reference': 'EMP-C',
+              'new': {'name': 'Ana Silva', 'date_start': '2026-08-01', 'hours_per_week': '40',
                       'scheme': 'standard', 'cannot': {'wage': 'not on the timesheet'}}, 'inputs': []}
 
     outcome = payroll.run(setup.context([person]))
 
     assert outcome.status == 'passes'   # an early exit for that person, not a blocked story
+    (employee,), (contract,) = odoo.tables['hr.employee'].values(), odoo.tables['hr.contract'].values()
+    assert employee['lu_employee_reference'] == 'EMP-C'
+    assert contract['state'] == 'draft' and 'wage' not in contract   # nothing stands in for the wage
+    assert contract['lu_standard_weekly_hours'] == '40' and contract['lu_employment_scheme'] == 'standard'
+    assert _texts(outcome, 'client') == ['Please tell us the monthly wage of Ana Silva: the documents we have '
+                                         'do not state it.']
+    question = next(o for o in outcome.observations if o.audience == 'client')
+    assert (question.about, question.fact) == ('Ana Silva', 'wage')
+    assert not odoo.ensure_kwargs.get('employee_ids')   # a draft computes no payslip
+
+
+def test_new_person_without_start_date_or_hours_is_asked_and_nothing_is_written(setup):
+    odoo = setup.odoo
+    person = {'new': {'name': 'Ana Silva', 'wage': '3200.00', 'scheme': 'standard', 'hours_per_month': '173',
+                      'cannot': {'date_start': 'not on the timesheet'}}, 'inputs': []}
+
+    outcome = payroll.run(setup.context([person]))
+
+    assert outcome.status == 'passes'
     assert not odoo.tables['hr.employee'] and not odoo.tables['hr.contract']
-    client = _texts(outcome, 'client')
-    assert any('monthly wage (not on the timesheet)' in t for t in client)
+    assert any('start date (not on the timesheet)' in t for t in _texts(outcome, 'client'))
 
 
 def test_a_person_named_by_two_attachments_is_asked_once(setup):
@@ -277,8 +315,8 @@ def test_a_person_named_by_two_attachments_is_asked_once(setup):
 
     outcome = payroll.run(setup.context([person, dict(person)]))
 
-    asked = [t for t in _texts(outcome, 'client') if 'monthly wage (not on the timesheet)' in t]
-    assert len(asked) == 1
+    asked = [t for t in _texts(outcome, 'client') if 'monthly wage' in t]
+    assert len(asked) == 1 and len(setup.odoo.tables['hr.contract']) == 1
 
 
 ANA = {'name': 'Ana Silva', 'date_start': '2026-08-01', 'hours_per_month': '173', 'wage': '3200.00',
@@ -289,8 +327,10 @@ ANA = {'name': 'Ana Silva', 'date_start': '2026-08-01', 'hours_per_month': '173'
 def test_a_missing_or_unknown_scheme_is_asked_never_entered_as_standard(setup, scheme):
     new = {**ANA, 'scheme': scheme}
     outcome = payroll.run(setup.context([{'new': new, 'inputs': []}]))
-    assert not setup.odoo.tables['hr.employee'] and not setup.odoo.tables['hr.contract']
-    assert any('employment scheme' in t for t in _texts(outcome, 'client'))
+    (contract,) = setup.odoo.tables['hr.contract'].values()
+    assert contract['state'] == 'draft' and contract['lu_employment_scheme'] is False
+    assert _texts(outcome, 'client') == ['Please tell us the employment scheme of Ana Silva: the documents we '
+                                         'have do not state it.']
 
 
 def test_weekly_hours_go_to_odoo_as_printed_and_the_story_converts_nothing(setup):
@@ -596,3 +636,141 @@ def test_engine_flags_unconfirmed_parameters_and_checks_true_overlap_only():
     assert 'overlap_from = max(self.date_from, self.contract_id.date_start)' in engine
     case = (ROOT / 'odoo_addons/eisledger_lu_payroll/models/payroll_case.py').read_text()
     assert 'Official ACD daily withholding table' in case
+
+
+# ---------------------------------------------------------------- reply findings (map: "reply findings fixed")
+
+def _notices_missing(odoo, *kinds):
+    for kind in kinds or ('lu_accident_factor', 'lu_mde_class'):
+        odoo.company.update({kind: False, f'{kind}_document_id': False})
+
+
+def test_missing_employer_notices_are_asked_once_and_no_payslip_is_attempted(setup):
+    odoo = setup.odoo
+    luc = odoo.add('hr.employee', name='Luc')
+    _contract(odoo, luc)
+    _notices_missing(odoo)
+    more = {'timesheet-2.pdf': {'month': '2026-09', 'people': [{'employee_id': luc}], 'accounts': {}}}
+
+    outcome = payroll.run(setup.context([{'employee_id': luc, 'inputs': []}], more=more))
+
+    assert outcome.status == 'passes'
+    client = [o for o in outcome.observations if o.audience == 'client']
+    assert len(client) == 1 and (client[0].item, client[0].about, client[0].fact) == ('payroll setup', 'company', 'document')
+    assert 'Accident Insurance Association (AAA)' in client[0].text and 'Mutualité des employeurs' in client[0].text
+    assert client[0].text.endswith('Please send both.')
+    assert not _texts(outcome, 'review')
+    assert sorted(_texts(outcome, 'info')) == [
+        'The payslips for 2026-08 are not computed yet: they wait for these notices.',
+        'The payslips for 2026-09 are not computed yet: they wait for these notices.']
+    assert not any(call[0] == 'eisledger.lu.payroll.case' for call in odoo.calls)
+    assert outcome.detail['months'][0] == {'month': '2026-08', 'cases': [],
+                                           'waiting': ['accident_factor', 'mde_class']}
+
+
+def test_a_notice_in_the_mail_is_recorded_with_its_value_and_payslips_compute(setup):
+    odoo = setup.odoo
+    luc = odoo.add('hr.employee', name='Luc')
+    _contract(odoo, luc)
+    _notices_missing(odoo, 'lu_accident_factor')
+    notice = {'people': [], 'employer_notice': {'authority': 'aaa', 'accident_factor': '1.10',
+                                                'source': {'file': 'timesheet.pdf', 'page': 1}}}
+
+    outcome = payroll.run(setup.context([{'employee_id': luc, 'inputs': []}], more={'notice.pdf': notice}))
+
+    assert outcome.status == 'passes' and not _texts(outcome, 'client')
+    assert odoo.company['lu_accident_factor'] == '1.10' and odoo.company['lu_accident_factor_document_id'] == 77
+    assert odoo.ingested['authority'] == 'aaa' and odoo.ingested['document_type'] == 'accident_factor_notice'
+    assert odoo.ingested['source_sha256'] == setup.digest and odoo.ingested['source_message_id'] == '<m1@test>'
+    assert odoo.ingested['archive_path'] == 'archive/payroll_social/undated/timesheet.pdf'
+    archived = setup.job_dir.parents[1] / 'workspace' / odoo.ingested['archive_path']
+    assert hashlib.sha256(archived.read_bytes()).hexdigest() == setup.digest
+    assert odoo.ingested['facts'] == [{'fact_key': 'accident_factor', 'value_type': 'decimal',
+                                       'value_decimal': '1.10', 'source_locator': 'p.1'}]
+    assert any('computed and finalized' in t for t in _texts(outcome, 'info'))
+
+
+def test_a_notice_value_odoo_refuses_is_not_written_and_the_notice_is_still_asked(setup):
+    odoo = setup.odoo
+    luc = odoo.add('hr.employee', name='Luc')
+    _contract(odoo, luc)
+    _notices_missing(odoo, 'lu_accident_factor')
+    odoo.refuse_notice = True
+    notice = {'people': [], 'employer_notice': {'authority': 'aaa', 'accident_factor': '1.20',
+                                                'source': {'file': 'timesheet.pdf', 'page': 1}}}
+
+    outcome = payroll.run(setup.context([{'employee_id': luc, 'inputs': []}], more={'notice.pdf': notice}))
+
+    assert not odoo.company['lu_accident_factor']
+    assert any('Odoo did not accept the accident-insurance factor 1.20' in t for t in _texts(outcome, 'review'))
+    (question,) = _texts(outcome, 'client')
+    assert question.endswith('bonus-malus factor. Please send it.')
+
+
+def test_the_engine_issue_for_a_missing_notice_reaches_the_client_once(setup):
+    odoo = setup.odoo
+    luc = odoo.add('hr.employee', name='Luc')
+    ana = odoo.add('hr.employee', name='Ana')
+    _contract(odoo, luc), _contract(odoo, ana)
+    issue = _issue('client_document', 'employer_notice_missing', 'notices', 'To compute your payslips we need …')
+    odoo.issues = {luc: [issue], ana: [issue]}
+
+    outcome = payroll.run(setup.context([{'employee_id': luc}, {'employee_id': ana}]))
+
+    assert [(o.item, o.text) for o in outcome.observations if o.audience == 'client'] == [
+        ('payroll setup', 'To compute your payslips we need …')]
+
+
+def test_a_register_naming_people_by_reference_finds_them_by_code(setup):
+    odoo = setup.odoo
+    alice = odoo.add('hr.employee', name='Alice Weber', lu_employee_reference='EMP-A')
+    _contract(odoo, alice)
+
+    outcome = payroll.run(setup.context([{'reference': 'EMP-A', 'paid_hours': '160'}]))
+
+    assert outcome.status == 'passes' and not _texts(outcome, 'client')
+    assert odoo.inputs[1000 + alice]['paid_hours'] == '160'
+
+
+def test_an_unknown_reference_is_asked_once_per_mail_and_nothing_is_entered(setup):
+    odoo = setup.odoo
+    alice = odoo.add('hr.employee', name='Alice Weber', lu_employee_reference='EMP-A')
+    _contract(odoo, alice)
+    more = {'timesheet-2.pdf': {'month': '2026-09', 'people': [{'reference': 'EMP-C'}], 'accounts': {}}}
+
+    outcome = payroll.run(setup.context([{'reference': 'EMP-C'}, {'employee_id': alice}], more=more))
+
+    assert _texts(outcome, 'client') == ['Which employee is EMP-C? We have Alice Weber (EMP-A) on file.']
+    assert len(odoo.tables['hr.employee']) == 1
+
+
+def test_the_reference_a_contract_prints_is_kept_on_the_employee(setup):
+    odoo = setup.odoo
+    person = {'reference': 'EMP-B', 'new': dict(ANA)}
+    more = {'timesheet-2.pdf': {'month': '2026-09', 'people': [{'reference': 'EMP-B', 'paid_hours': '100'}],
+                                'accounts': {}}}
+
+    outcome = payroll.run(setup.context([person], more=more))
+
+    (employee,) = odoo.tables['hr.employee'].values()
+    assert employee['lu_employee_reference'] == 'EMP-B'
+    assert odoo.inputs[1000 + employee['id']]['paid_hours'] == '100' and not _texts(outcome, 'client')
+
+
+def test_a_later_document_completes_the_draft_and_opens_it(setup):
+    odoo = setup.odoo
+    first = payroll.run(setup.context([{'new': {**ANA, 'scheme': None}}], month=None))
+    (contract,) = odoo.tables['hr.contract'].values()
+    employee = contract['employee_id']
+    assert contract['state'] == 'draft'
+
+    # a mail that states nothing new: the same one question
+    again = payroll.run(setup.context([{'employee_id': employee, 'facts': {'tax_card': {'class': '1'}}}], month=None))
+    assert _texts(again, 'client') == _texts(first, 'client') == [
+        'Please tell us the employment scheme of Ana Silva: the documents we have do not state it.']
+    assert contract['state'] == 'draft'
+
+    done = payroll.run(setup.context([{'employee_id': employee, 'facts': {'scheme': 'standard'}}], month=None))
+    assert not _texts(done, 'client')
+    assert (contract['state'], contract['lu_employment_scheme']) == ('open', 'standard')
+    assert any('is now complete and runs' in t for t in _texts(done, 'info'))

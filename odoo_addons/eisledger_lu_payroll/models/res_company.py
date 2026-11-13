@@ -325,6 +325,34 @@ class ResCompany(models.Model):
                     )
                 )
 
+    def _lu_employer_notice_request(self):
+        """The sentence asking the client for the employer notices still missing."""
+        self.ensure_one()
+        missing = []
+        if not self.lu_accident_factor:
+            missing.append(
+                _(
+                    "the notice of the Accident Insurance Association (AAA) stating "
+                    "your bonus-malus factor"
+                )
+            )
+        if not self.lu_mde_class:
+            missing.append(
+                _("the notice of the Mutualité des employeurs stating your class")
+            )
+        if len(missing) == 2:
+            return _(
+                "To compute your payslips we need two notices your company received: "
+                "%(first)s, and %(second)s. Please send both.",
+                first=missing[0],
+                second=missing[1],
+            )
+        return _(
+            "To compute your payslips we need a notice your company received: "
+            "%(notice)s. Please send it.",
+            notice=missing[0] if missing else _("the employer notice"),
+        )
+
     @api.constrains("lu_accident_factor")
     def _check_lu_accident_factor(self):
         for company in self:

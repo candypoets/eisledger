@@ -47,7 +47,9 @@ Who it is about: {contracts} lists every person with a contract, with
 the reference their contract prints (EMP-A) when Odoo holds it. A
 document naming a person by that name or by that reference means that
 person: give their employee_id, never "new". Write "reference" on
-the person whenever the document prints one.
+the person whenever the document prints one. A person printed by a
+reference that {contracts} does not hold, and with no name: give
+{"reference": ...} alone; only a printed name makes a "new" person.
 For each person in {contracts}, only what differs from the contract,
 each with file + page: paid hours when there was any absence;
 absences (kind, first, last day); input lines, a code from
@@ -65,6 +67,12 @@ student_holiday, student_term, occasional, pensioner,
 foreign_exempt), minimum-wage status (cannot for a missing one), CCSS number and tax card when shown.
 A missing fact of a new or draft person is "cannot" with the reason:
 code asks the client. Write no client observation for it.
+An employer notice (the Accident Insurance Association's bonus-malus
+factor, the Mutualité des employeurs class): no people, no month,
+no accounts; work.employer_notice = {"authority": aaa, mutualite or
+ccss, "accident_factor" and/or "mde_class" exactly as printed,
+"issued_date", "effective_from" when printed, "source"}. Convert
+nothing.
 A later month: what the document states for a month after its own
 (planned leave, a contract change, a bonus) is not this mail's work
 and never a question. Write it under work.announced as {"about",

@@ -1482,9 +1482,13 @@ class HrPayslip(models.Model):
             raise UserError(_("Luxembourg statutory payroll must be calculated in EUR."))
         company = self.company_id
         if not company.lu_accident_factor or not company.lu_mde_class:
-            raise UserError(
-                _("Record the authority-issued accident factor and MDE class on the company.")
+            # A named issue, for the client: the payroll case asks for the notices
+            # instead of filing the failure as staff follow-up.
+            raise PayrollSetupError(
+                "employer_notice_missing", company._lu_employer_notice_request()
             )
+        if not self.contract_id.lu_employment_scheme:
+            raise UserError(_("State the employment scheme on the contract; none is assumed."))
         paid_hours, theoretical_hours, scheduled_hours = self._lu_effective_hours()
         basic = self._lu_base_salary(paid_hours, scheduled_hours)
         scheme = self.contract_id.lu_employment_scheme

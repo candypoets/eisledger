@@ -1526,3 +1526,43 @@ def employee_number(value):
     """Stable five-digit test suffix without depending on Python hash randomisation."""
 
     return int(hashlib.sha256(value.encode()).hexdigest()[:8], 16) % 100000
+
+    def test_missing_employer_notice_is_a_named_client_issue(self):
+        employee, _contract = self._employee("notice")
+        self.company.write(
+            {"lu_accident_factor": 0.0, "lu_accident_factor_document_id": False}
+        )
+        case = self._case("notice", employee)
+
+        result = case.prepare_maximally()
+
+        self.assertEqual(result["cases"][0]["outcome"], "failed")
+        issue = case.latest_attempt_id.issue_ids
+        self.assertEqual(issue.category, "client_document")
+        self.assertEqual(issue.code, "employer_notice_missing")
+        self.assertIn("Accident Insurance Association", issue.client_safe_request)
+        self.assertNotIn("Mutualité", issue.client_safe_request)
+
+    def test_draft_contract_keeps_the_scheme_unstated_until_it_runs(self):
+        employee, _contract = self._employee("draft", contract=False)
+        employee.lu_employee_reference = "EMP-C"
+        draft = self.env["hr.contract"].create(
+            {
+                "name": "Draft employment",
+                "employee_id": employee.id,
+                "company_id": self.company.id,
+                "date_start": "2025-05-01",
+                "wage": 4200.0,
+                "state": "draft",
+                "struct_id": self.structure.id,
+                "journal_id": self.journal.id,
+                "lu_employment_scheme": False,
+                "lu_standard_weekly_hours": 40.0,
+            }
+        )
+        self.assertFalse(draft.lu_employment_scheme)
+        self.assertEqual(employee.lu_employee_reference, "EMP-C")
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            draft.write({"state": "open"})
+        draft.write({"lu_employment_scheme": "standard", "state": "open"})
+        self.assertEqual(draft.state, "open")
