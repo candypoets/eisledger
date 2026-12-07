@@ -68,7 +68,9 @@ disabled. Bootstrap installs `account`, `l10n_lu` and the repository modules in
 model whose addon that list does not install. Carried but uninstalled addons stay
 available to databases that already have them.
 
-Per-installation settings (in the installation's ignored `.env`):
+Per-installation settings (in the installation's ignored `.env`; copy
+`.env.example` for the addresses: the mailbox clients write to and the public
+vault and review hosts, whose `compose.yaml` defaults are placeholders):
 `EISLEDGER_ODOO_HOST_ENV_FILE` (PostgreSQL credentials and `ODOO_DB_HOST=odoo-db`),
 `EISLEDGER_ODOO_POSTGRES_ROOT`, `EISLEDGER_ODOO_HOST_DATA` (filestore),
 `EISLEDGER_ODOO_CONFIG_ROOT` (`odoo.conf` with `admin_passwd`),

@@ -34,10 +34,12 @@ from eisledger.mail_auth import authentication_decision, authentication_results_
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 LIVE_ROOT = Path(__file__).resolve().parent
-PUBLIC_VAULT = "https://vault.eisledger.example"
+# The installation's public vault address (.env.example); the same variable compose.yaml reads.
+PUBLIC_VAULT = os.getenv("EISLEDGER_VAULT_BASE_URL", "https://vault.eisledger.example").rstrip("/")
+PUBLIC_VAULT_HOST = PUBLIC_VAULT.split("://", 1)[-1]
 DATABASE_RE = re.compile(r"^acct_tnt_[a-f0-9]{20}$")
 TENANT_RE = re.compile(r"^tnt_[a-f0-9]{20}$")
-TOKEN_RE = re.compile(r"https://vault\.eisledger\.example/v/([A-Za-z0-9_-]+)")
+TOKEN_RE = re.compile(re.escape(PUBLIC_VAULT) + r"/v/([A-Za-z0-9_-]+)")
 SECRET_KEY = re.compile(r"(?:PASSWORD|SECRET|TOKEN|API_KEY|PGPASS)", re.IGNORECASE)
 T = TypeVar("T")
 
@@ -1232,7 +1234,7 @@ def validate_agent_boundary(snapshot: dict, stack: LiveStack, config: LiveConfig
 def assert_deployed_public_vault(config: LiveConfig) -> None:
     client = docker.from_env()
     try:
-        route_fragment = "Host(`vault.eisledger.example`)"
+        route_fragment = f"Host(`{PUBLIC_VAULT_HOST}`)"
         owners = []
         for container in client.containers.list(all=True):
             if any(route_fragment in str(value) for value in container.labels.values()):
@@ -1241,7 +1243,7 @@ def assert_deployed_public_vault(config: LiveConfig) -> None:
             "LIVE_DEPLOYED_VAULT_CONTAINER"
         ]:
             raise LivePreflightError(
-                "vault.eisledger.example is not owned exclusively by the deployed vault"
+                f"{PUBLIC_VAULT_HOST} is not owned exclusively by the deployed vault"
             )
         try:
             response = httpx.get(f"{PUBLIC_VAULT}/health", timeout=5)
