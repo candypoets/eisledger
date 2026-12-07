@@ -563,6 +563,41 @@ def _flat(value: Any, prefix: str = '') -> dict[str, Any]:
     return {prefix: value}
 
 
+def _posted_from(result: dict[str, Any] | None) -> dict[str, Any]:
+    """The fields of a document result that code acts on. A session may add any wording
+    or extra keys to "work"; those differ from run to run and are not compared."""
+    result = result or {}
+    work = result.get('work') or {}
+    kind = result.get('kind')
+    out: dict[str, Any] = {'kind': kind}
+    if kind == 'invoice':
+        out.update({key: work.get(key) for key in ('direction', 'number', 'date', 'currency', 'total')})
+        out['partner_vat'] = (work.get('partner') or {}).get('vat')
+        out['lines'] = [{key: line.get(key) for key in ('pcn', 'tax_id', 'amount')} for line in work.get('lines') or []]
+    elif kind == 'bank_statement':
+        out.update(iban=work.get('iban'), currency=work.get('currency'))
+        out['pages'] = [{'page': page.get('page'), 'opening': page.get('opening'), 'closing': page.get('closing'),
+                         'lines': [{key: line.get(key) for key in ('date', 'amount')} for line in page.get('lines') or []]}
+                        for page in work.get('pages') or []]
+    elif kind == 'payroll':
+        out['month'] = work.get('month')
+        people = []
+        for person in work.get('people') or []:
+            new = person.get('new') or {}
+            people.append({'employee_id': person.get('employee_id'), 'paid_hours': person.get('paid_hours'),
+                           'new': {key: new.get(key) for key in ('name', 'date_start', 'hours_per_month', 'wage',
+                                                                 'scheme', 'minimum_wage_status')} if new else None,
+                           'cannot': sorted((new.get('cannot') or {})),
+                           'inputs': [{key: line.get(key) for key in ('code', 'hours', 'amount')}
+                                      for line in person.get('inputs') or []],
+                           'absences': [{key: line.get(key) for key in ('kind', 'first_day', 'last_day')}
+                                        for line in person.get('absences') or []],
+                           'contract_change': {key: value for key, value in (person.get('contract_change') or {}).items()
+                                               if key != 'source'}})
+        out['people'] = people
+    return out
+
+
 def compare(story: str, reference_dir: Path, bench_dir: Path) -> dict[str, Any]:
     """Field-by-field equality of the bench's output with the reference run's. No arithmetic."""
     ref, got = _story_view(reference_dir, story), _story_view(bench_dir, story)
@@ -572,9 +607,13 @@ def compare(story: str, reference_dir: Path, bench_dir: Path) -> dict[str, Any]:
         differing = []
         for name in sorted(set(ref['results']) | set(got['results'])):
             a, b = ref['results'].get(name), got['results'].get(name)
-            if story == 'documents':   # what code posts from: the kind and the work, not the wording
-                a = {'kind': (a or {}).get('kind'), 'work': (a or {}).get('work')}
-                b = {'kind': (b or {}).get('kind'), 'work': (b or {}).get('work')}
+            if story == 'documents':
+                a, b = _posted_from(a), _posted_from(b)
+            elif story == 'company':   # the values, not the evidence wording
+                a = {key: (fact or {}).get('value') for key, fact in ((a or {}).get('facts') or {}).items()} | {
+                    'cannot': sorted((a or {}).get('cannot') or {})}
+                b = {key: (fact or {}).get('value') for key, fact in ((b or {}).get('facts') or {}).items()} | {
+                    'cannot': sorted((b or {}).get('cannot') or {})}
             elif story == 'reply':
                 a, b = {'language': (a or {}).get('language')}, {'language': (b or {}).get('language')}
             fa, fb = _flat(a), _flat(b)
@@ -674,6 +713,7 @@ def main() -> int:
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('build')
     sub.add_parser('report')
+    sub.add_parser('recompare')
     command = sub.add_parser('reference')
     command.add_argument('case')
     command.add_argument('--mails', default='1-99')
@@ -714,6 +754,21 @@ def main() -> int:
             case.restore_database(last_done, 'end')
     elif args.command == 'hand-seed':
         hand_seed(args.case, args.file)
+    elif args.command == 'recompare':   # judge stored bench folders again, without running anything
+        for folder in sorted((ROOT / 'benches').glob('*/*')):
+            line = load(folder / 'report.json')
+            job_dir = next(iter(folder.glob('job_*')), None)
+            if not line or job_dir is None:
+                continue
+            expected = Case(line['case']).frozen(line['mail'], line['story'])
+            if not expected.is_dir():
+                continue
+            line['compare'] = compare(line['story'], expected, job_dir)
+            line['verdict'] = ('error' if line.get('error') else
+                               'pass' if line['status'] == 'passes' and line['compare']['same'] else
+                               'pass, differs' if line['status'] == 'passes' else line['status'])
+            save(folder / 'report.json', line)
+            append_report(line)
     elif args.command == 'down':
         Case(args.case).down()
     return 0

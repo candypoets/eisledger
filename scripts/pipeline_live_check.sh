@@ -21,7 +21,6 @@
 #   EISLEDGER_LIVE_ODOO_IMAGE        default eisledger-prd-check-odoo:local (scripts/odoo_addon_tests.sh)
 #   EISLEDGER_LIVE_BOOTSTRAP_IMAGE   default eisledger-prd-check-odoo-bootstrap:local
 #   EISLEDGER_AGENT_TIMEOUT_SECONDS  per session (default 900)
-#   EISLEDGER_PIPELINE_TIMEOUT_SECONDS whole job (default 3000)
 set -eu
 
 prefix="${EISLEDGER_LIVE_PREFIX:-eisledger-prd-live}"
@@ -43,7 +42,6 @@ odoo_container="$prefix-odoo"
 data_volume="$prefix-filestore"
 python="$repo/.venv/bin/python"
 export EISLEDGER_AGENT_TIMEOUT_SECONDS="${EISLEDGER_AGENT_TIMEOUT_SECONDS:-900}"
-export EISLEDGER_PIPELINE_TIMEOUT_SECONDS="${EISLEDGER_PIPELINE_TIMEOUT_SECONDS:-3000}"
 # No company research service in this stack; the company story uses the mail.
 export EISLEDGER_COMPANY_RESEARCH_URL="${EISLEDGER_COMPANY_RESEARCH_URL:-http://company-research.invalid:8080}"
 

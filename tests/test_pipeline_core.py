@@ -156,8 +156,9 @@ def test_template_is_the_card_and_only_status_and_tries_change(tmp_path):
     assert {k: (s['runs'], s['needs'], s['max_tries']) for k, s in stories.items()} == {
         'company': ('luna · high', [], 2), 'documents': ('sol · medium', ['company'], 3),
         'post': ('code', ['documents'], 1), 'payroll': ('code', ['documents'], 1),
-        'reconcile': ('code + jev', ['post'], 1), 'close': ('odoo', ['reconcile', 'payroll'], 1),
+        'reconcile': ('code + jev', ['post'], 1), 'close': ('odoo', ['reconcile'], 1),
         'reply': ('sol · medium', ['*'], 3)}
+    assert stories['close']['after'] == ['payroll'] and all('after' not in s for k, s in stories.items() if k != 'close')
     assert all(s['tries'] == 0 and s['status'] == 'open' for s in stories.values())
     assert len(stories['documents']['acceptance']) == 9
     assert prd_file.run_profile(stories['company']) == ('gpt-5.6-luna', 'high')
@@ -184,7 +185,7 @@ def test_pick_next_follows_needs_and_tries(tmp_path):
     assert prd_file.propagate_blocks(prd) == {
         'documents': 'no tries left (3 of 3)', 'post': 'needs documents, which is blocked',
         'payroll': 'needs documents, which is blocked', 'reconcile': 'needs post, which is blocked',
-        'close': 'needs reconcile, payroll, which is blocked'}
+        'close': 'needs reconcile, which is blocked'}
     assert prd_file.pick_next(prd)['id'] == 'reply'   # '*' waits for every other story to end
     prd2 = prd_file.build_prd({'id': 'j', 'message': {}})
     for s in ('company', 'documents', 'post'):
@@ -195,6 +196,15 @@ def test_pick_next_follows_needs_and_tries(tmp_path):
     prd_file.set_status(prd2, 'reconcile', 'passes')
     assert prd_file.pick_next(prd2)['id'] == 'close'
     assert not prd_file.ready(prd2, prd_file.story(prd2, 'reply'))
+    # close waits for payroll to end, but a blocked payroll does not block it
+    prd3 = prd_file.build_prd({'id': 'j', 'message': {}})
+    for s in ('company', 'documents', 'post', 'reconcile'):
+        prd_file.set_status(prd3, s, 'passes')
+    assert prd_file.pick_next(prd3)['id'] == 'payroll'
+    assert not prd_file.ready(prd3, prd_file.story(prd3, 'close'))
+    prd_file.set_status(prd3, 'payroll', 'blocked')
+    assert prd_file.propagate_blocks(prd3) == {}
+    assert prd_file.pick_next(prd3)['id'] == 'close'
 
 
 # ---------- the loop ----------
@@ -428,12 +438,14 @@ def test_crash_reruns_with_tries_unchanged(tmp_path):
     assert prd_file.load_run(world.job_dir)['crashes'] == {'company': 2, 'reply': 1}
 
 
-def test_repeated_crash_fails_the_job(tmp_path):
-    world = World(tmp_path, {'company': [{'files': {}, 'exit': 3}]})
-    with pytest.raises(RuntimeError, match='crashed 3 times'):
-        world.run()
-    assert prd_file.load_run(world.job_dir)['state'] == 'failed'
-    assert world.prd()['company']['tries'] == 0
+def test_repeated_crash_blocks_the_story_and_the_reply_is_still_written(tmp_path):
+    world = World(tmp_path, {'company': [{'files': {}, 'exit': 3}],
+                             'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+    result = world.run()
+    assert prd_file.load_run(world.job_dir)['state'] == 'finished'
+    assert world.prd()['company']['status'] == 'blocked' and world.prd()['company']['tries'] == 0
+    assert prd_file.load_run(world.job_dir)['blocked']['company'] == 'the session crashed 3 times'
+    assert result['reply'] == REPLY
 
 
 def test_code_story_crash_reruns_and_failure_blocks(tmp_path):
@@ -664,6 +676,27 @@ def test_stop_after_runs_one_story_at_a_time_and_resumes_to_the_same_end(tmp_pat
     stop_after('nonsense')
     with pytest.raises(ValueError, match='names no story'):
         world.run()
+
+
+def test_blocked_payroll_is_reported_and_close_still_runs(tmp_path):
+    world = World(tmp_path, {
+        'company': [{'files': {'results/company.json': COMPANY}, 'final': DONE}],
+        'documents': [{'files': {'results/weber.pdf.json': good('weber.pdf'),
+                                 'results/bank.pdf.json': good('bank.pdf')}, 'final': DONE}],
+        'reply': [{'files': {'results/reply.json': REPLY}, 'final': DONE}]})
+
+    def no_batch(ctx):
+        return StoryOutcome('blocked', [Observation('payroll', 'client', 'Alice · 2025-01', 'Send the contract.')],
+                            reason='payroll 2025-01: no payroll batch could be opened')
+    result = world.run(handlers={'payroll': no_batch})
+    prd = world.prd()
+    assert prd['payroll']['status'] == 'blocked' and prd['close']['status'] == 'passes'
+    assert world.handled == ['post', 'reconcile', 'close']
+    entry = next(e for e in world.progress() if e['story'] == 'payroll')
+    assert entry['status'] == 'blocked' and entry['reason'] == 'payroll 2025-01: no payroll batch could be opened'
+    prompt = world.calls()[-1]['prompt']   # the reply is told: the client question and that payroll is not done
+    assert 'Send the contract.' in prompt and 'preparing the payroll: not completed yet' in prompt
+    assert 'needs_review: payroll story blocked: payroll 2025-01: no payroll batch could be opened' in result['summary']['risks']
 
 
 # ---------- the reply is always sent (map: "Proposal · a reply the client can act on", change D) ----------

@@ -16,6 +16,7 @@ import pytest
 
 from eisledger import codex_workflow
 from eisledger.pipeline import isolation, limits
+from eisledger.pipeline import prd as prd_file
 from eisledger.pipeline import runner as runner_module
 from eisledger.pipeline import sessions
 from eisledger.runtime import DockerAgentRuntime
@@ -269,36 +270,30 @@ def test_container_mounts_the_jev_key_only_when_configured(tmp_path, monkeypatch
     assert 'EISLEDGER_JEV_KEY_FILE' not in spec['environment']
 
 
-def test_container_wait_uses_the_pipeline_total(tmp_path, monkeypatch):
+def test_container_wait_has_no_deadline(tmp_path, monkeypatch):
     spec = _container(tmp_path, monkeypatch, timeout=30)
     assert spec['environment']['EISLEDGER_AGENT_TIMEOUT_SECONDS'] == '30'
-    assert spec['environment']['EISLEDGER_PIPELINE_TIMEOUT_SECONDS'] == '120'
-    assert spec['wait'] == {'timeout': 120 + limits.CONTAINER_GRACE_SECONDS}
-    monkeypatch.setenv('EISLEDGER_PIPELINE_TIMEOUT_SECONDS', '500')
-    spec = _container(tmp_path, monkeypatch, timeout=30)
-    assert spec['environment']['EISLEDGER_PIPELINE_TIMEOUT_SECONDS'] == '500'
-    assert spec['wait'] == {'timeout': 500 + limits.CONTAINER_GRACE_SECONDS}
+    assert 'EISLEDGER_PIPELINE_TIMEOUT_SECONDS' not in spec['environment']
+    assert spec['wait'] == {'timeout': None}
 
 
-def test_compose_passes_jev_key_and_pipeline_limit_to_both_orchestrators():
+def test_compose_passes_jev_key_to_both_orchestrators_and_no_job_deadline():
     compose = (Path(__file__).resolve().parents[1] / 'compose.yaml').read_text()
     assert 'EISLEDGER_JEV_KEY_FILE: ${EISLEDGER_JEV_KEY_FILE:-}' in compose
     assert 'EISLEDGER_JEV_KEY_FILE: ${EISLEDGER_TEST_JEV_KEY_FILE:-}' in compose
-    assert 'EISLEDGER_PIPELINE_TIMEOUT_SECONDS: ${EISLEDGER_PIPELINE_TIMEOUT_SECONDS:-}' in compose
+    assert 'EISLEDGER_PIPELINE_TIMEOUT_SECONDS' not in compose
 
 
 # ---------- deadlines ----------
 def test_limits_defaults_and_validation():
     assert limits.session_seconds({}) == 1800
-    assert limits.pipeline_seconds({}) == 7200
-    assert limits.pipeline_seconds({'EISLEDGER_AGENT_TIMEOUT_SECONDS': '100'}) == 400
-    assert limits.pipeline_seconds({'EISLEDGER_PIPELINE_TIMEOUT_SECONDS': '50'}) == 50
+    assert not hasattr(limits, 'pipeline_seconds')   # the job has no deadline
     for bad in ('0', '-1', 'nan', 'soon'):
         with pytest.raises(ValueError):
             limits.session_seconds({'EISLEDGER_AGENT_TIMEOUT_SECONDS': bad})
 
 
-def test_each_session_gets_its_own_deadline_within_the_pipeline(tmp_path, monkeypatch):
+def test_each_session_gets_its_own_deadline(tmp_path, monkeypatch):
     budgets = []
     real = runner_module.run_session
 
@@ -310,22 +305,22 @@ def test_each_session_gets_its_own_deadline_within_the_pipeline(tmp_path, monkey
     begin = time.monotonic()
     World(tmp_path, _scenario(), attachments=('weber.pdf',)).run()
     assert len(budgets) == 3
-    assert all(budget == 100 for _, budget in budgets)      # 400 s total, plenty left
+    assert all(budget == 100 for _, budget in budgets)
     assert begin <= budgets[0][0] < budgets[1][0] < budgets[2][0]   # each restarts the clock
 
 
-def test_session_budget_is_capped_by_what_the_pipeline_has_left(tmp_path, monkeypatch):
-    budgets = []
+def test_a_session_out_of_time_is_a_crash_and_the_job_still_ends_with_a_reply(tmp_path, monkeypatch):
     real = runner_module.run_session
-    monkeypatch.setattr(runner_module, 'run_session', lambda *a, budget, **k: budgets.append(budget)
-                        or real(*a, budget=budget, **k))
-    monkeypatch.setenv('EISLEDGER_AGENT_TIMEOUT_SECONDS', '100')
-    monkeypatch.setenv('EISLEDGER_PIPELINE_TIMEOUT_SECONDS', '60')
-    World(tmp_path, _scenario(), attachments=('weber.pdf',)).run()
-    assert all(0 < budget <= 60 for budget in budgets)
 
+    def timing_out(*args, story_id, **kwargs):
+        if story_id == 'documents':
+            raise TimeoutError('Accounting workflow deadline exceeded')
+        return real(*args, story_id=story_id, **kwargs)
+    monkeypatch.setattr(runner_module, 'run_session', timing_out)
+    world = World(tmp_path, _scenario(), attachments=('weber.pdf',))
+    result = world.run()
+    prd = world.prd()
+    assert prd['documents']['status'] == 'blocked' and prd['reply']['status'] == 'passes'
+    assert prd_file.load_run(world.job_dir)['blocked']['documents'] == 'the session crashed 3 times'
+    assert result['reply']['body']
 
-def test_pipeline_deadline_stops_the_loop(tmp_path, monkeypatch):
-    monkeypatch.setenv('EISLEDGER_PIPELINE_TIMEOUT_SECONDS', '0.000001')
-    with pytest.raises(TimeoutError):
-        World(tmp_path, _scenario(), attachments=('weber.pdf',)).run()

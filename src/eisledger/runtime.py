@@ -7,7 +7,6 @@ from typing import Protocol
 
 from .agent_runner import run_job
 from .acceptance_profile import profile_for_job
-from .pipeline import limits
 
 JEV_KEY_ENV = "EISLEDGER_JEV_KEY_FILE"
 JEV_KEY_MOUNT = "/run/secrets/jev.key"
@@ -66,16 +65,10 @@ class DockerAgentRuntime:
             str(host_workspace): {"bind": "/workspace", "mode": "rw"},
             str(host_job_dir): {"bind": "/run/job", "mode": "rw"},
         }
-        # Per-session limit; the pipeline limit bounds the job and this wait.
-        pipeline_seconds = int(limits.pipeline_seconds(
-            {limits.PIPELINE_ENV: os.getenv(limits.PIPELINE_ENV, "")},
-            session=self.timeout_seconds,
-        ))
         environment = {
             "EISLEDGER_WORKSPACE": "/workspace",
             "EISLEDGER_AGENT_ENGINE": self.engine,
             "EISLEDGER_AGENT_TIMEOUT_SECONDS": str(self.timeout_seconds),
-            limits.PIPELINE_ENV: str(pipeline_seconds),
             # The runner refuses to start sessions unless it can run them as
             # another uid (pipeline/isolation.py).
             "EISLEDGER_SESSION_ISOLATION": "required",
@@ -153,9 +146,9 @@ class DockerAgentRuntime:
             if self.egress_network:
                 client.networks.get(self.egress_network).connect(container)
             container.start()
-            response = container.wait(
-                timeout=pipeline_seconds + limits.CONTAINER_GRACE_SECONDS
-            )
+            # No deadline on the job: the runner bounds each session itself and
+            # always ends with a result (pipeline/limits.py).
+            response = container.wait(timeout=None)
             if response.get("StatusCode") != 0:
                 logs = container.logs(tail=200).decode("utf-8", errors="replace")
                 raise RuntimeError(f"Agent exited with {response.get('StatusCode')}: {logs}")

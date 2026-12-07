@@ -20,7 +20,6 @@ services:
       EISLEDGER_AGENT_EGRESS_NETWORK: ${EISLEDGER_AGENT_EGRESS_NETWORK:-eisledger-agent-egress}
       EISLEDGER_AGENT_TIMEOUT_SECONDS: ${EISLEDGER_AGENT_TIMEOUT_SECONDS:-1800}
       # Whole staged job; empty = 4 x the per-session limit above.
-      EISLEDGER_PIPELINE_TIMEOUT_SECONDS: ${EISLEDGER_PIPELINE_TIMEOUT_SECONDS:-}
       # Host path of the TypeSafe (Jev) key, mounted only into agent containers
       # for the runner uid; empty = no Jev call.
       EISLEDGER_JEV_KEY_FILE: ${EISLEDGER_JEV_KEY_FILE:-}

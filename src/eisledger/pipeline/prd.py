@@ -72,7 +72,9 @@ TEMPLATE: list[dict[str, Any]] = [
          "Odoo's automatic matching ran",
          "every leftover bank line has Jev's candidate applied, is a fee or interest booked by Odoo "
          "on its leaf, or is unmatched"]},
-    {'id': 'close', 'runs': 'odoo', 'needs': ['reconcile', 'payroll'], 'max_tries': 1,
+    # after: wait until payroll has ended, passed or blocked. A payroll that cannot run
+    # is reported (progress.json, the reply) and never stops the ledger's close.
+    {'id': 'close', 'runs': 'odoo', 'needs': ['reconcile'], 'after': ['payroll'], 'max_tries': 1,
      'acceptance': [
          'VAT and year-end drafts regenerated for the periods concerned; every gap is an observation']},
     {'id': 'reply', 'runs': 'sol · medium', 'needs': ['*'], 'max_tries': 3,
@@ -177,6 +179,8 @@ def ready(prd: dict[str, Any], item: dict[str, Any]) -> bool:
         return False
     if item['needs'] == ['*']:
         return all(story(prd, need)['status'] in TERMINAL for need in needs_of(prd, item))
+    if any(story(prd, other)['status'] not in TERMINAL for other in item.get('after', [])):
+        return False
     return all(story(prd, need)['status'] == 'passes' for need in item['needs'])
 
 

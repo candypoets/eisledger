@@ -9,8 +9,9 @@
 
 A model/API error or crash reruns the story with tries unchanged. Accepted
 results are locked: code keeps a copy and a hash, and restores any change.
-Each session has its own deadline (EISLEDGER_AGENT_TIMEOUT_SECONDS) inside the
-job's (EISLEDGER_PIPELINE_TIMEOUT_SECONDS, limits.py).
+Each session has its own deadline (EISLEDGER_AGENT_TIMEOUT_SECONDS, limits.py);
+running out of it is a crash. The job has no deadline. A story that keeps crashing
+is blocked and the job goes on, so the reply is always written.
 
 Bench mode: run.json "stop_after": "<story>" ends the loop as soon as that story
 has passed or was blocked, and run() raises StoppedAfterStory instead of building
@@ -226,19 +227,17 @@ class Pipeline:
         self.stop_after = stop_after
         run['state'] = 'running'
         prd_file.save_run(self.job_dir, run)
-        started = time.monotonic()
         self.session_limit = limits.session_seconds()
-        budget = limits.pipeline_seconds(session=self.session_limit)
         try:
             if self.use_private_home and any(
                     s['status'] in prd_file.RETRYABLE and s['id'] in prd_file.MODEL_STORIES
                     for s in prd['stories']):
                 with PrivateCodexHome(self.job_dir, simulation_mode=self.simulation_mode) as home:
                     self.home = home
-                    self._loop(prd, run, started, budget)
+                    self._loop(prd, run)
                     home.state = 'completed'
             else:
-                self._loop(prd, run, started, budget)
+                self._loop(prd, run)
         except Exception as exc:
             run['state'] = 'failed'
             run['error_type'] = type(exc).__name__
@@ -254,7 +253,7 @@ class Pipeline:
         prd_file.save_run(self.job_dir, run)
         return build_result(self.job_dir, prd, run, self.observations())
 
-    def _loop(self, prd, run, started, budget) -> None:
+    def _loop(self, prd, run) -> None:
         while True:
             for story_id, reason in prd_file.propagate_blocks(prd).items():
                 run['blocked'][story_id] = reason
@@ -267,8 +266,6 @@ class Pipeline:
                 if not prd_file.finished(prd):
                     raise RuntimeError('Pipeline stalled with open stories it cannot start')
                 return
-            if time.monotonic() - started >= budget:
-                raise TimeoutError('Accounting workflow deadline exceeded')
             run['round'] += 1
             run['story'] = item['id']
             prd_file.save_run(self.job_dir, run)
@@ -276,8 +273,8 @@ class Pipeline:
                 if item['id'] in CODE_STORIES or (item['id'] == 'documents' and not self.attachments()):
                     entry = self._code_round(prd, run, item)
                 else:
-                    entry = self._model_round(prd, run, item, started, budget)
-            except SessionCrash as exc:
+                    entry = self._model_round(prd, run, item)
+            except (SessionCrash, TimeoutError) as exc:   # a session out of time is a crash
                 crashes = run['crashes'].get(item['id'], 0) + 1
                 run['crashes'][item['id']] = crashes
                 prd_file.append_progress(self.job_dir, {
@@ -290,7 +287,9 @@ class Pipeline:
                     prd_file.save_prd(self.job_dir, prd)
                     continue
                 if crashes > MAX_CRASHES:
-                    raise RuntimeError(f'{item["id"]} story crashed {crashes} times') from exc
+                    # The story is given up, not the job: the rest goes on and the reply says so.
+                    self._block(prd, run, item['id'], f'the session crashed {crashes} times')
+                    prd_file.save_prd(self.job_dir, prd)
                 continue  # rerun, tries unchanged
             prd_file.append_progress(self.job_dir, entry)
 
@@ -382,7 +381,7 @@ class Pipeline:
                 out.append(Observation(item['id'], 'info', PLAIN[item['id']], 'not completed yet'))
         return out
 
-    def _model_round(self, prd, run, item, started, budget) -> dict[str, Any]:
+    def _model_round(self, prd, run, item) -> dict[str, Any]:
         story_id = item['id']
         model, effort = prd_file.run_profile(item)
         footer = ''
@@ -394,13 +393,10 @@ class Pipeline:
         for note in (self.job_dir / 'note.json', self.results / 'note.json'):
             note.unlink(missing_ok=True)
         session_start = time.monotonic()
-        left = budget - (session_start - started)
-        if left <= 0:
-            raise TimeoutError('Accounting workflow deadline exceeded')
         answer, session = run_session(
             self.job_dir, self.home, self.command_builder, story_id=story_id, round_no=run['round'],
             model=model, effort=effort, prompt=text, schema=schema_path(),
-            started=session_start, budget=min(self.session_limit, left))
+            started=session_start, budget=self.session_limit)
         note = self._take_note()
         restored = self.enforce_locks(run)
         report = self.check(story_id, self.job_dir, self.workspace)
